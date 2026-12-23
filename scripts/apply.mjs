@@ -96,8 +96,9 @@ export async function apply() {
     accent: brand.accent,
   })
   for (const [file, data] of Object.entries(pictures)) add(`${branding}/${file}`, data)
-  // The program that takes over when the browser fell over has its picture built in.
+  // Two programs have its picture built in: the one that takes over when the browser fell over, and the updater.
   add('toolkit/crashreporter/client/app/src/ui/crashreporter.png', pictures['default32.png'])
+  add('toolkit/mozapps/update/updater/updater.ico', pictures['firefox.ico'])
 
   for (const [file, data] of Object.entries(patchedFiles())) add(file, data)
 

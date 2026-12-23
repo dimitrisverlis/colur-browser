@@ -16,7 +16,7 @@ if (!existsSync(path.join(dist, 'bin'))) {
   process.exit(2)
 }
 
-for (const name of readdirSync(dist).filter(name => /\.(zip|exe)$/.test(name))) rmSync(path.join(dist, name))
+for (const name of readdirSync(dist).filter(name => /\.(zip|installer\.exe)$/.test(name))) rmSync(path.join(dist, name))
 if (windows) {
   for (const file of runtimeFiles()) copyFileSync(file, path.join(dist, 'bin', path.basename(file)))
   // Our own program for installing and removing. The updater looks for it under this name.

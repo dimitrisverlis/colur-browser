@@ -34,7 +34,7 @@ Look at the originals after every new Firefox version.
 | Questions of pages | `questions.mjs`, `questions.css` | `toolkit/modules/PopupNotifications.sys.mjs`, `browser/base/content/popup-notifications.inc.xhtml` |
 | Messages of pages | `messages.mjs`, `messages.css` | `toolkit/components/prompts/`, `toolkit/modules/SubDialog.sys.mjs` |
 | Extensions | `addons*.mjs`, `extension-notices.sys.mjs`, `side-panel.mjs`, `side-page.css` | `browser/base/content/browser-addons.js`, `browser/components/extensions/ExtensionControlledPopup.sys.mjs`, `browser/base/content/webext-panels.*` |
-| New version | `updates.mjs` | `browser/components/customizableui/content/panelUI.js`, `toolkit/mozapps/update/UpdateListener.sys.mjs` |
+| New version | `updates.mjs`, `overlay/toolkit/mozapps/update/updater/progressui_win.cpp` | `browser/components/customizableui/content/panelUI.js`, `toolkit/mozapps/update/UpdateListener.sys.mjs`, `toolkit/mozapps/update/updater/progressui_win.cpp` |
 | Translating a page | `translate-page.mjs` | `browser/components/translations/content/fullPageTranslationsPanel.js` |
 | Taking a picture of a page | `picture*.mjs`, `picture.css`, `actors/Picture*.sys.mjs` | `browser/components/screenshots/` |
 | Pages that cannot be shown | `error*.mjs`, `error.html`, `meant.mjs`, `actors/Error*.sys.mjs` | `toolkit/content/aboutNetError.html`, `toolkit/components/httpsonlyerror/`, `browser/base/content/blockedSite.xhtml`, `aboutRestricted` |
