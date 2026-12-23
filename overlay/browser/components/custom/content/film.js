@@ -20,7 +20,7 @@
       place: 'Σημείο',
       of: (now, all) => `${now} από ${all}`,
       live: 'Ζωντανά',
-      toNow: 'Στο τώρα',
+      toNow: 'Συνέχεια ζωντανά',
       mute: 'Χωρίς ήχο',
       unmute: 'Με ήχο',
       silent: 'Αυτό το βίντεο δεν έχει ήχο',
@@ -28,18 +28,19 @@
       subtitles: 'Υπότιτλοι',
       noSubtitles: 'Χωρίς υπότιτλους',
       small: 'Σε μικρό παράθυρο',
-      smallHint: 'Σε μικρό παράθυρο, πάνω από όλα',
+      smallHint: 'Σε μικρό παράθυρο που μένει πάντα μπροστά',
       whole: 'Όλη η οθόνη',
       notWhole: 'Μικρότερο',
       slow: 'Η σύνδεση αργεί. Περιμένετε λίγο.',
-      away: 'Το βίντεο παίζει στο μικρό παράθυρο',
-      bringBack: 'Να γυρίσει εδώ',
+      away: 'Το βίντεο είναι στο μικρό παράθυρο',
+      bringBack: 'Επιστροφή εδώ',
       retry: 'Δοκιμή ξανά',
+      sound: 'Ήχος',
       failed: {
         stopped: ['Η φόρτωση σταμάτησε'],
-        network: ['Η σύνδεση κόπηκε', 'Θα συνεχίσει από το ίδιο σημείο.'],
+        network: ['Η σύνδεση κόπηκε', 'Δοκιμάστε ξανά και θα συνεχίσει από το ίδιο σημείο.'],
         broken: ['Αυτό το βίντεο είναι χαλασμένο', 'Φταίει το αρχείο του και όχι ο υπολογιστής σας.'],
-        unknown: ['Αυτό το βίντεο δεν παίζει εδώ', 'Ίσως δεν υπάρχει πια, ή είναι σε μορφή που ο browser δεν γνωρίζει.'],
+        unknown: ['Αυτό το βίντεο δεν παίζει εδώ', 'Ίσως δεν υπάρχει πια ή είναι σε μορφή που ο browser δεν αναγνωρίζει.'],
       },
       failedSound: { broken: 'Αυτός ο ήχος είναι χαλασμένος', unknown: 'Αυτός ο ήχος δεν παίζει εδώ' },
     },
@@ -52,7 +53,7 @@
       place: 'Position',
       of: (now, all) => `${now} of ${all}`,
       live: 'Live',
-      toNow: 'To now',
+      toNow: 'Back to live',
       mute: 'No sound',
       unmute: 'With sound',
       silent: 'This video has no sound',
@@ -64,12 +65,13 @@
       whole: 'Whole screen',
       notWhole: 'Smaller',
       slow: 'The connection is slow. Please wait a little.',
-      away: 'The video is playing in the small window',
+      away: 'The video is in the small window',
       bringBack: 'Bring it back here',
       retry: 'Try again',
+      sound: 'Sound',
       failed: {
-        stopped: ['The loading was stopped'],
-        network: ['The connection was lost', 'It will go on from the same place.'],
+        stopped: ['Loading was stopped'],
+        network: ['The connection was lost', 'Try again and it will go on from the same place.'],
         broken: ['This video is damaged', 'The fault is in its file and not in your computer.'],
         unknown: ['This video does not play here', 'It may be gone, or of a kind that the browser does not know.'],
       },
@@ -77,8 +79,10 @@
     },
   }
 
-  /** So long after the last sign of life the bar leaves the picture. */
+  /** So long after the last sign of life the bar leaves the picture. Whoever goes from button to button with the
+   * keyboard needs more time to see where they are. */
   const REST = 2500
+  const KEYS_REST = 10_000
   /** Seconds for one press of an arrow key. The small window has the same (PictureInPictureChild.sys.mjs). */
   const STEP = 10
   const LOUDER = 0.1
@@ -285,6 +289,9 @@
 
       this.follow()
       this.show()
+      // The page may ask for controls later, or carry the film to another place. Then much has happened already.
+      this.showSubtitles()
+      if (film.readyState) this.mirror()
     }
 
     follow() {
@@ -299,17 +306,19 @@
 
       const press = (button, act) => this.hear(button, 'click', act)
       press(this.stage, event => this.pressed(event))
-      press(this.clickToPlay, () => this.turn())
-      press(this.answer, () => this.again())
-      press(this.play, () => this.turn())
+      this.hear(this.stage, 'dblclick', () => this.turnWhole())
       press(this.back, () => this.move(-STEP))
       press(this.forward, () => this.move(STEP))
-      press(this.live, () => (film.currentTime = Math.min(film.currentTime + this.lateness, this.span[1])))
-      press(this.mute, () => this.turnSound())
-      press(this.subtitles, event => (list.hidden ? this.openList(event) : this.closeList()))
-      press(this.whole, () => this.turnWhole())
       press(list, event => this.choose(event))
-      this.hear(this.stage, 'dblclick', () => this.turnWhole())
+      // Many people press everything twice. The second press would take back what the first one did.
+      const pressOnce = (button, act) => press(button, event => event.detail < 2 && act(event))
+      pressOnce(this.clickToPlay, () => this.turn())
+      pressOnce(this.play, () => this.turn())
+      pressOnce(this.answer, () => this.again())
+      pressOnce(this.live, () => (film.currentTime = Math.min(film.currentTime + this.lateness, this.span[1])))
+      pressOnce(this.mute, () => this.turnSound())
+      pressOnce(this.subtitles, event => (list.hidden ? this.openList(event) : this.closeList()))
+      pressOnce(this.whole, () => this.turnWhole())
       // The page hears nothing of what is pressed in here.
       root.addEventListener('click', event => event.stopPropagation(), { signal: this.over.signal })
 
@@ -319,9 +328,9 @@
       this.hear(root, 'mousemove touchstart focusin', () => this.stir(), { passive: true })
       this.hear(root, 'dragstart', event => event.preventDefault())
       // From in here every other part of the controls looks like the film itself.
-      const isAway = ({ relatedTarget }) => relatedTarget !== film
-      this.hear(root, 'mouseout', event => isAway(event) && !this.isFinger && this.calm())
-      this.hear(list, 'focusout', event => isAway(event) && this.closeList())
+      const hasLeft = ({ relatedTarget }) => relatedTarget !== film
+      this.hear(root, 'mouseout', event => hasLeft(event) && !this.isFinger && this.calm())
+      this.hear(list, 'focusout', event => hasLeft(event) && this.closeList())
       this.hear(bar, 'focusin', ({ originalTarget }) => originalTarget !== this.subtitles && this.closeList())
       // After a press with the mouse the keys belong to the film again: space stops it, up and down are its sound.
       for (const one of [bar, this.clickToPlay]) this.hear(one, 'mouseup', () => film.focus({ preventScroll: true }))
@@ -344,6 +353,7 @@
       if (type === 'loadedmetadata' || type === 'error') this.mirror()
       if (type === 'progress') this.#arrived = this.now
       if (type === 'durationchange') this.watchEnd()
+      if (type === 'ended') this.#isEndless = false
       if (type === 'stalled') this.#isStalled = true
       if (/^(loadstart|progress|playing|canplay|emptied)$/.test(type)) this.#isStalled = false
       if (type === 'mozvideoonlyseekbegin') this.#isWaking = true
@@ -431,7 +441,8 @@
       const { failure, isWhole } = this
       const isAway = Boolean(film.isCloningElementVisually)
       const isSound = film.localName === 'audio' || (isKnown && !film.videoWidth)
-      const isPaused = film.paused || film.ended
+      // While somebody pulls the line, the film is only stopped for a moment.
+      const isPaused = (film.paused && !this.#pulled) || film.ended
       const isSilent = isKnown && !isSound && !film.mozHasAudio
       const isMuted = film.muted || !film.volume
       // One that starts by itself needs no large button, unless the browser did not let it.
@@ -494,15 +505,23 @@
 
     /** A sound that was opened by itself. The engine has a black page for it, as for a film, and no name. */
     showAlone(isAlone) {
-      const { film, title } = this
+      const { film, title, words } = this
       if (!isAlone || title.title) return
       Object.assign(film.style, { width: 'min(600px, 92%)', height: '170px' })
       Object.assign(this.document.documentElement.style, { colorScheme: 'light dark', backgroundColor: 'light-dark(#f1f5f9, #0c1218)' })
-      let name = film.currentSrc.split(/[?#]/)[0].split('/').at(-1)
+      title.title = title.firstChild.textContent = this.fileName ?? words.sound
+    }
+
+    /** What the file is called, or whose it is. What a page made itself has only a number. */
+    get fileName() {
+      const { protocol, hostname, pathname } = new this.window.URL(this.film.currentSrc)
+      if (!/^(https?|file):$/.test(protocol)) return null
+      const name = pathname.split('/').at(-1) || hostname
       try {
-        name = decodeURIComponent(name)
-      } catch {}
-      title.title = title.firstChild.textContent = name
+        return decodeURIComponent(name)
+      } catch {
+        return name
+      }
     }
 
     /** The bar is there while somebody needs it. Subtitles make room for it. */
@@ -543,7 +562,8 @@
     showLive() {
       const { live, film, words } = this
       if (live.hidden || film.paused) return
-      const isBehind = this.lateness > BEHIND
+      // A camera or a call can only be seen now, also after a pause.
+      const isBehind = film.seekable.length > 0 && this.lateness > BEHIND
       live.disabled = !isBehind
       live.toggleAttribute('behind', isBehind)
       write(live, isBehind ? words.toNow : words.live)
@@ -561,12 +581,17 @@
     /* ---- When the bar comes and goes */
 
     stir() {
-      this.window.clearTimeout(this.#resting)
-      this.#resting = this.window.setTimeout(() => {
-        // The mouse lies on the bar. "div:hover", because in old pages a mere ":hover" means only links.
-        if (!this.isFinger && this.bar.matches('div:hover')) this.stir()
-        else this.calm()
-      }, REST)
+      const { window, bar, list } = this
+      window.clearTimeout(this.#resting)
+      this.#resting = window.setTimeout(
+        () => {
+          // Somebody reads the list, or the mouse lies on the bar. "div:hover", because in old pages a mere ":hover"
+          // means only links.
+          if (!list.hidden || (!this.isFinger && bar.matches('div:hover'))) this.stir()
+          else this.calm()
+        },
+        bar.querySelector(':focus-visible') ? KEYS_REST : REST,
+      )
       if (this.#isStirred) return
       this.#isStirred = true
       this.root.removeAttribute('resting')
@@ -683,7 +708,7 @@
 
     /** What a track is called. Many pages give only the code of its language. */
     nameOf({ label, language }, at) {
-      if (label) return label
+      if (label.trim()) return label
       try {
         const [name] = this.window.intlUtils.getDisplayNames([], { type: 'language', keys: [language] }).values
         if (name && name !== language) return name[0].toLocaleUpperCase() + name.slice(1)
@@ -737,12 +762,11 @@
       const { film, line, list } = this
       const { key, altKey, shiftKey, ctrlKey, metaKey, originalTarget: at } = event
       const isMac = this.window.navigator.platform.startsWith('Mac')
-      if (altKey || (shiftKey && key !== 'Tab') || (isMac ? ctrlKey : metaKey)) return
+      const [isLarge, isOther] = isMac ? [metaKey, ctrlKey] : [ctrlKey, metaKey]
+      if (altKey || (shiftKey && key !== 'Tab') || isOther) return
       const isLine = at.parentNode === list
       const [start, end] = this.span
-      const act = (
-        isMac ? metaKey : ctrlKey
-      )
+      const act = isLarge
         ? {
             ArrowDown: () => (film.muted = true),
             ArrowUp: () => (film.muted = false),

@@ -8,16 +8,20 @@ ChromeUtils.defineESModuleGetters(lazy, {
   FormHistoryChild: 'resource://gre/actors/FormHistoryChild.sys.mjs',
 })
 
-const BIRTH = /birth|bday|(^|[^a-z])dob([^a-z]|$)|geburt|naissance|nacimiento|nascita|gennis|gennhs|γεννησ|γεννηθ/
+const BIRTH = /birth|bday|(^|[^a-z])dob([^a-z]|$)|geburt|naissance|nacimiento|nascita|gennis|gennhs|genethl|γεννησ|γεννηθ|γενεθλ/
 
-/** Also inside the parts of a page that hide their insides. */
-function fieldOf({ activeElement }) {
-  let field = activeElement
+/** Also inside the parts of a page that hide their insides. A page may have a button of its own that opens a calendar.
+ * Then the keyboard is on that button. */
+function fieldOf(document) {
+  let field = document.activeElement
   while (field?.openOrClosedShadowRoot?.activeElement) field = field.openOrClosedShadowRoot.activeElement
-  return field?.localName === 'input' ? field : null
+  return field?.localName === 'input' ? field : document.querySelector('input:open')
 }
 
 const ANSWERS = {
+  /** What stands in the field. Nobody has to know a password for this. */
+  typed: field => (field.hasBeenTypePassword ? '' : field.value),
+
   /** All that the page says about its field, for people and for programs. */
   isBirth: field =>
     BIRTH.test(plain([field.name, field.id, field.autocomplete, field.placeholder, field.title, field.ariaLabel, ...[...(field.labels ?? [])].map(label => label.textContent)].join(' '))),

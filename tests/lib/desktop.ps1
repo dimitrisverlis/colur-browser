@@ -1,0 +1,72 @@
+# Eyes and hands for programs on the desktop that nobody sees (hidden.ps1). Prints JSON.
+# Usage: desktop.ps1 -Do list                                    every window and what stands in it
+#        desktop.ps1 -Do press -Kind <class> -Name "Install"     the button whose name begins like this
+#        desktop.ps1 -Do close -Kind <class>
+#        desktop.ps1 -Do picture -Kind <class> -Out <file.png>
+param([string]$Do = 'list', [string]$Kind = '', [string]$Name = '', [string]$Out = '', [string]$Desktop = 'browser-tests')
+$ErrorActionPreference = 'Stop'
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Drawing; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+public static class Hands {
+  public class Seen { public long window; public uint process; public string kind, title; public List<string> inside = new List<string>(); }
+  delegate bool Each(IntPtr window, IntPtr data);
+  [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenDesktop(string name, int flags, bool inherit, uint access);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool SetThreadDesktop(IntPtr desktop);
+  [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr desktop, Each each, IntPtr data);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr window, Each each, IntPtr data);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder name, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr wide, StringBuilder text, uint flags, uint ms, out IntPtr result);
+  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr wide, IntPtr low);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr to, uint how);
+  static string KindOf(IntPtr window) { var name = new StringBuilder(256); GetClassName(window, name, 256); return name.ToString(); }
+  static string TextOf(IntPtr window) { var text = new StringBuilder(2048); IntPtr same; SendMessageTimeout(window, 0xD, (IntPtr)2048, text, 2, 1000, out same); return text.ToString(); }
+  static List<Seen> all = new List<Seen>();
+  static Exception problem;
+  public static List<Seen> Do(string what, string kind, string name, string file, string desktop) {
+    // Only a thread without windows of its own can go to another desktop.
+    var thread = new Thread(() => { try { Act(what, kind, name, file, desktop); } catch (Exception one) { problem = one; } });
+    thread.Start(); thread.Join();
+    if (problem != null) throw problem;
+    return all;
+  }
+  static void Act(string what, string kind, string name, string file, string desktop) {
+    SetProcessDPIAware();
+    var place = OpenDesktop(desktop, 0, false, 0x10000000);
+    if (place == IntPtr.Zero) return;
+    if (!SetThreadDesktop(place)) throw new Exception("Not on that desktop: " + Marshal.GetLastWin32Error());
+    IntPtr target = IntPtr.Zero, button = IntPtr.Zero;
+    EnumDesktopWindows(place, (window, data) => {
+      if (!IsWindowVisible(window) || (kind != "" && KindOf(window) != kind)) return true;
+      var seen = new Seen { window = (long)window, kind = KindOf(window), title = TextOf(window) };
+      GetWindowThreadProcessId(window, out seen.process);
+      EnumChildWindows(window, (child, more) => {
+        string text = TextOf(child);
+        if (text != "") seen.inside.Add(KindOf(child) + ": " + text);
+        if (name != "" && button == IntPtr.Zero && KindOf(child) == "Button" && text.StartsWith(name)) button = child;
+        return true;
+      }, IntPtr.Zero);
+      all.Add(seen);
+      if (target == IntPtr.Zero) target = window;
+      return true;
+    }, IntPtr.Zero);
+    if (what == "press") { if (button == IntPtr.Zero) throw new Exception("No button: " + name); PostMessage(button, 0xF5, IntPtr.Zero, IntPtr.Zero); }
+    if (what == "close" && target != IntPtr.Zero) PostMessage(target, 0x10, IntPtr.Zero, IntPtr.Zero);
+    if (what == "picture" && target != IntPtr.Zero) {
+      Rect box; GetWindowRect(target, out box);
+      using (var picture = new Bitmap(box.right - box.left, box.bottom - box.top)) {
+        using (var pen = Graphics.FromImage(picture)) { var to = pen.GetHdc(); PrintWindow(target, to, 2); pen.ReleaseHdc(to); }
+        picture.Save(file);
+      }
+    }
+  }
+}
+'@
+$found = @([Hands]::Do($Do, $Kind, $Name, $Out, $Desktop) | ForEach-Object { @{ window = $_.window; process = $_.process; kind = $_.kind; title = $_.title; inside = @($_.inside) } })
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+ConvertTo-Json -InputObject $found -Depth 4 -Compress

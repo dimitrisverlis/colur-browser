@@ -7,10 +7,10 @@
 
 :root {
   --font-scale: 0.06;
-  --over-the-bar: 74px;
+  --over-the-bar: 70px;
 
   @media -moz-pref("custom.easy") {
-    --over-the-bar: 82px;
+    --over-the-bar: 76px;
   }
 }
 
@@ -30,6 +30,8 @@
   text-wrap: balance;
   white-space: pre-line;
   color: #fff;
+  /* They are readable as they are. In a contrast theme the engine would put a second box behind each line. */
+  forced-color-adjust: none;
   transition: bottom 160ms;
 
   &:empty {
@@ -38,8 +40,9 @@
   &[overlap-video-controls] {
     bottom: var(--over-the-bar);
 
-    /* In a low window the round button stands there, and large ones reach up to it. They come back when it goes. */
-    @media (height < 330px) {
+    /* Two lines have room between the bar and the round button, but not in a low window. Large ones often take four. They
+     * come back when those go. */
+    @media (height < 232px), (height < 256px) and -moz-pref("custom.easy") {
       visibility: hidden;
     }
     @media (height < 600px) {
@@ -50,10 +53,13 @@
   }
 
   /* On the whole screen, and for whoever wants less motion, they never move. So they stand higher from the start. */
-  @media (height >= 700px) {
-    bottom: max(100px, var(--font-scale) * 100vh);
+  @media (height >= 600px) {
+    &,
+    &[overlap-video-controls] {
+      bottom: max(100px, var(--font-scale) * 100vh);
+    }
   }
-  @media (prefers-reduced-motion) and (330px <= height < 700px) {
+  @media (prefers-reduced-motion) and (232px <= height < 600px) {
     bottom: max(var(--over-the-bar), var(--font-scale) * 100vh);
   }
   @media (width < 320px) {

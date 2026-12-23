@@ -12,6 +12,7 @@ const PAGE = `<!doctype html><title>Page fields</title>${STYLE}<form action="/do
 <select id="long">${TOWNS.map(town => `<option>${town}</option>`).join('')}</select>
 <select id="few"><option>Volos</option><option>Édessa</option><option>Patras</option></select>
 <select id="short" style="background: #7a1022; color: #ffeeee"><option>One</option><option selected>Two</option><option>Three</option></select>
+<select id="glass" style="background: rgba(255, 255, 255, 0.1); color: #fff"><option>One</option><option>Two</option></select>
 <label>Date of birth <input id="birth" type="date"></label>
 <input id="limited" type="date" min="2026-12-24" max="2027-01-20" value="2026-12-29">
 <input id="time" type="time">
@@ -90,6 +91,16 @@ test('what opens at the fields of a page', { timeout: 110_000 }, async t => {
     assert.equal(await value('town'), 'Thessaloniki')
   })
 
+  await t.test('what was typed before is found without its accents', async () => {
+    await page(`document.getElementById('town').value = ''`)
+    await press('town')
+    const seen = await hands(`
+      const { FormHistory } = ChromeUtils.importESModule('resource://gre/modules/FormHistory.sys.mjs'); await FormHistory.update({ op: 'add', fieldname: 'town', value: 'Édessa' })
+      await type('edes'); await opened(() => suggestions); await until(() => lines()[0].querySelector('b'), 'the letters stand out')
+      const seen = [lines().length, lines()[0].textContent, lines()[0].querySelector('b').textContent]; await key('KEY_Escape'); return seen`)
+    assert.deepEqual(seen, [1, 'Édessa', 'Édes'])
+  })
+
   await t.test('a line under the mouse is only taken by a press, not by a key that was meant for the field', async () => {
     await page(`document.getElementById('town').value = ''`)
     await press('town')
@@ -125,6 +136,11 @@ test('what opens at the fields of a page', { timeout: 110_000 }, async t => {
       return [color, behind.includes('rgb(122, 16, 34)')]`)
     assert.deepEqual(seen, ['rgb(255, 238, 238)', true])
     assert.equal(await value('short'), 'Three')
+  })
+
+  await t.test('white letters that a page meant for something dark do not stand on a white list', async () => {
+    await press('glass')
+    assert.equal(await hands(`await opened(dropDown); const { colorScheme } = getComputedStyle(dropDown()); await key('KEY_Escape'); await gone(dropDown); return colorScheme`), 'dark')
   })
 
   await t.test('a day of birth long ago is four presses away', async () => {

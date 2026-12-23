@@ -5,6 +5,7 @@ browser.jar:
 % resource custom %content/custom/ contentaccessible=yes
 # Parts of ours in the place of Firefox's.
 % override chrome://browser/skin/webRTC-indicator.css chrome://custom/content/sharing.css
+% override chrome://browser/content/webext-panels.css chrome://custom/content/side-page.css
 # The pages for failures: one page of ours in the place of all of Firefox's (error-page.mjs).
 % override chrome://global/content/aboutNetError.html chrome://custom/content/error.html
 % override chrome://global/content/httpsonlyerror/errorpage.html chrome://custom/content/error.html

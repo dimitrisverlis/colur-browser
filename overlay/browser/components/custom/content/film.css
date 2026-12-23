@@ -5,7 +5,15 @@
 @import url("tokens.css");
 
 .film {
+  /* Nothing of the page's own way of writing comes in here, only whether the film can be seen and pressed at all. */
+  all: initial;
+  direction: ltr;
+  visibility: inherit;
+  pointer-events: inherit;
+
   container: film / size;
+  /* A line under or through the words of the page ends at such a box. */
+  display: inline-block;
   position: relative;
   box-sizing: border-box;
   width: 100%;
@@ -14,17 +22,6 @@
   user-select: none;
   color-scheme: dark;
   color: var(--look-ink);
-
-  /* Nothing of the page's own way of writing comes in here. */
-  direction: ltr;
-  writing-mode: horizontal-tb;
-  text-align: left;
-  text-indent: 0;
-  text-transform: none;
-  text-shadow: none;
-  letter-spacing: normal;
-  word-spacing: normal;
-  white-space: normal;
   /* Our own letters would have to be loaded by the page, and a page may have others of the same name. */
   font: 13px/1.35 system-ui, sans-serif;
 
@@ -83,9 +80,10 @@
   display: none !important;
 }
 
-/* The engine tells how large subtitles are on a film of this size. A page may give them other clothes. */
+/* The engine tells how large subtitles are on a film of this size. A page may give them other clothes. Every line has
+ * its own dark box, and only with this height do they meet without a slit. */
 :host::cue {
-  font: 500 var(--cue-font-size, 1em) / 1.35 system-ui, sans-serif;
+  font: 500 var(--cue-font-size, 1em) / normal system-ui, sans-serif;
   background: rgba(10, 15, 21, 0.8);
 }
 
@@ -137,7 +135,8 @@ button > span {
   opacity: 0;
   scale: 0.9;
   visibility: hidden;
-  transition: opacity 140ms, scale 140ms, visibility 140ms, background-color 120ms;
+  /* It is gone at once, but for a moment it still catches the second press of whoever presses everything twice. */
+  transition: opacity 140ms, scale 140ms, visibility 0s 500ms, background-color 120ms;
 
   &:hover {
     background-color: var(--look-primary-hover);
@@ -147,6 +146,7 @@ button > span {
     opacity: 1;
     scale: 1;
     visibility: visible;
+    transition-delay: 0s;
   }
   [ended] > & {
     background-image: url("icons/rotate-ccw.svg");
@@ -230,6 +230,7 @@ button > span {
   padding: 12px 20px;
   background: var(--look-canvas);
   text-align: center;
+  text-wrap: balance;
 
   > span:empty:not(#sign) {
     display: none;
@@ -346,8 +347,8 @@ button > span {
 
 #play {
   border-radius: 50%;
-  background-image: url("icons/pause.svg");
-  background-size: calc(var(--picture) - 2px);
+  background-image: url("icons/pause-full.svg");
+  background-size: calc(var(--picture) - 3px);
 
   /* While the large one is there, that is the one to press. */
   .film:not([start]) & {
@@ -359,8 +360,8 @@ button > span {
     }
   }
   [paused] & {
-    background-image: url("icons/play.svg");
-    background-position: 58% 50%;
+    background-image: url("icons/play-full.svg");
+    background-position: 57% 50%;
   }
   [ended] & {
     background-image: url("icons/rotate-ccw.svg");
@@ -387,10 +388,13 @@ button > span {
   background-image: url("icons/captions.svg");
 
   &[chosen] {
-    outline: 1px solid var(--look-chosen-edge);
-    outline-offset: -1px;
     background-color: var(--film-chosen);
     color: var(--look-chosen-ink);
+
+    &:not(:focus-visible) {
+      outline: 1px solid var(--look-chosen-edge);
+      outline-offset: -1px;
+    }
   }
 }
 .control.pip-wrapper {
@@ -438,6 +442,10 @@ input {
   width: 100%;
   height: 100%;
   border-radius: 6px;
+
+  &:focus-visible {
+    outline-offset: 1px;
+  }
 
   &::-moz-range-track,
   &::-moz-range-progress {
@@ -601,6 +609,18 @@ input {
     font-size: 15px;
   }
 }
+@container film (width >= 1800px) {
+  .film > * {
+    --button: 52px;
+    --picture: 28px;
+    --gap: 28px;
+    --most: 1400px;
+  }
+  #bar,
+  #list {
+    font-size: 17px;
+  }
+}
 
 /* Easy mode has words beside its pictures. */
 @media -moz-pref("custom.easy") {
@@ -626,6 +646,15 @@ input {
     }
     .control#play {
       border-radius: calc(var(--button) / 2);
+    }
+  }
+  @container film (width >= 1800px) {
+    .film > * {
+      --most: 1640px;
+    }
+    #bar,
+    #list {
+      font-size: 20px;
     }
   }
 }
@@ -661,6 +690,19 @@ input {
   }
   #bar:has(#subtitles:not([hidden])) > #length {
     display: none;
+  }
+}
+/* A line that nobody can hit is worth less than the length. */
+@media -moz-pref("custom.easy") {
+  @container film (width < 400px) {
+    .film:not([sound]) #length {
+      display: none;
+    }
+  }
+  @container film (width < 480px) {
+    #bar:has(#subtitles:not([hidden])) > #length {
+      display: none;
+    }
   }
 }
 @container film (width < 300px) {
@@ -721,6 +763,14 @@ input {
       content: "";
       flex-basis: 100%;
     }
+
+    @media -moz-pref("custom.easy") {
+      @container film (width < 200px) {
+        > #length {
+          display: none;
+        }
+      }
+    }
   }
 }
 
@@ -770,7 +820,9 @@ input {
   }
 }
 
-@container film (height < 210px) or (width < 260px) {
+/* What is said has to fit as well, and its button matters more than the reason. These sizes are counted in letters,
+ * because the letters of Easy mode are larger. */
+@container film (height < 16em) or (width < 20em) {
   #note {
     padding: 8px;
 
@@ -793,17 +845,41 @@ input {
     }
   }
 }
-@container film (height < 150px) or (width < 220px) {
+@container film (height < 11.8em) {
+  #note > #sign {
+    display: none;
+  }
+}
+@container film (height < 9.4em) or (width < 16em) {
   #note > #reason {
     display: none;
   }
 }
-@container film (height < 110px) {
+@container film (width < 11em) {
   .film:not([sound]) > #note {
-    padding: 4px 8px;
+    padding: 8px 4px;
     font-size: 13px;
+
+    > button {
+      padding-inline: 8px;
+    }
   }
-  #note > #sign {
+}
+@container film (height < 7em) {
+  .film:not([sound]) > #note {
+    gap: 0;
+    padding: 2px 6px;
+    font-size: 12.5px;
+    line-height: 1.2;
+
+    > button {
+      height: 2em;
+      margin-top: 4px;
+    }
+  }
+}
+@container film (width < 150px) and (height < 90px) {
+  #note > button {
     display: none;
   }
 }
@@ -939,7 +1015,7 @@ input {
 
 .film[audio] {
   container-type: inline-size;
-  display: flex;
+  display: inline-flex;
   flex-direction: column;
   justify-content: center;
 
@@ -964,6 +1040,8 @@ input {
 /* ---- On a film with controls of the page: one small tile at its side. The page may lie over the film, so the
  * engine tells where the mouse is (.hovering) and takes the press itself. */
 .film > .pip-wrapper {
+  --hint: none;
+
   position: absolute;
   top: calc(70% - 40px);
   right: 14px;
@@ -971,15 +1049,27 @@ input {
   height: 38px;
   border: 1px solid var(--film-edge);
   border-radius: 10px;
-  background: var(--film-glass) url("icons/picture-in-picture-2.svg") center / 20px no-repeat;
-  backdrop-filter: var(--film-blur);
+  /* No glass. On something this small nobody sees it, and without a graphics card the engine then paints pieces of the
+   * page over a stopped film. */
+  background: rgba(15, 22, 30, 0.8) url("icons/picture-in-picture-2.svg") center / 20px no-repeat;
   -moz-context-properties: fill;
   fill: currentColor;
+  /* While nobody sees it, a press there belongs to the page. */
   opacity: 0;
+  pointer-events: none;
   transition: opacity 160ms;
 
+  /* Easy mode has words beside its pictures. */
+  @media -moz-pref("custom.easy") {
+    --hint: block;
+
+    width: 46px;
+    height: 46px;
+    background-size: 24px;
+  }
+
   > .hint {
-    display: none;
+    display: var(--hint);
     position: absolute;
     right: calc(100% + 8px);
     top: 50%;
@@ -1023,13 +1113,17 @@ input {
   .film.hovering > &.hovering,
   &:focus-visible {
     opacity: 1;
+    pointer-events: auto;
   }
   &.hovering,
   &:focus-visible {
-    background-color: #1c2632;
+    --hint: block;
 
+    background-color: #1c2632;
+  }
+  @container film (width < 18em) {
     > .hint {
-      display: block;
+      display: none;
     }
   }
 }
@@ -1086,13 +1180,10 @@ input {
     --look-primary-hover: SelectedItem;
   }
   .control:enabled:hover,
-  #list > button:hover,
-  #live[behind]:hover {
-    outline: 2px solid SelectedItem;
-    outline-offset: -2px;
-  }
   #subtitles[chosen],
-  #list > button[aria-checked="true"] {
+  #list > button:is(:hover, [aria-checked="true"]),
+  #live[behind]:hover,
+  #note > button:hover {
     background-color: SelectedItem;
     color: SelectedItemText;
   }
@@ -1100,6 +1191,11 @@ input {
   #bar > #play {
     background-color: CanvasText;
     fill: Canvas;
+
+    &:hover {
+      background-color: SelectedItem;
+      fill: SelectedItemText;
+    }
   }
   #sign,
   #title::before {

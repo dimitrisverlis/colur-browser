@@ -10,7 +10,7 @@ const place = (icon, x, y, size) =>
 const draw = (source, width, height = width) =>
   sharp(Buffer.from(source), { density: 72 * Math.ceil(Math.max(width, height) / 256) }).resize(width, height)
 
-const png = (source, width, height) => draw(source, width, height).png().toBuffer()
+export const png = (source, width, height) => draw(source, width, height).png().toBuffer()
 
 const pixels = (source, size) => draw(source, size).ensureAlpha().raw().toBuffer()
 
@@ -36,7 +36,7 @@ function icoBitmap(rgba, size) {
   return out
 }
 
-async function ico(source, sizes) {
+export async function ico(source, sizes) {
   const images = await Promise.all(
     sizes.map(async size => (size > 64 ? png(source, size) : icoBitmap(await pixels(source, size), size))),
   )

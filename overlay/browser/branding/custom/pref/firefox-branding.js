@@ -83,6 +83,9 @@ pref("devtools.selfxss.count", 5);
 
 // ---- Our own window
 
+// Firefox puts an entry for private windows into the start menu of Windows by itself. This says that it did so already.
+pref("browser.privacySegmentation.createdShortcut", true);
+
 // Nothing of Firefox may show before our window is ready: neither its drawn start window nor an empty one.
 pref("browser.startup.preXulSkeletonUI", false);
 pref("browser.startup.blankWindow", false);

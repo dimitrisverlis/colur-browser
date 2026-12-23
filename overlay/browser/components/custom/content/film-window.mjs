@@ -5,6 +5,7 @@ import { followFrame } from './frame.mjs'
 
 const WORDS = {
   el: {
+    video: 'Βίντεο',
     back: 'Πίσω στη σελίδα',
     close: 'Κλείσιμο',
     play: 'Έναρξη',
@@ -27,6 +28,7 @@ const WORDS = {
     notWhole: 'Μικρότερο',
   },
   en: {
+    video: 'Video',
     back: 'Back to the page',
     close: 'Close',
     play: 'Play',
@@ -50,11 +52,13 @@ const WORDS = {
   },
 }
 
-/** So long after the last movement of the mouse the controls leave the picture, and a little later at the beginning. */
+/** So long after the last movement of the mouse the controls leave the picture, and a little later at the beginning.
+ * Whoever goes from button to button with the keyboard needs more time to see where they are. */
 const REST = 2500
+const KEYS_REST = 10_000
 const LATER = 500
 /** When the controls are seen, as in film-window.css. */
-const SEEN = ':is(:hover, [keying], [showing]):not([resting]), [donthide]'
+const SEEN = ':is(:hover, :has(:focus-visible), [showing]):not([resting]), [donthide]'
 /** The first time the window opens a little away from the corner of the screen. */
 const MARGIN = 16
 
@@ -132,7 +136,7 @@ window.setupPlayer = (...how) => {
   setTimeout(() => {
     const page = lazy.PictureInPicture.weakWinToBrowser.get(window)
     if (!page) return
-    const follow = () => (document.title = page.contentTitle || text.live)
+    const follow = () => (document.title = page.contentTitle || text.video)
     page.addEventListener('pagetitlechanged', follow)
     window.addEventListener('unload', () => page.removeEventListener('pagetitlechanged', follow), { once: true })
     follow()
@@ -146,7 +150,7 @@ let resting
 function stir() {
   clearTimeout(resting)
   rest(false)
-  resting = setTimeout(() => (controls.querySelector('.control-item:hover') ? stir() : rest(true)), REST)
+  resting = setTimeout(() => (controls.querySelector('.control-item:hover') ? stir() : rest(true)), controls.querySelector(':focus-visible') ? KEYS_REST : REST)
 }
 
 function rest(is) {
@@ -169,9 +173,12 @@ function makeRoom() {
 Player.showVideoControls = Player.hideVideoControls = makeRoom
 window.addEventListener('MozDOMFullscreen:Exited', makeRoom)
 
-controls.addEventListener('mousemove', stir)
+for (const type of ['mousemove', 'focusin']) controls.addEventListener(type, stir)
 window.addEventListener('keydown', stir, true)
 setTimeout(stir, LATER)
+
+// Many people press everything twice. The second press would take back what the first one did.
+window.addEventListener('click', event => event.detail > 1 && event.target.matches('#playpause, #audio, #closed-caption, #fullscreen') && event.stopImmediatePropagation(), true)
 
 /* ---- What the person chose for the whole browser, and what belongs to the computer */
 

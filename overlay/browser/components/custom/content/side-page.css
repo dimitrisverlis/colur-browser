@@ -1,0 +1,9 @@
+/* The page of the engine around what an extension shows at the side (webext-panels.xhtml), in the place of its own style.
+ * The name and a cross stand above it already (side-panel.mjs), so the engine's second title bar is not shown. */
+
+@import url("tokens.css");
+@import url("list.css");
+
+sidebar-panel-header {
+  display: none;
+}

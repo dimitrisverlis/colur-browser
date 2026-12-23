@@ -26,6 +26,8 @@ A web browser built from Firefox ESR. Windows first, Mac and Linux later. The ap
 | `patches/` | Our small changes to Firefox's files. Words such as `{{name}}` come from `brand.json`, also in `overlay/` |
 | `obj-quick/`, `obj-release/` | The two builds. Quick: Mozilla's compiled program with our interface, ready in half a minute. Release: compiled here, what people get |
 | `tests/` | Tests that use the real browser like a person |
+| `setup/` | Our own installer and remover for Windows, in C++ (`setup/README.md`) |
+| `server/` | What will run on our server: updates, crash reports, messages |
 
 ## Working on it
 
@@ -37,6 +39,7 @@ node scripts/build.mjs quick              # builds the quick version
 node scripts/build.mjs release            # builds everything (an hour the first time)
 node scripts/build.mjs release screens    # only what is not compiled (a minute)
 node scripts/package.mjs                  # packs the release build: program folder, zip, installer
+node scripts/setup.mjs --pictures         # compiles only the installer and draws all its screens
 node scripts/patch.mjs <name> <file> …    # saves what was changed by hand in engine/ as patches/<name>.patch
 BUILD=quick node --test tests/<name>.test.mjs
 PROGRAM=<path>/colur.exe BUILD=release node --test tests/<name>.test.mjs    # the packed program, as people get it
@@ -59,9 +62,10 @@ The last two lines are for Git Bash. In PowerShell: `$env:BUILD="quick"; node --
 - **A page that cannot be shown** gets `error-page.mjs`. A new name of the engine for a failure needs a line in `error-cases.mjs`, and a new case its words in `error-words.mjs`; `tests/errors.test.mjs` says which are missing.
 - **When a page stops**, Firefox notices it, holds its report and brings it back. `crashes.sys.mjs` wraps a few functions of its `TabCrashHandler`, so that names, places and reports are as our pages say (`crashed*`, `restore*`, `restart*`), and uses some inner names of its tab list, such as `_labelIsInitialTitle`. `tests/recovery.test.mjs` says which of them a new version has changed.
 - **Printing and the questions about files and links** are pages of ours (`print-window.html`, `ask-program.html`, `ask-file.xhtml`) on which Firefox's scripts still work. They find every part by its id or name, so those stay, and what nobody should see is hidden and not removed. The engine's own window for files is replaced by a part of ours (`file-question.sys.mjs`), so `HelperAppDlg.sys.mjs` stays as Firefox made it.
-- **What opens at a field of a page** starts in `fields.mjs`. Firefox finds, fills in and talks to the page; its two lists get lines of ours (`suggestions.mjs`, `drop-down.mjs`). The calendar, the clock and the colours are pages of ours (`calendar.html`, `colours.html`) in panels whose size and place come from `picker-panels.mjs`. `FieldsChild` asks the page about its fields.
+- **What opens at a field of a page** starts in `fields.mjs`. Firefox finds, fills in and talks to the page; its two lists get lines of ours (`suggestions.mjs`, `drop-down.mjs`). The calendar, the clock and the colours are pages of ours (`calendar.html`, `colours.html`) in panels whose size and place come from `picker-panels.mjs`. `FieldsChild` asks the page about its fields. `typed-before.sys.mjs` lets Firefox find what was typed before without accents.
 - **The reader for PDF files** is PDF.js with its own elements in our order. `viewer.html` loads `pdf.css` and, before PDF.js itself, `pdf-words.js` and `pdf-page.js` as plain scripts, because a module of ours is refused there. A new version of PDF.js can bring new sentences and other elements: `tests/pdf.test.mjs` shows whether it still fits.
 - **The reading view** (`reading*.sys.mjs`) takes the place of Firefox's `AboutReader`; Firefox still finds the article.
+- **Films and sounds** (`film.js`, `film.css`) stand in the place of the engine's `videocontrols.js`. The engine still looks for some parts by id and class (named at the top of `film.js`) and puts subtitles above `#controlBar`. The small window (`film-window.xhtml`) is our page around the engine's unchanged `player.js`, so it keeps every id of `player.xhtml`. What a press on the small tile does, also when it comes twice, stands in `video.patch`.
 - **A picture of a page** (`picture*.mjs`) is ours from the keys to the file; the engine only draws it. `PictureChild` stands in every page and knows what moves, what stays at the edges, and what a page takes away when nobody sees it. `tests/picture.test.mjs` measures the files that come out, so run it after each change there.
 - **What the engine wants to say** comes as cards (`notes.mjs`), short messages (`toast.mjs`), questions (`questions.mjs`) or windows over the page (`messages.mjs`). A new kind needs words of ours in `notes.mjs`.
 - **Glass** inside the window only sees the page while a common parent is drawn as one picture (`windows.css`, the rule with `opacity: 0.999`). Lists and panels are windows of Windows, which blurs them itself (`list.css`).

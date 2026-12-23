@@ -39,10 +39,10 @@ const close = () => tell('ClosePopup')
 
 const decade = year => Math.floor(year / 10) * 10
 /** The first of the twelve decades that are shown together. The one of today is the tenth of them, or the last one
- * when the page takes nothing that is still to come. */
+ * when nothing is meant that is still to come. */
 function firstDecade(year) {
   const present = decade(now.getFullYear())
-  const start = present - (rules.takes(dayOf(present + 10, 0, 1), Infinity) ? 90 : 110)
+  const start = present - (field.isBirth || !rules.takes(dayOf(present + 10, 0, 1), Infinity) ? 110 : 90)
   return start + Math.floor((year - start) / 120) * 120
 }
 const span = (from, to) => `${from} – ${to}`
@@ -59,14 +59,17 @@ const canTurn = by => {
   return by < 0 ? rules.takes(-Infinity, start - 1) : rules.takes(end, Infinity)
 }
 
+const daysIn = ({ year, month }) => partsOf(dayOf(year, month + 1, 0)).day
+/** The same day in another month, or its last one. */
+const sameDay = ({ year, month }) => dayOf(year, month, Math.min(partsOf(at).day, daysIn({ year, month })))
+
 function turn(by) {
   if (!canTurn(by)) return
-  const day = partsOf(at).day
   shown = partsOf(PAGES[view].turn(by))
-  // The same day in the other month, or its last one.
-  const last = partsOf(dayOf(shown.year, shown.month + 1, 0)).day
-  at = dayOf(shown.year, shown.month, Math.min(day, last))
+  at = sameDay(shown)
   draw()
+  // Who cannot see the names above the tiles hears them.
+  document.getElementById('said').textContent = card.querySelector('.names').innerText
 }
 
 function open(next) {
@@ -234,8 +237,7 @@ const decades = () => [
 /** One step nearer to the day. */
 function goIn(part, next) {
   shown = { ...shown, ...part }
-  const last = partsOf(dayOf(shown.year, shown.month + 1, 0)).day
-  at = rules.near(dayOf(shown.year, shown.month, Math.min(partsOf(at).day, last)))
+  at = rules.near(sameDay(shown))
   if (next === 'days') shown = partsOf(at)
   open(next)
 }
@@ -292,7 +294,7 @@ function exactly() {
   }
   const button = (picture, name, by) => {
     const next = beside(by)
-    return make('button', { type: 'button', className: 'step', 'aria-label': name, 'data-step': by, disabled: !next, on: { click: () => setTime(...next, `[data-step="${by}"]`) } }, icon(picture))
+    return make('button', { type: 'button', className: 'step', 'aria-label': name, 'data-step': by, disabled: !next, on: { click: () => setTime(...next, `[data-step="${by}"]:not([disabled])`) } }, icon(picture))
   }
   return make('span', { className: 'exactly' }, button('minus', words.minuteBefore, -1), make('output', {}, two(chosen.minute)), button('plus', words.minuteAfter, 1))
 }
@@ -311,10 +313,12 @@ function chooseHour(hour) {
 
 const chooseMinute = minute => setTime(chosen.hour, minute, `[data-minute="${minute}"]`)
 
-/** This moment, or the next one that the field takes. */
+/** This moment, or the next one that the field takes, if that is soon. Whoever has chosen another day does not want it. */
 function thisMoment() {
+  if (isBoth() && hasDay() && chosenDay() !== today) return null
   const day = isBoth() ? today : 0
-  for (let minute = now.getHours() * 60 + now.getMinutes(); minute < 1440; minute++) {
+  const first = now.getHours() * 60 + now.getMinutes()
+  for (let minute = first; minute < Math.min(first + 60, 1440); minute++) {
     const from = day + minute * MINUTE
     if (rules.takes(from, from + MINUTE - 1)) return { ...(isBoth() ? partsOf(today) : {}), hour: Math.floor(minute / 60), minute: minute % 60 }
   }
@@ -337,10 +341,10 @@ function dayInWords(moment, format) {
 
 function timeInWords(isShort) {
   const { hour, minute } = chosen
-  const name = moment => timeName(Math.floor(moment / HOUR), (moment % HOUR) / MINUTE)
+  const name = moment => timeName(Math.floor(moment / HOUR), Math.floor((moment % HOUR) / MINUTE))
   if (hour === undefined && minute === undefined) return [words.asks.clock, isShort ? null : (limits(name) ?? words.orType)]
   if (hour === undefined || minute === undefined) return [`${hour === undefined ? '––' : hourName(hour)}:${minute === undefined ? '––' : two(minute)}`, words.asks.clock]
-  return [timeName(hour, minute), isShort ? partOfDay(hour) : spokenTime(hour, minute)]
+  return [timeName(hour, minute), isShort ? partOfDay(hour, minute) : spokenTime(hour, minute)]
 }
 
 /** The question of this step, until a day is chosen or the mouse is on one. */
@@ -380,7 +384,13 @@ function showHead(pointed = null) {
 
 function nav() {
   if (view === 'clock') return []
-  const arrow = (picture, by, name) => make('button', { type: 'button', className: 'arrow', 'aria-label': name, disabled: !canTurn(by), 'data-turn': by, on: { click: () => (turn(by), focusTile(`[data-turn="${by}"]:not([disabled])`)) } }, icon(picture))
+  const arrow = (picture, by, name) => {
+    const press = () => {
+      turn(by)
+      focusTile(`[data-turn="${by}"]:not([disabled])`)
+    }
+    return make('button', { type: 'button', className: 'arrow', 'aria-label': name, disabled: !canTurn(by), 'data-turn': by, on: { click: press } }, icon(picture))
+  }
   const name = (id, label, next) => make('button', { type: 'button', id, className: 'name', on: { click: () => open(next) } }, label, icon('chevron-down'))
   const [first, last] = view === 'days' ? [words.monthBefore, words.monthAfter] : [words.before, words.after]
   const { year, month } = shown
@@ -390,14 +400,19 @@ function nav() {
     years: () => [name('year', span(decade(year), decade(year) + 9), 'decades')],
     decades: () => [make('span', { className: 'name' }, span(firstDecade(year), firstDecade(year) + 119))],
   }
-  return [make('nav', {}, arrow('chevron-left', -1, first), make('span', { className: 'names', 'aria-live': 'polite' }, ...names[view]()), arrow('chevron-right', 1, last))]
+  return [make('nav', {}, arrow('chevron-left', -1, first), make('span', { className: 'names' }, ...names[view]()), arrow('chevron-right', 1, last))]
 }
 
 /* ---- Under them: the shortest way to what most people want */
 
+/** Whoever began with the time still has to say which day. */
+const isDayMissing = () => isBoth() && !hasDay()
+const finish = () => (isDayMissing() ? open('days') : close())
+
 function foot() {
   const button = (label, press, className = '') => make('button', { type: 'button', className: `button ${className}`, on: { click: press } }, label)
   const isEmpty = Object.values(chosen).every(part => part === undefined)
+  const hasTime = chosen.hour !== undefined && chosen.minute !== undefined
   const moment = view === 'clock' ? thisMoment() : null
   return make(
     'footer',
@@ -407,7 +422,7 @@ function foot() {
     moment ? button(words.now, () => ((chosen = { ...chosen, ...moment }), setTime(moment.hour, moment.minute, '.primary'))) : null,
     make('span', { className: 'space' }),
     isEmpty ? null : button(words.clear, () => tell('ClosePopup', true)),
-    view === 'clock' ? button(words.done, close, 'primary') : null,
+    view === 'clock' && hasTime ? button(isDayMissing() ? words.asks.days : words.done, finish, 'primary') : null,
   )
 }
 
@@ -425,7 +440,9 @@ function draw() {
 let { byKeyboard } = panel
 window.addEventListener('keydown', () => (byKeyboard = true), true)
 window.addEventListener('mousedown', () => (byKeyboard = false), true)
-const focusTile = (which = '#view [tabindex="0"]') => card.querySelector(which)?.focus({ focusVisible: byKeyboard })
+const TILE = '#view [tabindex="0"]'
+/** What was pressed is drawn anew. When it cannot be pressed any more the keyboard goes on among the tiles. */
+const focusTile = (which = TILE) => (card.querySelector(which) ?? card.querySelector(TILE))?.focus({ focusVisible: byKeyboard })
 
 /* ---- The mouse: the day under it is named above, as soon as it really moves */
 
@@ -487,8 +504,7 @@ function type(digit) {
   if (view === 'clock') {
     typeTime()
   } else if (view === 'days') {
-    const last = partsOf(dayOf(shown.year, shown.month + 1, 0)).day
-    if (number > last) typed = digit
+    if (number > daysIn(shown)) typed = digit
     if (Number(typed) > 0) goTo(dayOf(shown.year, shown.month, Number(typed)))
     if (typed.length === 2) typed = ''
   } else if (typed.length === 4) {
@@ -551,11 +567,14 @@ window.addEventListener('keydown', event => {
   } else if (key.startsWith('Arrow')) {
     event.preventDefault()
     beside(target, key)?.focus()
+  } else if (key === 'Home' || key === 'End') {
+    event.preventDefault()
+    ;[...target.parentNode.children].filter(one => !one.ariaDisabled).at(key === 'Home' ? 0 : -1)?.focus()
   } else if (key === 'Enter' && target.dataset.minute) {
     // The last question is answered. With the mouse there may still be a minute to add.
     event.preventDefault()
     chooseMinute(Number(target.dataset.minute))
-    if (chosen.hour !== undefined) close()
+    if (chosen.hour !== undefined) finish()
   }
 })
 

@@ -4,6 +4,9 @@ import { answerCookieQuestions } from './cookie-answers.sys.mjs'
 import { handleCrashes } from './crashes.sys.mjs'
 import { askAboutFiles } from './file-question.sys.mjs'
 
+const lazy = {}
+ChromeUtils.defineESModuleGetters(lazy, { TabStateFlusher: 'resource:///modules/sessionstore/TabStateFlusher.sys.mjs' })
+
 const GREEK = /^el\b/
 
 /** Many computers in Greece run Windows in English. Whoever lives with Greek dates and numbers most
@@ -13,6 +16,14 @@ function chooseLanguage() {
   if (Services.prefs.prefHasUserValue('intl.locale.requested')) return
   const { regionalPrefsLocales, systemLocales } = Cc['@mozilla.org/intl/ospreferences;1'].getService(Ci.mozIOSPreferences)
   if ([...systemLocales, ...regionalPrefsLocales].some(name => GREEK.test(name))) Services.locale.requestedLocales = ['el', 'en-US']
+}
+
+/** What is open, and what somebody writes in it, is noted every fifteen seconds. Windows does not wait when it shuts down,
+ * but it asks first, and so does our installer. That is the moment to note the last seconds too. */
+function noteEverythingBeforeLeaving() {
+  Services.obs.addObserver(() => {
+    for (const window of Services.wm.getEnumerator('navigator:browser')) lazy.TabStateFlusher.flushWindow(window)
+  }, 'quit-application-requested')
 }
 
 const ASKED_ABOUT_MAIL = 'custom.mail.asked'
@@ -34,6 +45,7 @@ export const Start = {
     answerCookieQuestions()
     handleCrashes()
     askAboutFiles()
+    noteEverythingBeforeLeaving()
 
     ChromeUtils.registerWindowActor('CustomPage', {
       child: { esModuleURI: 'resource://custom/actors/PageChild.sys.mjs' },

@@ -2,12 +2,14 @@
  * The engine decides when this comes, how long it stays and which name it has. That protects people from pages that
  * pretend to be something else, so all of it stays as it is. Ours are the words and the look. */
 
-import { iconTile, make } from './make.mjs'
+import { icon, iconTile, make } from './make.mjs'
+import { safety } from './page-bar.mjs'
 import { language } from './texts.mjs'
 
 const WORDS = {
   el: {
     exit: 'Έξοδος',
+    unsafe: 'Η σύνδεση δεν είναι ασφαλής.',
     'fullscreen-warning': {
       picture: 'maximize',
       page: ['Η σελίδα ', ' γέμισε όλη την οθόνη'],
@@ -24,6 +26,7 @@ const WORDS = {
   },
   en: {
     exit: 'Leave',
+    unsafe: 'The connection is not safe.',
     'fullscreen-warning': {
       picture: 'maximize',
       page: ['The page ', ' fills the whole screen'],
@@ -49,6 +52,9 @@ function nameIn(notice) {
   return sentence.hidden ? null : document.l10n.getAttributes(sentence).args?.domain
 }
 
+/** The name in its own letters, with the sign that our bar has for it when the connection is not safe. */
+const named = name => [safety() === 'unsafe' && make('span', { className: 'notice-unsafe', role: 'img', 'aria-label': text.unsafe }, icon('triangle-alert')), make('strong', {}, name)].filter(Boolean)
+
 function say(notice, isLocked) {
   const { picture, page, nameless, wayOut, wayOutLocked } = text[notice.id]
   const name = nameIn(notice)
@@ -57,7 +63,7 @@ function say(notice, isLocked) {
     make(
       'div',
       { className: 'notice-words', role: 'alert' },
-      make('span', {}, ...(name ? [page[0], make('strong', {}, name), page[1]] : [nameless])),
+      make('span', {}, ...(name ? [page[0], ...named(name), page[1]] : [nameless])),
       make('small', {}, isLocked ? wayOutLocked : wayOut, ' ', make('kbd', {}, ESCAPE)),
     ),
   ]

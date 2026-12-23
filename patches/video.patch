@@ -1,5 +1,5 @@
 diff --git a/toolkit/actors/PictureInPictureChild.sys.mjs b/toolkit/actors/PictureInPictureChild.sys.mjs
-index eb31b10af9..fdef803499 100644
+index eb31b10af9..bc54e576c6 100644
 --- a/toolkit/actors/PictureInPictureChild.sys.mjs
 +++ b/toolkit/actors/PictureInPictureChild.sys.mjs
 @@ -80,8 +80,8 @@ const TEXT_TRACK_FONT_SIZE =
@@ -13,28 +13,38 @@ index eb31b10af9..fdef803499 100644
  
  // The ToggleChild does not want to capture events from the PiP
  // windows themselves. This set contains all currently open PiP
-@@ -549,6 +549,20 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+@@ -549,6 +549,30 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
        return;
      }
  
-+    // While a video is away, film.js shows a button that brings it back. The
-+    // page hears nothing of the press.
-+    if (/^(click|(mouse|pointer)(down|up))$/.test(event.type)) {
-+      let button = event.originalTarget;
-+      let video =
-+        button.matches?.(".pip-wrapper") && button.containingShadowRoot?.host;
-+      if (video?.isCloningElementVisually) {
++    // A press on a button of film.js that opens the small window, or brings the
++    // video back. The page hears nothing of it, and nothing of a second press
++    // right after it: many people press everything twice.
++    if (/^(click|touchstart|(mouse|pointer)(down|up))$/.test(event.type)) {
++      let { originalTarget, timeStamp, type } = event;
++      let root = originalTarget.containingShadowRoot;
++      let isOurs = root?.isUAWidget() && originalTarget.matches(".pip-wrapper");
++      let isSecond = timeStamp < this.deafUntil;
++      // Here the right button clicks, too.
++      let isClick = type == "click" && event.button == 0 && !event.ctrlKey;
++      if (isClick && (isOurs || this.docState.isClickingToggle)) {
++        this.deafUntil = timeStamp + 700;
++      }
++      if (isOurs || isSecond) {
 +        event.stopImmediatePropagation();
-+        if (event.type == "click") {
-+          this.startPictureInPicture(event, video);
++        if (isSecond && type == "mousedown") {
++          event.preventClickEvent();
++        } else if (isClick && !isSecond) {
++          this.startPictureInPicture(event, root.host);
 +        }
 +        return;
 +      }
 +    }
++
      switch (event.type) {
        case "touchstart": {
          // Even if this is a touch event, there may be subsequent click events.
-@@ -1139,7 +1153,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+@@ -1139,7 +1163,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
        "MozTogglePictureInPicture",
        {
          bubbles: true,
@@ -43,7 +53,7 @@ index eb31b10af9..fdef803499 100644
        }
      );
      this.contentWindow.windowUtils.dispatchEventToChromeOnly(video, pipEvent);
-@@ -1283,7 +1297,8 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+@@ -1283,7 +1307,8 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
        // Check for hovering over the video controls or so too, not only
        // directly over the video.
        for (let el = element; el; el = el.containingShadowRoot?.host) {
@@ -53,7 +63,7 @@ index eb31b10af9..fdef803499 100644
            lazy.logConsole.debug("Found supported element");
            this.onMouseOverVideo(el, event);
            return;
-@@ -1531,7 +1546,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+@@ -1531,7 +1556,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
      state.weakOverVideo = null;
  
      if (!this.toggleTesting) {
@@ -62,7 +72,7 @@ index eb31b10af9..fdef803499 100644
        state.mousemoveDeferredTask.disarm();
      }
  
-@@ -1591,7 +1606,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+@@ -1591,7 +1616,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
     */
    checkContextMenu(event) {
      let video = this.getWeakOverVideo();
@@ -71,21 +81,3 @@ index eb31b10af9..fdef803499 100644
        return;
      }
  
-@@ -1806,15 +1821,12 @@ export class PictureInPictureChild extends JSWindowActorChild {
-       isScrubberShowing,
-     } = data;
-     let textTracks = this.document.getElementById("texttracks");
--    const originatingWindow = this.getWeakVideo().documentGlobal;
--    const isReducedMotionEnabled = originatingWindow.matchMedia(
--      "(prefers-reduced-motion: reduce)"
--    ).matches;
-     const textTracksFontScale = this.document
-       .querySelector(":root")
-       .style.getPropertyValue("--font-scale");
- 
--    if (isFullscreen || isReducedMotionEnabled) {
-+    // Whoever wants less motion: film-subtitles.css then keeps them in one place.
-+    if (isFullscreen) {
-       textTracks.removeAttribute("overlap-video-controls");
-       return;
-     }

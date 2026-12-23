@@ -18,6 +18,7 @@ Only things that were run and seen are marked as working. "Quick" is the build w
 | Reading aloud in Greek | quick | 2026-12-23: Microsoft Stefanos speaks to the end. Checked by its events, not by ear. |
 | Translating a page into Greek | quick, full | 2026-12-23: on this computer, one second for a short page |
 | Cookie questions | quick | 2026-12-23: 37 of the 40 known sites that asked got a "no". Not: e-food.gr (its button does nothing), e-shop.gr (asks again after loading), bbc.com (has no "no") |
+| Installing, installing again while it is open, and removing | packed | 2026-12-24: for one person, without an administrator, into a folder with Greek letters (`tests/setup.test.mjs`). Not tried: for everyone, and on a Windows without anything of ours |
 | A crash report reaches a receiver on this computer | packed | 2026-12-23: only the fields of `OurReportFields.txt` arrive, no address, no folder, no memory file (`tests/crash.test.mjs`) |
 | Our signed update goes in, a stranger's is refused | packed | 2026-12-23: from our own server, fetched in parts by Windows (`tests/update.test.mjs`) |
 | It talks only with those that it needs | packed | 2026-12-23: nine names in the first minute, all of them explained in `tests/quiet.test.mjs` |
@@ -32,7 +33,7 @@ Look at the originals after every new Firefox version.
 | Bars that say something about a page | `notes.mjs` | `toolkit/content/widgets/notificationbox.js` and its callers |
 | Questions of pages | `questions.mjs`, `questions.css` | `toolkit/modules/PopupNotifications.sys.mjs`, `browser/base/content/popup-notifications.inc.xhtml` |
 | Messages of pages | `messages.mjs`, `messages.css` | `toolkit/components/prompts/`, `toolkit/modules/SubDialog.sys.mjs` |
-| Extensions | `addons*.mjs`, `extension-notices.sys.mjs` | `browser/base/content/browser-addons.js`, `browser/components/extensions/ExtensionControlledPopup.sys.mjs` |
+| Extensions | `addons*.mjs`, `extension-notices.sys.mjs`, `side-panel.mjs`, `side-page.css` | `browser/base/content/browser-addons.js`, `browser/components/extensions/ExtensionControlledPopup.sys.mjs`, `browser/base/content/webext-panels.*` |
 | New version | `updates.mjs` | `browser/components/customizableui/content/panelUI.js`, `toolkit/mozapps/update/UpdateListener.sys.mjs` |
 | Translating a page | `translate-page.mjs` | `browser/components/translations/content/fullPageTranslationsPanel.js` |
 | Taking a picture of a page | `picture*.mjs`, `picture.css`, `actors/Picture*.sys.mjs` | `browser/components/screenshots/` |
@@ -46,6 +47,7 @@ Look at the originals after every new Firefox version.
 | Emptying a private window | `forget-private.mjs` | `browser/components/privatebrowsing/ResetPBMPanel.sys.mjs` |
 | Sharing the screen | `sharing.css` | `browser/themes/shared/webRTC-indicator.css`, `browser/base/content/webrtcIndicator.*` |
 | Answers to cookie questions | `cookie-answers.sys.mjs`, `patches/cookies.patch` | `toolkit/components/cookiebanners/` |
+| Installing, removing, and what Windows knows about the browser | `setup/`, `system.mjs`, `patches/installer.patch` | `browser/installer/windows/nsis/`, `toolkit/mozapps/installer/windows/nsis/`, `browser/components/shell/` |
 | After the whole browser fell over | `report.mjs`, `patches/crash-privacy.patch` | `toolkit/crashreporter/client/app/` |
 
 What still has Firefox's own styles is listed in `leftovers.css`: a few rare panels (signing in with an account of another site, filling in addresses).

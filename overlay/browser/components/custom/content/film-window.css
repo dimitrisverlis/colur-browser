@@ -65,7 +65,7 @@ body {
 
   /* The drawing engine keeps the film in a layer of its own, where a blur cannot reach it. These two lines make it
    * draw the film and the glass as one picture, but only while there is glass (as in windows.css). */
-  &:has(#controls:is(:is(:hover, [keying], [showing]):not([resting]), [donthide])) {
+  &:has(#controls:is(:hover, [showing]):not([resting]), #controls:not([resting]) :focus-visible, #controls[donthide]) {
     opacity: 0.999;
     will-change: opacity;
   }
@@ -110,7 +110,7 @@ body {
   body:fullscreen & {
     -moz-window-dragging: no-drag;
 
-    &:not(:is(:hover, [keying], [showing]):not([resting]), [donthide]) {
+    &:not(:is(:hover, :has(:focus-visible), [showing]):not([resting]), [donthide]) {
       cursor: none;
     }
   }
@@ -126,7 +126,7 @@ body {
   pointer-events: none;
   transition: opacity 160ms;
 
-  #controls:is(:is(:hover, [keying], [showing]):not([resting]), [donthide]) & {
+  #controls:is(:is(:hover, :has(:focus-visible), [showing]):not([resting]), [donthide]) & {
     opacity: 1;
     pointer-events: auto;
   }
@@ -225,10 +225,11 @@ button > span {
   }
 }
 
-/* ---- The one round button, and ten seconds to either side */
+/* ---- The one round button, and ten seconds to either side. They stand in the middle of what the bar leaves free,
+ * and so there is room for subtitles in between. */
 .middle {
   position: absolute;
-  inset: 0;
+  inset: 0 0 calc(var(--button) + 26px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -267,7 +268,7 @@ button > span {
     opacity: 1;
     pointer-events: auto;
   }
-  /* Large subtitles need its place. */
+  /* Large subtitles reach up to it. */
   @media (height < 600px) {
     body:has(#closed-caption:enabled):has(#subtitles-toggle:checked):has(#large:checked) #controls[resting]:not(.playing, [donthide]) & {
       opacity: 0;
@@ -351,6 +352,10 @@ button > span {
   height: 100%;
   border-radius: 6px;
 
+  &:focus-visible {
+    outline-offset: 1px;
+  }
+
   &::-moz-range-track,
   &::-moz-range-progress {
     height: 4px;
@@ -413,10 +418,13 @@ button > span {
     display: none;
   }
   &[aria-expanded="true"] {
-    outline: 1px solid var(--look-chosen-edge);
-    outline-offset: -1px;
     background-color: color-mix(in oklab, #3679fe 28%, transparent);
     color: var(--look-chosen-ink);
+
+    &:not(:focus-visible) {
+      outline: 1px solid var(--look-chosen-edge);
+      outline-offset: -1px;
+    }
   }
 }
 
@@ -579,6 +587,9 @@ button > span {
   #controls-bottom {
     display: none;
   }
+  .middle {
+    bottom: 0;
+  }
 }
 @media (width < 230px) {
   #audio,
@@ -586,7 +597,7 @@ button > span {
     display: none;
   }
 }
-@media (width < 190px) {
+@media (width < 190px) or (height < 140px) {
   #seekBackward,
   #seekForward {
     display: none;
@@ -601,6 +612,7 @@ body:fullscreen {
   font-size: 15px;
 
   .middle {
+    bottom: calc(var(--button) + 34px);
     gap: 28px;
   }
   #playpause {

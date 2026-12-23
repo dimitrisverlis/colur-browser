@@ -7,6 +7,11 @@
   margin-block: calc(4px - var(--panel-box-shadow-margin));
 }
 
+/* Weaker than the rule for glass, whose corners come from Windows. */
+:root :where(#PopupAutoComplete, #ContentSelectDropdownPopup, #DateTimePickerPanel, #ColorPickerPanel, #invalid-form-popup) {
+  --panel-border-radius: 14px;
+}
+
 /* ---- The calendar, the clock and the colours are pages of their own (picker-panels.mjs). */
 :is(#DateTimePickerPanel, #ColorPickerPanel) {
   --panel-padding: 0;
@@ -172,10 +177,17 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
-  font-weight: 500;
+  /* A name in Arabic letters is read from the right, but stands where the others do. */
+  unicode-bidi: plaintext;
+  text-align: match-parent;
 
+  /* The letters that were typed stand out from those that follow. */
   > b {
     font-weight: 700;
+  }
+
+  :is(.icon-tile, .field-card, .glass-icon) + .field-words > &:not(:has(> b)) {
+    font-weight: 500;
   }
 
   .field-row[note] & {
@@ -199,6 +211,11 @@
   border-radius: 4px;
   object-fit: contain;
   background: #fff;
+
+  /* The way to all of them stands under a card, and its words under those of the cards. */
+  .field-row:has(> &) ~ .field-row > .glass-icon:first-child {
+    width: 36px;
+  }
 }
 
 :root[easy] #PopupAutoComplete {
@@ -210,6 +227,10 @@
   > richlistbox {
     max-height: 400px;
     font-size: 17px;
+
+    &:has(> [data-group="more"]) {
+      max-height: 570px;
+    }
   }
 
   .field-heading,
@@ -337,6 +358,7 @@
     }
 
     > menuitem[disabled] {
+      color: inherit;
       opacity: 0.5;
     }
   }
@@ -383,6 +405,10 @@
   }
 
   /* Letters go here from the beginning, nobody has to press it first. */
+  &:not([customoptionstyling="true"])::part(find) {
+    border-color: var(--look-accent);
+  }
+
   &::part(find-words)::before,
   &::part(find-typed)::after {
     content: "";
@@ -400,8 +426,8 @@
   }
 
   &::part(find-nothing) {
-    position: absolute;
-    inset: 58px 18px auto;
+    flex: none;
+    padding: 8px 12px;
     font-size: 14.5px;
     opacity: 0.7;
   }
@@ -435,6 +461,10 @@
 
   &::part(find) {
     height: 44px;
+    font-size: 17px;
+  }
+
+  &::part(find-nothing) {
     font-size: 17px;
   }
 }

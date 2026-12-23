@@ -467,6 +467,17 @@ test('the pages of the last time', { timeout: 120_000 }, async t => {
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await wrong(browser), []))
 })
 
+test('the last seconds are noted before Windows ends the browser', { timeout: 60_000 }, async t => {
+  const browser = await trial(t, { settings: EVEN, pages: { '/form': '<!doctype html><title>Page form</title><input id="note">' } })
+  await browser.goto(`${browser.web.url}form`)
+  await browser.page("document.querySelector('#note').value = 'half a letter'; document.querySelector('#note').dispatchEvent(new Event('input', { bubbles: true }))")
+  const noted = () => browser.chrome('return SessionStore.getBrowserState().includes("half a letter")')
+  assert.equal(await noted(), false, 'it is noted later')
+  // The engine tells this when Windows asks whether it may end the browser.
+  await browser.chrome("Services.obs.notifyObservers(Cc['@mozilla.org/supports-PRBool;1'].createInstance(Ci.nsISupportsPRBool), 'quit-application-requested', 'os-restart'); await new Promise(resolve => setTimeout(resolve, 600))")
+  assert.equal(await noted(), true)
+})
+
 test('after a reset the guide waits until the pages are back', { timeout: 60_000 }, async t => {
   const entry = { url: 'about:welcomeback', triggeringPrincipal_base64: '{"3":{}}' }
   const last = { windows: [{ tabs: [{ entries: [{ url: 'https://example.com/', title: 'Example' }] }], selected: 1 }] }

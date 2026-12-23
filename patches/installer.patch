@@ -1,0 +1,33 @@
+diff --git a/browser/Makefile.in b/browser/Makefile.in
+index 364f590f51..fe33f53979 100644
+--- a/browser/Makefile.in
++++ b/browser/Makefile.in
+@@ -6,11 +6,8 @@ include $(topsrcdir)/config/rules.mk
+ 
+ ifdef MAKENSISU
+ 
+-# For Windows build the uninstaller during the application build since the
+-# uninstaller is included with the application for mar file generation.
+-libs::
+-	$(MAKE) -C installer/windows uninstaller
+ ifdef ENABLE_TESTS
++libs::
+ 	$(MAKE) -C installer/windows install_deps
+ endif #ENABLE_TESTS
+ 
+diff --git a/toolkit/mozapps/installer/packager.mk b/toolkit/mozapps/installer/packager.mk
+index 2322886ca5..482e56838e 100644
+--- a/toolkit/mozapps/installer/packager.mk
++++ b/toolkit/mozapps/installer/packager.mk
+@@ -136,11 +136,6 @@ make-package-internal: prepare-package make-sourcestamp-file
+ 
+ make-package: FORCE
+ 	$(MAKE) make-package-internal
+-ifeq (WINNT,$(OS_ARCH))
+-ifeq ($(MOZ_PKG_FORMAT),ZIP)
+-	$(MAKE) -C windows ZIP_IN='$(ABS_DIST)/$(PACKAGE)' installer
+-endif
+-endif
+ ifdef MOZ_AUTOMATION
+ 	cp $(DEPTH)/mozinfo.json $(MOZ_MOZINFO_FILE)
+ 	$(PYTHON3) $(MOZILLA_DIR)/toolkit/mozapps/installer/informulate.py \

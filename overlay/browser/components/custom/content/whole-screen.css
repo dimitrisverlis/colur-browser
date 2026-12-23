@@ -28,8 +28,14 @@
   &[onscreen] {
     translate: 0 28px;
   }
+  /* Without the whole screen our bar is there. It lies over it, where no page can put anything. */
+  &#pointerlock-warning[onscreen],
   &[ontop] {
     translate: 0 8px;
+  }
+  /* On a Mac the menu of the system comes down there. */
+  :root[macOSNativeFullscreen] &[ontop] {
+    translate: 0 80px;
   }
   @starting-style {
     translate: 0 calc(-100% - 12px);
@@ -68,6 +74,14 @@
 
   strong {
     font-weight: 700;
+    /* A name in Arabic or Hebrew letters does not turn the sentence around. */
+    unicode-bidi: isolate;
+  }
+  .notice-unsafe > .glass-icon {
+    display: inline-block;
+    margin-inline-end: 0.3em;
+    vertical-align: -0.12em;
+    color: var(--tone-red);
   }
   small {
     font-size: 0.88em;

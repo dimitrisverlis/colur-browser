@@ -90,6 +90,11 @@ footer {
   height: 2.25rem;
   margin-top: 0.625rem;
 
+  /* Without any button the tiles have its place too. */
+  &:not(:has(button)) {
+    display: none;
+  }
+
   > .space {
     flex: 1;
   }

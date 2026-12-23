@@ -45,6 +45,10 @@ The engine is Firefox's, and we say so. The interface is ours: whoever knows Fir
 
 `:root[easy]`: letters and buttons about a fifth larger, words beside the pictures, more air. Nothing is taken away and nothing moves to another place.
 
+## Before and after the browser itself
+
+The installer is one small window with our picture, one sentence and one button; the button becomes the bar that shows how far it is, and meanwhile the window says what the browser can do. It opens the browser and is gone. Removing it asks one question, and says plainly what stays. Both follow the same colours, letters and words as everything else (`setup/`).
+
 ## Before something counts as done
 
 Look at it in light and dark, Greek and English, normal and Easy mode, in a wide and in a narrow window (420px), with a very long name in it, and with nothing in it. Use it with the keyboard alone: everything can be reached, the blue line shows where one is, Escape closes, Enter does the main thing. Screen readers hear a name for every button. In private windows it is dark.

@@ -50,3 +50,16 @@ index a3cabd5064..f619bdb3ac 100644
          binary=overrides.get("WIN32_MODULE_ORIGINAL_FILENAME", binary),
          productname=overrides.get("WIN32_MODULE_PRODUCTNAME", display_name),
          buildid=buildid,
+diff --git a/browser/components/shell/WindowsDefaultBrowser.cpp b/browser/components/shell/WindowsDefaultBrowser.cpp
+index cb6b3c899b..79ec195516 100644
+--- a/browser/components/shell/WindowsDefaultBrowser.cpp
++++ b/browser/components/shell/WindowsDefaultBrowser.cpp
+@@ -25,7 +25,7 @@
+ #include <wchar.h>
+ #include <windows.h>
+ 
+-#define APP_REG_NAME_BASE L"Firefox-"
++#define APP_REG_NAME_BASE L"{{name}}-"
+ 
+ static bool IsWindowsLogonConnected() {
+   WCHAR userName[UNLEN + 1];

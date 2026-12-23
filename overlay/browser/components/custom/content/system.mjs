@@ -36,16 +36,15 @@ export async function opensLinks() {
   }
 }
 
-/** Windows lets only the person choose, in its own settings. */
+/** Windows lets only the person choose, in its own settings. Since Windows 11 they open right at this browser, and one
+ * press is enough. */
 export function chooseBrowser() {
-  if (!isWindows) {
-    lazy.ShellService.setDefaultBrowser(false)
-    return
-  }
-  Cc['@mozilla.org/uriloader/external-protocol-service;1']
-    .getService(Ci.nsIExternalProtocolService)
-    .loadURI(Services.io.newURI('ms-settings:defaultapps'), Services.scriptSecurityManager.getSystemPrincipal())
+  if (isWindows) Cc['@mozilla.org/browser/shell-service;1'].getService(Ci.nsIWindowsShellService).launchModernSettingsDialogDefaultApps()
+  else lazy.ShellService.setDefaultBrowser(false)
 }
+
+/** Whether there is one button for it there. Before, one has to look for the browser in a list. */
+export const isOnePress = isWindows && Number(Services.sysinfo.getProperty('build')) >= 22000
 
 const ICON = `${brand}.lnk`
 

@@ -1,5 +1,6 @@
-/* The list of a drop-down in a page. Firefox fills it and tells the page what was chosen. From us comes the finding:
- * in a long list letters that are typed stand above it, and only what fits them is left. */
+/* The list of a drop-down in a page. Firefox fills it and tells the page what was chosen. From us comes the finding,
+ * whatever the accents: in a long list letters that are typed stand above it, and only what fits them is left. In a
+ * short one they lead to the entry. */
 
 import { fitTo } from './at-field.mjs'
 import { make } from './make.mjs'
@@ -10,8 +11,8 @@ const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, { SelectParentHelper: 'resource://gre/actors/SelectParent.sys.mjs' })
 
 const WORDS = {
-  el: { find: 'Γράψτε για να βρείτε', nothing: 'Δεν βρέθηκε τίποτα' },
-  en: { find: 'Type to find', nothing: 'Nothing found' },
+  el: { find: 'Γράψτε για να βρείτε', nothing: 'Δεν βρέθηκε τίποτα', empty: 'Η λίστα είναι άδεια' },
+  en: { find: 'Type to find', nothing: 'Nothing found', empty: 'The list is empty' },
 }
 const words = WORDS[language]
 
@@ -22,11 +23,26 @@ const smallest = () => (document.documentElement.hasAttribute('easy') ? 17 : 14.
 /** A longer text goes on in a second line. */
 const LONG = 64
 
-/** What the engine paints a drop-down with when the page says nothing, light and dark. */
-const PLAIN = ['rgb(233, 233, 237)', 'rgb(43, 42, 51)']
+/** With this the engine paints a drop-down on a dark page that says nothing. */
+const DARK = 'rgb(43, 42, 51)'
+
+const lightOf = ({ r, g, b }) => InspectorUtils.relativeLuminance(r / 255, g / 255, b / 255)
+
+/** White, a very light grey, and what lets the page through: with these a page does not say that its list looks special. */
+function saysNothing(colour) {
+  const { r, g, b, a } = InspectorUtils.colorToRGBA(colour)
+  return colour === DARK || a < 0.9 || (Math.max(r, g, b) - Math.min(r, g, b) < 12 && lightOf({ r, g, b }) > 0.8)
+}
+
+/** Whether letters of this colour can hardly be told from a light or a dark list. */
+function isLost(colour, isDark) {
+  const light = lightOf(InspectorUtils.colorToRGBA(colour))
+  return isDark ? light < 0.07 : light > 0.45
+}
 
 /** Firefox writes the letters and colours of the page into a style sheet of the list. The letters keep their size,
- * unless that is too small. When all entries have one and the same colour behind them, it is that of the list. */
+ * unless that is too small. A drop-down without a colour of its own gets our list, a dark one when its letters are
+ * light. When all entries have one and the same colour behind them, it is that of the list. */
 function readable(list) {
   const { sheet } = list.parentNode.querySelector('#ContentSelectDropdownStylesheet')
   const rules = [...sheet.cssRules].filter(({ style }) => style)
@@ -34,9 +50,22 @@ function readable(list) {
     if (style.fontSize) style.fontSize = `${Math.max(parseFloat(style.fontSize), smallest())}px`
   }
 
-  if (list.hasAttribute('customoptionstyling')) return
+  const [behind] = /rgba?\([^)]*\)/.exec(list.style.getPropertyValue('--content-select-background-image')) ?? []
+  if (behind) {
+    if (!saysNothing(behind)) return
+    list.style.colorScheme = isLost(list.style.getPropertyValue('--panel-text-color'), false) ? 'dark' : 'light'
+    list.removeAttribute('customoptionstyling')
+    list.style.removeProperty('--content-select-background-image')
+    // It would also take away the blue letters of what is chosen.
+    for (const { style } of rules) if (style.color === 'inherit') style.color = ''
+  }
+
   const painted = rules.filter(({ style }) => style.backgroundColor)
-  for (const { style } of painted) if (PLAIN.includes(style.backgroundColor)) style.backgroundColor = ''
+  for (const { style } of painted) {
+    if (!saysNothing(style.backgroundColor)) continue
+    style.backgroundColor = ''
+    if (isLost(style.color, list.style.colorScheme === 'dark')) style.color = ''
+  }
   const colours = new Set(painted.map(({ style }) => style.backgroundColor).filter(Boolean))
   const lines = [...list.children].filter(line => line.localName === 'menuitem')
   const isOnAll = lines.every(line => painted.some(rule => line.matches(rule.selectorText.replace(/:not\(.*$/, ''))))
@@ -93,10 +122,12 @@ function finderOf(list) {
     list.parentNode.activeChild = typed ? first : list.parentNode.selectedItem
   }
 
-  /** The list stays as large as it was. Otherwise it would jump with every letter. */
+  /** It gets shorter with what is left, but never narrower. Above its field it stays as high as it was, because the
+   * letters would move with its upper edge. */
   function keepSize() {
     const { width, height } = box.scrollbox.getBoundingClientRect()
-    Object.assign(box.scrollbox.style, { minWidth: `${width}px`, minHeight: `${height}px` })
+    const isAbove = list.getOuterScreenRect().top < lazy.SelectParentHelper._selectRect.top
+    Object.assign(box.scrollbox.style, { minWidth: `${width}px`, minHeight: isAbove ? `${height}px` : '' })
   }
 
   function change(next) {
@@ -105,10 +136,27 @@ function finderOf(list) {
     show()
   }
 
+  /** A short list has no line for letters. There they lead to the next entry that begins with them. The engine does that
+   * too, but for it «κερκ» does not begin «Κέρκυρα». */
+  let quick = { letters: '', at: 0 }
+  function jump(letter) {
+    const isGoingOn = Date.now() - quick.at < 1000
+    if (letter === ' ' && !isGoingOn) return false
+    quick = { letters: isGoingOn ? quick.letters + letter : letter, at: Date.now() }
+    const lines = [...list.children].filter(line => line.localName === 'menuitem' && !line.hidden && !line.hasAttribute('disabled'))
+    // The same letter again leads to the next one.
+    const isSame = new Set(quick.letters).size === 1
+    const from = Math.max(lines.indexOf(list.parentNode.activeChild) + (isSame ? 1 : 0), 0)
+    const next = [...lines.slice(from), ...lines.slice(0, from)].find(line => begins(isSame ? letter : quick.letters, line.getAttribute('label')))
+    if (next) list.parentNode.activeChild = next
+    return true
+  }
+
   return {
     /** Whether the key was a letter for us. All others do what they always do in a list. */
     letter(letter) {
-      if (line.style.display === 'none' || (letter === ' ' && !typed)) return false
+      if (line.style.display === 'none') return jump(letter)
+      if (letter === ' ' && !typed) return false
       change(typed + letter)
       return true
     },
@@ -125,7 +173,8 @@ function finderOf(list) {
       Object.assign(box.scrollbox.style, { minWidth: '', minHeight: '' })
       const count = [...list.children].filter(line => line.localName === 'menuitem' && !line.hidden).length
       showPart(line, count > SEEN)
-      showPart(nothing, false)
+      showPart(nothing, !count)
+      nothing.textContent = count ? words.nothing : words.empty
       typedPart.textContent = words.find
       typedPart.part.remove('find-typed')
     },

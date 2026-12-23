@@ -1,10 +1,14 @@
 // Packs what `build.mjs release` made into the program that people get: one folder without anything of
 // the build in it, a zip of it, and the installer. Both languages are inside.
 // Usage: node scripts/package.mjs
-import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
+import { brand } from './lib/brand.mjs'
 import { runtimeFiles } from './lib/windows-tools.mjs'
 import { moz, root } from './moz.mjs'
+import { compileSetup, packInstaller } from './setup.mjs'
+
+const windows = process.platform === 'win32'
 
 const dist = path.join(root, 'obj-release', 'dist')
 if (!existsSync(path.join(dist, 'bin'))) {
@@ -12,7 +16,13 @@ if (!existsSync(path.join(dist, 'bin'))) {
   process.exit(2)
 }
 
-if (process.platform === 'win32') for (const file of runtimeFiles()) copyFileSync(file, path.join(dist, 'bin', path.basename(file)))
+for (const name of readdirSync(dist).filter(name => /\.(zip|exe)$/.test(name))) rmSync(path.join(dist, name))
+if (windows) {
+  for (const file of runtimeFiles()) copyFileSync(file, path.join(dist, 'bin', path.basename(file)))
+  // Our own program for installing and removing. The updater looks for it under this name.
+  mkdirSync(path.join(dist, 'bin', 'uninstall'), { recursive: true })
+  copyFileSync(await compileSetup(path.join(dist, 'bin')), path.join(dist, 'bin', 'uninstall', 'helper.exe'))
+}
 
 const logs = path.join(root, 'logs')
 mkdirSync(logs, { recursive: true })
@@ -24,6 +34,7 @@ const status = moz('./mach --no-interactive package-multi-locale --locales en-US
   stdio: ['ignore', output, output],
 })
 if (status !== 0) console.error(readFileSync(log, 'utf8').split('\n').slice(-60).join('\n'))
+else if (windows) packInstaller(path.join(dist, brand.exe))
 console.log(`${status === 0 ? 'Packed' : 'FAILED'}: ${((Date.now() - started) / 60_000).toFixed(1)} minutes. Log: ${log}`)
 if (status === 0) for (const name of readdirSync(dist).filter(name => /\.(zip|exe)$/.test(name))) console.log(path.join(dist, name))
 process.exit(status)

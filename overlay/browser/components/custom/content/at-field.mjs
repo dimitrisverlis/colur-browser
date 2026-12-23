@@ -9,9 +9,15 @@ export function larger() {
   return Math.max(zoom / (document.documentElement.hasAttribute('easy') ? 1.19 : 1), 1)
 }
 
-/** A list is as wide as its field, but never wider than the page (fields.css). The engine only counts whole pixels.
- * Without this the list would end a little before the field. */
+/** A list is as wide as its field, but never wider than the place of the pages, or of what an extension shows beside
+ * them (fields.css). A page that is a small window has all of that place for its lists. The engine would keep them
+ * inside of the window, with room for two lines. */
 export function fitTo(list, { left, width }) {
+  const side = document.getElementById('sidebar-box').getBoundingClientRect()
+  const at = left + width / 2 - mozInnerScreenX
+  const place = at > side.left && at < side.right ? side : gBrowser.tabbox.getBoundingClientRect()
+  list.setConstraintRect(new DOMRect(place.left + mozInnerScreenX, place.top + mozInnerScreenY, place.width, place.height))
+  // The engine only counts whole pixels. Without this the list would end a little before the field.
   list.style.setProperty('--field-width', `${Math.ceil(left + width) - Math.floor(left)}px`)
-  list.style.setProperty('--field-room', `${gBrowser.selectedBrowser.clientWidth - 8}px`)
+  list.style.setProperty('--field-room', `${place.width - 8}px`)
 }

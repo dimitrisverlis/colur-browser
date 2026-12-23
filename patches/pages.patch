@@ -120,7 +120,7 @@ index 8edb9fe210..0dddec39b6 100644
  
 -category browser-newtab-external-component moz-src:///browser/components/search/SearchUIUtils.sys.mjs SearchNewTabComponentsRegistrant
 diff --git a/browser/components/BrowserGlue.sys.mjs b/browser/components/BrowserGlue.sys.mjs
-index 97dee13c12..5e10d198d4 100644
+index 97dee13c12..e2dce5eceb 100644
 --- a/browser/components/BrowserGlue.sys.mjs
 +++ b/browser/components/BrowserGlue.sys.mjs
 @@ -8,12 +8,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
@@ -148,7 +148,15 @@ index 97dee13c12..5e10d198d4 100644
      if (this._lateTasksIdleObserver) {
        this._userIdleService.removeIdleObserver(
          this._lateTasksIdleObserver,
-@@ -1207,13 +1197,6 @@ BrowserGlue.prototype = {
+@@ -781,7 +771,6 @@ BrowserGlue.prototype = {
+       }
+     });
+ 
+-    this._maybeOfferProfileReset();
+ 
+     this._checkForOldBuildUpdates();
+ 
+@@ -1207,13 +1196,6 @@ BrowserGlue.prototype = {
          },
        },
  
@@ -162,7 +170,7 @@ index 97dee13c12..5e10d198d4 100644
        {
          name: "BackgroundUpdate",
          condition: AppConstants.MOZ_UPDATE_AGENT && AppConstants.MOZ_UPDATER,
-@@ -1785,16 +1768,6 @@ BrowserGlue.prototype = {
+@@ -1785,16 +1767,6 @@ BrowserGlue.prototype = {
        // Intentionally don't await the returned user's response promise.
        lazy.DefaultBrowserCheck.prompt(win);
      }

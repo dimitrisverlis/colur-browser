@@ -27,6 +27,8 @@ const WORDS = {
     minutes: 'Λεπτά',
     minuteBefore: 'Ένα λεπτό πριν',
     minuteAfter: 'Ένα λεπτό μετά',
+    midnight: 'τα μεσάνυχτα',
+    noon: 'το μεσημέρι',
     /** From which hour on each part of the day begins. */
     parts: [
       [0, 'μετά τα μεσάνυχτα'],
@@ -65,10 +67,11 @@ const WORDS = {
     minutes: 'Minutes',
     minuteBefore: 'One minute earlier',
     minuteAfter: 'One minute later',
+    midnight: 'midnight',
+    noon: 'noon',
     parts: [
-      [0, 'after midnight'],
-      [3, 'early in the morning'],
-      [6, 'in the morning'],
+      [0, 'at night'],
+      [1, 'in the morning'],
       [12, 'in the afternoon'],
       [18, 'in the evening'],
       [21, 'at night'],
@@ -105,9 +108,12 @@ export const hourName = hour => (HALF_DAYS ? String(onTwelve(hour)) : two(hour))
 export const timeName = (hour, minute) => (HALF_DAYS ? `${onTwelve(hour)}:${two(minute)} ${hour < 12 ? 'AM' : 'PM'}` : `${two(hour)}:${two(minute)}`)
 
 /** «το πρωί», «το βράδυ» */
-export const partOfDay = hour => words.parts.findLast(([from]) => hour >= from)[1]
-/** 15:30 is «3 και μισή το μεσημέρι». */
-export const spokenTime = (hour, minute) => `${words.spoken(onTwelve(hour), onTwelve(hour + 1), minute)} ${partOfDay(hour)}`
+export function partOfDay(hour, minute) {
+  if (minute === 0 && hour % 12 === 0) return hour ? words.noon : words.midnight
+  return words.parts.findLast(([from]) => hour >= from)[1]
+}
+/** 15:30 is «3 και μισή το μεσημέρι». Nobody says 15:31 like that. */
+export const spokenTime = (hour, minute) => [minute % 5 ? '' : words.spoken(onTwelve(hour), onTwelve(hour + 1), minute), partOfDay(hour, minute)].join(' ').trim()
 
 const relative = new Intl.RelativeTimeFormat(language, { numeric: 'auto' })
 
@@ -118,13 +124,14 @@ export function distance(from, to) {
   const months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth()
   if (Math.abs(days) < 60) return relative.format(days, 'day')
   if (Math.abs(months) < 24) return relative.format(months, 'month')
-  return relative.format(Math.trunc(months / 12), 'year')
+  // The engine's Greek is that of an office.
+  return relative.format(Math.trunc(months / 12), 'year').replace('έτη', 'χρόνια')
 }
 
-/** How old somebody is today who was born on this day. */
+/** How old somebody is today who was born on this day. Nothing is said about the first weeks. */
 export function age(born, today) {
   const [a, b] = [new Date(born), new Date(today)]
   const months = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + b.getUTCMonth() - a.getUTCMonth() - (b.getUTCDate() < a.getUTCDate() ? 1 : 0)
-  if (months < 0) return ''
+  if (months < 1) return ''
   return months < 24 ? words.ageMonths(months) : words.age(Math.floor(months / 12))
 }

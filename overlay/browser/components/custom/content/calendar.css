@@ -54,6 +54,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Only for screen readers. */
+#said {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: clip;
+  clip-path: inset(50%);
+}
+
 /* ---- The month and the year */
 nav {
   flex: none;

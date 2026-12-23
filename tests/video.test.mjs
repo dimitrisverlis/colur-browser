@@ -95,7 +95,7 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
   const pieces = `<!doctype html><title>Page pieces</title><body style="margin:20px"><video controls width="700" src="${await inPieces(t)}"></video>`
   const browser = await trial(t, {
     pages: { ...PAGES, '/pieces': pieces },
-    settings: { 'media.autoplay.default': 0, 'dom.w3c_touch_events.enabled': 1, 'full-screen-api.transition-duration.enter': '0 0', 'full-screen-api.transition-duration.leave': '0 0' },
+    settings: { 'media.autoplay.default': 0, 'dom.w3c_touch_events.enabled': 1, 'network.dns.localDomains': 'example.test', 'full-screen-api.transition-duration.enter': '0 0', 'full-screen-api.transition-duration.leave': '0 0' },
   })
   const run = (code, ...args) => browser.hands(HELP + code, ...args)
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -139,18 +139,40 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
   const placeOf = (id, x = 0.5) => inside('const r = part(args[0]).getBoundingClientRect(); return [r.left + r.width * args[1], r.top + r.height / 2]', id, x)
   /** The mouse comes first, and with it the controls. */
   const press = async (id, x) => run(`mouse('mousemove', inPage(args[0])); await wait(150); await press(inPage(args[0]))`, await placeOf(id, x))
+  /** Many people press everything twice, and that has to do the same as once. */
+  const pressTwice = async id =>
+    run(
+      `const at = inPage(args[0])
+       mouse('mousemove', at); await wait(150)
+       for (const clickCount of [1, 2]) { mouse('mousedown', at, { clickCount }); mouse('mouseup', at, { clickCount }); await wait(150) }`,
+      await placeOf(id),
+    )
+  /** Here the mouse lies when it has nothing to do. */
+  const REST = [900, 600]
+  const touch = async id => {
+    await inside(
+      `const [offsetX, offsetY] = args
+       const finger = { identifier: 1, offsetX, offsetY, radiiX: 1, radiiY: 1, rotationAngle: 0, pressure: 1, tiltX: 0, tiltY: 0, twist: 0 }
+       for (const type of ['touchstart', 'touchend']) { window.synthesizeTouchEvent(type, [finger], 0, {}); await new Promise(resolve => setTimeout(resolve, 60)) }`,
+      ...(await placeOf(id)),
+    )
+    // Afterwards the engine puts the mouse back to where it lies. That does not mean that it left.
+    await run("mouse('mousemove', inPage(args[0])); await wait(250)", REST)
+  }
   const key = name => run('await key(args[0]); await wait(120)', name)
   /** Slowly onto something, as a hand does it. */
   const over = place => run(`for (const more of [-60, -30, -4, 0]) { mouse('mousemove', inPage([args[0][0] + more, args[0][1]])); await wait(100) }`, place)
 
   await t.test('a video: one large button, and every button says what it does', async () => {
     await open('film')
+    // Many pages ask for controls only later, and all that the video has is there by then.
+    await inside('film.controls = false; film.controls = true')
     await sees(
       `return ['clickToPlay', 'back', 'forward', 'mute', 'subtitles', 'pictureInPictureToggle', 'whole'].map(id => seen(id) && words(id))`,
       ['Play', '10 seconds back', '10 seconds forward', 'This video has no sound', 'Subtitles', 'In a small window', 'Whole screen'],
     )
-    await press('clickToPlay')
-    await sees(`return [film.paused, seen('clickToPlay'), words('play')]`, [false, false, 'Pause'])
+    await pressTwice('clickToPlay')
+    await sees(`return [film.paused, seen('clickToPlay'), words('play'), Boolean(document.fullscreenElement)]`, [false, false, 'Pause', false])
     // The keys belong to the video now.
     await key(' ')
     await sees('return film.paused', true)
@@ -179,9 +201,12 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
   })
 
   await t.test('subtitles, with the keyboard alone', async () => {
+    await over(REST)
     for (let n = 0; n < 9 && !(await inside(`return part('subtitles').matches(':focus')`)); n++) await key('KEY_Tab')
     await key(' ')
     await sees(`return [...part('list').children].map(one => one.textContent)`, ['No subtitles', 'English', 'Greek'])
+    // Everything else leaves the picture by now. The list waits for whoever reads slowly.
+    await wait(3000)
     await key('KEY_ArrowDown')
     await key('KEY_ArrowDown')
     await key('KEY_Enter')
@@ -190,18 +215,15 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
 
   await t.test('a finger first brings the controls, and only then stops the video', async () => {
     await inside('film.play()')
-    await over([900, 600])
+    // The controls wait longer for the keyboard, which was here just now. They leave with the mouse.
+    await over([260, 100])
+    await over(REST)
     await sees(`return seen('controlBar')`, false)
-    const touch = async () => {
-      await inside(`
-        const { left, top } = film.getBoundingClientRect()
-        const finger = { identifier: 1, offsetX: left + 200, offsetY: top + 90, radiiX: 1, radiiY: 1, rotationAngle: 0, pressure: 1, tiltX: 0, tiltY: 0, twist: 0 }
-        for (const type of ['touchstart', 'touchend']) { window.synthesizeTouchEvent(type, [finger], 0, {}); await new Promise(resolve => setTimeout(resolve, 60)) }`)
-      // Afterwards the engine puts the mouse back to where it lies. That does not mean that it left.
-      await run("mouse('mousemove', inPage(args[0])); await wait(250)", [900, 600])
+    const after = async () => {
+      await touch('stage')
       return inside(`return [film.paused, seen('controlBar')]`)
     }
-    assert.deepEqual([await touch(), await touch(), await touch()], [[false, true], [true, true], [false, true]])
+    assert.deepEqual([await after(), await after(), await after()], [[false, true], [true, true], [false, true]])
     await sees(`return seen('controlBar')`, false)
   })
 
@@ -246,11 +268,13 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
   })
 
   await t.test('the small window: called like its page, and the page says where the video is', async () => {
+    await over(REST)
     await open('film')
-    await press('clickToPlay')
-    await press('pictureInPictureToggle')
-    assert.deepEqual(await run(`await opened(); await until(() => small().document.title); return [small().document.title, inSmall('unpip').title, inSmall('playpause').title]`), ['A morning at the sea', 'Back to the page', 'Pause'])
-    await sees(`return [part('note').querySelector('strong').textContent, words('bringBack')]`, ['The video is playing in the small window', 'Bring it back here'])
+    // The first thing that a finger does here. The engine itself only knows a mouse that has pointed at the video before.
+    await touch('pictureInPictureToggle')
+    await inside('film.play()')
+    assert.deepEqual(await run(`await opened(); await until(() => small().document.title && inSmall('playpause').title === 'Pause'); return [small().document.title, inSmall('unpip').title, inSmall('playpause').title]`), ['A morning at the sea', 'Back to the page', 'Pause'])
+    await sees(`return [part('note').querySelector('strong').textContent, words('bringBack')]`, ['The video is in the small window', 'Bring it back here'])
   })
 
   await t.test('its buttons work, and back on the page the video goes on', async () => {
@@ -279,10 +303,12 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
     const button = await placeOf('pictureInPictureToggle')
     await over(button)
     await sees(`return [seen('pictureInPictureToggle'), part('pictureInPictureToggle').textContent]`, [true, 'In a small window'])
-    assert.equal(await run('await press(inPage(args[0])); await opened(); return until(() => small().document.title)', button), 'Page own')
+    await pressTwice('pictureInPictureToggle')
+    assert.equal(await run('await opened(); return until(() => small().document.title)'), 'Page own')
     // The button that brings it back stands in the page.
-    await sees(`return part('pictureInPictureToggle').textContent`, 'Bring it back here')
-    await press('pictureInPictureToggle')
+    await sees(`return [part('pictureInPictureToggle').textContent, film.paused]`, ['Bring it back here', false])
+    await wait(700)
+    await pressTwice('pictureInPictureToggle')
     assert.equal(await run('return Boolean(await closed())'), true)
     await sees('return [film.paused, window.wrappedJSObject.heard]', [false, 0])
   })
@@ -312,6 +338,14 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
     const said = await run(`const notice = $('#fullscreen-warning'); await until(() => notice.hasAttribute('onscreen')); await wait(1500); return notice.hasAttribute('onscreen') && notice.innerText.replace(/\\s+/g, ' ').trim()`)
     assert.match(String(said), /^The page 127\.0\.0\.1:\d+ fills the whole screen To leave, press Esc Leave$/)
     assert.equal(await run(`return Boolean(await until(() => !$('#fullscreen-warning').hasAttribute('onscreen')))`), true)
+    await key('KEY_Escape')
+    await sees('return Boolean(document.fullscreenElement)', false)
+    // Where the connection is not safe, the name has the same sign as in our bar.
+    assert.equal(await run(`return Boolean($('.notice-unsafe'))`), false)
+    await browser.goto(`${browser.web.url.replace('127.0.0.1', 'example.test')}film`)
+    await sees('return film.readyState', 4)
+    await press('whole')
+    assert.match(await run(`await until(() => $('#fullscreen-warning').hasAttribute('onscreen')); return $('.notice-unsafe')?.nextSibling.textContent`), /^example\.test:\d+$/)
     await key('KEY_Escape')
     await sees('return Boolean(document.fullscreenElement)', false)
   })

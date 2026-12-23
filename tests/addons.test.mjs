@@ -110,10 +110,11 @@ test('extensions', { timeout: 90_000 }, async t => {
     const seen = await run(`
       await bring('sider'); await openPopup()
       await press(row('Sider').querySelector('.addon')); await wait(700)
-      const open = SidebarController.isOpen
+      const open = SidebarController.isOpen, title = $('#sidebar-box > .glass-bar h2').textContent
+      const second = getComputedStyle($('#sidebar').contentDocument.getElementById('sidebar-panel-header')).display
       await openPopup(); await press(row('Sider').querySelector('.addon')); await wait(500)
-      return { open, closed: !SidebarController.isOpen }`)
-    assert.deepEqual(seen, { open: true, closed: true })
+      return { open, title, second, closed: !SidebarController.isOpen }`)
+    assert.deepEqual(seen, { open: true, title: 'Sider', second: 'none', closed: true })
   })
 
   await t.test('its keys can be changed, but not to keys that do something already', async () => {

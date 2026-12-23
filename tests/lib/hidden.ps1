@@ -1,8 +1,8 @@
 # Runs a program on a Windows desktop of its own, which nobody sees, and waits until it ends. Tests use
 # it so that no windows jump in front of whoever is working on this computer. The program and everything it
 # starts end together with this script, for example when a test took too long: nobody would see that they still run.
-# Usage: hidden.ps1 -Program <file> -Line "<arguments>" [-Desktop <name>]
-param([string]$Program, [string]$Line = '', [string]$Desktop = 'browser-tests')
+# Usage: hidden.ps1 -Program <file> -Line "<arguments>" [-Desktop <name>] [-Also <name of another program that it starts>]
+param([string]$Program, [string]$Line = '', [string]$Desktop = 'browser-tests', [string]$Also = '')
 Add-Type @'
 using System; using System.Diagnostics; using System.IO; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class Hidden {
@@ -21,7 +21,7 @@ public static class Hidden {
   [DllImport("kernel32.dll")] static extern uint ResumeThread(IntPtr thread);
   [DllImport("kernel32.dll", SetLastError = true)] static extern bool QueryInformationJobObject(IntPtr job, int what, IntPtr list, int size, IntPtr none);
   // The program can end to make room for its updater, which starts it again, or for the one that tells about a crash.
-  static bool GoesOn(IntPtr job, string program) {
+  static bool GoesOn(IntPtr job, string program, string also) {
     int size = 8 + 512 * IntPtr.Size;
     IntPtr list = Marshal.AllocHGlobal(size);
     try {
@@ -29,13 +29,13 @@ public static class Hidden {
       for (int at = 0; at < Marshal.ReadInt32(list, 4); at++) {
         try {
           string name = Process.GetProcessById((int)Marshal.ReadIntPtr(list, 8 + at * IntPtr.Size)).ProcessName;
-          if (name == "updater" || name == "crashreporter" || name == program) return true;
+          if (name == "updater" || name == "crashreporter" || name == program || name == also) return true;
         } catch (ArgumentException) { } catch (InvalidOperationException) { }
       }
       return false;
     } finally { Marshal.FreeHGlobal(list); }
   }
-  public static int Run(string program, string line, string desktop) {
+  public static int Run(string program, string line, string desktop, string also) {
     if (CreateDesktop(desktop, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero) == IntPtr.Zero) throw new Exception("No desktop: " + Marshal.GetLastWin32Error());
     var start = new Start { desktop = desktop }; start.cb = Marshal.SizeOf(start);
     Made made;
@@ -45,9 +45,9 @@ public static class Hidden {
     if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits)) || !AssignProcessToJobObject(job, made.process)) throw new Exception("No job: " + Marshal.GetLastWin32Error());
     ResumeThread(made.thread);
     WaitForSingleObject(made.process, 0xFFFFFFFF);
-    while (GoesOn(job, Path.GetFileNameWithoutExtension(program))) Thread.Sleep(150);
+    while (GoesOn(job, Path.GetFileNameWithoutExtension(program), also)) Thread.Sleep(150);
     int code; GetExitCodeProcess(made.process, out code); return code;
   }
 }
 '@
-exit [Hidden]::Run($Program, $Line, $Desktop)
+exit [Hidden]::Run($Program, $Line, $Desktop, $Also)

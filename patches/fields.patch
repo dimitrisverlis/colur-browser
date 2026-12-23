@@ -14,8 +14,28 @@ index 3714fe1e03..af306201c8 100644
        ) {
          hidingFooterOnPWFieldAutoOpened = true;
          lazy.log.debug(
+diff --git a/toolkit/content/widgets/datetimebox.css b/toolkit/content/widgets/datetimebox.css
+index 9000686720..c1dcb19f50 100644
+--- a/toolkit/content/widgets/datetimebox.css
++++ b/toolkit/content/widgets/datetimebox.css
+@@ -53,6 +53,15 @@
+   margin-inline: 0.075em 0.15em;
+   padding: 0 0.15em;
+   line-height: 1;
++  position: relative;
++
++  /* It can be pressed all around the picture too, as far as the edges of the field. */
++  &::before {
++    content: "";
++    position: absolute;
++    inset-block: -0.75em;
++    inset-inline: -0.25em -0.75em;
++  }
+ 
+   &:focus-visible {
+     outline: 0.15em solid SelectedItem;
 diff --git a/toolkit/content/widgets/datetimebox.js b/toolkit/content/widgets/datetimebox.js
-index f9035942a4..6ca839a6fa 100644
+index f9035942a4..0240500a87 100644
 --- a/toolkit/content/widgets/datetimebox.js
 +++ b/toolkit/content/widgets/datetimebox.js
 @@ -261,12 +261,11 @@ this.DateTimeBoxWidget = class {
@@ -35,7 +55,17 @@ index f9035942a4..6ca839a6fa 100644
              </svg>
            </button>
          </div>
-@@ -1120,6 +1119,12 @@ this.DateTimeBoxWidget = class {
+@@ -773,7 +772,8 @@ this.DateTimeBoxWidget = class {
+         aEvent.target
+     );
+ 
+-    if (aEvent.defaultPrevented || !this.isEditable()) {
++    // The second press of a double one would close what the first has opened.
++    if (aEvent.defaultPrevented || !this.isEditable() || aEvent.detail > 1) {
+       return;
+     }
+ 
+@@ -1120,6 +1120,12 @@ this.DateTimeBoxWidget = class {
  
      if (!this.isEmpty(minute)) {
        this.setFieldValue(this.mMinuteField, minute);
@@ -48,7 +78,7 @@ index f9035942a4..6ca839a6fa 100644
      }
  
      if (!this.isEmpty(year)) {
-@@ -1433,6 +1438,11 @@ this.DateTimeBoxWidget = class {
+@@ -1433,6 +1439,11 @@ this.DateTimeBoxWidget = class {
    }
  
    is12HourTime(aLocales) {

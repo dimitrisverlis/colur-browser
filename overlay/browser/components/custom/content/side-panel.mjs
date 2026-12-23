@@ -12,7 +12,8 @@ export function buildSidePanel() {
   const name = id => {
     const panel = SidebarController.sidebars.get(id)
     if (!panel) return
-    picture.src = panel.iconUrl
+    // An extension without a picture gets ours, in the colour of the words beside it.
+    picture.src = panel.iconUrl.includes('/extensionGeneric.') ? 'chrome://custom/content/icons/puzzle.svg' : panel.iconUrl
     title.textContent = panel.label
   }
   box.addEventListener('sidebar-show', ({ detail }) => name(detail.viewId))
