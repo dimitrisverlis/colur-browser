@@ -175,7 +175,7 @@ export function fillSites(signal) {
   return group(text.alreadyAnswered, list)
 }
 
-/* ---- Files for which somebody said «always» */
+/* ---- Files and links that open without a question. The engine knows links by the beginning of their address. */
 
 export function fillFiles() {
   const known = Cc['@mozilla.org/uriloader/handler-service;1'].getService(Ci.nsIHandlerService)
@@ -183,7 +183,9 @@ export function fillFiles() {
   const list = make('ul', { className: 'glass-list' })
   const whole = group(text.withoutAsking, list)
 
+  const isFile = ({ type }) => type.includes('/')
   const nameOf = kind => {
+    if (!isFile(kind)) return text.linksOf[kind.type] ?? `${text.links} ${kind.type}:`
     const { primaryExtension: ending } = kind.QueryInterface(Ci.nsIMIMEInfo)
     return ending ? `${text.files} .${ending}` : kind.description || kind.type
   }
@@ -191,20 +193,25 @@ export function fillFiles() {
     kind.preferredAction === saveToDisk ? text.savedAlways : `${text.openedWith} ${kind.preferredApplicationHandler?.name || kind.defaultDescription}`
 
   const show = () => {
-    const kinds = [...known.enumerate()].filter(({ type, alwaysAskBeforeHandling: asks, preferredAction }) => type.includes('/') && !asks && preferredAction !== handleInternally)
+    const kinds = [...known.enumerate()].filter(({ alwaysAskBeforeHandling: asks, preferredAction }) => !asks && preferredAction !== handleInternally)
     whole.hidden = !kinds.length
     list.replaceChildren(
       ...kinds.map(kind =>
         make(
           'li',
           { className: 'glass-row' },
-          icon('file'),
+          icon(isFile(kind) ? 'file' : 'link'),
           make('div', { className: 'glass-text' }, make('span', { className: 'glass-title' }, nameOf(kind)), make('span', { className: 'glass-note' }, whatOf(kind))),
           make(
             'div',
             { className: 'glass-actions' },
             wordButton(text.askAgain, () => {
-              known.remove(kind)
+              if (isFile(kind)) known.remove(kind)
+              else {
+                // Without an entry the engine would take the program of the computer, and not ask.
+                kind.alwaysAskBeforeHandling = true
+                known.store(kind)
+              }
               show()
             }),
           ),

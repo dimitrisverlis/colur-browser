@@ -5,7 +5,8 @@
    - You can obtain one at http://mozilla.org/MPL/2.0/. -->
 <!-- What should happen with a file that this browser does not show itself? People see the form. The engine's part of this
      question (HelperAppDlg.sys.mjs) writes what it knows about the file into the parts below it, by their ids, and reads
-     the answer there. Nobody sees those: ask-file.mjs carries everything from the one to the other. -->
+     the answer there. Nobody sees those: ask-file.mjs carries everything from the one to the other. How this gets over the
+     page is in file-question.sys.mjs. -->
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:xul="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul">
   <head>
     <title></title>
@@ -28,8 +29,9 @@
       <p class="warning" id="warning" hidden=""></p>
       <h2 id="question"></h2>
       <div class="ways" id="ways" role="radiogroup" aria-labelledby="question" tabindex="-1"></div>
+      <button type="button" class="way" id="find"></button>
       <label class="remember" id="remember-row">
-        <span><strong id="remember-title"></strong></span>
+        <span><strong id="remember-title"></strong><small id="remember-note" hidden=""></small></span>
         <input type="checkbox" role="switch" id="remember" />
         <span class="track"></span>
       </label>

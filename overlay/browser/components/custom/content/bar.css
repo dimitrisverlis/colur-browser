@@ -375,13 +375,29 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
   }
 
   strong {
+    display: flex;
+    flex-wrap: wrap;
     flex-shrink: 10000;
     min-width: 0;
+    height: 1lh;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 15px;
     font-weight: 700;
+
+    /* A sliver of a title helps nobody: where less than this fits, it goes to a second line, which is not seen. */
+    &::before {
+      content: "";
+      width: 0.01px;
+      height: 1lh;
+    }
+
+    > span {
+      flex: 1 1 3em;
+      max-width: max-content;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   }
 
   &:hover {

@@ -7,14 +7,19 @@
  * over one page like its messages (messages.css). */
 
 .dialogOverlay:has(> .printDialogBox) {
+  /* How wide the choices are beside the sheets. */
+  --choices: 384px;
+
   container-type: size;
+
+  :root[easy] & {
+    --choices: 440px;
+  }
 }
 
 .dialogBox.printDialogBox:not(.spotlightBox) {
-  --beside: 384px;
-
   display: grid;
-  grid-template: "bar bar" 48px "sheets choices" minmax(0, 1fr) / minmax(0, 1fr) var(--beside);
+  grid-template: "bar bar" 48px "sheets choices" minmax(0, 1fr) / minmax(0, 1fr) var(--choices);
   box-sizing: border-box;
   width: min(1240px, 100% - 40px);
   height: min(1100px, 100% - 40px);
@@ -53,10 +58,6 @@
     width: 100%;
     border-inline-start: 1px solid var(--look-rule);
   }
-
-  :root[easy] & {
-    --beside: 440px;
-  }
 }
 
 /* ---- The sheets */
@@ -83,6 +84,11 @@ print-preview {
 
 .printPreviewBrowser {
   visibility: collapse;
+  outline-offset: -2px;
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+  }
 
   .previewStack[previewtype="source"] > &[previewtype="source"],
   .previewStack[previewtype="selection"] > &[previewtype="selection"],
@@ -122,24 +128,63 @@ print-preview {
   }
 }
 
-/* ---- In a narrow window the sheets lie above the choices */
-@container (width < 760px) {
+/* ---- In a small window it takes all the room there is. */
+@container (width < 760px) or (height < 540px) {
   .dialogBox.printDialogBox:not(.spotlightBox) {
-    grid-template: "bar" 48px "sheets" 34% "choices" minmax(0, 1fr) / minmax(0, 1fr);
     width: calc(100% - 16px);
     height: calc(100% - 16px);
+
+    /* The sheets have all of it for a while (#larger). */
+    &[large] {
+      grid-template: "bar" 48px "sheets" minmax(0, 1fr) "choices" 0 / minmax(0, 1fr);
+
+      > .dialogFrame {
+        visibility: hidden;
+      }
+    }
+
+    > print-preview {
+      padding-top: 6px;
+    }
+  }
+}
+
+@container (width < 760px) {
+  .dialogBox.printDialogBox:not(.spotlightBox) {
+    --choices: 60%;
+  }
+}
+
+/* In a narrow one the sheets lie above the choices. */
+@container (width < 560px) {
+  .dialogBox.printDialogBox:not(.spotlightBox, [large]) {
+    grid-template: "bar" 48px "sheets" 34% "choices" minmax(0, 1fr) / minmax(0, 1fr);
 
     > .dialogFrame {
       border-inline-start: 0;
       border-top: 1px solid var(--look-rule);
     }
+  }
+}
 
-    &[large] {
-      grid-template-rows: 48px minmax(0, 1fr) 0;
+/* If it is low as well, only the bar is left that leads through them. It can make them large. */
+@container (width < 560px) and (height < 540px) {
+  .dialogBox.printDialogBox:not(.spotlightBox, [large]) {
+    grid-template-rows: 48px 58px minmax(0, 1fr);
 
-      > .dialogFrame {
-        visibility: hidden;
-      }
+    > print-preview {
+      padding: 0;
+    }
+
+    .printPreviewBrowser,
+    .previewRendering {
+      visibility: hidden;
+    }
+
+    printpreview-pagination {
+      grid-row: 1 / 3;
+      align-self: center;
+      padding: 0;
     }
   }
 }

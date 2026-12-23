@@ -3,6 +3,7 @@
  * here has to be a whole one. */
 
 :host {
+  container-type: inline-size;
   display: flex;
   justify-content: center;
   padding: 0 0 12px;
@@ -68,6 +69,7 @@
   min-width: 6em;
   padding: 0 8px;
   text-align: center;
+  white-space: nowrap;
 }
 
 #navigateHome {
@@ -83,6 +85,31 @@
   --icon: url("chrome://custom/content/icons/chevrons-right.svg");
 }
 
+/* It has words beside its picture, because no picture says this. */
+#without {
+  --icon: url("chrome://custom/content/icons/file-x.svg");
+
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  padding: 0 12px 0 9px;
+  white-space: nowrap;
+
+  /* A line between it and the way through the sheets. */
+  &::before {
+    content: "";
+    width: 1px;
+    height: 1.5em;
+    margin-inline: -5px 5px;
+    background: var(--look-rule);
+  }
+
+  > span {
+    order: 1;
+  }
+}
+
 #larger {
   --icon: url("chrome://custom/content/icons/maximize-2.svg");
 
@@ -94,14 +121,41 @@
 
 /* The first and the last are near when there are only a few. */
 :host(:not([many])) :is(#navigateHome, #navigateEnd),
-:host([single]) :is(#navigatePrevious, .toolbarCenter, #navigateNext) {
+:host([single]) :is(#navigatePrevious, .toolbarCenter, #navigateNext, #without) {
   display: none;
 }
 
-/* Beside the choices the sheets are large already (print-frame.css). */
-@container (width >= 760px) {
+/* Beside the choices the sheets are large already, unless the window is low (print-frame.css). */
+@container (width >= 760px) and (height >= 540px) {
   #larger,
   :host([single]) {
+    display: none;
+  }
+}
+
+/* As much of it as there is room for under the sheets. */
+@container (width < 35em) {
+  #navigateHome,
+  #navigateEnd {
+    display: none;
+  }
+}
+@container (width < 29.5em) {
+  #without {
+    padding-inline: 9px;
+
+    > span {
+      display: none;
+    }
+  }
+}
+@container (width < 19em) {
+  .toolbarCenter {
+    min-width: 0;
+  }
+}
+@container (width < 16.5em) {
+  #without {
     display: none;
   }
 }

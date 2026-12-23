@@ -96,16 +96,20 @@ export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
     true,
   )
 
-  // Firefox opens its own panel when a download starts. Ours opens instead, without taking the keyboard.
+  const tell = type => say(type === 'start' ? text.downloadStarted : text.downloadEnded, { picture: 'download', button: [downloads.title, () => openWindow(downloads)] })
+
+  // Firefox opens its own panel when a download starts. Ours opens instead, without taking the keyboard. While something
+  // is being asked over the page it would only lie in the way.
+  const isAsked = () => [...document.querySelectorAll('.dialogOverlay[topmost]')].some(one => one.checkVisibility({ visibilityProperty: true }))
   DownloadsPanel.showPanel = byPerson => {
+    if (byPerson !== true && isAsked()) return tell('start')
     const win = openWindow(downloads, { focus: byPerson === true })
     if (byPerson !== true && !win.isInFront) win.pause()
   }
   // Where it does not open its panel it draws something on a button that is not here: when somebody chose the place
   // of the file, when another one is on its way already, and each time one has ended, well or not.
   DownloadsIndicatorView.showEventNotification = type => {
-    if (document.getElementById(downloads.id)?.checkVisibility()) return
-    say(type === 'start' ? text.downloadStarted : text.downloadEnded, { picture: 'download', button: [downloads.title, () => openWindow(downloads)] })
+    if (!document.getElementById(downloads.id)?.checkVisibility()) tell(type)
   }
 
   window.openPreferences = () => openSettings()

@@ -3,7 +3,7 @@
    - License, v. 2.0. If a copy of the MPL was not distributed with this file,
    - You can obtain one at http://mozilla.org/MPL/2.0/. -->
 <!-- What stands beside the sheets in the window for printing. The engine's print.js does the work and finds every part
-     by the ids, names and classes in here. Its lists are there too, but nobody sees them: print-window.mjs shows each of
+     by the ids, names and classes in here. Its lists are there too, but nobody sees them: print-choices.mjs shows each of
      them as a few choices next to each other. -->
 <html>
   <head>
@@ -28,11 +28,11 @@
     <template id="copy-template">
       <span class="set-steps">
         <button type="button" class="glass-control" data-step="-1" data-icon="minus" data-name="fewer"></button>
-        <input id="copies-count" is="setting-number" data-setting-name="numCopies" min="1" max="10000" required />
+        <input id="copies-count" is="setting-number" data-setting-name="numCopies" min="1" max="10000" aria-errormessage="copies-mistake" required />
         <button type="button" class="glass-control" data-step="1" data-icon="plus" data-name="moreOfThem"></button>
       </span>
       <p id="error-invalid-copies" hidden></p>
-      <p class="mistake" role="alert" data-word="badCopies"></p>
+      <p class="mistake" role="alert" id="copies-mistake" data-word="badCopies"></p>
     </template>
 
     <template id="page-range-template">
@@ -45,14 +45,15 @@
         <option value="even" name="even"></option>
       </select>
       <div class="own-pages">
-        <input id="custom-range" type="text" disabled hidden data-name="ownPages" data-hint="ownPagesHint" />
-        <button type="button" class="glass-button" data-fill="1" data-word="odd"></button>
-        <button type="button" class="glass-button" data-fill="2" data-word="even"></button>
+        <input id="custom-range" type="text" disabled hidden data-name="ownPages" data-hint="ownPagesHint" aria-errormessage="bad-pages bad-order" />
+        <output id="every-second"></output>
+        <button type="button" class="glass-button" data-every="odd" data-word="odd"></button>
+        <button type="button" class="glass-button" data-every="even" data-word="even"></button>
       </div>
       <p id="error-invalid-range" hidden></p>
       <p class="mistake" role="alert" id="bad-pages"></p>
       <p id="error-invalid-start-range-overflow" hidden></p>
-      <p class="mistake" role="alert" data-word="badOrder"></p>
+      <p class="mistake" role="alert" id="bad-order" data-word="badOrder"></p>
     </template>
 
     <template id="orientation-template">
@@ -80,13 +81,13 @@
         </label>
         <span class="set-steps">
           <button type="button" class="glass-control" data-step="-10" data-icon="minus" data-name="smaller"></button>
-          <input id="percent-scale" is="setting-number" min="10" max="200" step="1" data-name="percent" disabled required />
+          <input id="percent-scale" is="setting-number" min="10" max="200" step="1" data-name="percent" aria-errormessage="size-mistake" disabled required />
           <span aria-hidden="true">%</span>
           <button type="button" class="glass-control" data-step="10" data-icon="plus" data-name="bigger"></button>
         </span>
       </div>
       <p id="error-invalid-scale" hidden></p>
-      <p class="mistake" role="alert" data-word="badSize"></p>
+      <p class="mistake" role="alert" id="size-mistake" data-word="badSize"></p>
     </template>
 
     <template id="margins-template">
@@ -99,14 +100,14 @@
       </select>
       <!-- A drawing of the sheet, with a field at each of its edges. -->
       <div id="custom-margins" class="margin-group" role="group" aria-labelledby="margins-label" hidden>
-        <input is="setting-number" id="custom-margin-top" data-name="top" min="0" step="0.01" required />
-        <input is="setting-number" id="custom-margin-left" data-name="left" min="0" step="0.01" required />
+        <input is="setting-number" id="custom-margin-top" data-name="top" min="0" step="0.01" aria-errormessage="margins-mistake" required />
+        <input is="setting-number" id="custom-margin-left" data-name="left" min="0" step="0.01" aria-errormessage="margins-mistake" required />
         <span class="margin-sheet" id="margin-unit"></span>
-        <input is="setting-number" id="custom-margin-right" data-name="right" min="0" step="0.01" required />
-        <input is="setting-number" id="custom-margin-bottom" data-name="bottom" min="0" step="0.01" required />
+        <input is="setting-number" id="custom-margin-right" data-name="right" min="0" step="0.01" aria-errormessage="margins-mistake" required />
+        <input is="setting-number" id="custom-margin-bottom" data-name="bottom" min="0" step="0.01" aria-errormessage="margins-mistake" required />
       </div>
       <p id="error-invalid-margin" hidden></p>
-      <p class="mistake" role="alert" data-word="badMargins"></p>
+      <p class="mistake" role="alert" id="margins-mistake" data-word="badMargins"></p>
     </template>
 
     <form id="print" is="print-form">
@@ -221,12 +222,12 @@
 
           <section id="usually" class="section-block set-row" hidden>
             <span class="set-about" data-about="usually" data-icon="undo-2"></span>
-            <button type="button" class="glass-button" id="reset" data-word="reset"></button>
+            <button type="button" class="glass-button" id="reset" data-word="reset" data-for="usually"></button>
           </section>
 
           <section id="system-print" class="section-block set-row">
             <span class="set-about" data-about="itsWindow" data-icon="app-window"></span>
-            <button type="button" class="glass-button" id="open-its-window" data-word="open"></button>
+            <button type="button" class="glass-button" id="open-its-window" data-word="open" data-for="itsWindow"></button>
           </section>
         </details>
       </div>

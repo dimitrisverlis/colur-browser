@@ -96,7 +96,14 @@ const HELP = `
   }
   const isPrintOpen = () => all('print-preview').length
   const closePrint = async () => { $('.printDialogBox .glass-close')?.click(); for (let n = 0; n < 60 && isPrintOpen(); n++) await wait(25) }
-  const openPrint = async () => { await closePrint(); gBrowser.selectedBrowser.focus(); await key('p', { accelKey: true }); await drawn() }
+  const openPrint = async () => {
+    await closePrint()
+    gBrowser.selectedBrowser.focus()
+    await key('p', { accelKey: true })
+    await drawn()
+    // The keyboard comes a moment after the sheets.
+    for (let n = 0; n < 40 && !frame().contentDocument.activeElement.id; n++) await wait(25)
+  }
   /** Presses a choice, a button or a switch by the words on it. */
   const click = name => {
     const found = parts('label, button, summary').find(one => isIn(one) && one.textContent.trim().startsWith(name))
@@ -203,6 +210,11 @@ test('printing', { timeout: 180_000 }, async t => {
     await go('await isArticle()')
     return start([PHOTO], `const { textContent } = part('#advice p'); const ways = parts('#advice button').map(one => one.textContent); part('#advice button').click(); await drawn(); return [textContent, ways, button(), part('#advice').textContent]`)
   }, ['This is 43 sheets of paper. Do you want them all?', ['Only page 1', 'Only the text'], 'Print 1 page', ''])
+  await step('the text of a page has the address of that page on the paper', async () => {
+    await browser.goto(`${browser.web.url}article`)
+    await go(`await isArticle(); gBrowser.selectedBrowser.sendMessageToActor('Reader:ToggleReaderMode', {}, 'AboutReader'); for (let n = 0; n < 80 && !gBrowser.selectedBrowser.currentURI.spec.startsWith('about:reader'); n++) await wait(50); await wait(800)`)
+    return start([LASER], `return [gBrowser.selectedBrowser.currentURI.spec.startsWith('about:reader'), new URL(frame().contentWindow.PrintEventHandler.settings.docURL).pathname]`)
+  }, [true, '/article'])
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 })
 

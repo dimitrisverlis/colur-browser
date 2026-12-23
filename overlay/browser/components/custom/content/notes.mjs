@@ -82,6 +82,14 @@ const NOTES = {
       [words.neverAgain, () => buttons[0].callback()],
     ],
   }),
+  'file-picker-crashed': ({ engine: { label, buttons } }) => {
+    const { path } = label['l10n-args']
+    return {
+      picture: 'triangle-alert',
+      words: path ? words.keptElsewhere(path) : label['l10n-id'].endsWith('-open') ? words.noFileWindow : words.notKept,
+      buttons: buttons.map(({ callback }) => [words.folder, () => callback()]),
+    }
+  },
   'OS Protocol Registration: mailto': note => ({
     picture: 'mail',
     words: words.mail(whoseMail(note)),

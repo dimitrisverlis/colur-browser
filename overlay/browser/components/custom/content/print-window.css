@@ -266,6 +266,11 @@ body {
   #copies,
   #color-mode {
     flex-wrap: wrap;
+
+    /* What can be pressed goes under the words when it leaves them less than this. */
+    > .set-about {
+      flex-basis: 8em;
+    }
   }
 
   #color-mode[fixed] > .set-choices,
@@ -280,16 +285,38 @@ body {
     gap: 8px;
   }
 
+  /* The numbers of some pages, or every second one: the field goes away for that (print.js), and a few numbers show what
+     it means. */
   .own-pages {
-    display: flex;
+    display: none;
+    align-items: stretch;
     gap: 6px;
 
-    &:has(> input[hidden]) {
-      display: none;
+    .set-choices:has([value="custom"]:checked) ~ & {
+      display: flex;
     }
 
     > .glass-button {
       flex: none;
+
+      &[aria-pressed="true"] {
+        border-color: var(--look-chosen-edge);
+        background: var(--look-chosen);
+        color: var(--look-chosen-ink);
+      }
+    }
+  }
+
+  #every-second {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    height: 2.6em;
+    padding: 0 13px;
+    color: var(--look-ink-soft);
+
+    #custom-range:not([hidden]) + & {
+      display: none;
     }
   }
 
@@ -396,11 +423,24 @@ body {
     padding: 12px 14px 14px;
     border-top: 1px solid var(--look-rule);
     background: var(--glass-bar);
+
+    @container (height < 330px) {
+      padding-block: 8px;
+    }
   }
 
   #paper-count {
     margin: 0 2px 10px;
     color: var(--look-ink-soft);
+
+    &:empty {
+      display: none;
+    }
+
+    /* With hardly any height it is enough that the main button says how many pages there are. */
+    @container (height < 330px) {
+      display: none;
+    }
   }
 
   .print-buttons {
@@ -423,10 +463,6 @@ body {
       font-size: 1em;
       line-height: 1.25;
       text-wrap: balance;
-    }
-
-    [data-to="pdf"] & > #save-pdf {
-      display: none;
     }
   }
 

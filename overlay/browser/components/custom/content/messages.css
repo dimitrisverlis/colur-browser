@@ -32,6 +32,12 @@
     background: rgba(8, 13, 24, 0.42);
   }
 
+  /* One that waits behind another may be taller, and would stick out. It has to be able to take the keyboard, because
+   * the engine gives it that a moment before it is called to the front. */
+  &:not([topmost]) > .dialogBox {
+    opacity: 0;
+  }
+
   .content-prompt-dialog > & {
     display: grid;
     align-items: unset;

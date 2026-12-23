@@ -263,12 +263,17 @@ button {
 }
 
 .words > strong {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
+  display: block;
   font-weight: 600;
   overflow-wrap: anywhere;
+
+  /* The name of a page can be as long as a whole letter. */
+  .badge ~ .words > & {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
 }
 
 .note {
@@ -276,6 +281,7 @@ button {
   margin: 0;
   font-size: 13px;
   color: var(--look-ink-soft);
+  overflow-wrap: anywhere;
 
   &:empty {
     display: none;
@@ -567,11 +573,44 @@ textarea {
   }
 }
 
-/* People who asked their system for strong contrast get its colours. A picture would vanish in them. */
+/* Where only a few words have room, as with very large letters. */
+@container (width < 240px) {
+  .icon-tile {
+    display: none;
+  }
+}
+
+/* People who asked their system for strong contrast get its colours. Whatever is drawn with a background alone would
+ * vanish in them: the pictures and the switch. */
 @media (forced-colors) {
   .glass-icon {
     forced-color-adjust: none;
     background-color: CanvasText;
+  }
+
+  button.primary {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .switch > input {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background: Canvas;
+
+    &::before {
+      inset: 1px auto auto 1px;
+      background: CanvasText;
+    }
+
+    &:checked {
+      background: Highlight;
+
+      &::before {
+        background: HighlightText;
+      }
+    }
   }
 }
 

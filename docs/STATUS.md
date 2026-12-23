@@ -37,10 +37,10 @@ Look at the originals after every new Firefox version.
 | Translating a page | `translate-page.mjs` | `browser/components/translations/content/fullPageTranslationsPanel.js` |
 | Taking a picture of a page | `picture*.mjs`, `picture.css`, `actors/Picture*.sys.mjs` | `browser/components/screenshots/` |
 | Pages that cannot be shown | `error*.mjs`, `error.html`, `meant.mjs`, `actors/Error*.sys.mjs` | `toolkit/content/aboutNetError.html`, `toolkit/components/httpsonlyerror/`, `browser/base/content/blockedSite.xhtml`, `aboutRestricted` |
-| After a page or the browser stopped | `crash*.mjs`, `recovery*`, `restore*`, `restart*`, `crashes.sys.mjs` | `aboutTabCrashed`, `aboutFrameCrashed`, `aboutSessionRestore`, `aboutWelcomeBack`, `aboutRestartRequired` |
+| After a page or the browser stopped | `crashes.sys.mjs`, `crashed*`, `recovery.*`, `restore*`, `restart*`, `actors/Crashed*.sys.mjs` | `aboutTabCrashed`, `aboutFrameCrashed`, `aboutSessionRestore`, `aboutWelcomeBack`, `aboutRestartRequired`, `browser/modules/ContentCrashHandlers.sys.mjs`, `browser/actors/AboutTabCrashedParent.sys.mjs` |
 | Only the text of a page, and the voice | `reading*`, `player.mjs`, `voices.mjs`, `patches/reading.patch` | `toolkit/components/reader/`, `toolkit/components/narrate/` |
 | PDF files | `pdf*`, `actors/Pdf*.sys.mjs`, `patches/pdf.patch` | `toolkit/components/pdfjs/` |
-| Printing, and questions about links and files | `print-*`, `printed.mjs`, `ask*`, `patches/print.patch` | `toolkit/components/printing/content/`, `toolkit/mozapps/handling/`, `toolkit/mozapps/downloads/` |
+| Printing, and questions about links and files | `print-*`, `printed.mjs`, `ask*`, `file-question.sys.mjs`, `patches/print.patch` | `toolkit/components/printing/content/`, `toolkit/mozapps/handling/`, `toolkit/mozapps/downloads/` |
 | Films: controls, small window, whole screen | `film*`, `whole-screen.*`, `patches/video.patch` | `toolkit/content/widgets/videocontrols.js`, `toolkit/components/pictureinpicture/`, `browser/base/content/browser-fullScreenAndPointerLock.js` |
 | What opens at a field of a page | `fields.*`, `suggestions.mjs`, `drop-down.mjs`, `calendar*`, `colours*`, `patches/fields.patch` | `toolkit/content/widgets/autocomplete-*`, `datetimepicker.xhtml`, `colorpicker.html`, `toolkit/actors/Select*.sys.mjs` |
 | Emptying a private window | `forget-private.mjs` | `browser/components/privatebrowsing/ResetPBMPanel.sys.mjs` |

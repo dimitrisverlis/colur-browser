@@ -144,6 +144,14 @@ button {
   }
 }
 
+/* People who asked their system for strong contrast get its colours, and a picture drawn with a background would vanish. */
+@media (forced-colors) {
+  .picture {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+}
+
 /* ---- Easy mode, where there is room for it */
 @media -moz-pref("custom.easy") and (width >= 300px) and (height >= 180px) {
   body {

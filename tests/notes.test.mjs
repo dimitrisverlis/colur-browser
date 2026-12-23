@@ -44,6 +44,22 @@ test('notes about a page', { timeout: 90_000 }, async t => {
     assert.deepEqual(seen, { words: 'This page is stuck', names: ['Stop it', 'Wait'], left: 0 })
   })
 
+  await t.test('when the file window of Windows does not open, in words of ours', async () => {
+    const seen = await browser.hands(`${NOTES}
+      const tell = async more => {
+        const bag = Cc['@mozilla.org/hash-property-bag;1'].createInstance(Ci.nsIWritablePropertyBag2)
+        bag.setPropertyAsInterface('ctx', window.docShell.QueryInterface(Ci.nsILoadContext)); bag.setPropertyAsUint32('mode', more ? Ci.nsIFilePicker.modeSave : Ci.nsIFilePicker.modeOpen); bag.setPropertyAsBool('crash', false)
+        if (more) bag.setPropertyAsInterface('file', Services.dirsvc.get('ProfD', Ci.nsIFile))
+        Services.obs.notifyObservers(bag, 'file-picker-crashed')
+        const note = await said('file-picker-crashed'), seen = [note.querySelector('.note-words').textContent, buttons(note).map(one => one.textContent)]
+        note.dismiss(); await wait(200)
+        return seen
+      }
+      const [open, save] = [await tell(false), await tell(true)]
+      return { open, save: [save[0].replace(PathUtils.profileDir, 'HERE'), save[1]], left: notes().length }`)
+    assert.deepEqual(seen, { open: ['The file window of Windows did not open. Please try again.', []], save: ['The file window of Windows did not open, so the file went here: HERE', ['Folder']], left: 0 })
+  })
+
   await t.test('nobody can be lured to press before they have read', async () => {
     const seen = await browser.hands(`${NOTES}
       const stack = new MozElements.NotificationBox(made => $('#notifications-toolbar').prepend(made), 600)

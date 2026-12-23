@@ -14,6 +14,11 @@ main {
   gap: 22px;
 }
 
+/* Its button changes its words when it is pressed, and nothing beside it may move then. */
+.suspect button {
+  min-width: 164px;
+}
+
 .window {
   > header {
     display: flex;

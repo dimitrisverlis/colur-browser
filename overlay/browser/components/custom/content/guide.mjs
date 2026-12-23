@@ -284,10 +284,25 @@ const guide = {
 
 export const openGuide = () => openWindow(guide)
 
+/** After a reset a page asks first which pages should come back. The guide waits until somebody has answered that. */
+async function pagesAreBack() {
+  await SessionStore.promiseAllWindowsRestored
+  // At first a page that comes back is only noted for its place in the list.
+  const addressOf = tab => (tab.linkedBrowser.currentURI.spec === 'about:blank' ? JSON.parse(SessionStore.getTabState(tab)).entries.at(-1)?.url : tab.linkedBrowser.currentURI.spec)
+  const isAsking = () => gBrowser.tabs.some(tab => addressOf(tab) === 'about:welcomeback')
+  if (!isAsking()) return
+  await new Promise(resolve => {
+    const look = () => setTimeout(() => isAsking() || resolve())
+    gBrowser.addTabsProgressListener({ onLocationChange: look })
+    gBrowser.tabContainer.addEventListener('TabClose', look)
+  })
+}
+
 /** Opens the guide by itself the very first time. It is there before the window shows itself, so its pictures do
  * not come a moment later. */
 export async function welcome() {
   if (prefs.getBoolPref(DONE, false) || !toolbar.visible) return
+  if (prefs.getBoolPref('browser.disableResetPrompt', false)) await pagesAreBack()
   openWindow(guide, { focus: false })
   // Firefox gives the keyboard to the address field a moment later. After that it goes to the guide.
   await delayedStartupPromise

@@ -17,6 +17,7 @@ browser.jar:
 % override chrome://global/content/printPreview.css chrome://custom/content/print-frame.css
 % override chrome://global/content/printPagination.css chrome://custom/content/print-pager.css
 % override chrome://global/content/simplifyMode.css chrome://custom/content/print-text.css
+% override chrome://global/skin/aboutReader.css chrome://custom/content/print-text.css
 % override chrome://mozapps/content/handling/permissionDialog.xhtml chrome://custom/content/ask-program.html
 % override chrome://mozapps/content/handling/appChooser.xhtml chrome://custom/content/ask-program.html
 % override chrome://mozapps/content/downloads/unknownContentType.xhtml chrome://custom/content/ask-file.xhtml

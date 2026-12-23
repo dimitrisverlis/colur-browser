@@ -1,16 +1,21 @@
-/* What the questions about files (ask-file.mjs) and about links (ask-program.mjs) have in common: the ways that somebody
- * can choose from, programs with their names and pictures, and the small window around it all. */
+/* What the questions about files (ask-file.mjs) and about links (ask-program.mjs) have in common: the small window, the
+ * ways that somebody can choose from, and programs with their names and pictures. */
 
 import { icon, make } from './make.mjs'
 import { language } from './texts.mjs'
 
-const { nsILocalHandlerApp, nsIWebHandlerApp, nsIFilePicker } = Ci
+const { nsIFilePicker, nsIGIOHandlerApp, nsILocalHandlerApp, nsIWebHandlerApp } = Ci
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, { getMozRemoteImageURL: 'moz-src:///toolkit/modules/FaviconUtils.sys.mjs' })
 
 export const byId = id => document.getElementById(id)
+const form = document.querySelector('form')
 
-/* ---- The window */
+/* ---- The window. Over a page it is a card, and otherwise a window of its own. Several cards wait behind each other: then
+ * only the first one is seen, and only that one may have the keyboard. */
+
+const isCard = () => document.documentElement.hasAttribute('subdialog')
+let isFitting = false
 
 /** Before anything is seen: without Firefox's look, and with large letters for whoever wants them. */
 export function prepare() {
@@ -18,55 +23,91 @@ export function prepare() {
   byId('not-used').sheet.disabled = true
   root.lang = language
   root.toggleAttribute('easy', Services.prefs.getBoolPref('custom.easy', false))
-  document.subDialogSetDefaultFocus = start
-  // «No» never has to wait. This comes before the engine, which swallows every key in the first moment.
-  window.addEventListener('keydown', escape, true)
+  // The engine calls this when the card is in front, also after it has waited behind another one, and whenever it gets
+  // another size.
+  document.subDialogSetDefaultFocus = isNew => {
+    if (isFitting) return
+    start()
+    if (isNew) again()
+  }
+  window.addEventListener('keydown', early, true)
 }
 
-function escape(event) {
-  if (event.key !== 'Escape') return
-  event.preventDefault()
-  byId('no').click()
+/** Makes it as large as what stands in it now. The keyboard stays where it is. */
+export function fit() {
+  isFitting = true
+  if (isCard()) window.resizeDialog()
+  else window.sizeToContent()
+  isFitting = false
 }
 
-/** Over a page this is a card, and otherwise a window of its own. Each is made as large as what stands in it now. */
-export const isCard = () => document.documentElement.hasAttribute('subdialog')
-export const fit = () => (isCard() ? window.resizeDialog() : window.sizeToContent())
-
-/* ---- The ways to choose from */
-
-/** One of them. `image` is the address of a picture, `picture` the name of one of ours. */
-export function way({ value, title, note, image, picture = 'app-window', disabled }) {
-  const tile = make('span', { className: 'tile' }, image ? make('img', { src: image, alt: '' }) : icon(picture))
-  // Some programs have no picture of their own.
-  tile.querySelector('img')?.addEventListener('error', event => event.target.replaceWith(icon(picture)))
-  return make(
-    'label',
-    { className: 'way' },
-    make('input', { type: 'radio', name: 'way', value, disabled }),
-    tile,
-    make('span', {}, make('strong', {}, title), note ? make('small', {}, note) : null),
-  )
+/** For a window of its own, which does neither by itself. */
+export function begin() {
+  if (isCard()) return
+  fit()
+  start()
 }
 
-export const wayChosen = () => document.querySelector('[name="way"]:checked')
-
-const form = document.querySelector('form')
-
-/** Where the keyboard begins: at «no» if there is a warning, at the way that is chosen, or at the first one if none is.
- * Without any ways it is the main button. Until that can be pressed it is the whole card, and never the page behind. */
+/** Where the keyboard begins: at «no» if there is a warning or no «yes» at all, at the way that is chosen, or at the main
+ * button if there is nothing to choose. Until that can be pressed it is the whole card, and never the page behind. */
 export function start() {
-  const ways = byId('ways')
-  const main = ways.hidden ? byId('yes') : (wayChosen() ?? ways.querySelector('input'))
-  const at = byId('warning').hidden ? main : byId('no')
+  const [ways, find, no, yes] = ['ways', 'find', 'no', 'yes'].map(byId)
+  const first = ways.hidden ? yes : (wayChosen() ?? ways.querySelector('input') ?? find)
+  const at = byId('warning').hidden && !yes.hidden ? first : no
   ;(at.disabled ? form : at).focus()
 }
 
-/** Nobody can say yes in the first moment, so that no press counts that was meant for something else. */
+/* ---- Nobody can say yes in the first moment, so that no press counts that was meant for something else. */
+
+let clock
+
+/** `helper` is the engine's clock for this moment (EnableDelayHelper). It calls `allow`. */
+export const waitFor = helper => (clock = helper)
+
+function again() {
+  clock?.onBlur()
+  if (document.hasFocus()) clock?.onFocus()
+}
+
+/** This comes before the engine, which swallows every key in that moment. */
+function early(event) {
+  if (event.key === 'Escape') {
+    // «No» never has to wait.
+    event.preventDefault()
+    byId('no').click()
+  } else if (byId('yes').disabled && ['Enter', ' '].includes(event.key)) {
+    // Whoever presses again and again means something else.
+    again()
+  }
+}
+
 export function allow(isAllowed) {
   byId('yes').disabled = !isAllowed
   // Whoever is in another part of the browser meanwhile stays there.
   if (isAllowed && document.hasFocus() && [document.body, form].includes(document.activeElement)) start()
+}
+
+/* ---- The ways to choose from */
+
+const tileOf = (picture, image) => {
+  const tile = make('span', { className: 'tile' }, image ? make('img', { src: image, alt: '' }) : icon(picture))
+  // Some programs have no picture of their own.
+  tile.querySelector('img')?.addEventListener('error', event => event.target.replaceWith(icon(picture)))
+  return tile
+}
+const wordsOf = (title, note) => make('span', {}, make('strong', {}, title), note ? make('small', {}, note) : null)
+
+/** One of them. `image` is the address of a picture, `picture` the name of one of ours. */
+const way = ({ value, title, note, image, picture = 'app-window', disabled }) =>
+  make('label', { className: 'way' }, make('input', { type: 'radio', name: 'way', value, disabled }), tileOf(picture, image), wordsOf(title, note))
+
+export const wayChosen = () => document.querySelector('[name="way"]:checked')
+
+/** Shows these ways, with one of them chosen. */
+export function showWays(ways, chosen) {
+  byId('ways').replaceChildren(...ways.map(way))
+  const radio = document.querySelector(`[name="way"][value="${chosen}"]`)
+  if (radio) radio.checked = true
 }
 
 /* ---- Programs */
@@ -88,9 +129,13 @@ const look = (name, file) => ({
   image: `moz-icon://${Services.io.newFileURI(file).spec}?size=32`,
 })
 
+/** Whether it is still on the computer. */
+export const isThere = program => !(program instanceof nsILocalHandlerApp) || Boolean(program.executable?.exists())
+
 /** A program as { title, note, image, picture }. */
 export function describe(program) {
   if (program instanceof nsILocalHandlerApp) return look(program.name, program.executable)
+  if (program instanceof nsIGIOHandlerApp) return { title: program.name, image: `moz-icon://${program.id}?size=32` }
   if (program instanceof nsIWebHandlerApp) {
     const { scheme, prePath, displayHost } = Services.io.newURI(program.uriTemplate)
     const image = /^https?$/.test(scheme) ? lazy.getMozRemoteImageURL(`${prePath}/favicon.ico`, { size: 32 }) : null
@@ -99,7 +144,7 @@ export function describe(program) {
   return { title: program.name }
 }
 
-/** The program that the computer itself uses for this. */
+/** The program that the computer itself uses for this. It can be without a name. */
 export function describeUsual(info) {
   const { defaultDescription: name } = info
   try {
@@ -111,7 +156,7 @@ export function describeUsual(info) {
 }
 
 /** Lets somebody look for a program on the computer. Nothing, if they change their mind. */
-export async function findProgram(title) {
+async function findProgram(title) {
   const picker = Cc['@mozilla.org/filepicker;1'].createInstance(nsIFilePicker)
   picker.init(window.browsingContext, title, nsIFilePicker.modeOpen)
   picker.appendFilters(nsIFilePicker.filterApps)
@@ -127,4 +172,14 @@ export async function findProgram(title) {
   program.name = nameOf(picker.file)
   program.executable = picker.file
   return program
+}
+
+/** The button under the ways that leads to all the other programs. `found` gets the one that somebody picks. */
+export function offerOthers({ title, note }, question, found) {
+  const button = byId('find')
+  button.replaceChildren(tileOf('folder-search'), wordsOf(title, note), icon('chevron-right'))
+  button.onclick = async () => {
+    const program = await findProgram(question)
+    if (program) found(program)
+  }
 }

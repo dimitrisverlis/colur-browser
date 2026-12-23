@@ -1,7 +1,7 @@
 /* The browser was updated while it was open. It has to start again before it can open another page. */
 
 import { make } from './make.mjs'
-import { badge, button, row, tile } from './recovery.mjs'
+import { badge, button, focusMainSoon, row, tile } from './recovery.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -16,11 +16,11 @@ const WORDS = {
     title: 'Η νέα έκδοση είναι έτοιμη',
     hint: 'Για να ανοίξει άλλες σελίδες, ο browser πρέπει πρώτα να κλείσει και να ανοίξει ξανά.',
     pages: count => (count === 1 ? 'Η σελίδα σας θα ανοίξει πάλι μόνη της' : `Και οι ${count} σελίδες σας θα ανοίξουν πάλι μόνες τους`),
-    pagesHint: 'Δεν βιάζεται. Τελειώστε πρώτα ό,τι κάνετε στις άλλες.',
-    restart: 'Άνοιγμα ξανά τώρα',
+    pagesHint: 'Δεν υπάρχει βιασύνη. Τελειώστε πρώτα ό,τι κάνετε στις άλλες.',
+    restart: 'Επανεκκίνηση τώρα',
     wait: 'Περιμένετε…',
     private: { title: 'Τα ιδιωτικά παράθυρα δεν ανοίγουν ξανά', hint: 'Τελειώστε πρώτα ό,τι κάνετε εκεί.' },
-    downloads: { title: 'Κατεβαίνει ακόμα κάτι', hint: 'Περιμένετε να τελειώσει, για να μη χρειαστεί από την αρχή.' },
+    downloads: { title: 'Κατεβαίνει ακόμα κάτι', hint: 'Περιμένετε να τελειώσει, για να μην ξεκινήσει πάλι από την αρχή.' },
   },
   en: {
     name: 'New version',
@@ -28,7 +28,7 @@ const WORDS = {
     hint: 'The browser has to close and open again before it can open other pages.',
     pages: count => (count === 1 ? 'Your page opens again by itself' : `All ${count} of your pages open again by themselves`),
     pagesHint: 'There is no hurry. Finish what you are doing on the others first.',
-    restart: 'Open again now',
+    restart: 'Restart now',
     wait: 'Please wait…',
     private: { title: 'Private windows do not open again', hint: 'Finish what you are doing there first.' },
     downloads: { title: 'Something is still downloading', hint: 'Wait until it is done, so that it does not have to start over.' },
@@ -77,7 +77,9 @@ const comeBack = () => [row(tile('circle-check'), words.pages(pages.length), pag
 // Nothing is written down about private windows. Whoever has only those must not be promised any page.
 const panel = make('div', { className: 'panel' }, ...(pages.length ? comeBack() : [note('eye-off', words.private, again)]))
 document.getElementById('below').append(panel)
-if (window.top === window) again.focus({ focusVisible: false })
+// Whoever goes to the address field meanwhile keeps the keyboard there.
+const { chromeEventHandler: browser } = window.docShell
+if (window.top === window) focusMainSoon(() => browser.ownerDocument.activeElement === browser)
 
 lazy.Downloads.getSummary(lazy.Downloads.ALL).then(({ allHaveStopped }) => {
   if (!allHaveStopped) panel.append(note('download', words.downloads))

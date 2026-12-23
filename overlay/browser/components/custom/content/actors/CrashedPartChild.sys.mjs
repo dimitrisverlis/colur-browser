@@ -38,18 +38,13 @@ export class CustomCrashedPartChild extends JSWindowActorChild {
     root.lang = language
     root.title = words.stopped
     for (const element of document.querySelectorAll('[data-word]')) element.textContent = words[element.dataset.word]
-    const button = document.querySelector('button')
-    button.ariaLabel = words.again
+    document.querySelector('button').ariaLabel = words.again
     const frame = this.browsingContext.embedderElement
-    // A few parts are filled by the page around them and have nothing of their own to load.
-    button.hidden = !frame?.hasAttribute('src') && !frame?.hasAttribute('srcdoc')
     root.toggleAttribute('dark', Boolean(frame) && isOnDark(frame))
   }
 
-  /** Only this part is loaded again. Whatever was typed around it stays. */
+  /** Only this part is loaded again, at the address where it was. Whatever was typed around it stays. */
   #tryAgain() {
-    const frame = this.browsingContext.embedderElement
-    if (frame.hasAttribute('srcdoc')) frame.srcdoc = frame.getAttribute('srcdoc')
-    else frame.src = frame.getAttribute('src')
+    this.contentWindow.location.reload()
   }
 }

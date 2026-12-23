@@ -2,7 +2,7 @@
  * was reset (about:welcomeback). Everything is chosen. Whatever somebody does not need any more can stay behind. */
 
 import { icon, make } from './make.mjs'
-import { badge, button, row, showPicture, tile, two, words as wordsOf } from './recovery.mjs'
+import { badge, button, row, shortName, showPicture, tile, two, words as wordsOf } from './recovery.mjs'
 import { matches } from './words.mjs'
 
 const lazy = {}
@@ -21,12 +21,12 @@ const WORDS = {
     closed: {
       name: 'Οι σελίδες σας',
       title: isOne => (isOne ? 'Η σελίδα σας δεν χάθηκε' : 'Οι σελίδες σας δεν χάθηκαν'),
-      hint: (isOne, when) => `Ο browser έκλεισε ξαφνικά${when ? ` ${when}` : ''}. ${isOne ? 'Ανοίξτε την ξανά και θα συνεχίσετε από εκεί που ήσασταν.' : 'Ανοίξτε τις ξανά όλες, ή αφήστε έξω όσες δεν χρειάζεστε πια.'}`,
+      hint: (isOne, when) => `Ο browser έκλεισε ξαφνικά${when ? ` ${when}` : ''}. ${isOne ? 'Ανοίξτε την ξανά και συνεχίστε από εκεί που είχατε μείνει.' : 'Ανοίξτε τις όλες ξανά, ή αφήστε έξω όσες δεν χρειάζεστε πια.'}`,
     },
     fresh: {
       name: 'Καλώς ήρθατε ξανά',
       title: () => 'Ο browser είναι σαν καινούργιος',
-      hint: isOne => `Ανοίξτε και ${isOne ? 'τη σελίδα' : 'τις σελίδες'} που είχατε, και συνεχίστε από εκεί που ήσασταν.`,
+      hint: isOne => `Ανοίξτε και ${isOne ? 'τη σελίδα' : 'τις σελίδες'} που είχατε, και συνεχίστε από εκεί που είχατε μείνει.`,
     },
     kept: { title: 'Έμειναν όπως ήταν', lines: ['Τα αγαπημένα και το ιστορικό σας', 'Οι κωδικοί σας', 'Οι συνδέσεις σας σε σελίδες'] },
     anew: { title: 'Ξεκίνησαν από την αρχή', lines: ['Οι ρυθμίσεις', 'Τα πρόσθετα', 'Όσα είχατε επιτρέψει σε σελίδες'] },
@@ -44,25 +44,25 @@ const WORDS = {
     none: 'Καμία',
     search: 'Βρείτε μια σελίδα',
     nothingFound: 'Δεν βρέθηκε τίποτα. Δοκιμάστε με άλλη λέξη.',
-    onlyThis: 'Άνοιγμα τώρα, μόνο αυτής',
+    onlyThis: 'Να ανοίξει τώρα μόνο αυτή',
     opened: 'άνοιξε',
     empty: 'Κενή σελίδα',
     bring: (chosen, all) => (all === 1 ? 'Άνοιγμα ξανά' : chosen === all ? `Άνοιγμα όλων (${number(all)})` : chosen === 1 ? 'Άνοιγμα 1 σελίδας' : `Άνοιγμα ${number(chosen)} σελίδων`),
     without: isOne => `Ξεκίνημα χωρίς ${isOne ? 'αυτή' : 'αυτές'}`,
     later: isOne => (isOne ? 'Αν μείνει έξω, θα τη βρείτε στο ιστορικό σας.' : 'Όσες μείνουν έξω θα τις βρίσκετε στο ιστορικό σας.'),
-    slowly: 'Φορτώνουν μία μία, όταν τις χρειαστείτε.',
+    slowly: 'Φορτώνουν μία μία, όποτε τις χρειαστείτε.',
     nothing: { title: 'Δεν υπάρχουν σελίδες για άνοιγμα', hint: 'Ό,τι είχατε ανοιχτό την τελευταία φορά έχει ήδη ανοίξει.', home: 'Στην αρχική' },
   },
   en: {
     closed: {
       name: 'Your pages',
       title: isOne => (isOne ? 'Your page is not lost' : 'Your pages are not lost'),
-      hint: (isOne, when) => `The browser closed suddenly${when ? ` ${when}` : ''}. ${isOne ? 'Open it again and carry on where you were.' : 'Open them all again, or leave out the ones you no longer need.'}`,
+      hint: (isOne, when) => `The browser closed suddenly${when ? ` ${when}` : ''}. ${isOne ? 'Open it again and carry on where you left off.' : 'Open them all again, or leave out the ones you no longer need.'}`,
     },
     fresh: {
       name: 'Welcome back',
       title: () => 'The browser is as good as new',
-      hint: isOne => `Open the ${isOne ? 'page' : 'pages'} you had as well, and carry on where you were.`,
+      hint: isOne => `Open the ${isOne ? 'page' : 'pages'} you had as well, and carry on where you left off.`,
     },
     kept: { title: 'Still as they were', lines: ['Your favourites and your history', 'Your passwords', 'Where you were signed in'] },
     anew: { title: 'Started afresh', lines: ['The settings', 'The extensions', 'What you had allowed pages to do'] },
@@ -80,7 +80,7 @@ const WORDS = {
     none: 'None',
     search: 'Find a page',
     nothingFound: 'Nothing found. Try another word.',
-    onlyThis: 'Open only this one, now',
+    onlyThis: 'Open only this one now',
     opened: 'opened',
     empty: 'Empty page',
     bring: (chosen, all) => (all === 1 ? 'Open again' : chosen === all ? `Open all (${number(all)})` : chosen === 1 ? 'Open 1 page' : `Open ${number(chosen)} pages`),
@@ -120,8 +120,9 @@ const siteOf = address => {
 function pageOf(tab) {
   const { title: called, url = 'about:blank' } = tab.entries[(tab.index || tab.entries.length) - 1] ?? {}
   const site = siteOf(url)
-  const isEmpty = url === 'about:blank'
-  return { tab, address: url, name: called?.trim() || site || (isEmpty ? words.empty : url), site, isIn: true }
+  // The engine calls a page that has no name by its address.
+  const name = (called !== url && called?.trim()) || site || (url === 'about:blank' ? words.empty : url)
+  return { tab, address: url, name, site: name === site ? '' : site, isIn: true }
 }
 
 /** The picture of a page, from what was kept and never from the internet. A drawing that a site made is opened in a
@@ -248,7 +249,7 @@ function useArrows(list, windows) {
   }
   list.addEventListener('keydown', event => {
     const pages = windows.flatMap(one => shown(one.pages))
-    const at = pages.findIndex(({ box }) => box === event.target)
+    const at = pages.findIndex(({ element }) => element.contains(event.target))
     if (at < 0) return
     if (event.key === 'Enter' && event.ctrlKey) pages[at].alone.click()
     else if (Object.hasOwn(STEPS, event.key)) STEPS[event.key](pages, at)?.box.focus()
@@ -265,12 +266,12 @@ function useArrows(list, windows) {
   return () => windows.forEach(({ pages }) => stopAt(pages, shown(pages)[0]))
 }
 
-/** When the browser closes again and again, the page that was in front is the first to suspect. */
+/** When the browser closes again and again, the page that was in front is the first to suspect. Not one of our own. */
 function suspectOf(state, windows) {
   const times = (state.session?.recentCrashes ?? 0) + 1
   const front = windows[(state.selectedWindow || 1) - 1] ?? windows[0]
   const page = front.pages[(front.win.selected || 1) - 1]
-  return !isFresh && times > 1 && page ? { times, page } : null
+  return !isFresh && times > 1 && page && siteOf(page.address) ? { times, page } : null
 }
 
 function fill(state) {
@@ -301,20 +302,17 @@ function fill(state) {
   }
 
   // «All» and «none» mean those that can be seen, so whoever looks for something can leave all of it out at once.
-  const allOrNone = pages =>
-    make(
-      'span',
-      { className: 'choices' },
-      button(words.all, () => choose(shown(pages), true), { className: 'quiet' }),
-      button(words.none, () => choose(shown(pages), false), { className: 'quiet' }),
-    )
+  const allOrNone = (pages, where) => {
+    const choice = (label, isIn) => button(label, () => choose(shown(pages), isIn), { className: 'quiet', 'aria-label': `${label}: ${where}` })
+    return make('span', { className: 'choices' }, choice(words.all, true), choice(words.none, false))
+  }
   const windowElement = (one, at) => {
     const heading = windows.length === 1 ? words.pages(isOne) : words.window(at + 1)
     one.count = make('span', { className: 'note' })
     one.element = make(
       'section',
       { className: 'window' },
-      make('header', {}, make('div', {}, make('h2', {}, heading), one.count), one.pages.length > 1 ? allOrNone(one.pages) : null),
+      make('header', {}, make('div', {}, make('h2', {}, heading), one.count), one.pages.length > 1 ? allOrNone(one.pages, heading) : null),
       make('ul', { className: 'pages', 'aria-label': heading }, ...one.pages.map(page => pageElement(page, show))),
     )
     return one.element
@@ -335,8 +333,8 @@ function fill(state) {
   below.append(
     ...[
       isFresh && make('div', { className: 'panel' }, two([tile('circle-check'), words.kept], [tile('rotate-ccw'), words.anew])),
-      suspect && make('div', { className: 'panel' }, row(tile('triangle-alert'), words.suspect.title(suspect.times), words.suspect.hint(suspect.page.name), spare)),
-      all.length > MANY && make('div', { className: 'look' }, make('label', { className: 'search' }, icon('search'), field), windows.length > 1 ? allOrNone(all) : null),
+      suspect && make('div', { className: 'panel suspect' }, row(tile('triangle-alert'), words.suspect.title(suspect.times), words.suspect.hint(shortName(suspect.page.name)), spare)),
+      all.length > MANY && make('div', { className: 'look' }, make('label', { className: 'search' }, icon('search'), field), windows.length > 1 ? allOrNone(all, words.pages(false)) : null),
       ...windows.map(windowElement),
       nothing,
       make('footer', { className: 'actions' }, make('p', { className: 'note' }, all.length > MANY ? words.slowly : lazy.keepsHistory() ? words.later(isOne) : ''), make('span', { className: 'buttons' }, without, bring)),

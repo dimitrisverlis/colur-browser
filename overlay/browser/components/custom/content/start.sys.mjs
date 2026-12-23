@@ -2,6 +2,7 @@
 
 import { answerCookieQuestions } from './cookie-answers.sys.mjs'
 import { handleCrashes } from './crashes.sys.mjs'
+import { askAboutFiles } from './file-question.sys.mjs'
 
 const GREEK = /^el\b/
 
@@ -14,11 +15,25 @@ function chooseLanguage() {
   if ([...systemLocales, ...regionalPrefsLocales].some(name => GREEK.test(name))) Services.locale.requestedLocales = ['el', 'en-US']
 }
 
+const ASKED_ABOUT_MAIL = 'custom.mail.asked'
+
+/** Whoever presses an email address by mistake should not land in the first steps of a mail program. So the first time
+ * they choose with what it opens (ask-program.mjs), and whoever says «always» there is not asked again. */
+function askAboutMail() {
+  if (Services.prefs.getBoolPref(ASKED_ABOUT_MAIL, false)) return
+  Services.prefs.setBoolPref(ASKED_ABOUT_MAIL, true)
+  const mail = Cc['@mozilla.org/uriloader/external-protocol-service;1'].getService(Ci.nsIExternalProtocolService).getProtocolHandlerInfo('mailto')
+  if (mail.preferredApplicationHandler) return
+  mail.alwaysAskBeforeHandling = true
+  Cc['@mozilla.org/uriloader/handler-service;1'].getService(Ci.nsIHandlerService).store(mail)
+}
+
 export const Start = {
   beforeWindows() {
     chooseLanguage()
     answerCookieQuestions()
     handleCrashes()
+    askAboutFiles()
 
     ChromeUtils.registerWindowActor('CustomPage', {
       child: { esModuleURI: 'resource://custom/actors/PageChild.sys.mjs' },
@@ -63,5 +78,10 @@ export const Start = {
       },
       allFrames: true,
     })
+  },
+
+  /** Once the first window has had its time. */
+  later() {
+    askAboutMail()
   },
 }

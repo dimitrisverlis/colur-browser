@@ -1,12 +1,27 @@
 // What people see after something has stopped working. Here pages really stop: their processes are ended, and only
 // those of the program of this test. Reports are caught inside the browser, so nothing is sent anywhere.
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
 import http from 'node:http'
+import path from 'node:path'
 import { test } from 'node:test'
+import { launch } from './lib/browser.mjs'
 import { complaints, trial } from './lib/window.mjs'
 
 const PARTS = `<!doctype html><title>Page parts</title><p>Note <input></p><iframe width="500" height="300"></iframe><iframe width="120" height="60"></iframe>
-<script>const other = location.origin.replace('127.0.0.1', 'localhost'); for (const part of document.querySelectorAll('iframe')) part.src = other + '/two'</script>`
+<script>for (const part of document.querySelectorAll('iframe')) part.src = location.origin.replace('127.0.0.1', 'localhost') + '/two'</script>`
+
+/** A website that says nothing until it is told to. Whatever waits for it goes on loading. */
+async function silentSite(t) {
+  const silent = { answers: false }
+  const server = http.createServer((request, response) => silent.answers && response.writeHead(200, { 'content-type': 'text/html' }).end('<title>Late</title>'))
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => {
+    server.closeAllConnections()
+    server.close()
+  })
+  return Object.assign(silent, { url: `http://127.0.0.1:${server.address().port}/` })
+}
 
 /** What went wrong in our own files. Those that speak with the pages have addresses of another kind. */
 const wrong = async browser => [...(await complaints(browser)), ...(await browser.chrome(`return Services.console.getMessageArray().map(one => String(one.message)).filter(one => one.includes('resource://custom/'))`))]
@@ -222,16 +237,10 @@ test('a page that stops', { timeout: 120_000 }, async t => {
 })
 
 test('a page that stops while somebody is busy with it', { timeout: 120_000 }, async t => {
-  // It never answers, so a page that waits for a picture from here goes on loading.
-  const silent = http.createServer(() => {})
-  await new Promise(resolve => silent.listen(0, '127.0.0.1', resolve))
-  t.after(() => {
-    silent.closeAllConnections()
-    silent.close()
-  })
+  const silent = await silentSite(t)
   const browser = await trial(t, {
     settings: { ...EVEN, 'browser.sessionstore.interval': 300 },
-    pages: { '/form': '<!doctype html><title>Form</title><input id="note">', '/slow': `<!doctype html><title>Slow</title><img src="http://127.0.0.1:${silent.address().port}/">` },
+    pages: { '/form': '<!doctype html><title>Form</title><input id="note">', '/slow': `<!doctype html><title>Slow</title><img src="${silent.url}">` },
   })
   const { url } = browser.web
   const { inside, until, press, isBack, go, stop, catchReports, caught } = helpers(browser)
@@ -262,6 +271,14 @@ test('a page that stops while somebody is busy with it', { timeout: 120_000 }, a
     await until('it is loading', () => browser.chrome(`return gBrowser.selectedTab.label === 'Slow' && document.getElementById('reload-button').hasAttribute('displaystop')`))
     await stop()
     assert.equal(await loading(), false)
+  })
+  await t.test('one that had not even arrived opens where somebody wanted to go', async () => {
+    await browser.chrome(`gBrowser.selectedTab = gBrowser.addTrustedTab(args[0])`, `${silent.url}late`)
+    await until('it is on its way', () => browser.chrome(`return gBrowser.selectedBrowser.isRemoteBrowser && gBrowser.selectedTab.hasAttribute('busy')`))
+    await stop()
+    silent.answers = true
+    await press('#restoreTab')
+    await isBack(`${silent.url}late`)
   })
   await t.test('one that was moved to a window of its own opens again there', async () => {
     await go(`${url}two?moved`)
@@ -332,7 +349,7 @@ test('a part of a page that stops', { timeout: 90_000 }, async t => {
   await until('the parts are open', async () => (await parts()).every(one => one === 'http://localhost/two'))
 
   await t.test('it says so in its own place, and nothing else asks', async () => {
-    await browser.page(`document.querySelector('input').value = 'half a letter'; document.querySelector('iframe').contentWindow.location = other + '/three'`)
+    await browser.page(`document.querySelector('input').value = 'half a letter'; const [part] = document.querySelectorAll('iframe'); part.contentWindow.location = part.src.replace('two', 'three')`)
     await until('somebody went on in the first part', async () => (await parts())[0] === 'http://localhost/three')
     process.kill(await browser.chrome(`${CRASHES}
       const { contentParentId, osPid } = gBrowser.selectedBrowser.browsingContext.children[0].currentWindowGlobal
@@ -450,7 +467,24 @@ test('the pages of the last time', { timeout: 120_000 }, async t => {
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await wrong(browser), []))
 })
 
+test('after a reset the guide waits until the pages are back', { timeout: 60_000 }, async t => {
+  const entry = { url: 'about:welcomeback', triggeringPrincipal_base64: '{"3":{}}' }
+  const last = { windows: [{ tabs: [{ entries: [{ url: 'https://example.com/', title: 'Example' }] }], selected: 1 }] }
+  const state = { windows: [{ tabs: [{ entries: [entry], formdata: { id: { sessionData: last }, url: entry.url } }], selected: 1 }], selectedWindow: 1, session: { lastUpdate: Date.now(), startTime: Date.now(), recentCrashes: 0 } }
+  const browser = await launch({
+    visible: 'hidden',
+    settings: { ...EVEN, 'intl.locale.requested': 'en-US', 'custom.guide.done': false, 'browser.disableResetPrompt': true, 'browser.sessionstore.resume_session_once': true },
+    prepare: profile => writeFileSync(path.join(profile, 'sessionstore.js'), JSON.stringify(state)),
+  })
+  t.after(() => browser.close())
+  const look = () => browser.chrome(`await SessionStore.promiseAllWindowsRestored; await new Promise(resolve => setTimeout(resolve, 800)); return [gBrowser.currentURI.spec, Boolean(document.getElementById('guide'))]`)
+  assert.deepEqual(await look(), ['about:welcomeback', false])
+  await browser.chrome(`gBrowser.selectedBrowser.loadURI(Services.io.newURI('about:home'), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })`)
+  assert.equal((await look())[1], true)
+})
+
 test('a new version that waits for the browser to start again', { timeout: 60_000 }, async t => {
+  const silent = await silentSite(t)
   const browser = await trial(t, { settings: EVEN })
   const { inside, until, press, show, refuseRestart, openPrivately } = helpers(browser)
 
@@ -461,19 +495,31 @@ test('a new version that waits for the browser to start again', { timeout: 60_00
       'The new version is ready',
       ['All 3 of your pages open again by themselves', 'Private windows do not open again'],
       3,
-      'Open again now',
+      'Restart now',
     ])
   })
   await t.test('whoever was still writing does not start it again by accident', async () => {
     await refuseRestart()
-    await browser.hands(`gBrowser.selectedBrowser.focus(); for (let n = 0; n < 3; n++) { await key('KEY_Enter'); await key(' ') }`)
+    await browser.hands(`privately.close(); await wait(300); window.focus(); gBrowser.selectedBrowser.focus()`)
+    await until('the window is in front', () => browser.chrome(`return Services.focus.activeWindow === window`))
+    await show('about:restartrequired')
+    await browser.hands(`for (let n = 0; n < 3; n++) { await key('KEY_Enter'); await key(' ') }`)
     assert.deepEqual(await browser.chrome(`return window.asked`), [])
   })
   await t.test('its button starts the browser again, and asks first', async () => {
     await press('#restart')
     assert.equal(await inside(`return $('#restart').textContent`), 'Please wait…')
     assert.deepEqual(await until('it was asked', () => browser.chrome(`return window.asked.length && window.asked`)), ['restart'])
-    await until('the button can be used again', () => inside(`return $('#restart').textContent === 'Open again now'`))
+    await until('the button can be used again', () => inside(`return $('#restart').textContent === 'Restart now'`))
+  })
+  await t.test('the page that could not open because of it is kept for afterwards', async () => {
+    process.kill(await browser.chrome(`${CRASHES}
+      TabCrashHandler.testBuildIDMismatch = true
+      gBrowser.selectedTab = gBrowser.addTrustedTab(args[0])
+      while (!gBrowser.selectedBrowser.browsingContext.mostRecentLoadingSessionHistoryEntry) await new Promise(resolve => setTimeout(resolve, 50))
+      return gBrowser.selectedBrowser.frameLoader.remoteTab.osPid`, silent.url))
+    await until('it says why', () => inside(`return document?.documentURI.startsWith('about:restartrequired?')`))
+    assert.deepEqual(await browser.chrome(`return JSON.parse(SessionStore.getTabState(gBrowser.selectedTab)).entries.map(({ url }) => url)`), [silent.url])
   })
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await wrong(browser), []))
 })

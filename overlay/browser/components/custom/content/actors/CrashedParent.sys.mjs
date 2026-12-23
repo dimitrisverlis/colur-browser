@@ -1,6 +1,6 @@
 /* What the page about a page that stopped cannot know, and what it cannot do. */
 
-import { keepBack, keepsHistory, stoppedTabs, stopsLately } from 'resource://custom/crashes.sys.mjs'
+import { keepBack, keepsHistory, openAgain, stoppedTabs, stopsLately } from 'resource://custom/crashes.sys.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -46,16 +46,25 @@ async function largePictureOf({ linkedBrowser: browser, documentGlobal: window }
   return dotsOf(image)
 }
 
-/** Where a page is in its history, as it will come back. */
+/** Where a page is in its history, as it will come back, and the last other page before it. The same one can stand there
+ * several times in a row. */
 function placeOf(tab) {
   const { entries = [], index = 0 } = JSON.parse(lazy.SessionStore.getTabState(tab))
-  const [before, now] = [entries[index - 2], entries[index - 1]]
-  return { before: before?.url === 'about:blank' ? null : before, now }
+  const now = entries[index - 1]
+  const at = entries.findLastIndex(({ url }, n) => n < index - 1 && url !== now.url && url !== 'about:blank')
+  return { now, before: entries[at], at }
 }
 
+/** The engine calls a page that has no name by its address. */
+const nameIn = entry => (entry && entry.title !== entry.url && entry.title?.trim()) || ''
+
+/** The address of a page. One that stopped before it arrived has only its place in the history. */
+const uriOf = ({ now }, { currentURI }) => (now ? Services.io.newURI(now.url) : currentURI)
+
 function pageOf(tab, own) {
-  const { currentURI, browserId } = tab.linkedBrowser
-  return { id: browserId, name: placeOf(tab).now?.title?.trim() || '', site: siteOf(currentURI), image: dotsOf(tab.iconImage), isThis: tab === own }
+  const { linkedBrowser: browser } = tab
+  const place = placeOf(tab)
+  return { id: browser.browserId, name: nameIn(place.now), site: siteOf(uriOf(place, browser)), image: dotsOf(tab.iconImage), isThis: tab === own }
 }
 
 /** This page, and all others that stopped and were not opened again yet. Private ones are named only in a private
@@ -67,43 +76,52 @@ function refuse(browser) {
   const { browserMap } = lazy.TabCrashHandler
   keepBack(lazy.TabCrashHandler.getDumpID(browser))
   for (const { linkedBrowser: other } of stoppedTabs()) {
-    if (other !== browser && browserMap.get(other) === browserMap.get(browser)) other.browsingContext.currentWindowGlobal.getActor('CustomCrashed').sendAsyncMessage('hear', { isRefused: true })
+    if (other !== browser && browserMap.get(other) === browserMap.get(browser)) other.browsingContext.currentWindowGlobal.getActor('CustomCrashed').sendAsyncMessage('refused')
   }
 }
 
 function factsAbout(tab) {
   const { linkedBrowser: browser, documentGlobal: window } = tab
-  const { currentURI: uri } = browser
-  const { before } = placeOf(tab)
+  const place = placeOf(tab)
+  const { before } = place
+  const uri = uriOf(place, browser)
   const stopped = stoppedPages(tab)
   const windows = [...Services.wm.getEnumerator('navigator:browser')]
   return {
     pages: stopped.map(one => pageOf(one, tab)),
+    // Never with a name and a password in it.
+    address: Services.io.createExposableURI(uri).displaySpec,
+    label: tab.label,
+    isInUse: tab.selected,
     ...stopsLately(browser),
     // Pages that stopped together say the same.
     isAgain: stopped.some(({ linkedBrowser }) => stopsLately(linkedBrowser).times > 1),
-    before: before && browser.canGoBack ? { name: before.title?.trim() || siteOf(Services.io.newURI(before.url)), isHome: before.url === HOME } : null,
+    before: before ? { name: nameIn(before) || siteOf(Services.io.newURI(before.url)), isHome: before.url === HOME } : null,
     isHome: uri.spec === HOME,
     isAlone: window.gBrowser.tabs.length === 1,
     hasOthers: windows.reduce((sum, { gBrowser }) => sum + (gBrowser?.tabs.length ?? 0), 0) > stopped.length,
     isInHistory: isWeb(uri) && !isPrivate(window) && keepsHistory(),
     hasPrivate: windows.some(isPrivate),
-    canOpenPrivately: isWeb(uri) && lazy.PrivateBrowsingUtils.enabled && !isPrivate(window),
+    // Extensions do not work there unless somebody allowed it, so one can see whether they are to blame.
+    canTryPrivately: isWeb(uri) && lazy.PrivateBrowsingUtils.enabled && !isPrivate(window) && WebExtensionPolicy.getActiveExtensions().some(({ privateBrowsingAllowed }) => !privateBrowsingAllowed),
   }
 }
 
-/** What else can be done with a page that stops again and again. */
+/** What the buttons do. */
 const WAYS = {
-  back: browser => browser.goBack(),
-  home: browser => browser.fixupAndLoadURIString(HOME, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }),
-  privately: browser => browser.documentGlobal.openTrustedLinkIn(browser.currentURI.spec, 'window', { private: true }),
+  restoreTab: openAgain,
+  restoreAll: () => stoppedTabs().forEach(openAgain),
+  closeTab: tab => tab.documentGlobal.gBrowser.removeTab(tab, { animate: true }),
+  back: tab => tab.linkedBrowser.gotoIndex(placeOf(tab).at),
+  home: ({ linkedBrowser }) => linkedBrowser.fixupAndLoadURIString(HOME, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }),
+  privately: tab => tab.documentGlobal.openTrustedLinkIn(uriOf(placeOf(tab), tab.linkedBrowser).spec, 'window', { private: true }),
   // Every open page is asked first whether it may be left, and so is whoever has a download running.
   restart: () => lazy.UpdateListener.requestRestart(),
 }
 
 export class CustomCrashedParent extends JSWindowActorParent {
   /** The settings can lie open over this page, and somebody turns the reports on or off. */
-  #tellReports = () => this.sendAsyncMessage('hear', { reportsAreOn: Services.prefs.getBoolPref(REPORTS) })
+  #tellReports = () => this.sendAsyncMessage('reports', Services.prefs.getBoolPref(REPORTS))
 
   actorCreated() {
     Services.prefs.addObserver(REPORTS, this.#tellReports)
@@ -119,19 +137,19 @@ export class CustomCrashedParent extends JSWindowActorParent {
     const tab = browser?.documentGlobal.gBrowser?.getTabForBrowser(browser)
     if (!tab) return
     if (name === 'ready') {
-      this.sendAsyncMessage('hear', factsAbout(tab))
+      this.sendAsyncMessage('facts', factsAbout(tab))
       // Firefox gives this page the usual size. Whoever reads all pages larger needs that here as well.
       browser.documentGlobal.ZoomManager.setZoomForBrowser(browser, await lazy.ZoomUI.getGlobalValue())
       const images = await Promise.all(stoppedPages(tab).map(async one => [one.linkedBrowser.browserId, await largePictureOf(one)]))
       // It may have been opened again meanwhile.
-      if (!this.browsingContext?.isDiscarded) this.sendAsyncMessage('hear', { images })
+      if (!this.browsingContext?.isDiscarded) this.sendAsyncMessage('images', images)
     } else if (name === 'refuse') {
       refuse(browser)
     } else if (Object.hasOwn(WAYS, name)) {
       lazy.TabCrashHandler.maybeSendCrashReport(browser, message)
-      WAYS[name](browser)
+      WAYS[name](tab)
       // Somebody said no to that.
-      if (name === 'restart' && !Services.startup.shuttingDown) this.sendAsyncMessage('hear', factsAbout(tab))
+      if (name === 'restart' && !Services.startup.shuttingDown) this.sendAsyncMessage('facts', factsAbout(tab))
     }
   }
 }

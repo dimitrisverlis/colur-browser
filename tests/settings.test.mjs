@@ -137,6 +137,33 @@ test('settings', { timeout: 120_000 }, async t => {
     assert.deepEqual(seen, { site: 'meet.example', says: true, noSites: 0, files: [['Files .zip', 'They are saved']], noFiles: 0, known: false })
   })
 
+  await t.test('so can the one for email addresses, and until somebody says it they are asked', async () => {
+    const seen = await run(`
+      const handlers = Cc['@mozilla.org/uriloader/handler-service;1'].getService(Ci.nsIHandlerService)
+      const mail = () => Cc['@mozilla.org/uriloader/external-protocol-service;1'].getService(Ci.nsIExternalProtocolService).getProtocolHandlerInfo('mailto')
+      for (let n = 0; n < 200 && !Services.prefs.getBoolPref('custom.mail.asked', false); n++) await wait(50)
+      const lines = () => all('.set-pane .glass-row').map(one => one.querySelector('.glass-title').textContent)
+      const first = mail(), asks = first.alwaysAskBeforeHandling
+      first.alwaysAskBeforeHandling = false; handlers.store(first)
+      await section('downloads'); const kept = lines(); all('.set-pane .glass-row .glass-button')[0].click(); await wait(200)
+      return { asks, kept, left: lines(), asksAgain: mail().alwaysAskBeforeHandling }`)
+    assert.deepEqual(seen, { asks: true, kept: ['Email addresses'], left: [], asksAgain: true })
+  })
+
+  await t.test('reports of a time when somebody did not want them stay here for good', async () => {
+    const seen = await run(`
+      const { CrashSubmit } = ChromeUtils.importESModule('resource://gre/modules/CrashSubmit.sys.mjs')
+      const { SETTINGS } = await import('chrome://custom/content/setting-list.mjs')
+      const { pendingIDs, ignore } = CrashSubmit, left = []
+      Object.assign(CrashSubmit, { pendingIDs: async since => (since instanceof Date ? ['old-one'] : []), ignore: async id => left.push(id) })
+      Services.prefs.setBoolPref('custom.crashes.asked', false); await SETTINGS.crashReports.write(false); await SETTINGS.crashReports.write(true); const inGuide = left.length
+      Services.prefs.setBoolPref('custom.crashes.asked', true); await SETTINGS.crashReports.write(true); const again = left.length
+      await SETTINGS.crashReports.write(false); await SETTINGS.crashReports.write(true)
+      Object.assign(CrashSubmit, { pendingIDs, ignore })
+      return { inGuide, again, left, isOn: SETTINGS.crashReports.read() }`)
+    assert.deepEqual(seen, { inGuide: 0, again: 0, left: ['old-one'], isOn: true })
+  })
+
   await t.test('the keyboard stays in the window when what it was on goes away', async () => {
     const seen = await run(`
       await section('overview')

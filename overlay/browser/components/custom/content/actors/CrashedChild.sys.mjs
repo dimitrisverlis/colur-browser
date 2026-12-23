@@ -18,8 +18,8 @@ export class CustomCrashedChild extends JSWindowActorChild {
     this.sendAsyncMessage(name, data)
   }
 
-  receiveMessage({ data }) {
+  receiveMessage({ name, data }) {
     const { document, contentWindow } = this
-    document.dispatchEvent(new contentWindow.CustomEvent('crashed:hear', { detail: JSON.stringify(data) }))
+    document.dispatchEvent(new contentWindow.CustomEvent('crashed:hear', { detail: JSON.stringify({ name, data }) }))
   }
 }

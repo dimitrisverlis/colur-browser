@@ -11,6 +11,7 @@ import { say } from './toast.mjs'
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: 'resource://gre/modules/AddonManager.sys.mjs',
+  CrashSubmit: 'resource://gre/modules/CrashSubmit.sys.mjs',
   Downloads: 'resource://gre/modules/Downloads.sys.mjs',
   Preferences: 'resource://gre/modules/Preferences.sys.mjs',
   Sanitizer: 'resource:///modules/Sanitizer.sys.mjs',
@@ -45,6 +46,7 @@ const mayAsk = what => onOff(`permissions.default.${what}`, ASK, NEVER)
 const DARK = 'ui.systemUsesDarkTheme'
 const COOKIE_ANSWERS = ['cookiebanners.service.mode', 'cookiebanners.service.mode.privateBrowsing']
 const STILL = 'ui.prefersReducedMotion'
+const REPORTS = 'browser.crashReports.unsubmittedCheck.autoSubmit2'
 
 const HOUR = 60 * 60 * 1000
 const FORGET = ['history', 'cookies', 'offlineApps', 'cache', 'formdata', 'downloads', 'sessions']
@@ -235,7 +237,12 @@ export const SETTINGS = {
   crashReports: {
     section: 'help',
     icon: 'bug',
-    ...onOff('browser.crashReports.unsubmittedCheck.autoSubmit2'),
+    ...onOff(REPORTS),
+    async write(isWanted) {
+      // What happened while somebody did not want this is not told afterwards either.
+      if (isWanted && !prefs.get(REPORTS) && prefs.get('custom.crashes.asked')) for (const id of await lazy.CrashSubmit.pendingIDs(new Date(0))) await lazy.CrashSubmit.ignore(id)
+      prefs.set(REPORTS, isWanted)
+    },
   },
 
   hardware: { section: 'advanced', icon: 'cpu', restart: true, ...onOff('layers.acceleration.disabled', false, true) },

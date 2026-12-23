@@ -103,13 +103,13 @@ export function buildPageBar({ openAddress, openHere }) {
   const lock = make('span', { className: 'page-lock' })
   const uses = make('span', { className: 'page-uses', role: 'img', hidden: true })
   const picture = make('img', { alt: '', width: 18, height: 18 })
-  const title = make('strong')
+  const title = make('span')
   const site = make('span', { className: 'page-site' })
   const name = make(
     'button',
     { type: 'button', id: 'page-name', title: text.changeAddress, on: { click: openAddress } },
     picture,
-    title,
+    make('strong', {}, title),
     uses,
     lock,
     site,

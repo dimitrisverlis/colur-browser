@@ -1,7 +1,7 @@
 /* What should happen with a file that this browser does not show itself: open it, with which program, or keep it. The
  * engine (HelperAppDlg.sys.mjs) decides what is possible with such a file, and does what is chosen. */
 
-import { allow, byId, describe, describeUsual, findProgram, fit, isCard, prepare, start, way, wayChosen } from './ask.mjs'
+import { allow, begin, byId, describe, describeUsual, fit, isThere, offerOthers, prepare, showWays, start, waitFor, wayChosen } from './ask.mjs'
 import { icon, make, siteOf } from './make.mjs'
 import { language } from './texts.mjs'
 
@@ -17,24 +17,36 @@ const WORDS = {
     keep: 'Να το αποθηκεύσουμε;',
     from: place => `από ${place}`,
     inFolder: folder => `από τον φάκελο ${folder}`,
-    file: ending => `Αρχείο .${ending}`,
-    plainFile: 'Αρχείο',
-    program: ending => `Πρόγραμμα (.${ending})`,
+    kinds: {
+      text: 'Έγγραφο',
+      table: 'Πίνακας',
+      slides: 'Παρουσίαση',
+      picture: 'Εικόνα',
+      sound: 'Ήχος',
+      film: 'Βίντεο',
+      packed: 'Πακέτο με αρχεία',
+      book: 'Βιβλίο',
+      other: 'Αρχείο',
+    },
+    program: 'Πρόγραμμα',
     warning: 'Αυτό το αρχείο είναι πρόγραμμα. Μόλις το ανοίξετε, μπορεί να αλλάξει πράγματα στον υπολογιστή σας. Κρατήστε το μόνο αν το ζητήσατε εσείς.',
     openWith: name => `Άνοιγμα με το ${name}`,
-    usual: 'Το συνηθισμένο για τέτοια αρχεία',
+    usual: 'Έτσι ανοίγουν συνήθως τέτοια αρχεία',
     openUsual: 'Άνοιγμα',
     openHere: 'Άνοιγμα εδώ',
     openHereNote: 'Σε αυτόν τον browser',
-    find: 'Άνοιγμα με άλλο πρόγραμμα',
-    findNote: 'Το διαλέγετε από τον υπολογιστή',
+    another: { title: 'Άνοιγμα με άλλο πρόγραμμα', note: 'Το διαλέγετε από τον υπολογιστή' },
     which: 'Με ποιο πρόγραμμα;',
     save: 'Αποθήκευση',
     saveIn: ['Στην επιφάνεια εργασίας', 'Στις λήψεις σας', folder => `Στον φάκελο ${folder}`],
     saveAsk: 'Θα διαλέξετε εσείς πού',
     always: ending => `Πάντα έτσι για τα αρχεία .${ending}`,
     alwaysPlain: 'Πάντα έτσι για τέτοια αρχεία',
+    changeable: 'Το αλλάζετε στις ρυθμίσεις, στις «Λήψεις»',
+    failed: 'Το αρχείο δεν κατέβηκε',
+    failedHint: 'Δείτε αν υπάρχει διαδίκτυο και χώρος στον δίσκο, και δοκιμάστε ξανά.',
     no: 'Όχι',
+    close: 'Κλείσιμο',
     open: 'Άνοιγμα',
   },
   en: {
@@ -42,24 +54,36 @@ const WORDS = {
     keep: 'Save it?',
     from: place => `from ${place}`,
     inFolder: folder => `from the folder ${folder}`,
-    file: ending => `.${ending} file`,
-    plainFile: 'File',
-    program: ending => `Program (.${ending})`,
+    kinds: {
+      text: 'Document',
+      table: 'Spreadsheet',
+      slides: 'Presentation',
+      picture: 'Picture',
+      sound: 'Sound',
+      film: 'Video',
+      packed: 'Package of files',
+      book: 'Book',
+      other: 'File',
+    },
+    program: 'Program',
     warning: 'This file is a program. Once you open it, it can change things on your computer. Keep it only if you asked for it yourself.',
     openWith: name => `Open with ${name}`,
-    usual: 'The usual one for files like this',
+    usual: 'This is how files like this usually open',
     openUsual: 'Open',
     openHere: 'Open here',
     openHereNote: 'In this browser',
-    find: 'Open with another program',
-    findNote: 'You choose it from the computer',
+    another: { title: 'Open with another program', note: 'You choose it from the computer' },
     which: 'With which program?',
     save: 'Save',
     saveIn: ['On the desktop', 'In your downloads', folder => `In the folder ${folder}`],
     saveAsk: 'You choose where',
     always: ending => `Always do this for .${ending} files`,
     alwaysPlain: 'Always do this for files like this',
+    changeable: 'You can change it in the settings, under “Downloads”',
+    failed: 'The file did not arrive',
+    failedHint: 'See if there is internet and room on the disk, and try again.',
     no: 'No',
+    close: 'Close',
     open: 'Open',
   },
 }
@@ -71,9 +95,23 @@ let engine
 
 /* ---- The file */
 
+/** What everybody has a word for, by the ending of the name. */
+const KINDS = {
+  text: 'doc docx odt rtf txt pages pdf',
+  table: 'xls xlsx ods csv numbers',
+  slides: 'ppt pptx odp key',
+  picture: 'jpg jpeg png gif webp heic svg bmp tif tiff',
+  sound: 'mp3 wav flac m4a ogg aac',
+  film: 'mp4 mkv avi mov webm wmv',
+  packed: 'zip rar 7z tar gz',
+  book: 'epub mobi',
+}
+const kindOf = ending => words.kinds[Object.keys(KINDS).find(kind => KINDS[kind].split(' ').includes(ending)) ?? 'other']
+
 function endingOf(name, info) {
   try {
-    return (/\.([^.\s]{1,12})$/.exec(name)?.[1] ?? info.primaryExtension).toLowerCase()
+    // The engine writes this behind some that could do harm.
+    return (/\.([^.\s]{1,12})$/.exec(name.replace(/\.download$/, ''))?.[1] ?? info.primaryExtension).toLowerCase()
   } catch {
     // Neither its name nor its kind has one.
     return ''
@@ -93,14 +131,14 @@ function showFile(isProgram) {
   const { MIMEInfo: info, contentLength: bytes } = engine.mLauncher
   const name = byId('location').value
   const ending = endingOf(name, info)
-  const what = isProgram ? words.program(ending) : info.description || (ending ? words.file(ending) : words.plainFile)
+  const kind = isProgram ? words.program : kindOf(ending)
   const size = bytes >= 0 ? lazy.DownloadUtils.convertByteUnits(bytes).join(' ') : ''
   byId('name').textContent = name
-  byId('kind').textContent = [what, size].filter(Boolean).join('  ·  ')
+  byId('kind').textContent = [ending ? `${kind} (.${ending})` : kind, size].filter(Boolean).join('  ·  ')
   byId('from').textContent = placeOf(engine.mLauncher)
   byId('from').title = engine.mSourcePath
 
-  const image = make('img', { src: `moz-icon://file.${ending || 'bin'}?size=32&contentType=${info.MIMEType}`, alt: '' })
+  const image = make('img', { src: `moz-icon://file.${encodeURIComponent(ending || 'bin')}?size=32&contentType=${info.MIMEType}`, alt: '' })
   image.addEventListener('error', () => image.replaceWith(icon('file')))
   byId('picture').append(image)
   byId('remember-title').textContent = ending ? words.always(ending) : words.alwaysPlain
@@ -108,7 +146,7 @@ function showFile(isProgram) {
 
 /* ---- What can be done with it. Each way puts the engine's own controls as somebody would who sees them. */
 
-const ways = {
+const WAYS = {
   inside: { act: () => (byId('mode').selectedItem = byId('handleInternally')), answer: words.open },
   usual: {
     act() {
@@ -120,7 +158,9 @@ const ways = {
   other: { act: () => engine.finishChooseApp(), answer: words.open },
   save: { act: () => (byId('mode').selectedItem = byId('save')), answer: words.save },
 }
-const FIND = 'find'
+
+/** The one that is chosen, or the only one that there is. */
+const way = () => WAYS[wayChosen()?.value ?? 'save']
 
 async function whereItGoes() {
   if (!Services.prefs.getBoolPref('browser.download.useDownloadDir', true)) return words.saveAsk
@@ -128,25 +168,24 @@ async function whereItGoes() {
   return typeof place === 'function' ? place(PathUtils.filename(await lazy.Downloads.getPreferredDownloadsDirectory())) : place
 }
 
-async function showWays(select) {
-  const { MIMEInfo: info } = engine.mLauncher
+async function show(chosen) {
   const list = []
   if (!byId('handleInternally').hidden) list.push({ value: 'inside', title: words.openHere, note: words.openHereNote, image: 'chrome://branding/content/icon32.png' })
-  if (engine.chosenApp) {
+  if (engine.chosenApp && isThere(engine.chosenApp)) {
     const { title, ...look } = describe(engine.chosenApp)
     list.push({ value: 'other', title: words.openWith(title), ...look })
   }
   if (!byId('defaultHandler').hidden) {
-    const { title, ...look } = describeUsual(info)
+    const { title, ...look } = describeUsual(engine.mLauncher.MIMEInfo)
     list.push({ value: 'usual', title: title ? words.openWith(title) : words.openUsual, note: words.usual, ...look })
   }
   list.push({ value: 'save', title: words.save, note: await whereItGoes(), picture: 'download' })
-  list.push({ value: FIND, title: words.find, note: words.findNote, picture: 'folder-search' })
-  byId('ways').replaceChildren(...list.map(way))
-  const wanted = document.querySelector(`[name="way"][value="${select}"]`) ?? document.querySelector('[name="way"][value="save"]')
-  wanted.checked = true
-  show()
+  showWays(list, list.some(({ value }) => value === chosen) ? chosen : 'save')
+  name()
 }
+
+/** Says on the main button what it will do. */
+const name = () => (byId('yes').textContent = way().answer)
 
 /** The way that the engine would go by itself. */
 function first() {
@@ -156,28 +195,22 @@ function first() {
   return byId('openHandler').selectedIndex === 1 ? 'other' : 'usual'
 }
 
-async function find(before) {
-  const program = await findProgram(words.which)
-  if (program) engine.chosenApp = program
-  await showWays(program ? 'other' : before)
+/** The connection broke, or there is no room for it. The engine calls this (file-question.sys.mjs). */
+window.failed = () => {
+  for (const id of ['ways', 'find', 'remember-row', 'warning', 'yes']) byId(id).hidden = true
+  byId('question').replaceChildren(words.failed, make('p', {}, words.failedHint))
+  byId('no').textContent = words.close
   fit()
-  start()
-}
-
-/** The way that is chosen, or the only one that there is. */
-let last = 'save'
-
-function show() {
-  last = wayChosen()?.value ?? last
-  byId('yes').textContent = ways[last].answer
+  // It can be waiting behind another card.
+  if (document.hasFocus()) start()
 }
 
 /* ---- */
 
-async function begin() {
+async function build() {
   // Over a page the engine is handed over. In a window of its own it has been here already.
   const [handed] = window.arguments ?? []
-  if (handed) handed.wrappedJSObject.connect(window)
+  handed?.wrappedJSObject.connect(window)
   engine = window.dialog
 
   const { mLauncher: launcher, isExemptExecutableExtension: isExempt } = engine
@@ -187,33 +220,43 @@ async function begin() {
   byId('warning').hidden = !isProgram
   if (isProgram) byId('warning').append(icon('triangle-alert'), make('span', {}, words.warning))
   byId('question').textContent = canOnlyKeep ? words.keep : words.what
-  byId('ways').hidden = canOnlyKeep
+  byId('ways').hidden = byId('find').hidden = canOnlyKeep
   byId('remember-row').hidden = canOnlyKeep || byId('rememberChoice').hidden
   byId('remember').checked = byId('rememberChoice').checked
+  byId('remember-note').hidden = !byId('remember').checked
+  byId('remember-note').textContent = words.changeable
   byId('no').textContent = words.no
+  offerOthers(words.another, words.which, async program => {
+    engine.chosenApp = program
+    await show('other')
+    fit()
+    start()
+  })
 
-  if (canOnlyKeep) show()
-  else await showWays(first())
+  if (canOnlyKeep) name()
+  else await show(first())
 
-  byId('ways').addEventListener('input', ({ target }) => (target.value === FIND ? find(last) : show()))
+  byId('ways').addEventListener('input', name)
+  byId('remember').addEventListener('input', ({ target }) => {
+    byId('remember-note').hidden = !target.checked
+    fit()
+  })
   byId('no').addEventListener('click', () => byId('unknownContentType').cancelDialog())
   document.querySelector('form').addEventListener('submit', event => {
     event.preventDefault()
-    ways[last].act()
+    way().act()
     byId('rememberChoice').checked = byId('remember').checked
     byId('unknownContentType').acceptDialog()
   })
 
-  start()
-
-  // The engine says when that moment is over.
+  // The engine has its own button for this, and switches it on when the first moment is over.
+  waitFor(engine.delayHelper)
   const its = byId('unknownContentType').getButton('accept')
   const follow = () => allow(!its.disabled)
   new MutationObserver(follow).observe(its, { attributeFilter: ['disabled'] })
   follow()
-  if (!isCard()) fit()
 }
 
 prepare()
 // The card is measured and shown when this is done.
-document.mozSubdialogReady = new Promise(resolve => window.addEventListener('load', () => begin().then(resolve), { once: true }))
+document.mozSubdialogReady = new Promise(resolve => window.addEventListener('load', () => build().then(resolve), { once: true })).then(begin)

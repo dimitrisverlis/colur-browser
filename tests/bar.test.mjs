@@ -60,6 +60,23 @@ test('whose page this is', { timeout: 90_000 }, async t => {
     assert.deepEqual(seen, [])
   })
 
+  await t.test('of the title either some letters can be read or nothing is seen of it', async () => {
+    await browser.goto(`${browser.web.url}two`)
+    await browser.page("document.title = 'A page with a name that is rather long for a small window'")
+    const seen = await run(`
+      gBrowser.selectedTab = tabs()[0]; await wait(300)
+      const found = {}
+      for (let width = 460; width <= 760; width += 20) {
+        window.resizeTo(width, 860); await wait(300)
+        const line = box($('#page-name strong')), words = box($('#page-name strong > span'))
+        if (words.top < line.bottom - 2) found[width] = Math.round(Math.min(words.right, line.right) - words.left)
+      }
+      window.resizeTo(1320, 860); await wait(300)
+      return found`)
+    assert.deepEqual(Object.values(seen).filter(wide => wide < 40), [], JSON.stringify(seen))
+    assert.ok(seen[760] > 100, JSON.stringify(seen))
+  })
+
   await t.test('a camera that is on shows, also on the page in front', async () => {
     const seen = await run(`
       const sign = () => { const one = $('.page-uses'); return [one.checkVisibility(), one.title] }
@@ -128,6 +145,17 @@ test('downloads that nobody asked to see', { timeout: 60_000 }, async t => {
       $('#downloads .glass-close').click()
       return { first, early, late, end }`)
     assert.deepEqual(seen, { first: true, early: true, late: false, end: false })
+  })
+  await t.test('while a page asks something, only a message tells of a download', async () => {
+    const seen = await run(`
+      const isAsked = () => all('.dialogOverlay[topmost]').some(one => one.checkVisibility({ visibilityProperty: true }))
+      const { dialog } = gBrowser.getTabDialogBox(gBrowser.selectedBrowser).open('chrome://custom/content/empty.html')
+      for (let n = 0; n < 80 && !isAsked(); n++) await wait(50)
+      DownloadsPanel.showPanel(); await wait(200)
+      const seen = [isAsked(), $('#downloads')?.checkVisibility() ?? false, $('#toast:not([hidden]) > span:not(.glass-icon)')?.textContent]
+      dialog.close(); await wait(300)
+      return [...seen, isAsked()]`)
+    assert.deepEqual(seen, [true, false, 'The download has started', false])
   })
   await t.test('and without it a message tells that one began and that it ended', async () => {
     const seen = await run(`
