@@ -1,0 +1,158 @@
+/* A part of a page that stopped, from a whole page of an insurance company down to a tiny advert. It says as much
+ * as there is room for, and stays quiet: the page around it goes on. */
+
+@import url("tokens.css");
+
+/* It lies in the page of somebody else. CrashedPartChild looks whether that page is light or dark here. */
+:root {
+  color-scheme: only light;
+  height: 100%;
+  background: light-dark(#f1f5f9, #18212b);
+  color: var(--look-ink-soft);
+
+  &[dark] {
+    color-scheme: only dark;
+  }
+}
+
+body {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  margin: 0;
+  padding: 12px;
+  overflow: hidden;
+  border: 1px solid var(--look-rule);
+  font: 400 14px/1.4 var(--look-font);
+  text-align: center;
+  user-select: none;
+}
+
+.picture {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  background-color: currentColor;
+  mask: url("icons/unplug.svg") center / contain no-repeat;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+p {
+  margin: 0;
+
+  > strong {
+    display: block;
+    font-weight: 600;
+    color: var(--look-ink);
+  }
+}
+
+button {
+  appearance: none;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-control);
+  background: var(--look-control);
+  color: var(--look-ink);
+  font: 600 13px/1.2 var(--look-font);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 1px;
+  }
+
+  > .picture {
+    display: none;
+    width: 16px;
+    height: 16px;
+    mask-image: url("icons/rotate-cw.svg");
+  }
+}
+
+/* ---- A narrow or low place: the short sentence is enough */
+@media (width < 260px) or (height < 170px) {
+  [data-word="rest"] {
+    display: none;
+  }
+}
+
+/* A strip: everything in one line. */
+@media (height < 130px) {
+  body {
+    flex-direction: row;
+    padding: 0 12px;
+  }
+
+  p {
+    text-align: start;
+  }
+}
+
+/* Only the pictures. What they mean stands in the hint. */
+@media (width < 130px) or ((height < 130px) and (width < 280px)) or (height < 34px) {
+  p,
+  [data-word="again"] {
+    display: none;
+  }
+
+  button {
+    padding: 0 7px;
+
+    > .picture {
+      display: block;
+    }
+  }
+}
+
+@media (width < 74px) or (height < 34px) {
+  body {
+    padding: 0;
+  }
+
+  button {
+    display: none;
+  }
+
+  .picture {
+    width: min(24px, 60vw, 60vh);
+    height: min(24px, 60vw, 60vh);
+  }
+}
+
+/* Too small for anybody to look at. */
+@media (width < 16px) or (height < 16px) {
+  body {
+    visibility: hidden;
+  }
+}
+
+/* ---- Easy mode, where there is room for it */
+@media -moz-pref("custom.easy") and (width >= 300px) and (height >= 180px) {
+  body {
+    font-size: 17px;
+  }
+
+  button {
+    height: 42px;
+    padding: 0 18px;
+    font-size: 16px;
+  }
+}

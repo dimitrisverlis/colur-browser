@@ -1,0 +1,253 @@
+/* The card that finds a word on the page. Firefox's own bar, laid out in rows: the word with its count
+ * and buttons, how exact it has to be, and every place where it stands. */
+
+.browserContainer > findbar {
+  position: absolute;
+  z-index: 3;
+  inset: 14px 14px auto auto;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) repeat(5, auto);
+  align-items: center;
+  column-gap: 2px;
+  box-sizing: border-box;
+  width: min(420px, 100% - 28px);
+  margin: 0;
+  padding: 7px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: 14px;
+  background: var(--look-float);
+  backdrop-filter: var(--look-float-blur);
+  box-shadow: var(--look-float-shadow);
+  font: 400 14px/1.45 var(--look-font);
+  color: var(--look-ink);
+  transition: opacity 120ms ease-out, translate 120ms ease-out, visibility 0s;
+
+  &[aside] {
+    inset: 14px auto auto 14px;
+  }
+
+  /* Under the bar of the reader for PDF files. */
+  &[low] {
+    top: calc(var(--look-bar-height) + 14px);
+  }
+
+  &[hidden] {
+    display: grid;
+    margin: 0;
+    opacity: 0;
+    translate: 0 -8px;
+    pointer-events: none;
+  }
+
+  > .findbar-container,
+  > .findbar-container > hbox,
+  > .own:not(.find-places) {
+    display: contents;
+  }
+
+  > .glass-icon {
+    grid-area: 1 / 1;
+    width: 18px;
+    height: 18px;
+    margin: 0 4px 0 9px;
+    color: var(--look-ink-soft);
+  }
+
+  &:not([options]) checkbox,
+  .findbar-highlight,
+  .findbar-label:not(.found-matches, .findbar-find-status),
+  &:has(.findbar-textbox[status="notfound"]) .found-matches,
+  .find-places:empty {
+    display: none;
+  }
+}
+
+.browserContainer > findbar .findbar-textbox {
+  grid-area: 1 / 2;
+  width: auto;
+  min-width: 0;
+  height: 38px;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  outline: 0;
+  background: none;
+  box-shadow: none;
+  font: 500 16px/1.3 var(--look-font);
+  color: var(--look-ink);
+
+  &::placeholder {
+    color: var(--look-ink-soft);
+    opacity: 1;
+  }
+
+  &[status="notfound"] {
+    color: light-dark(#be123c, #fda4af);
+  }
+}
+
+.findbar-container > :is(.found-matches, .findbar-find-status) {
+  grid-area: 1 / 3;
+  margin: 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--look-ink-soft);
+
+  &[status="notfound"] {
+    color: light-dark(#be123c, #fda4af);
+  }
+  /* That it went on from the top can be seen in the count. */
+  &.findbar-find-status:not([status="notfound"]) {
+    display: none;
+  }
+}
+
+findbar :is(.findbar-find-previous, .findbar-find-next, .findbar-closebutton) {
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 9px;
+  border-radius: var(--look-radius-control);
+  fill: var(--look-ink-soft);
+  opacity: 1;
+
+  > .toolbarbutton-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  &:not([disabled]):hover {
+    background-color: var(--look-control-hover);
+    fill: var(--look-ink);
+  }
+
+  &[disabled] > .toolbarbutton-icon {
+    opacity: 0.4;
+  }
+}
+
+.findbar-find-previous {
+  grid-area: 1 / 4;
+  list-style-image: url("icons/chevron-up.svg");
+}
+.findbar-find-next {
+  grid-area: 1 / 5;
+  list-style-image: url("icons/chevron-down.svg");
+}
+.find-options {
+  grid-area: 1 / 6;
+}
+.close-icon.findbar-closebutton {
+  grid-area: 1 / 7;
+  list-style-image: url("icons/x.svg");
+}
+
+findbar .own .find-options {
+  width: 36px;
+  height: 36px;
+
+  .glass-icon {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* ---- How exact it has to be */
+.findbar-container > checkbox {
+  --checkbox-size: 18px;
+  --checkbox-margin-inline: 12px;
+
+  grid-column: 1 / -1;
+  min-height: 38px;
+  margin: 0;
+  padding-inline: 11px;
+  border-radius: var(--look-radius-control);
+
+  &:hover {
+    background: var(--look-control);
+  }
+
+  &.findbar-case-sensitive {
+    margin-top: 6px;
+  }
+}
+
+/* ---- Where it stands */
+.find-places {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 236px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--look-rule);
+  overflow: auto;
+  scrollbar-width: thin;
+
+  > button {
+    flex: none;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    padding: 0;
+    /* The room around the lines has to be a border: a cut text shows its third line in the padding. */
+    border: solid transparent;
+    border-width: 8px 11px;
+    background-clip: border-box;
+    text-align: start;
+    font-size: 13.5px;
+    line-height: 1.4;
+    color: var(--look-ink-soft);
+
+    b {
+      font-weight: 700;
+      color: var(--look-ink);
+    }
+
+    /* On which page of a PDF file it is. */
+    small {
+      margin-inline-end: 9px;
+      font-size: 0.88em;
+      font-weight: 600;
+      color: var(--look-accent);
+    }
+
+    &:hover {
+      background-color: var(--look-control-hover);
+    }
+
+    &[aria-selected] {
+      background-color: var(--look-chosen);
+      color: var(--look-ink);
+
+      b {
+        color: var(--look-chosen-ink);
+      }
+    }
+  }
+}
+
+:root[easy] .browserContainer > findbar {
+  width: min(520px, 100% - 28px);
+  font-size: 16px;
+
+  .findbar-textbox {
+    height: 46px;
+    font-size: 19px;
+  }
+
+  .find-places > button {
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion) {
+  .browserContainer > findbar {
+    transition: none;
+  }
+}

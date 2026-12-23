@@ -1,0 +1,11 @@
+{
+  "manifest_version": 2,
+  "name": "Sider",
+  "version": "1",
+  "sidebar_action": { "default_title": "Sider", "default_panel": "panel.html", "open_at_install": false },
+  "commands": {
+    "shout": { "suggested_key": { "default": "Ctrl+Shift+Y" }, "description": "Say it loud" },
+    "_execute_sidebar_action": {}
+  },
+  "browser_specific_settings": { "gecko": { "id": "sider@custom.invalid" } }
+}

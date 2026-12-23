@@ -1,0 +1,355 @@
+/* Every list of lines, every panel and the name of every button. Each of them is a small window of its own, so
+ * Windows can blur whatever lies behind it, even another program, and draws its round corners, its line and
+ * its shadow. Only the colour on that glass is ours. Where there is no such glass they are solid. */
+
+menupopup,
+panel,
+tooltip {
+  appearance: none;
+  font: 400 14px/1.35 var(--look-font);
+
+  --panel-background-color: var(--look-menu);
+  --panel-text-color: var(--look-ink);
+  --panel-border-color: var(--look-rule-strong);
+  --panel-border-radius: var(--look-radius-window);
+  --panel-separator-color: var(--look-rule);
+  /* There is room for this much of a shadow around them, not for more. */
+  --panel-box-shadow-margin: 8px;
+  --panel-box-shadow: 0 2px 7px rgba(8, 13, 24, 0.16);
+  --button-background-color-ghost-hover: var(--look-chosen);
+  --button-background-color-ghost-active: var(--look-chosen);
+}
+
+@media (-moz-windows-mica-popups) {
+  /* A web page may have colours of its own for what drops down from its fields. */
+  :root:not([solid]) :is(menupopup:not([customoptionstyling="true"]), panel, tooltip) {
+    appearance: auto;
+    -moz-default-appearance: menupopup;
+
+    --panel-background-color: var(--look-list);
+    --panel-border-color: transparent;
+    --panel-border-radius: 0px;
+    --panel-box-shadow-margin: 0px;
+    --panel-box-shadow: none;
+  }
+
+  /* The glass is there at once. What stands on it may not come later. */
+  :root:not([solid]) panel[type="arrow"] {
+    transition: none;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+menupopup {
+  --panel-padding: 6px;
+  --menuitem-border-radius: var(--look-radius-control);
+  --menuitem-padding: 8px 12px;
+  --menuitem-icon-fill: var(--look-ink-soft);
+  --menu-arrow-size: 16px;
+  --menu-arrow-opacity: 1;
+  --icon-size: 18px;
+
+  > menu::after {
+    background-image: url("icons/chevron-right.svg");
+    fill: var(--look-ink-soft);
+  }
+}
+
+/* The name of a button. */
+tooltip {
+  padding: 6px 10px;
+  border: 1px solid var(--panel-border-color);
+  border-radius: 6px;
+  background: var(--panel-background-color);
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--look-ink);
+
+  /* Under the names of "back" and "forward": how to see the pages before. The list opens without it too. */
+  > [data-l10n-id="navbar-tooltip-instruction"] {
+    display: none;
+  }
+}
+
+/* What a web page says about its own parts is in the colours of the page. */
+#remoteBrowserTooltip,
+#aHTMLTooltip[contenttooltip] {
+  color-scheme: env(-moz-content-preferred-color-scheme);
+}
+
+/* ---- Lines */
+:is(menu, menuitem) {
+  > .menu-icon {
+    margin: 0 12px 0 0;
+  }
+
+  /* Its picture on a small tile of its own colour. */
+  &[data-tone] > .menu-icon {
+    box-sizing: border-box;
+    width: 26px;
+    height: 26px;
+    margin-block: -3px;
+    padding: 5px;
+    border-radius: 6px;
+    background: color-mix(in oklab, var(--tone) 15%, transparent);
+    fill: var(--tone);
+  }
+
+  /* A page has a picture of its own. */
+  &[data-tone="page"] > .menu-icon {
+    background: var(--look-control);
+  }
+
+  > :is(.menu-text, .menu-highlightable-text, .menu-accel) {
+    padding: 0;
+  }
+
+  /* The letter that chooses a line works, but nobody needs to see it. */
+  .accesskey {
+    text-decoration: none;
+  }
+
+  /* Lines without a picture begin where the words of the others do. */
+  :has(> [data-tone]) > &:not([data-tone]) {
+    > .menu-icon {
+      margin-inline: 4px 16px;
+    }
+
+    &:not(.menu-iconic, .menuitem-iconic, [image], [checked]) > .menu-text {
+      margin-inline-start: 38px;
+    }
+  }
+
+  > .menu-accel {
+    margin-inline: 20px 0;
+    font-size: 12px;
+    color: var(--look-ink-soft);
+  }
+
+  &[_moz-menuactive]:not([disabled]) {
+    background-color: var(--look-chosen);
+    color: var(--look-ink);
+  }
+
+  /* What takes something away says so before it is pressed. */
+  &[data-tone="red"][_moz-menuactive]:not([disabled]) {
+    background-color: color-mix(in oklab, var(--tone-red) 16%, transparent);
+    color: light-dark(#9f1239, #fecdd3);
+  }
+
+  &[disabled] {
+    color: color-mix(in srgb, var(--look-ink) 42%, transparent);
+
+    > .menu-icon {
+      opacity: 0.5;
+    }
+  }
+}
+
+menuitem[checked] > .menu-icon {
+  content: url("icons/check.svg");
+  fill: var(--look-accent);
+}
+
+menuseparator {
+  padding: 6px 12px;
+}
+
+/* Pages in a container of their own have a picture and a colour. */
+.menuitem-iconic[data-usercontextid] {
+  --menuitem-icon: var(--identity-icon);
+  --menuitem-icon-fill: var(--identity-icon-color);
+}
+
+/* ---- What opens with the right button of the mouse */
+[taken],
+.click-list > #context-sep-navigation {
+  display: none;
+}
+
+.click-list {
+  --panel-border-radius: 14px;
+  --panel-padding: 10px;
+
+  > menupopup {
+    --panel-border-radius: var(--look-radius-window);
+  }
+
+  > :is(menu, menuitem) {
+    padding-inline: 8px;
+  }
+}
+
+.click-part {
+  display: flex;
+  flex-direction: column;
+  width: 336px;
+
+  /* What stands under it is about something else. */
+  &:has(+ :is(.click-part, .click-line, menu:not([taken]), menuitem))::after {
+    content: "";
+    margin: 8px 4px;
+    border-top: 1px solid var(--look-rule);
+  }
+}
+
+.click-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 8px 12px;
+
+  > img {
+    flex: none;
+    -moz-context-properties: fill;
+    fill: var(--look-ink-soft);
+  }
+
+  > .click-picture {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border: 1px solid var(--look-rule);
+    border-radius: var(--look-radius-panel);
+    background: var(--look-control);
+  }
+
+  > span:not(.icon-tile) {
+    min-width: 0;
+  }
+
+  strong,
+  small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    font-weight: 600;
+  }
+
+  small {
+    margin-top: 1px;
+    font-size: 12.5px;
+    color: var(--look-ink-soft);
+  }
+
+  &.click-quote strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-weight: 400;
+    font-style: italic;
+    white-space: normal;
+    color: var(--look-ink-soft);
+  }
+}
+
+.click-tiles {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+
+  + .click-line {
+    margin-top: 6px;
+  }
+}
+
+.click-tile {
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 2px 9px;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background-color: var(--look-control);
+  font-size: 12.5px;
+  font-weight: 500;
+
+  &[data-tone] > .menu-icon {
+    width: 34px;
+    height: 34px;
+    margin: 0;
+    padding: 8px;
+    border-radius: 9px;
+  }
+
+  > .menu-text {
+    flex: none;
+    max-width: 100%;
+    text-align: center;
+  }
+
+  > .menu-accel {
+    display: none;
+  }
+
+  &[_moz-menuactive]:not([disabled]) {
+    border-color: var(--look-chosen-edge);
+  }
+
+  &[lit] {
+    border-color: var(--look-chosen-edge);
+    background-color: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+}
+
+.click-line {
+  padding-inline: 8px;
+}
+
+/* A word that was meant is the word itself, large, without a picture. */
+.click-part[data-part="spelling"] {
+  .click-tiles {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .click-tile {
+    padding: 10px 6px;
+    font-size: 15px;
+    font-weight: 600;
+
+    > .menu-icon {
+      display: none;
+    }
+  }
+}
+
+:root[easy] {
+  menupopup {
+    font-size: 16px;
+
+    --menuitem-padding: 11px 14px;
+  }
+
+  tooltip {
+    font-size: 16px;
+  }
+
+  .click-part {
+    width: 400px;
+  }
+
+  :is(menu, menuitem)[data-tone] > .menu-icon {
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+  }
+
+  .click-tile {
+    padding-block: 12px 11px;
+    font-size: 14px;
+
+    &[data-tone] > .menu-icon {
+      width: 40px;
+      height: 40px;
+      padding: 9px;
+    }
+  }
+}

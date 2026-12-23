@@ -1,0 +1,967 @@
+diff --git a/browser/components/BrowserComponents.manifest b/browser/components/BrowserComponents.manifest
+index 8edb9fe210..0256fa80c1 100644
+--- a/browser/components/BrowserComponents.manifest
++++ b/browser/components/BrowserComponents.manifest
+@@ -9,16 +9,14 @@
+ 
+ category app-startup nsBrowserGlue @mozilla.org/browser/browserglue;1 application={ec8030f7-c20a-464f-9b0e-13a3a9e97384} application={aa3c5121-dab2-40e2-81ca-7ea25febc110}
+ 
+-category first-startup-new-profile resource:///modules/AboutNewTabResourceMapping.sys.mjs AboutNewTabResourceMapping.firstStartupNewProfile
+ 
+ # Browser global components initializing before UI startup
++category browser-before-ui-startup resource://custom/start.sys.mjs Start.beforeWindows
+ category browser-before-ui-startup resource:///modules/sessionstore/SessionStore.sys.mjs SessionStore.init
+ category browser-before-ui-startup resource:///modules/BuiltInThemes.sys.mjs BuiltInThemes.maybeInstallActiveBuiltInTheme
+ #ifdef MOZ_NORMANDY
+-category browser-before-ui-startup resource://normandy/Normandy.sys.mjs Normandy.init
+ #endif
+ category browser-before-ui-startup moz-src:///browser/components/privatebrowsing/ResetPBMPanel.sys.mjs ResetPBMPanel.init
+-category browser-before-ui-startup resource:///modules/AboutHomeStartupCache.sys.mjs AboutHomeStartupCache.init
+ category browser-before-ui-startup resource:///modules/AccountsGlue.sys.mjs AccountsGlue.init
+ category browser-before-ui-startup moz-src:///browser/modules/ObserverForwarder.sys.mjs ObserverForwarder.init
+ 
+@@ -37,7 +35,6 @@ category browser-window-domcontentloaded-tabbrowser chrome://browser/content/tab
+ category browser-window-domcontentloaded resource:///modules/BrowserWindowTracker.sys.mjs BrowserWindowTracker.track
+ category browser-window-domcontentloaded moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs CustomizableUI.handleNewBrowserWindow
+ category browser-window-domcontentloaded chrome://browser/content/browser-addons.js gUnifiedExtensions.init
+-category browser-window-domcontentloaded chrome://browser/content/browser.js FirefoxViewHandler.init
+ 
+ category browser-window-load-before-sessionstore-init chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.init
+ category browser-window-load-before-sessionstore-init resource:///modules/ZoomUI.sys.mjs ZoomUI.init
+@@ -52,32 +49,25 @@ category browser-window-load chrome://browser/content/browser.js#gUIDensity gUID
+ category browser-window-load chrome://browser/content/browser.js#Win10TabletModeUpdater Win10TabletModeUpdater.init
+ category browser-window-load chrome://browser/content/browser.js#CombinedStopReload CombinedStopReload.ensureInitialized
+ category browser-window-load moz-src:///browser/modules/PrivateBrowsingUI.sys.mjs PrivateBrowsingUI.init
+-category browser-window-load resource:///modules/taskbartabs/TaskbarTabsChrome.sys.mjs TaskbarTabsChrome.init
+ category browser-window-load chrome://browser/content/browser-pageActions.js BrowserPageActions.init
+ category browser-window-load chrome://browser/content/browser-toolbarKeyNav.js ToolbarKeyboardNavigator.init
+ category browser-window-load moz-src:///browser/components/customkeys/CustomKeys.sys.mjs CustomKeys.initWindow
+ 
+ category browser-window-delayed-startup moz-src:///browser/components/contentanalysis/content/ContentAnalysis.sys.mjs ContentAnalysis.initialize
+ category browser-window-delayed-startup resource:///modules/HomePage.sys.mjs HomePage.delayedStartup
+-category browser-window-delayed-startup moz-src:///browser/components/genai/LinkPreview.sys.mjs LinkPreview.init
+-category browser-window-delayed-startup moz-src:///browser/components/reportbrokensite/ReportBrokenSite.sys.mjs ReportBrokenSite.init
+ category browser-window-delayed-startup moz-src:///browser/components/search/SearchUIUtils.sys.mjs SearchUIUtils.init
+-category browser-window-delayed-startup resource:///modules/taskbartabs/TaskbarTabsPageAction.sys.mjs TaskbarTabsPageAction.init
+ 
+ category browser-window-location-change chrome://browser/content/browser-places.js BookmarkingUI.onLocationChange
+ category browser-window-location-change chrome://browser/content/browser-sitePermissionPanel.js gPermissionPanel.onLocationChange
+ category browser-window-location-change chrome://browser/content/browser-siteProtections.js gProtectionsHandler.onLocationChange
+ category browser-window-location-change chrome://browser/content/browser-pageActions.js BrowserPageActions.onLocationChange
+-category browser-window-location-change moz-src:///browser/components/urlbar/UrlbarProviderSearchTips.sys.mjs UrlbarProviderSearchTips.onLocationChange
+ category browser-window-location-change moz-src:///browser/components/urlbar/ActionsProviderContextualSearch.sys.mjs ActionsProviderContextualSearch.onLocationChange
+-category browser-window-location-change resource:///modules/asrouter/CFRPageActions.sys.mjs CFRPageActions.onLocationChange
+ category browser-window-location-change resource:///actors/AboutReaderParent.sys.mjs AboutReaderParent.onLocationChange
+ category browser-window-location-change resource://gre/actors/TranslationsParent.sys.mjs TranslationsParent.onLocationChange
+ category browser-window-location-change resource://gre/modules/PictureInPicture.sys.mjs PictureInPicture.onLocationChange
+ 
+ category browser-window-unload-begin chrome://browser/content/browser-customtitlebar.js CustomTitlebar.uninit
+ category browser-window-unload-begin moz-src:///browser/themes/ToolbarIconColor.sys.mjs ToolbarIconColor.uninit
+-category browser-window-unload-begin moz-src:///browser/components/reportbrokensite/ReportBrokenSite.sys.mjs ReportBrokenSite.uninit
+ category browser-window-unload-begin chrome://browser/content/browser.js gUIDensity.uninit
+ 
+ category browser-window-unload chrome://browser/content/downloads/indicator.js DownloadsButton.uninit
+@@ -90,7 +80,6 @@ category browser-window-unload chrome://browser/content/browser-toolbarKeyNav.js
+ category browser-window-unload chrome://browser/content/browser.js#Win10TabletModeUpdater Win10TabletModeUpdater.uninit
+ category browser-window-unload chrome://browser/content/browser.js#CombinedStopReload CombinedStopReload.uninit
+ category browser-window-unload chrome://browser/content/browser-addons.js gUnifiedExtensions.uninit
+-category browser-window-unload chrome://browser/content/browser.js#FirefoxViewHandler FirefoxViewHandler.uninit
+ category browser-window-unload moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs NewTabPagePreloading.removePreloadedBrowser
+ 
+ # The category below is specific to Tabbrowser destruction. For consumers that need to uninitialize during
+@@ -108,11 +97,7 @@ category browser-first-window-ready resource://gre/modules/PageThumbs.sys.mjs Pa
+ category browser-first-window-ready resource://gre/modules/NewTabUtils.sys.mjs NewTabUtils.init
+ category browser-first-window-ready resource:///modules/PageActions.sys.mjs PageActions.init
+ category browser-first-window-ready moz-src:///toolkit/components/doh/DoHController.sys.mjs DoHController.init
+-category browser-first-window-ready moz-src:///toolkit/profile/ProfilesDatastoreService.sys.mjs ProfilesDatastoreService.init
+-category browser-first-window-ready resource:///modules/profiles/SelectableProfileService.sys.mjs SelectableProfileService.init
+ category browser-first-window-ready moz-src:///browser/components/protections/ContentBlockingPrefs.sys.mjs ContentBlockingPrefs.init
+-category browser-first-window-ready resource://gre/modules/CaptchaDetectionPingUtils.sys.mjs CaptchaDetectionPingUtils.init
+-category browser-first-window-ready moz-src:///browser/components/ipprotection/IPProtectionHelpers.sys.mjs IPProtectionActivator.init
+ category browser-first-window-ready moz-src:///browser/components/customizableui/SearchWidgetTracker.sys.mjs SearchWidgetTracker.init
+ #ifdef MOZ_SANDBOX
+ #ifdef XP_LINUX
+@@ -128,12 +113,7 @@ category browser-idle-startup resource://gre/modules/RFPHelper.sys.mjs RFPHelper
+ category browser-idle-startup resource://gre/modules/Blocklist.sys.mjs Blocklist.loadBlocklistAsync
+ category browser-idle-startup resource://gre/modules/psm/RemoteSecuritySettings.sys.mjs RemoteSecuritySettings.init
+ category browser-idle-startup moz-src:///browser/components/tabbrowser/TabUnloader.sys.mjs TabUnloader.init
+-category browser-idle-startup resource:///modules/GenAI.sys.mjs GenAI.init
+-category browser-idle-startup moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs QuickSuggest.init
+ category browser-idle-startup moz-src:///browser/components/urlbar/UrlbarSearchTermsPersistence.sys.mjs UrlbarSearchTermsPersistence.init
+-category browser-idle-startup moz-src:///browser/components/search/SERPCategorization.sys.mjs SERPCategorization.init
+-category browser-idle-startup resource://gre/modules/ContentRelevancyManager.sys.mjs ContentRelevancyManager.init
+-category browser-idle-startup resource://gre/modules/ColorwayThemeMigration.sys.mjs ColorwayThemeMigration.maybeWarn
+ category browser-idle-startup resource://gre/modules/AppServicesTracing.sys.mjs RustLogForwarder.init
+ #ifdef MOZ_UPDATER
+ category browser-idle-startup resource://gre/modules/UpdateListener.sys.mjs UpdateListener.maybeShowUnsupportedNotification
+@@ -158,17 +138,11 @@ category browser-quit-application-granted moz-src:///browser/components/places/I
+ category browser-quit-application-granted moz-src:///browser/components/pagedata/PageDataService.sys.mjs PageDataService.uninit
+ category browser-quit-application-granted resource://gre/modules/PageThumbs.sys.mjs PageThumbs.uninit
+ category browser-quit-application-granted resource://gre/modules/NewTabUtils.sys.mjs NewTabUtils.uninit
+-category browser-quit-application-granted resource://normandy/Normandy.sys.mjs Normandy.uninit
+ category browser-quit-application-granted resource://gre/modules/RFPHelper.sys.mjs RFPHelper.uninit
+-category browser-quit-application-granted resource:///modules/asrouter/ASRouterNewTabHook.sys.mjs ASRouterNewTabHook.destroy
+-category browser-quit-application-granted moz-src:///browser/components/search/SERPCategorization.sys.mjs SERPCategorization.uninit
+-category browser-quit-application-granted moz-src:///browser/components/search/SearchSERPTelemetry.sys.mjs SearchSERPTelemetry.uninit
+ #ifdef MOZ_UPDATER
+ category browser-quit-application-granted resource://gre/modules/UpdateListener.sys.mjs UpdateListener.reset
+ #endif
+ category browser-quit-application-granted moz-src:///browser/components/urlbar/UrlbarSearchTermsPersistence.sys.mjs UrlbarSearchTermsPersistence.uninit
+-category browser-quit-application-granted moz-src:///browser/components/ipprotection/IPProtectionHelpers.sys.mjs IPProtectionActivator.uninit
+ 
+ category search-service-notification moz-src:///browser/components/search/SearchUIUtils.sys.mjs SearchUIUtils.showSearchServiceNotification
+ 
+-category browser-newtab-external-component moz-src:///browser/components/search/SearchUIUtils.sys.mjs SearchNewTabComponentsRegistrant
+diff --git a/browser/components/BrowserGlue.sys.mjs b/browser/components/BrowserGlue.sys.mjs
+index 97dee13c12..5e10d198d4 100644
+--- a/browser/components/BrowserGlue.sys.mjs
++++ b/browser/components/BrowserGlue.sys.mjs
+@@ -8,12 +8,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  AboutHomeStartupCache: "resource:///modules/AboutHomeStartupCache.sys.mjs",
+   AWToolbarButton: "resource:///modules/aboutwelcome/AWToolbarUtils.sys.mjs",
+-  ASRouter: "resource:///modules/asrouter/ASRouter.sys.mjs",
+-  ASRouterDefaultConfig:
+-    "resource:///modules/asrouter/ASRouterDefaultConfig.sys.mjs",
+-  ASRouterNewTabHook: "resource:///modules/asrouter/ASRouterNewTabHook.sys.mjs",
+   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+   BackupService: "resource:///modules/backup/BackupService.sys.mjs",
+   BrowserSearchTelemetry:
+@@ -362,11 +357,6 @@ BrowserGlue.prototype = {
+ 
+   // cleanup (called on application shutdown)
+   _dispose: function BG__dispose() {
+-    // AboutHomeStartupCache might write to the cache during
+-    // quit-application-granted, so we defer uninitialization
+-    // until here.
+-    lazy.AboutHomeStartupCache.uninit();
+-
+     if (this._lateTasksIdleObserver) {
+       this._userIdleService.removeIdleObserver(
+         this._lateTasksIdleObserver,
+@@ -1207,13 +1197,6 @@ BrowserGlue.prototype = {
+         },
+       },
+ 
+-      {
+-        name: "ASRouterNewTabHook.createInstance",
+-        task: () => {
+-          lazy.ASRouterNewTabHook.createInstance(lazy.ASRouterDefaultConfig());
+-        },
+-      },
+-
+       {
+         name: "BackgroundUpdate",
+         condition: AppConstants.MOZ_UPDATE_AGENT && AppConstants.MOZ_UPDATER,
+@@ -1785,16 +1768,6 @@ BrowserGlue.prototype = {
+       // Intentionally don't await the returned user's response promise.
+       lazy.DefaultBrowserCheck.prompt(win);
+     }
+-
+-    await lazy.ASRouter.waitForInitialized;
+-    await lazy.ASRouter.sendTriggerMessage({
+-      browser: lazy.BrowserWindowTracker.getTopWindow({
+-        allowFromInactiveWorkspace: true,
+-      })?.gBrowser.selectedBrowser,
+-      // triggerId and triggerContext
+-      id: "defaultBrowserCheck",
+-      context: { willShowDefaultPrompt: willPrompt, source: "startup" },
+-    });
+   },
+ 
+   /**
+diff --git a/browser/components/DesktopActorRegistry.sys.mjs b/browser/components/DesktopActorRegistry.sys.mjs
+index 2cf8537132..babf1bc2ca 100644
+--- a/browser/components/DesktopActorRegistry.sys.mjs
++++ b/browser/components/DesktopActorRegistry.sys.mjs
+@@ -77,103 +77,6 @@ let JSPROCESSACTORS = {
+  * available at https://firefox-source-docs.mozilla.org/dom/ipc/jsactors.html
+  */
+ let JSWINDOWACTORS = {
+-  Megalist: {
+-    parent: {
+-      esModuleURI: "resource://gre/actors/MegalistParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource://gre/actors/MegalistChild.sys.mjs",
+-      events: {
+-        DOMContentLoaded: {},
+-      },
+-    },
+-    includeChrome: true,
+-    matches: ["chrome://global/content/megalist/megalist.html"],
+-    allFrames: true,
+-    enablePreference: "browser.contextual-password-manager.enabled",
+-    remoteTypes: ["parent"],
+-  },
+-
+-  AboutLogins: {
+-    parent: {
+-      esModuleURI: "resource:///actors/AboutLoginsParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/AboutLoginsChild.sys.mjs",
+-      events: {
+-        AboutLoginsCopyLoginDetail: { wantUntrusted: true },
+-        AboutLoginsCreateLogin: { wantUntrusted: true },
+-        AboutLoginsDeleteLogin: { wantUntrusted: true },
+-        AboutLoginsDismissBreachAlert: { wantUntrusted: true },
+-        AboutLoginsImportFromBrowser: { wantUntrusted: true },
+-        AboutLoginsImportFromFile: { wantUntrusted: true },
+-        AboutLoginsImportReportInit: { wantUntrusted: true },
+-        AboutLoginsImportReportReady: { wantUntrusted: true },
+-        AboutLoginsInit: { wantUntrusted: true },
+-        AboutLoginsGetHelp: { wantUntrusted: true },
+-        AboutLoginsOpenPreferences: { wantUntrusted: true },
+-        AboutLoginsOpenSite: { wantUntrusted: true },
+-        AboutLoginsRecordTelemetryEvent: { wantUntrusted: true },
+-        AboutLoginsRemoveAllLogins: { wantUntrusted: true },
+-        AboutLoginsSortChanged: { wantUntrusted: true },
+-        AboutLoginsSyncEnable: { wantUntrusted: true },
+-        AboutLoginsUpdateLogin: { wantUntrusted: true },
+-        AboutLoginsExportPasswords: { wantUntrusted: true },
+-      },
+-    },
+-    matches: ["about:logins", "about:logins?*", "about:loginsimportreport"],
+-    allFrames: true,
+-    remoteTypes: ["privilegedabout"],
+-  },
+-
+-  AboutMessagePreview: {
+-    parent: {
+-      esModuleURI: "resource:///actors/AboutMessagePreviewParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/AboutMessagePreviewChild.sys.mjs",
+-      events: {
+-        DOMDocElementInserted: { capture: true },
+-      },
+-    },
+-    matches: ["about:messagepreview", "about:messagepreview?*"],
+-    remoteTypes: ["privilegedabout"],
+-    enablePreference:
+-      "browser.newtabpage.activity-stream.asrouter.devtoolsEnabled",
+-  },
+-
+-  AboutPrivateBrowsing: {
+-    parent: {
+-      esModuleURI: "resource:///actors/AboutPrivateBrowsingParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/AboutPrivateBrowsingChild.sys.mjs",
+-
+-      events: {
+-        DOMDocElementInserted: { capture: true },
+-      },
+-    },
+-
+-    matches: ["about:privatebrowsing*"],
+-    remoteTypes: ["privilegedabout"],
+-  },
+-
+-  AboutProtections: {
+-    parent: {
+-      esModuleURI: "resource:///actors/AboutProtectionsParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/AboutProtectionsChild.sys.mjs",
+-
+-      events: {
+-        DOMDocElementInserted: { capture: true },
+-      },
+-    },
+-
+-    matches: ["about:protections", "about:protections?*"],
+-    remoteTypes: ["privilegedabout"],
+-  },
+-
+   AboutReader: {
+     parent: {
+       esModuleURI: "resource:///actors/AboutReaderParent.sys.mjs",
+@@ -206,107 +109,6 @@ let JSWINDOWACTORS = {
+     remoteTypes: ["parent"],
+   },
+ 
+-  AboutWelcome: {
+-    parent: {
+-      esModuleURI: "resource:///actors/AboutWelcomeParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/AboutWelcomeChild.sys.mjs",
+-      events: {
+-        // This is added so the actor instantiates immediately and makes
+-        // methods available to the page js on load.
+-        DOMDocElementInserted: {},
+-      },
+-    },
+-    matches: ["about:welcome"],
+-    remoteTypes: ["privilegedabout"],
+-
+-    // See Bug 1618306
+-    // Remove this preference check when we turn on separate about:welcome for all users.
+-    enablePreference: "browser.aboutwelcome.enabled",
+-  },
+-
+-  AIChatContent: {
+-    parent: {
+-      esModuleURI:
+-        "moz-src:///browser/components/aiwindow/ui/actors/AIChatContentParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI:
+-        "moz-src:///browser/components/aiwindow/ui/actors/AIChatContentChild.sys.mjs",
+-      events: {
+-        "AIChatContent:DispatchFollowUp": { wantUntrusted: true },
+-        "AIChatContent:Ready": { wantUntrusted: true },
+-        "AIChatContent:DispatchAction": { wantUntrusted: true },
+-        "AIChatContent:OpenLink": { wantUntrusted: true },
+-        "AIChatContent:DispatchNewChat": { wantUntrusted: true },
+-        "AIChatContent:AccountSignIn": { wantUntrusted: true },
+-        "AIChatContent:ToolUIUpdate": { wantUntrusted: true },
+-        "AIChatContent:RequestAssets": { wantUntrusted: true },
+-        "AIChatContent:HistoryGridRender": { wantUntrusted: true },
+-        "AIChatContent:HistoryGridItemClick": { wantUntrusted: true },
+-      },
+-    },
+-    allFrames: true,
+-    matches: ["about:aichatcontent"],
+-    remoteTypes: ["privilegedabout"],
+-    enablePreference: "browser.smartwindow.enabled",
+-  },
+-
+-  AISmartBar: {
+-    parent: {
+-      esModuleURI:
+-        "moz-src:///browser/components/aiwindow/ui/actors/AISmartBarParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI:
+-        "moz-src:///browser/components/aiwindow/ui/actors/AISmartBarChild.sys.mjs",
+-    },
+-    matches: ["chrome://browser/content/aiwindow/aiWindow.html"],
+-    includeChrome: true,
+-    allFrames: true,
+-    enablePreference: "browser.smartwindow.enabled",
+-  },
+-
+-  BackupUI: {
+-    parent: {
+-      esModuleURI: "resource:///actors/BackupUIParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/BackupUIChild.sys.mjs",
+-      events: {
+-        "BackupUI:InitWidget": { wantUntrusted: true },
+-        "BackupUI:TriggerCreateBackup": { wantUntrusted: true },
+-        "BackupUI:EnableScheduledBackups": { wantUntrusted: true },
+-        "BackupUI:DisableScheduledBackups": { wantUntrusted: true },
+-        "BackupUI:ShowFilepicker": { wantUntrusted: true },
+-        "BackupUI:GetBackupFileInfo": { wantUntrusted: true },
+-        "BackupUI:RestoreFromBackupFile": { wantUntrusted: true },
+-        "BackupUI:RestoreFromBackupChooseFile": { wantUntrusted: true },
+-        "BackupUI:EnableEncryption": { wantUntrusted: true },
+-        "BackupUI:DisableEncryption": { wantUntrusted: true },
+-        "BackupUI:ShowBackupLocation": { wantUntrusted: true },
+-        "BackupUI:SetEmbeddedComponentPersistentData": { wantUntrusted: true },
+-        "BackupUI:FlushEmbeddedComponentPersistentData": {
+-          wantUntrusted: true,
+-        },
+-        "BackupUI:ErrorBarDismissed": { wantUntrusted: true },
+-        "BackupUI:FindBackupsInWellKnownLocations": { wantUntrusted: true },
+-      },
+-    },
+-    includeChrome: true,
+-    allFrames: true,
+-    matches: [
+-      "about:preferences*",
+-      "about:settings*",
+-      "about:welcome*",
+-      "chrome://browser/content/spotlight.html",
+-      "about:newtab*",
+-      "about:home*",
+-    ],
+-    remoteTypes: ["parent", "privilegedabout"],
+-  },
+-
+   BlockedSite: {
+     parent: {
+       esModuleURI: "resource:///actors/BlockedSiteParent.sys.mjs",
+@@ -330,34 +132,6 @@ let JSWINDOWACTORS = {
+     messageManagerGroups: ["browsers"],
+   },
+ 
+-  CanonicalURL: {
+-    parent: {
+-      esModuleURI: "resource:///actors/CanonicalURLParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/CanonicalURLChild.sys.mjs",
+-      events: {
+-        DOMContentLoaded: {},
+-        pageshow: {},
+-        // `popstate` does not bubble, so it needs to be captured.
+-        popstate: { capture: true },
+-      },
+-    },
+-    matches: ["http://*/*", "https://*/*"],
+-    messageManagerGroups: ["browsers"],
+-    enablePreference: "browser.tabs.notes.enabled",
+-    onPreferenceChanged: isEnabled => {
+-      if (isEnabled) {
+-        Services.obs.notifyObservers(undefined, "CanonicalURL:ActorRegistered");
+-      } else {
+-        Services.obs.notifyObservers(
+-          undefined,
+-          "CanonicalURL:ActorUnregistered"
+-        );
+-      }
+-    },
+-  },
+-
+   ClickHandler: {
+     parent: {
+       esModuleURI: "resource:///actors/ClickHandlerParent.sys.mjs",
+@@ -393,26 +167,6 @@ let JSWINDOWACTORS = {
+     allFrames: true,
+   },
+ 
+-  ContentSearch: {
+-    parent: {
+-      esModuleURI: "resource:///actors/ContentSearchParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/ContentSearchChild.sys.mjs",
+-      events: {
+-        ContentSearchClient: { capture: true, wantUntrusted: true },
+-      },
+-    },
+-    matches: [
+-      "about:home",
+-      "about:welcome",
+-      "about:newtab",
+-      "about:privatebrowsing",
+-      "about:test-about-content-search-ui",
+-    ],
+-    remoteTypes: ["privilegedabout"],
+-  },
+-
+   ContextMenu: {
+     parent: {
+       esModuleURI: "resource:///actors/ContextMenuParent.sys.mjs",
+@@ -510,50 +264,6 @@ let JSWINDOWACTORS = {
+     allFrames: true,
+   },
+ 
+-  GenAI: {
+-    parent: {
+-      esModuleURI: "resource:///actors/GenAIParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/GenAIChild.sys.mjs",
+-      events: {
+-        mousedown: {},
+-        mouseup: {},
+-      },
+-    },
+-    allFrames: true,
+-    onAddActor(register, unregister) {
+-      let isRegistered = false;
+-
+-      // Register the actor if an external chat provider is set, page summarization is enabled, or shortcuts are enabled
+-      const maybeRegister = () => {
+-        if (
+-          Services.prefs.getCharPref("browser.ml.chat.provider", "") ||
+-          Services.prefs.getBoolPref("browser.ml.chat.page") ||
+-          Services.prefs.getBoolPref("browser.ml.chat.shortcuts") ||
+-          Services.prefs.getBoolPref("browser.ml.chat.shortcuts.smartwindow")
+-        ) {
+-          if (!isRegistered) {
+-            register();
+-            isRegistered = true;
+-          }
+-        } else if (isRegistered) {
+-          unregister();
+-          isRegistered = false;
+-        }
+-      };
+-
+-      Services.prefs.addObserver("browser.ml.chat.page", maybeRegister);
+-      Services.prefs.addObserver("browser.ml.chat.provider", maybeRegister);
+-      Services.prefs.addObserver("browser.ml.chat.shortcuts", maybeRegister);
+-      Services.prefs.addObserver(
+-        "browser.ml.chat.shortcuts.smartwindow",
+-        maybeRegister
+-      );
+-      maybeRegister();
+-    },
+-  },
+-
+   LightweightTheme: {
+     child: {
+       esModuleURI: "resource:///actors/LightweightThemeChild.sys.mjs",
+@@ -608,28 +318,6 @@ let JSWINDOWACTORS = {
+     messageManagerGroups: ["browsers"],
+   },
+ 
+-  LinkPreview: {
+-    parent: {
+-      esModuleURI: "resource:///actors/LinkPreviewParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/LinkPreviewChild.sys.mjs",
+-    },
+-    includeChrome: true,
+-    enablePreference: "browser.ml.linkPreview.enabled",
+-  },
+-
+-  PageAssist: {
+-    parent: {
+-      esModuleURI: "resource:///actors/PageAssistParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/PageAssistChild.sys.mjs",
+-    },
+-    includeChrome: true,
+-    enablePreference: "browser.ml.pageAssist.enabled",
+-  },
+-
+   PageInfo: {
+     child: {
+       esModuleURI: "resource:///actors/PageInfoChild.sys.mjs",
+@@ -700,20 +388,6 @@ let JSWINDOWACTORS = {
+     allFrames: true,
+   },
+ 
+-  Profiles: {
+-    parent: {
+-      esModuleURI: "resource:///actors/ProfilesParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/ProfilesChild.sys.mjs",
+-      events: {
+-        DOMDocElementInserted: { wantUntrusted: true },
+-      },
+-    },
+-    matches: ["about:editprofile", "about:deleteprofile", "about:newprofile"],
+-    remoteTypes: ["privilegedabout"],
+-  },
+-
+   Prompt: {
+     parent: {
+       esModuleURI: "resource:///actors/PromptParent.sys.mjs",
+@@ -768,40 +442,6 @@ let JSWINDOWACTORS = {
+     enablePreference: "screenshots.browser.component.enabled",
+   },
+ 
+-  SearchSERPTelemetry: {
+-    parent: {
+-      esModuleURI: "resource:///actors/SearchSERPTelemetryParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/SearchSERPTelemetryChild.sys.mjs",
+-      events: {
+-        DOMContentLoaded: {},
+-        pageshow: { mozSystemGroup: true },
+-        // The 'pagehide' event is only used to clean up state, and should not
+-        // force actor creation.
+-        pagehide: { createActor: false },
+-        load: { mozSystemGroup: true, capture: true },
+-      },
+-    },
+-    matches: ["https://*/*"],
+-  },
+-
+-  ShieldFrame: {
+-    parent: {
+-      esModuleURI: "resource://normandy-content/ShieldFrameParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource://normandy-content/ShieldFrameChild.sys.mjs",
+-      events: {
+-        pageshow: {},
+-        pagehide: {},
+-        ShieldPageEvent: { wantUntrusted: true },
+-      },
+-    },
+-    matches: ["about:studies*"],
+-    remoteTypes: ["privilegedabout"],
+-  },
+-
+   SpeechDispatcher: {
+     parent: {
+       esModuleURI: "resource:///actors/SpeechDispatcherParent.sys.mjs",
+@@ -816,28 +456,6 @@ let JSWINDOWACTORS = {
+     allFrames: true,
+   },
+ 
+-  ASRouter: {
+-    parent: {
+-      esModuleURI: "resource:///actors/ASRouterParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "resource:///actors/ASRouterChild.sys.mjs",
+-      events: {
+-        // This is added so the actor instantiates immediately and makes
+-        // methods available to the page js on load.
+-        DOMDocElementInserted: {},
+-      },
+-    },
+-    matches: [
+-      "about:asrouter*",
+-      "about:welcome*",
+-      "about:privatebrowsing*",
+-      "about:newtab*",
+-      "about:home*",
+-    ],
+-    remoteTypes: ["privilegedabout"],
+-  },
+-
+   SwitchDocumentDirection: {
+     child: {
+       esModuleURI: "resource:///actors/SwitchDocumentDirectionChild.sys.mjs",
+@@ -846,21 +464,6 @@ let JSWINDOWACTORS = {
+     allFrames: true,
+   },
+ 
+-  UITour: {
+-    parent: {
+-      esModuleURI: "moz-src:///browser/components/uitour/UITourParent.sys.mjs",
+-    },
+-    child: {
+-      esModuleURI: "moz-src:///browser/components/uitour/UITourChild.sys.mjs",
+-      events: {
+-        mozUITour: { wantUntrusted: true },
+-      },
+-    },
+-
+-    enablePreference: "browser.uitour.enabled",
+-    messageManagerGroups: ["browsers"],
+-  },
+-
+   WebRTC: {
+     parent: {
+       esModuleURI: "resource:///actors/WebRTCParent.sys.mjs",
+diff --git a/browser/components/about/AboutRedirector.cpp b/browser/components/about/AboutRedirector.cpp
+index d21ebc9cc4..642c88ef97 100644
+--- a/browser/components/about/AboutRedirector.cpp
++++ b/browser/components/about/AboutRedirector.cpp
+@@ -16,10 +16,14 @@
+ #include "mozilla/dom/ContentChild.h"
+ #include "mozilla/browser/NimbusFeatures.h"
+ 
+-#define PROFILES_ENABLED_PREF "browser.profiles.enabled"
+-#define ABOUT_WELCOME_CHROME_URL \
+-  "chrome://browser/content/aboutwelcome/aboutwelcome.html"
+-#define ABOUT_HOME_URL "about:home"
++// Firefox's own pages are not part of this browser. Their addresses show an
++// empty page, and our window opens over it (custom/content/lead.mjs).
++#define OUR_WINDOW "chrome://custom/content/empty.html"
++#define OUR_HOME "chrome://custom/content/home.html"
++#define OUR_WINDOW_FLAGS                       \
++  (nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT | \
++   nsIAboutModule::URI_MUST_LOAD_IN_CHILD |         \
++   nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS)
+ 
+ namespace mozilla {
+ namespace browser {
+@@ -44,16 +48,6 @@ struct RedirEntry {
+     browser/components/about/components.conf
+ */
+ static const RedirEntry kRedirMap[] = {
+-    {"aichatcontent", "chrome://browser/content/aiwindow/aiChatContent.html",
+-     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+-         nsIAboutModule::URI_MUST_LOAD_IN_CHILD | nsIAboutModule::ALLOW_SCRIPT |
+-         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+-    {"asrouter", "chrome://browser/content/asrouter/asrouter-admin.html",
+-     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+-         nsIAboutModule::URI_MUST_LOAD_IN_CHILD | nsIAboutModule::ALLOW_SCRIPT |
+-         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+     {"blocked", "chrome://browser/content/blockedSite.xhtml",
+      nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+          nsIAboutModule::URI_IS_ERROR_PAGE | nsIAboutModule::ALLOW_SCRIPT |
+@@ -68,37 +62,16 @@ static const RedirEntry kRedirMap[] = {
+      nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+          nsIAboutModule::URI_IS_ERROR_PAGE |
+          nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+-    {"logins", "chrome://browser/content/aboutlogins/aboutLogins.html",
+-     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+-         nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::IS_SECURE_CHROME_UI},
+-    {"loginsimportreport",
+-     "chrome://browser/content/aboutlogins/aboutLoginsImportReport.html",
+-     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+-         nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::IS_SECURE_CHROME_UI},
+-    {"firefoxview", "chrome://browser/content/firefoxview/firefoxview.html",
+-     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI},
+-    {"opentabs", "chrome://browser/content/tabbrowser/opentabs.html",
+-     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI |
+-         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
++    {"logins", OUR_WINDOW, OUR_WINDOW_FLAGS},
++    {"loginsimportreport", OUR_WINDOW, OUR_WINDOW_FLAGS},
++    {"firefoxview", OUR_WINDOW, OUR_WINDOW_FLAGS},
++    {"opentabs", OUR_WINDOW, OUR_WINDOW_FLAGS},
+     {"policies", "chrome://browser/content/policies/aboutPolicies.html",
+      nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI},
+-    {"privatebrowsing", "chrome://browser/content/aboutPrivateBrowsing.html",
+-     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::URI_MUST_LOAD_IN_CHILD | nsIAboutModule::ALLOW_SCRIPT |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS},
++    {"privatebrowsing", OUR_HOME, OUR_WINDOW_FLAGS | nsIAboutModule::ALLOW_SCRIPT},
+     {"profiling",
+      "chrome://devtools/content/performance-new/aboutprofiling/index.html",
+      nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI},
+-    {"rights", "https://www.mozilla.org/about/legal/terms/firefox/",
+-     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::URI_MUST_LOAD_IN_CHILD},
+-    {"robots", "chrome://browser/content/aboutRobots.xhtml",
+-     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::ALLOW_SCRIPT},
+     {"sessionrestore", "chrome://browser/content/aboutSessionRestore.xhtml",
+      nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::HIDE_FROM_ABOUTABOUT |
+          nsIAboutModule::IS_SECURE_CHROME_UI},
+@@ -108,66 +81,17 @@ static const RedirEntry kRedirMap[] = {
+     {"welcomeback", "chrome://browser/content/aboutWelcomeBack.xhtml",
+      nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::HIDE_FROM_ABOUTABOUT |
+          nsIAboutModule::IS_SECURE_CHROME_UI},
+-    {"welcome", "about:blank",
+-     nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+-         nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::ALLOW_SCRIPT},
+-    {"messagepreview",
+-     "chrome://browser/content/messagepreview/messagepreview.html",
+-     nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+-         nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+-    {"settings", "chrome://browser/content/preferences/preferences.xhtml",
+-     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI |
+-         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+-    {"preferences", "chrome://browser/content/preferences/preferences.xhtml",
+-     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI},
+-    {"downloads",
+-     "chrome://browser/content/downloads/contentAreaDownloadsView.xhtml",
+-     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI},
++    {"welcome", OUR_HOME, OUR_WINDOW_FLAGS | nsIAboutModule::ALLOW_SCRIPT},
++    {"settings", OUR_WINDOW, OUR_WINDOW_FLAGS},
++    {"preferences", OUR_WINDOW, OUR_WINDOW_FLAGS},
++    {"downloads", OUR_WINDOW, OUR_WINDOW_FLAGS},
+     {"reader", "chrome://global/content/reader/aboutReader.html",
+      nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+          nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
+          nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+     {"restartrequired", "chrome://browser/content/aboutRestartRequired.xhtml",
+      nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+-    {"protections", "chrome://browser/content/protections.html",
+-     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::URI_MUST_LOAD_IN_CHILD | nsIAboutModule::ALLOW_SCRIPT |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+-         nsIAboutModule::IS_SECURE_CHROME_UI},
+-#ifdef MOZ_NORMANDY
+-    {"studies", "resource://normandy-content/about-studies/about-studies.html",
+-     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+-         nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
+-         nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT},
+-#endif
+-#ifdef MOZ_SELECTABLE_PROFILES
+-    {"profilemanager", "chrome://browser/content/profiles/profiles.html",
+-     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI |
+-         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+-    {"editprofile", "chrome://browser/content/profiles/edit-profile.html",
+-     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::IS_SECURE_CHROME_UI | nsIAboutModule::ALLOW_SCRIPT |
+-         nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+-         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+-    {"deleteprofile", "chrome://browser/content/profiles/delete-profile.html",
+-     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::IS_SECURE_CHROME_UI |
+-         nsIAboutModule::URI_MUST_LOAD_IN_CHILD | nsIAboutModule::ALLOW_SCRIPT |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+-         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+-    {"newprofile", "chrome://browser/content/profiles/new-profile.html",
+-     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+-         nsIAboutModule::IS_SECURE_CHROME_UI | nsIAboutModule::ALLOW_SCRIPT |
+-         nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
+-         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
+-         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
+-#endif
++    {"protections", OUR_WINDOW, OUR_WINDOW_FLAGS},
+     {"keyboard", "chrome://browser/content/customkeys/customkeys.html",
+      nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
+          nsIAboutModule::IS_SECURE_CHROME_UI | nsIAboutModule::ALLOW_SCRIPT |
+@@ -199,39 +123,9 @@ AboutRedirector::NewChannel(nsIURI* aURI, nsILoadInfo* aLoadInfo,
+ 
+   nsAutoCString path = GetAboutModuleName(aURI);
+ 
+-  if ((path.EqualsASCII("editprofile") || path.EqualsASCII("deleteprofile") ||
+-       path.EqualsASCII("newprofile")) &&
+-      !mozilla::Preferences::GetBool(PROFILES_ENABLED_PREF, false)) {
+-    return NS_ERROR_NOT_AVAILABLE;
+-  }
+-
+-  if (path.EqualsASCII("profilemanager") &&
+-      !mozilla::Preferences::GetBool(PROFILES_ENABLED_PREF, false)) {
+-    bool startingUp;
+-    nsCOMPtr<nsIAppStartup> appStartup(
+-        mozilla::components::AppStartup::Service());
+-    if (NS_FAILED(appStartup->GetStartingUp(&startingUp)) || !startingUp) {
+-      return NS_ERROR_NOT_AVAILABLE;
+-    }
+-  }
+-
+   for (auto& redir : kRedirMap) {
+     if (!strcmp(path.get(), redir.id)) {
+-      nsAutoCString url;
+-
+-      if (path.EqualsLiteral("welcome")) {
+-        NimbusFeatures::RecordExposureEvent("aboutwelcome"_ns, true);
+-        if (NimbusFeatures::GetBool("aboutwelcome"_ns, "enabled"_ns, true)) {
+-          url.AssignASCII(ABOUT_WELCOME_CHROME_URL);
+-        } else {
+-          url.AssignASCII(ABOUT_HOME_URL);
+-        }
+-      }
+-
+-      // fall back to the specified url in the map
+-      if (url.IsEmpty()) {
+-        url.AssignASCII(redir.url);
+-      }
++      nsAutoCString url(redir.url);
+ 
+       nsCOMPtr<nsIChannel> tempChannel;
+       nsCOMPtr<nsIURI> tempURI;
+diff --git a/browser/components/about/components.conf b/browser/components/about/components.conf
+index 6d439f1746..2d1caf79c0 100644
+--- a/browser/components/about/components.conf
++++ b/browser/components/about/components.conf
+@@ -3,8 +3,6 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ pages = [
+-    'aichatcontent',
+-    'asrouter',
+     'blocked',
+     'certerror',
+     'downloads',
+@@ -13,7 +11,6 @@ pages = [
+     'logins',
+     'loginsimportreport',
+     'firefoxview',
+-    'messagepreview',
+     'opentabs',
+     'policies',
+     'preferences',
+@@ -22,8 +19,6 @@ pages = [
+     'profiling',
+     'reader',
+     'restartrequired',
+-    'rights',
+-    'robots',
+     'sessionrestore',
+     'settings',
+     'tabcrashed',
+@@ -32,17 +27,6 @@ pages = [
+     'welcomeback',
+ ]
+ 
+-if buildconfig.substs.get('MOZ_NORMANDY'):
+-    pages += ['studies']
+-
+-if buildconfig.substs.get('MOZ_SELECTABLE_PROFILES'):
+-    pages += [
+-        'deleteprofile',
+-        'editprofile',
+-        'profilemanager',
+-        'newprofile',
+-    ]
+-
+ Classes = [
+     {
+         'cid': '{7e4bb6ad-2fc4-4dc6-89ef-23e8e5ccf980}',
+diff --git a/browser/components/newtab/components.conf b/browser/components/newtab/components.conf
+index 2e51150966..5b5bcdc95c 100644
+--- a/browser/components/newtab/components.conf
++++ b/browser/components/newtab/components.conf
+@@ -15,20 +15,4 @@ Classes = [
+         'esModule': 'resource:///modules/AboutNewTabRedirector.sys.mjs',
+         'constructor': 'AboutNewTabRedirectorStub',
+     },
+-    {
+-        'cid': '{04cb5d8f-a76b-49c1-b265-93b0a6e57302}',
+-        'contract_ids': ['@mozilla.org/network/protocol;1?name=moz-newtab-remote-renderer'],
+-        "esModule": "moz-src:///browser/components/newtab/MozNewTabRemoteRendererProtocolHandler.sys.mjs",
+-        'constructor': "MozNewTabRemoteRendererProtocolHandler",
+-        'protocol_config': {
+-            'scheme': 'moz-newtab-remote-renderer',
+-            'flags': [
+-                'URI_STD',
+-                'URI_IS_LOCAL_RESOURCE',
+-                'URI_IS_POTENTIALLY_TRUSTWORTHY',
+-                'URI_IS_UI_RESOURCE',
+-            ],
+-        },
+-    },
+-
+ ]
+diff --git a/browser/components/newtab/moz.build b/browser/components/newtab/moz.build
+index a7b7a77359..de01b64ef6 100644
+--- a/browser/components/newtab/moz.build
++++ b/browser/components/newtab/moz.build
+@@ -6,14 +6,12 @@ with Files("**"):
+     BUG_COMPONENT = ("Firefox", "New Tab Page")
+ 
+ EXTRA_JS_MODULES += [
+-    "AboutHomeStartupCache.sys.mjs",
+     "AboutNewTabRedirector.sys.mjs",
+     "AboutNewTabResourceMapping.sys.mjs",
+ ]
+ 
+ MOZ_SRC_FILES += [
+     "AboutNewTabComponents.sys.mjs",
+-    "MozNewTabRemoteRendererProtocolHandler.sys.mjs",
+     "SponsorProtection.sys.mjs",
+ ]
+ 
+diff --git a/browser/extensions/moz.build b/browser/extensions/moz.build
+index 780cf23b9c..c03e1ce59d 100644
+--- a/browser/extensions/moz.build
++++ b/browser/extensions/moz.build
+@@ -4,11 +4,8 @@
+ 
+ DIRS += [
+     "formautofill",
+-    "ipp-activator",
+     "webcompat",
+     "pictureinpicture",
+-    "search-detection",
+-    "newtab",
+ ]
+ 
+ JAR_MANIFESTS += ["jar.mn"]
+diff --git a/docshell/base/nsAboutRedirector.cpp b/docshell/base/nsAboutRedirector.cpp
+index 60891aa861..588ee366f6 100644
+--- a/docshell/base/nsAboutRedirector.cpp
++++ b/docshell/base/nsAboutRedirector.cpp
+@@ -94,8 +94,11 @@ class CrashChannel final : public nsBaseChannel {
+ static const RedirEntry kRedirMap[] = {
+     {"about", "chrome://global/content/aboutAbout.html", 0},
+ #ifndef MOZ_WIDGET_ANDROID
+-    {"addons", "chrome://mozapps/content/extensions/aboutaddons.html",
+-     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI},
++    // Our window with the add-ons opens over it (custom/content/lead.mjs).
++    {"addons", "chrome://custom/content/empty.html",
++     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
++         nsIAboutModule::URI_MUST_LOAD_IN_CHILD |
++         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS},
+ #endif
+     {"buildconfig", "chrome://global/content/buildconfig.html",
+      nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |

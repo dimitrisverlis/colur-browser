@@ -1,0 +1,248 @@
+<!doctype html>
+<!-- What stands beside the sheets in the window for printing. The engine's print.js does the work and finds every part
+     by the ids, names and classes in here. Its lists are there too, but nobody sees them: print-window.mjs shows each of
+     them as a few choices next to each other. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src chrome:;img-src data:; object-src 'none'" />
+    <title></title>
+    <!-- Each of them here and not one through the other, so that they all come at once. -->
+    <link rel="stylesheet" href="chrome://custom/content/tokens.css" />
+    <link rel="stylesheet" href="chrome://custom/content/windows.css" />
+    <link rel="stylesheet" href="chrome://custom/content/settings.css" />
+    <link rel="stylesheet" href="chrome://custom/content/print-window.css" />
+    <link rel="localization" href="toolkit/printing/printUI.ftl" />
+    <!-- Every window of this kind gets Firefox's look, unless it has it already. Here it has it, and print-window.mjs
+         switches it off. -->
+    <link id="not-used" rel="stylesheet" href="chrome://global/skin/in-content/common.css" />
+    <script defer src="chrome://global/content/print.js"></script>
+    <script type="module" src="chrome://custom/content/print-window.mjs"></script>
+  </head>
+
+  <body class="own" loading rendering>
+    <!-- print.js puts these where they belong. -->
+    <template id="copy-template">
+      <span class="set-steps">
+        <button type="button" class="glass-control" data-step="-1" data-icon="minus" data-name="fewer"></button>
+        <input id="copies-count" is="setting-number" data-setting-name="numCopies" min="1" max="10000" required />
+        <button type="button" class="glass-control" data-step="1" data-icon="plus" data-name="moreOfThem"></button>
+      </span>
+      <p id="error-invalid-copies" hidden></p>
+      <p class="mistake" role="alert" data-word="badCopies"></p>
+    </template>
+
+    <template id="page-range-template">
+      <div class="set-choices" role="radiogroup" aria-labelledby="pages-label" data-list="range-picker"></div>
+      <select id="range-picker" name="page-range-type" is="setting-select" hidden>
+        <option value="all" selected></option>
+        <option value="current"></option>
+        <option value="custom"></option>
+        <option value="odd"></option>
+        <option value="even" name="even"></option>
+      </select>
+      <div class="own-pages">
+        <input id="custom-range" type="text" disabled hidden data-name="ownPages" data-hint="ownPagesHint" />
+        <button type="button" class="glass-button" data-fill="1" data-word="odd"></button>
+        <button type="button" class="glass-button" data-fill="2" data-word="even"></button>
+      </div>
+      <p id="error-invalid-range" hidden></p>
+      <p class="mistake" role="alert" id="bad-pages"></p>
+      <p id="error-invalid-start-range-overflow" hidden></p>
+      <p class="mistake" role="alert" data-word="badOrder"></p>
+    </template>
+
+    <template id="orientation-template">
+      <label class="set-choice">
+        <input type="radio" name="orientation" id="portrait" value="0" checked />
+        <span class="glass-icon" data-icon="rectangle-vertical"></span>
+        <span data-word="upright"></span>
+      </label>
+      <label class="set-choice">
+        <input type="radio" name="orientation" id="landscape" value="1" />
+        <span class="glass-icon" data-icon="rectangle-horizontal"></span>
+        <span data-word="lying"></span>
+      </label>
+    </template>
+
+    <template id="scale-template">
+      <div class="set-choices" role="radiogroup" aria-labelledby="scale-label">
+        <label class="set-choice">
+          <input type="radio" name="scale-choice" id="fit-choice" value="fit" checked />
+          <span data-word="fits"></span>
+        </label>
+        <label class="set-choice">
+          <input type="radio" name="scale-choice" id="percent-scale-choice" />
+          <span data-word="ownSize"></span>
+        </label>
+        <span class="set-steps">
+          <button type="button" class="glass-control" data-step="-10" data-icon="minus" data-name="smaller"></button>
+          <input id="percent-scale" is="setting-number" min="10" max="200" step="1" data-name="percent" disabled required />
+          <span aria-hidden="true">%</span>
+          <button type="button" class="glass-control" data-step="10" data-icon="plus" data-name="bigger"></button>
+        </span>
+      </div>
+      <p id="error-invalid-scale" hidden></p>
+      <p class="mistake" role="alert" data-word="badSize"></p>
+    </template>
+
+    <template id="margins-template">
+      <div class="set-choices" role="radiogroup" aria-labelledby="margins-label" data-list="margins-picker"></div>
+      <select is="margins-select" id="margins-picker" name="margin-type" data-setting-name="margins" hidden>
+        <option value="default"></option>
+        <option value="minimum"></option>
+        <option value="none"></option>
+        <option value="custom"></option>
+      </select>
+      <!-- A drawing of the sheet, with a field at each of its edges. -->
+      <div id="custom-margins" class="margin-group" role="group" aria-labelledby="margins-label" hidden>
+        <input is="setting-number" id="custom-margin-top" data-name="top" min="0" step="0.01" required />
+        <input is="setting-number" id="custom-margin-left" data-name="left" min="0" step="0.01" required />
+        <span class="margin-sheet" id="margin-unit"></span>
+        <input is="setting-number" id="custom-margin-right" data-name="right" min="0" step="0.01" required />
+        <input is="setting-number" id="custom-margin-bottom" data-name="bottom" min="0" step="0.01" required />
+      </div>
+      <p id="error-invalid-margin" hidden></p>
+      <p class="mistake" role="alert" data-word="badMargins"></p>
+    </template>
+
+    <form id="print" is="print-form">
+      <!-- The keyboard goes to what is in here. By itself the engine would stop at the whole of it first. -->
+      <div class="print-choices" tabindex="-1">
+        <div class="set-panel">
+          <section id="destination" class="section-block set-row" data-look="list">
+            <label class="set-about" for="printer-picker" data-about="printer" data-icon="printer"></label>
+            <select is="destination-picker" id="printer-picker" data-setting-name="printerName" aria-describedby="printer-note"></select>
+          </section>
+
+          <section id="source-version-section" class="section-block set-row" data-look="list">
+            <span class="set-about" id="source-version-label" data-about="what" data-icon="scan-text"></span>
+            <div class="set-choices" role="radiogroup" aria-labelledby="source-version-label">
+              <label id="source-version-source" class="set-choice">
+                <input is="setting-radio" name="source-version" value="source" id="source-version-source-radio" data-setting-name="sourceVersion" checked />
+                <span data-word="everything"></span>
+              </label>
+              <label id="source-version-simplified" class="set-choice">
+                <input is="setting-radio" name="source-version" value="simplified" id="source-version-simplified-radio" data-setting-name="sourceVersion" />
+                <span data-word="onlyText"></span>
+              </label>
+              <label id="source-version-selection" class="set-choice">
+                <input is="setting-radio" name="source-version" value="selection" id="source-version-selection-radio" data-setting-name="sourceVersion" />
+                <span data-word="onlyChosen"></span>
+              </label>
+            </div>
+          </section>
+
+          <section id="pages" class="section-block set-row" data-look="list">
+            <span class="set-about" id="pages-label" data-about="pages" data-icon="file-text"></span>
+            <div id="page-range-input" is="page-range-input"></div>
+          </section>
+
+          <section id="copies" class="section-block set-row">
+            <label class="set-about" for="copies-count" data-about="copies" data-icon="files"></label>
+            <copy-count-input></copy-count-input>
+          </section>
+
+          <section id="color-mode" class="section-block set-row">
+            <span class="set-about" id="color-label" data-about="colour" data-icon="palette"></span>
+            <div class="set-choices" role="radiogroup" aria-labelledby="color-label" data-list="color-mode-picker"></div>
+            <select is="color-mode-select" id="color-mode-picker" data-setting-name="printInColor" hidden>
+              <option value="color" selected></option>
+              <option value="bw"></option>
+            </select>
+          </section>
+        </div>
+
+        <details id="more-settings" class="set-panel">
+          <summary class="set-row">
+            <span class="set-about" data-about="more" data-icon="sliders-horizontal"></span>
+            <span class="glass-icon" data-icon="chevron-down"></span>
+          </summary>
+
+          <section id="two-sided-printing" class="section-block set-row" data-look="list">
+            <span class="set-about" id="sides-label" data-about="sides" data-icon="book-open"></span>
+            <div class="set-choices" role="radiogroup" aria-labelledby="sides-label" data-list="duplex-select"></div>
+            <select is="setting-select" id="duplex-select" name="duplex-type" data-setting-name="printDuplex" hidden>
+              <option value="off" selected></option>
+              <option value="long-edge"></option>
+              <option value="short-edge"></option>
+            </select>
+          </section>
+
+          <section id="orientation" class="section-block set-row" data-look="list">
+            <span class="set-about" id="orientation-label" data-about="direction" data-icon="rotate-cw"></span>
+            <div is="orientation-input" class="set-choices" role="radiogroup" aria-labelledby="orientation-label"></div>
+          </section>
+
+          <section id="paper-size" class="section-block set-row" data-look="list">
+            <label class="set-about" for="paper-size-picker" data-about="paper" data-icon="file"></label>
+            <select is="paper-size-select" id="paper-size-picker" data-setting-name="paperId"></select>
+          </section>
+
+          <section id="pages-per-sheet" class="section-block set-row" data-look="list">
+            <span class="set-about" id="per-sheet-label" data-about="perSheet" data-icon="layout-grid"></span>
+            <div class="set-choices" role="radiogroup" aria-labelledby="per-sheet-label" data-list="pages-per-sheet-picker"></div>
+            <select is="setting-select" id="pages-per-sheet-picker" data-setting-name="numPagesPerSheet" hidden>
+              <option value="1"></option>
+              <option value="2"></option>
+              <option value="4"></option>
+              <option value="6"></option>
+              <option value="9"></option>
+              <option value="16"></option>
+            </select>
+          </section>
+
+          <section id="scale" class="section-block set-row" data-look="list">
+            <span class="set-about" id="scale-label" data-about="size" data-icon="scaling"></span>
+            <scale-input></scale-input>
+          </section>
+
+          <section id="margins" class="section-block set-row" data-look="list">
+            <span class="set-about" id="margins-label" data-about="margins" data-icon="square-dashed"></span>
+            <div id="margins-select" is="margins-select"></div>
+          </section>
+
+          <section id="more-settings-options" class="section-block" role="group" aria-labelledby="options-label">
+            <span id="options-label" class="for-readers" data-word="more"></span>
+            <label id="headers-footers" class="set-row">
+              <span class="set-about" data-about="edges" data-icon="panel-top-bottom-dashed"></span>
+              <input is="setting-checkbox" role="switch" id="headers-footers-enabled" data-setting-name="printFootersHeaders" />
+              <span class="set-track"></span>
+            </label>
+            <label id="backgrounds" class="set-row">
+              <span class="set-about" data-about="background" data-icon="wallpaper"></span>
+              <input is="print-backgrounds" role="switch" id="backgrounds-enabled" data-setting-name="printBackgrounds" />
+              <span class="set-track"></span>
+            </label>
+          </section>
+
+          <section id="usually" class="section-block set-row" hidden>
+            <span class="set-about" data-about="usually" data-icon="undo-2"></span>
+            <button type="button" class="glass-button" id="reset" data-word="reset"></button>
+          </section>
+
+          <section id="system-print" class="section-block set-row">
+            <span class="set-about" data-about="itsWindow" data-icon="app-window"></span>
+            <button type="button" class="glass-button" id="open-its-window" data-word="open"></button>
+          </section>
+        </details>
+      </div>
+
+      <footer class="print-end">
+        <div id="advice" role="status"></div>
+        <p id="paper-count"></p>
+        <div class="print-buttons">
+          <button type="submit" id="print-button" name="print" class="glass-button primary"></button>
+          <button type="button" id="save-pdf" class="glass-button" data-word="savePdf"></button>
+        </div>
+      </footer>
+
+      <!-- print.js speaks to these. What they would say stands above, in our words. -->
+      <div hidden>
+        <p id="sheet-count" is="page-count"></p>
+        <p id="print-progress" hidden></p>
+        <button type="button" id="cancel-button" name="cancel" is="cancel-button" data-close-l10n-id="printui-close-button" data-cancel-l10n-id="printui-cancel-button"></button>
+      </div>
+    </form>
+  </body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 2,
+  "name": "Helper",
+  "version": "1.2",
+  "description": "Helps with the test.",
+  "permissions": ["tabs", "<all_urls>"],
+  "optional_permissions": ["bookmarks"],
+  "browser_action": { "default_title": "Helper", "default_popup": "popup.html" },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "browser_specific_settings": { "gecko": { "id": "helper@custom.invalid" } }
+}

@@ -1,0 +1,1595 @@
+/* «Μόνο το κείμενο»: an article on a quiet sheet of paper. The colours of the paper and the letters that somebody
+ * chose stand on the page itself (reading-look.sys.mjs), and all other colours in here are made from those two. */
+
+@import url("tokens.css");
+
+:root {
+  color-scheme: light dark;
+
+  --scale: 1;
+  --column: 30;
+  --line: 1.6;
+  --letter-space: 0em;
+  --word-space: 0em;
+  --align: start;
+
+  /* In easy mode everything is a fifth larger, the text too. */
+  --easy: 1;
+  --text-size: calc(20px * var(--scale) * var(--easy));
+  --text-width: min(var(--text-size) * var(--column), 100vw - 2 * var(--edge));
+  --edge: clamp(20px, 5vw, 64px);
+  --strip: 56px;
+  /* So large that a long word still fits. With large letters in a small window a title would break inside its words. */
+  --largest: calc((100vw - 2 * var(--edge)) / 7);
+  /* The strip begins and ends where the text does. For a narrow text it needs a little more. */
+  --row: min(max(var(--text-width), 560px), 100vw - 2 * var(--edge));
+
+  --look-ink: var(--ink);
+  --look-ink-soft: color-mix(in oklab, var(--ink) 74%, var(--paper));
+  --look-rule-hair: color-mix(in srgb, var(--ink) 13%, transparent);
+  --look-rule: color-mix(in srgb, var(--ink) 21%, transparent);
+  --look-rule-strong: color-mix(in srgb, var(--ink) 36%, transparent);
+  --look-control: color-mix(in srgb, var(--ink) 6%, transparent);
+  --look-control-hover: color-mix(in srgb, var(--ink) 11%, transparent);
+  --look-float: color-mix(in srgb, var(--paper) 86%, transparent);
+  /* What lies behind is always the same paper, so nothing has to be dimmed. */
+  --look-float-blur: blur(24px) saturate(1.3);
+
+  &[easy] {
+    --easy: 1.2;
+    --strip: 68px;
+  }
+
+  &[solid] {
+    --look-float: var(--paper);
+    --look-float-blur: none;
+  }
+}
+
+@media (prefers-reduced-transparency) {
+  :root {
+    --look-float: var(--paper);
+    --look-float-blur: none;
+  }
+}
+
+/* ---- Paper. The samples in the card wear the same colours. */
+:root,
+[data-paper] {
+  --paper: light-dark(#fdfdfc, #151c24);
+  --ink: light-dark(#1f262e, #d4dbe3);
+  --link: color-mix(in oklab, var(--look-accent) 82%, var(--ink));
+  --visited: color-mix(in oklab, light-dark(#6d28d9, #c4b5fd) 74%, var(--ink));
+  --said: light-dark(color-mix(in srgb, var(--look-accent) 15%, transparent), color-mix(in srgb, var(--look-accent) 23%, transparent));
+  --said-word: light-dark(color-mix(in srgb, var(--look-accent) 24%, transparent), color-mix(in srgb, var(--look-accent) 34%, transparent));
+}
+
+:is([data-paper="light"], [data-paper="sepia"], [data-paper="gray"]) {
+  color-scheme: light;
+}
+:is([data-paper="dark"], [data-paper="black"], [data-paper="contrast"]) {
+  color-scheme: dark;
+}
+[data-paper="sepia"] {
+  --paper: #f6ecd8;
+  --ink: #43352a;
+  /* Blue turns grey on this paper. A pen for marking is amber anyway. */
+  --said: rgba(232, 160, 48, 0.3);
+  --said-word: rgba(214, 128, 16, 0.4);
+}
+[data-paper="gray"] {
+  --paper: #d6dade;
+  --ink: #20272e;
+}
+/* On these a blue wash has to be a little stronger to be seen. */
+:root:is([data-paper="sepia"], [data-paper="gray"]) {
+  --look-chosen: color-mix(in oklab, #3679fe 19%, transparent);
+  --look-chosen-edge: color-mix(in oklab, #0057f5 58%, transparent);
+}
+[data-paper="black"] {
+  --paper: #000;
+  --ink: #b9c0c8;
+}
+/* At night a white picture is like a lamp. */
+:is([data-paper="dark"], [data-paper="black"]) {
+  --dim: brightness(0.88);
+}
+@media (prefers-color-scheme: dark) {
+  [data-paper="auto"] {
+    --dim: brightness(0.88);
+  }
+}
+[data-paper="contrast"] {
+  --paper: #000;
+  --ink: #fff;
+  --link: #ffe45c;
+  --visited: #ffb86b;
+}
+/* Whoever needs strong contrast needs it for the small words and the lines too. */
+:root[data-paper="contrast"] {
+  --look-ink-soft: var(--ink);
+  --look-rule-hair: color-mix(in srgb, var(--ink) 34%, transparent);
+  --look-rule: color-mix(in srgb, var(--ink) 55%, transparent);
+  --look-rule-strong: color-mix(in srgb, var(--ink) 75%, transparent);
+}
+[data-paper="custom"] {
+  color-scheme: var(--own-scheme);
+  --paper: var(--own-background);
+  --ink: var(--own-foreground);
+  --link: var(--own-unvisited-links);
+  --visited: var(--own-visited-links);
+  --said: var(--own-selection-highlight);
+  --said-word: color-mix(in oklab, var(--said), contrast-color(var(--said)) 24%);
+}
+
+/* ---- Letters. All of them look equally large: the height of their small letters is what the eye goes by. */
+:root,
+[data-letters] {
+  --letters: var(--look-font);
+  --letters-height: 0.527;
+}
+[data-letters="serif"] {
+  --letters: Constantia, Charter, "Noto Serif", Georgia, serif;
+  --letters-height: 0.485;
+}
+[data-letters="Verdana"] {
+  --letters: Verdana, "DejaVu Sans", sans-serif;
+  --letters-height: 0.5;
+}
+[data-letters="monospace"] {
+  --letters: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  --letters-height: 0.5;
+}
+
+:root,
+[data-weight] {
+  --weight: 400;
+  --strength: 100%;
+}
+/* Most letters have no thinner form. A softer ink does the same for the eyes. */
+[data-weight="light"] {
+  --weight: 300;
+  --strength: 80%;
+}
+[data-weight="bold"] {
+  --weight: 600;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--strip) + 24px);
+  /* Whatever a page brings along, the sheet itself never moves sideways. */
+  overflow-x: clip;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  margin: 0;
+  font: 400 15px/1.45 var(--look-font);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--look-accent) 28%, transparent);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.icon {
+  flex: none;
+  display: block;
+  width: 18px;
+  height: 18px;
+  background-color: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+/* ---- The strip above the text */
+.strip {
+  position: fixed;
+  z-index: 2;
+  inset: 0 0 auto;
+  height: var(--strip);
+  background: var(--look-float);
+  backdrop-filter: var(--look-float-blur);
+  transition: translate 160ms ease-out;
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 1px;
+    background: var(--look-rule);
+    /* At the very beginning it is part of the sheet. */
+    opacity: calc(var(--share, 0) * 200);
+  }
+  &::after {
+    height: 2px;
+    background: var(--look-accent);
+    transform: scaleX(var(--share, 0));
+    transform-origin: left;
+  }
+
+  > .row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: var(--row);
+    height: 100%;
+    margin-inline: auto;
+    container: strip / inline-size;
+    transition: opacity 120ms ease-out;
+  }
+
+  .left {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13.5px;
+    color: var(--look-ink-soft);
+  }
+
+  .tools {
+    display: flex;
+    gap: 2px;
+    margin-inline: auto -9px;
+  }
+
+  /* While somebody reads only its lower edge is left. */
+  :root[reading]:not([easy], [pointed]) &:not(:focus-within, :has([aria-expanded="true"])) {
+    translate: 0 calc(2px - 100%);
+
+    > .row {
+      opacity: 0;
+    }
+  }
+
+  :root:is([data-state="starting"], [data-state="preparing"]) & .tools {
+    visibility: hidden;
+  }
+  /* What can be done then stands on the sheet. */
+  :root[data-state="failed"] & {
+    display: none;
+  }
+}
+
+/* Better nothing than the first letter of it. */
+@container strip (width < 480px) {
+  .left {
+    display: none;
+  }
+}
+
+button {
+  appearance: none;
+  margin: 0;
+  border: 0;
+  border-radius: var(--look-radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--look-accent);
+  outline-offset: 2px;
+}
+
+.control {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 38px;
+  height: 38px;
+  padding: 0;
+  font-weight: 500;
+  color: var(--look-ink-soft);
+
+  > .icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  > .word {
+    display: none;
+  }
+
+  &:hover {
+    background: var(--look-control-hover);
+    color: var(--look-ink);
+  }
+
+  &:is([aria-pressed="true"], [aria-expanded="true"]) {
+    outline: 1px solid var(--look-chosen-edge);
+    outline-offset: -1px;
+    background: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+}
+
+.back {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 38px;
+  padding: 0 15px 0 11px;
+  border: 1px solid var(--look-rule-strong);
+  background: var(--look-control);
+  font-size: 14px;
+  font-weight: 600;
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &.primary {
+    border-color: var(--look-primary);
+    background: var(--look-primary);
+    color: #fff;
+
+    &:hover {
+      background: var(--look-primary-hover);
+    }
+  }
+}
+
+/* ---- The sheet. The article may have a <main> of its own inside. */
+body > main {
+  width: var(--text-width);
+  margin-inline: auto;
+  padding-block: calc(var(--strip) + 44px) 170px;
+}
+
+.container {
+  font-family: var(--letters);
+  font-size: var(--text-size);
+  font-size-adjust: ex-height var(--letters-height);
+  font-weight: var(--weight);
+  color: color-mix(in oklab, var(--ink) var(--strength), var(--paper));
+  line-height: var(--line);
+  letter-spacing: var(--letter-space);
+  word-spacing: var(--word-space);
+  text-align: var(--align);
+  overflow-wrap: break-word;
+  font-variant-numeric: lining-nums;
+
+  :root:not([data-state="ready"]) & {
+    display: none;
+  }
+}
+
+.about {
+  margin-bottom: 1.7em;
+  padding-bottom: 1.15em;
+  border-bottom: 1px solid var(--look-rule);
+}
+
+.site {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  max-width: 100%;
+  font: 600 0.74em/1.4 var(--look-font);
+  font-size-adjust: none;
+  letter-spacing: 0;
+  word-spacing: 0;
+  color: var(--look-ink);
+  text-decoration: none;
+
+  > img {
+    width: 1.35em;
+    height: 1.35em;
+    border-radius: 4px;
+  }
+
+  > small {
+    font-size: 1em;
+    font-weight: 400;
+    color: var(--look-ink-soft);
+  }
+
+  &:hover > small {
+    text-decoration: underline;
+  }
+}
+
+.reader-title {
+  margin: 0.55em 0 0.5em;
+  font-size: clamp(1.1em, var(--largest), 1.95em);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  hyphens: auto;
+  hyphenate-limit-chars: 16 6 5;
+
+  &.long {
+    font-size: clamp(1.1em, var(--largest), 1.65em);
+  }
+  &.longest {
+    font-size: clamp(1.1em, var(--largest), 1.4em);
+    line-height: 1.24;
+  }
+}
+
+/* What a newspaper says in one sentence under its headline */
+.summary {
+  margin: 0 0 0.9em;
+  font-size: 1.1em;
+  line-height: 1.45;
+  text-wrap: balance;
+  color: color-mix(in oklab, var(--ink) 88%, var(--paper));
+}
+
+.facts {
+  margin: 0;
+  font: 400 0.76em/1.5 var(--look-font);
+  font-size-adjust: none;
+  letter-spacing: 0;
+  word-spacing: 0;
+  color: var(--look-ink-soft);
+
+  /* A name in letters that run the other way, or a sign that turns them around, must not reach the words beside it. */
+  > span {
+    unicode-bidi: isolate;
+  }
+  > span:not(:last-child)::after {
+    content: "\00a0\00a0·";
+    margin-inline-end: 0.35em;
+  }
+}
+
+/* ---- The text */
+.moz-reader-content {
+  :is(p, ul, ol, dl, blockquote, figure, pre, details, .wide, .picture, video, audio),
+  :not(p, li, td, span, mjx-container) > svg {
+    margin-block: 0 1.05em;
+  }
+
+  :is(h1, h2, h3, h4, h5, h6) {
+    margin-block: 2em 0.6em;
+    font-weight: 700;
+    line-height: 1.28;
+    letter-spacing: -0.008em;
+    text-wrap: balance;
+  }
+  :is(h1, h2) {
+    font-size: clamp(1.1em, var(--largest), 1.4em);
+    margin-block: 1.6em 0.5em;
+  }
+  h3 {
+    font-size: 1.18em;
+  }
+  :is(h4, h5, h6) {
+    font-size: 1em;
+  }
+  :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) {
+    margin-top: 0;
+  }
+
+  * {
+    max-width: 100%;
+  }
+
+  a:any-link {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, var(--link) 62%, transparent);
+    text-decoration-thickness: from-font;
+    text-underline-offset: 0.2em;
+    border-radius: 3px;
+
+    &:hover {
+      color: var(--link);
+      text-decoration-color: currentColor;
+    }
+  }
+  :is(h1, h2, h3, h4, h5, h6) a:any-link {
+    text-decoration: none;
+  }
+  a:visited {
+    text-decoration-color: color-mix(in srgb, var(--visited) 70%, transparent);
+  }
+
+  /* Colours that somebody chose for links, or that have to be strong, are for the words too. */
+  :root:is([data-paper="custom"], [data-paper="contrast"]) & a:any-link {
+    color: var(--link);
+  }
+  :root:is([data-paper="custom"], [data-paper="contrast"]) & a:visited {
+    color: var(--visited);
+  }
+
+  strong,
+  b {
+    font-weight: 700;
+  }
+
+  .formula {
+    overflow: auto hidden;
+    margin-block: 0.2em 1.05em;
+    scrollbar-width: thin;
+  }
+
+  /* A note stands small beside its word and does not push the lines apart. */
+  sup,
+  sub {
+    font-size: 0.72em;
+    line-height: 0;
+  }
+  sup a:any-link {
+    text-decoration: none;
+    color: var(--link);
+  }
+
+  ul,
+  ol {
+    padding-inline-start: 1.35em;
+  }
+  li {
+    margin-block-end: 0.4em;
+
+    &::marker {
+      color: var(--look-ink-soft);
+      font-variant-numeric: lining-nums tabular-nums;
+    }
+
+    > :is(ul, ol) {
+      margin-block: 0.4em 0;
+    }
+  }
+  dt {
+    font-weight: 700;
+  }
+  dd {
+    margin: 0 0 0.7em 1.35em;
+  }
+
+  blockquote {
+    margin-inline: 0;
+    padding-inline-start: 1.1em;
+    border-inline-start: 3px solid color-mix(in srgb, var(--look-accent) 55%, transparent);
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+    > blockquote {
+      margin-top: 0.7em;
+    }
+  }
+
+  hr {
+    width: 28%;
+    height: 1px;
+    margin: 2.4em auto;
+    border: 0;
+    background: var(--look-rule-strong);
+  }
+
+  mark {
+    background: color-mix(in srgb, #facc15 38%, transparent);
+    color: inherit;
+  }
+
+  /* ---- Pictures */
+  img,
+  video,
+  svg {
+    max-width: 100%;
+    height: auto;
+    vertical-align: middle;
+  }
+  .picture,
+  :not(p, li, td, span, mjx-container) > svg {
+    display: block;
+    margin-inline: auto;
+    border-radius: var(--look-radius-panel);
+    /* Drawings often have black lines and no ground. On dark paper nobody would see them. */
+    background: light-dark(transparent, #fff);
+    filter: var(--dim, none);
+  }
+  .grows {
+    cursor: zoom-in;
+  }
+  .dot,
+  .missing:is(:not([alt]), [alt=""], figure:has(figcaption) *) {
+    display: none;
+  }
+  /* What a picture would have shown, in words. */
+  .missing {
+    font-size: 0.82em;
+    font-style: italic;
+    color: var(--look-ink-soft);
+  }
+  figure {
+    margin-inline: 0;
+
+    > * {
+      margin-bottom: 0;
+    }
+  }
+  figcaption,
+  .wp-caption-text {
+    margin-top: 0.7em;
+  }
+  /* What is said about a picture, also where a page has no caption for it but only words beside it. */
+  figcaption,
+  .wp-caption-text,
+  figure:has(.picture):not(:has(pre, table, blockquote)) {
+    font: 400 calc(var(--text-size) * 0.76)/1.45 var(--look-font);
+    font-size-adjust: none;
+    letter-spacing: 0;
+    text-align: center;
+    text-wrap: balance;
+    color: var(--look-ink-soft);
+  }
+
+  /* A video that cannot play in here: what it is, and where it plays. */
+  a.video:any-link {
+    display: flex;
+    flex-wrap: wrap;
+    margin-block: 0 1.05em;
+    align-items: center;
+    gap: 0.2em 0.8em;
+    padding: 0.75em 1em;
+    border: 1px solid var(--look-rule);
+    border-radius: var(--look-radius-panel);
+    background: var(--look-control);
+    font: 600 0.82em/1.4 var(--look-font);
+    font-size-adjust: none;
+    text-decoration: none;
+
+    > .icon {
+      width: 1.35em;
+      height: 1.35em;
+      color: var(--look-accent);
+    }
+
+    > small {
+      margin-inline-start: auto;
+      font-size: 0.92em;
+      font-weight: 400;
+      color: var(--look-ink-soft);
+    }
+
+    &:hover {
+      background: var(--look-control-hover);
+      color: inherit;
+    }
+  }
+
+  /* ---- Tables, with thin lines and room around the words */
+  .wide {
+    overflow-x: auto;
+    border: 1px solid var(--look-rule);
+    border-radius: var(--look-radius-panel);
+    scrollbar-width: thin;
+  }
+  /* A table with many columns may use the margins, as far as there are any and as far as it needs them. */
+  .room {
+    --more: clamp(0px, (100vw - var(--text-width)) / 2 - var(--edge) / 2, 130px);
+    max-width: none;
+    margin-inline: calc(-1 * var(--more));
+
+    > .wide {
+      width: fit-content;
+      min-width: calc(100% - 2 * var(--more));
+      margin-inline: auto;
+    }
+  }
+  /* Nothing in it has to break then, because it can be moved sideways. */
+  .room table {
+    width: max-content;
+    min-width: 100%;
+  }
+  .room :is(th, td) {
+    max-width: 16em;
+  }
+  :is(.wide, .formula, pre)[more] {
+    --side: right;
+    mask-image: linear-gradient(to var(--side), #000 calc(100% - 48px), transparent);
+
+    &:dir(rtl) {
+      --side: left;
+    }
+  }
+  table {
+    width: 100%;
+    max-width: none;
+    border-collapse: collapse;
+    font-size: 0.82em;
+    line-height: 1.45;
+    text-align: start;
+    overflow-wrap: normal;
+  }
+  caption {
+    padding: 0.7em 1em;
+    border-bottom: 1px solid var(--look-rule);
+    font-weight: 600;
+    text-align: start;
+  }
+  :is(th, td) {
+    padding: 0.6em 1em;
+    text-align: start;
+    vertical-align: top;
+    font-variant-numeric: lining-nums tabular-nums;
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+  }
+  th {
+    font-weight: 600;
+  }
+  thead {
+    background: var(--look-control);
+  }
+  tr:not(:last-child) > *,
+  thead > tr > * {
+    border-bottom: 1px solid var(--look-rule-hair);
+  }
+
+  /* ---- Code keeps its lines, and moves sideways when they are long. */
+  :is(code, kbd, samp) {
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+    background: var(--look-control-hover);
+    font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 0.88em;
+    letter-spacing: 0;
+  }
+  kbd {
+    border: 1px solid var(--look-rule-strong);
+    background: var(--look-control);
+  }
+  pre {
+    overflow-x: auto;
+    padding: 1em 1.2em;
+    border: 1px solid var(--look-rule);
+    border-radius: var(--look-radius-panel);
+    background: var(--look-control);
+    font-family: "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 0.8em;
+    line-height: 1.55;
+    letter-spacing: 0;
+    word-spacing: 0;
+    direction: ltr;
+    text-align: start;
+    white-space: pre;
+    tab-size: 4;
+    scrollbar-width: thin;
+
+    code {
+      padding: 0;
+      background: none;
+      font-size: 1em;
+    }
+  }
+
+  &.plain-text pre {
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    letter-spacing: inherit;
+    white-space: pre-wrap;
+  }
+
+  /* What only screen readers should hear, and what the page itself hid. */
+  :is(.visually-hidden, .visuallyhidden, .sr-only) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  :is(.hidden, .invisible) {
+    display: none;
+  }
+  img:is(.wp-smiley, .emoji) {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin: 0 0.07em;
+  }
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+}
+
+/* ---- What the voice says right now */
+::highlight(sentence) {
+  background-color: var(--said);
+}
+::highlight(word) {
+  background-color: var(--said-word);
+}
+/* Whatever colour somebody chose for it, the words on it can be read. */
+[data-paper="custom"] *::highlight(sentence) {
+  color: contrast-color(var(--said));
+}
+
+/* ---- A picture that was pressed, as large as the page */
+.large {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 24px;
+  border: 0;
+  background: rgba(8, 13, 24, 0.84);
+  backdrop-filter: blur(28px);
+  cursor: zoom-out;
+
+  :root:is([solid], [data-paper="contrast"]) & {
+    background: #000;
+    backdrop-filter: none;
+  }
+
+  &:popover-open {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 14px;
+    place-items: center;
+  }
+
+  > .control {
+    position: absolute;
+    inset: 12px 12px auto auto;
+    background: rgba(8, 13, 24, 0.6);
+    color: #fff;
+
+    &:hover {
+      background: rgba(8, 13, 24, 0.85);
+    }
+  }
+
+  > img {
+    max-width: 100%;
+    max-height: 100%;
+    /* A small one grows, but only as far as it still looks good. */
+    min-height: min(70%, 520px);
+    object-fit: contain;
+    border-radius: var(--look-radius-panel);
+    background: #fff;
+  }
+
+  > figcaption {
+    max-width: 48em;
+    font-size: calc(15px * var(--easy));
+    text-align: center;
+    text-wrap: balance;
+    color: #e6ebf1;
+  }
+}
+
+/* ---- The end */
+.end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 56px;
+  padding-top: 24px;
+  border-top: 1px solid var(--look-rule);
+
+  :root:not([data-state="ready"]) & {
+    display: none;
+  }
+}
+
+/* ---- What opens under the strip */
+.card {
+  position: fixed;
+  inset: calc(var(--strip) + 6px) max(12px, (100vw - var(--row)) / 2 - 220px) auto auto;
+  width: min(392px, 100vw - 24px);
+  max-height: calc(100vh - var(--strip) - 22px);
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: 14px;
+  background: var(--look-float);
+  backdrop-filter: var(--look-float-blur);
+  box-shadow: var(--look-float-shadow);
+  color: var(--look-ink);
+  scrollbar-width: thin;
+}
+
+.look-card {
+  &:popover-open,
+  > details::details-content {
+    display: grid;
+    gap: 16px;
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: max-content;
+    margin: -4px 0 -6px -8px;
+    padding: 8px;
+    border-radius: var(--look-radius-control);
+    list-style: none;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--look-ink-soft);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--look-control);
+      color: var(--look-ink);
+    }
+
+    > .icon {
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  > details[open] > summary {
+    margin-bottom: 12px;
+
+    > .icon {
+      rotate: 180deg;
+    }
+  }
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  text-align: start;
+  font-weight: 500;
+
+  > .icon {
+    width: 16px;
+    height: 16px;
+    color: var(--look-ink-soft);
+  }
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+}
+
+/* One out of a few. Each of them is drawn as it makes the page look. */
+.choice {
+  h3 {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--look-ink-soft);
+  }
+
+  > .options {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 8px;
+  }
+
+  label {
+    position: relative;
+    cursor: pointer;
+
+    > input {
+      position: absolute;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    > span {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 44px;
+      padding-inline: 6px;
+      border: 1px solid var(--look-rule-strong);
+      border-radius: var(--look-radius-control);
+      background: var(--look-control);
+      font-size: 14px;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    &:hover > span {
+      background: var(--look-control-hover);
+    }
+
+    > input:checked + span {
+      border-color: var(--look-chosen-edge);
+      background: var(--look-chosen);
+      color: var(--look-chosen-ink);
+    }
+
+    > input:focus-visible + span {
+      outline: 2px solid var(--look-accent);
+      outline-offset: 2px;
+    }
+  }
+
+  b {
+    font-weight: inherit;
+  }
+
+  small {
+    display: none;
+  }
+}
+
+/* What it is on one side, the choices on the other. */
+.choice:is(.size, .width, .lines, .letterSpace, .wordSpace, .align) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+
+  h3 {
+    margin: 0;
+  }
+
+  > :last-child {
+    flex: none;
+    width: 212px;
+  }
+}
+
+.steps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-control);
+  background: var(--look-control);
+
+  > .control {
+    width: 62px;
+    height: 44px;
+    color: var(--look-ink);
+  }
+
+  > output {
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.choice.letters {
+  > .options {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  label > span {
+    font-family: var(--letters);
+    font-size: 17px;
+    font-size-adjust: ex-height var(--letters-height);
+  }
+}
+
+.choice.paper {
+  > .options {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  label > span,
+  label:hover > span,
+  label > input:checked + span {
+    background: var(--paper);
+    color: var(--ink);
+  }
+
+  /* Day and night, half and half, and the word changes its colour on the way. */
+  label > [data-paper="auto"][data-paper] {
+    background: linear-gradient(105deg, #fdfdfc 50%, #151c24 50%) border-box;
+
+    > b {
+      background: linear-gradient(105deg, #1f262e 50%, #d4dbe3 50%);
+      background-clip: text;
+      color: transparent;
+    }
+  }
+
+  /* Black is black. This one has the strong yellow of its links too. */
+  label > [data-paper="contrast"] > b {
+    text-decoration: underline 2px var(--link);
+    text-underline-offset: 4px;
+  }
+
+  /* The last one leads to more. */
+  label > [data-paper="custom"] {
+    flex-direction: column;
+    gap: 1px;
+    font-size: 13px;
+
+    > .icon {
+      width: 16px;
+      height: 16px;
+    }
+  }
+
+  label > input:checked + span {
+    border-color: var(--look-accent);
+    outline: 1px solid var(--look-accent);
+    outline-offset: 0;
+  }
+
+  label > input:focus-visible + span {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 2px;
+  }
+
+  @media (forced-colors) {
+    display: none;
+  }
+}
+
+.choice.weight label > span {
+  font-weight: var(--weight);
+  color: color-mix(in oklab, currentColor var(--strength), var(--paper));
+}
+
+.choice i {
+  display: block;
+  height: 20px;
+  font-style: normal;
+  line-height: 20px;
+
+  .width & {
+    background: repeating-linear-gradient(currentColor 0 2px, transparent 2px 6px);
+
+    &[data-step="0"] {
+      width: 14px;
+    }
+    &[data-step="1"] {
+      width: 24px;
+    }
+    &[data-step="2"] {
+      width: 40px;
+    }
+  }
+
+  .lines & {
+    width: 28px;
+    background: repeating-linear-gradient(currentColor 0 2px, transparent 2px var(--gap));
+
+    &[data-step="0"] {
+      --gap: 4.5px;
+    }
+    &[data-step="1"] {
+      --gap: 6px;
+    }
+    &[data-step="2"] {
+      --gap: 9px;
+    }
+  }
+
+  .letterSpace &::before {
+    content: "αβγ";
+  }
+  .letterSpace &[data-step="1"] {
+    letter-spacing: 0.12em;
+    margin-inline-end: -0.12em;
+  }
+  .letterSpace &[data-step="2"] {
+    letter-spacing: 0.32em;
+    margin-inline-end: -0.32em;
+  }
+
+  .wordSpace &::before {
+    content: "α β γ";
+  }
+  .wordSpace &[data-step="1"] {
+    word-spacing: 0.22em;
+  }
+  .wordSpace &[data-step="2"] {
+    word-spacing: 0.6em;
+  }
+}
+
+/* Somebody's own colours */
+.own-paper {
+  display: grid;
+  gap: 2px;
+  margin-top: -8px;
+  padding: 6px;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--look-control);
+}
+
+.well {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding-inline: 8px;
+  border-radius: var(--look-radius-control);
+  font-size: 14px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  > input {
+    appearance: none;
+    width: 40px;
+    height: 26px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--look-rule-strong);
+    border-radius: var(--look-radius-control);
+    background: none;
+    cursor: pointer;
+
+    &::-moz-color-swatch {
+      border: 0;
+      border-radius: 4px;
+    }
+  }
+}
+
+.contents-card {
+  &:popover-open {
+    display: grid;
+    align-content: start;
+    gap: 1px;
+  }
+
+  > .line {
+    &[data-depth="1"] {
+      padding-inline-start: 26px;
+      font-weight: 400;
+    }
+    &:is([data-depth="2"], [data-depth="3"]) {
+      padding-inline-start: 42px;
+      font-weight: 400;
+      color: var(--look-ink-soft);
+    }
+
+    &[aria-current] {
+      outline: 1px solid var(--look-chosen-edge);
+      outline-offset: -1px;
+      background: var(--look-chosen);
+      color: var(--look-chosen-ink);
+    }
+  }
+}
+
+/* ---- While the article is being prepared: the sheet as it will be, still without words */
+.waiting {
+  :root:not([data-state="preparing"]) & {
+    display: none;
+  }
+
+  > p {
+    margin: 0 0 22px;
+    font-size: calc(var(--text-size) * 0.76);
+    color: var(--look-ink-soft);
+  }
+
+  > i {
+    display: block;
+    height: 0.62em;
+    margin-bottom: 0.98em;
+    border-radius: 4px;
+    background: var(--look-control);
+    font-size: var(--text-size);
+
+    &:nth-of-type(-n + 2) {
+      height: 1.5em;
+      margin-bottom: 0.7em;
+    }
+    &:nth-of-type(2) {
+      width: 62%;
+      margin-bottom: 1.3em;
+    }
+    &:nth-of-type(3) {
+      width: 46%;
+      margin-bottom: 3.6em;
+    }
+    &:nth-of-type(7) {
+      width: 71%;
+      margin-bottom: 2.2em;
+    }
+    &:nth-of-type(11) {
+      width: 38%;
+    }
+  }
+
+  @media not (prefers-reduced-motion) {
+    animation: waiting 1.6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes waiting {
+  to {
+    opacity: 0.55;
+  }
+}
+
+/* ---- When there is nothing to show */
+.failed {
+  > .tile {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border: 1px solid var(--look-rule);
+    border-radius: var(--look-radius-window);
+    background: var(--look-control);
+    color: var(--look-ink-soft);
+
+    > .icon {
+      width: 26px;
+      height: 26px;
+    }
+  }
+
+  > h1 {
+    margin: 22px 0 10px;
+    font-size: calc(30px * var(--easy));
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+  }
+
+  > p {
+    margin: 0;
+    max-width: 34em;
+    text-wrap: balance;
+    font-size: calc(17px * var(--easy));
+    line-height: 1.55;
+    color: var(--look-ink-soft);
+  }
+
+  > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 26px;
+  }
+}
+
+/* ---- Easy mode: the same places, larger, with words beside the pictures while there is room for them */
+:root[easy] {
+  .back,
+  .control {
+    height: 48px;
+    min-width: 48px;
+    font-size: 16px;
+  }
+
+  .control > .icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .strip .left {
+    font-size: 16px;
+  }
+
+  @container strip (width > 660px) {
+    .tools > .control {
+      padding-inline: 11px 13px;
+      font-size: 15px;
+      color: var(--look-ink);
+
+      > .word {
+        display: block;
+        white-space: nowrap;
+      }
+    }
+  }
+
+  /* There is not enough room for both. */
+  @container strip (660px < width < 860px) {
+    .left {
+      display: none;
+    }
+  }
+
+  .card {
+    width: min(460px, 100vw - 24px);
+    font-size: 17px;
+  }
+
+  .choice {
+    h3 {
+      font-size: 15.5px;
+    }
+
+    label > span {
+      height: 56px;
+      font-size: 16px;
+    }
+
+    small {
+      display: block;
+      font-size: 13px;
+    }
+
+    &:is(.width, .lines, .letterSpace, .wordSpace) label > span {
+      flex-direction: column;
+      gap: 4px;
+      height: 62px;
+    }
+
+    &:is(.size, .width, .lines, .letterSpace, .wordSpace, .align) > :last-child {
+      width: 270px;
+    }
+
+    &.letters label > span {
+      font-size: 19px;
+    }
+  }
+
+  .steps > .control {
+    width: 76px;
+    height: 54px;
+  }
+  .steps > output {
+    font-size: 18px;
+  }
+
+  .line,
+  .well {
+    min-height: 46px;
+    font-size: 16px;
+  }
+
+  summary {
+    font-size: 16px;
+  }
+}
+
+/* ---- Whoever asked Windows for strong contrast gets the colours of Windows, and has no paper to choose. */
+@media (forced-colors) {
+  :root:root {
+    --paper: Canvas;
+    --ink: CanvasText;
+    --link: LinkText;
+    --visited: VisitedText;
+    --said: SelectedItem;
+    --said-word: SelectedItem;
+    --look-ink-soft: CanvasText;
+    --look-rule-hair: CanvasText;
+    --look-rule: CanvasText;
+    --look-rule-strong: ButtonBorder;
+    --look-accent: SelectedItem;
+    --look-chosen-edge: SelectedItem;
+    --look-float: Canvas;
+    --look-float-blur: none;
+  }
+
+  /* Pictures are drawn with a background, which Windows would take away. */
+  .icon,
+  .choice i,
+  .strip::after {
+    forced-color-adjust: none;
+  }
+  .icon {
+    background-color: CanvasText;
+  }
+  .choice i {
+    color: CanvasText;
+  }
+
+  :is(.control:is([aria-pressed="true"], [aria-expanded="true"]), .line[aria-current], .choice label > input:checked + span) {
+    forced-color-adjust: none;
+    background: SelectedItem;
+    color: SelectedItemText;
+
+    .icon {
+      background-color: SelectedItemText;
+    }
+    i {
+      color: SelectedItemText;
+    }
+  }
+
+  ::highlight(sentence) {
+    background-color: SelectedItem;
+    color: SelectedItemText;
+  }
+  ::highlight(word) {
+    background-color: SelectedItem;
+    color: SelectedItemText;
+    text-decoration: underline;
+  }
+}
+
+/* ---- On real paper: black on white, across the whole sheet, and as large as somebody has chosen */
+@media print {
+  :root:root {
+    color-scheme: light;
+    --paper: #fff;
+    --ink: #000;
+    --easy: 1;
+    --text-size: calc(11.5pt * min(var(--scale), 2));
+    --text-width: 100%;
+  }
+
+  .strip,
+  .card,
+  .end {
+    display: none !important;
+  }
+
+  body > main {
+    padding: 0;
+  }
+
+  .moz-reader-content {
+    :is(h1, h2, h3, h4, h5, h6) {
+      break-after: avoid;
+    }
+
+    :is(figure, blockquote, tr, img) {
+      break-inside: avoid;
+    }
+
+    .picture {
+      width: auto;
+      max-height: 10cm;
+      background: none;
+      filter: none;
+    }
+
+    /* Nothing can be moved sideways on paper. */
+    :is(.wide, .formula, pre) {
+      mask-image: none !important;
+    }
+    :is(.room, .wide) {
+      overflow: visible;
+      width: auto;
+      margin-inline: 0;
+    }
+    pre {
+      overflow: visible;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  ::highlight(sentence),
+  ::highlight(word) {
+    background: none;
+  }
+}

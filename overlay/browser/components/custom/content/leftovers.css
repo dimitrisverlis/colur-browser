@@ -1,0 +1,10 @@
+/* What a few panels of Firefox still need to be readable, until ours stand in their place. The list of them is in
+ * docs/STATUS.md and only gets shorter. */
+
+@import url("chrome://browser/skin/browser-colors.css") layer(leftovers);
+@import url("chrome://browser/skin/customizableui/panelUI.css") layer(leftovers);
+@import url("chrome://browser/skin/menupanel.css") layer(leftovers);
+@import url("chrome://browser/skin/notification-icons.css") layer(leftovers);
+@import url("chrome://browser/skin/identity-credential-notification.css") layer(leftovers);
+@import url("chrome://browser/skin/formautofill-notification.css") layer(leftovers);
+@import url("chrome://browser/skin/translations/panel.css") layer(leftovers);

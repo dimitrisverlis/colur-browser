@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE html>
+<!-- A video in a small window of its own that stays above all others. The engine opens this page where its own would
+     be (jar.mn). Its script, player.js, still does the work and finds what it needs by these ids and classes.
+     film-window.mjs adds our words and what is ours besides. -->
+<html
+  xmlns="http://www.w3.org/1999/xhtml"
+  xmlns:xul="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+  windowtype="Toolkit:PictureInPicture"
+  macnativefullscreen="true"
+  customtitlebar="true"
+  scrolling="false"
+>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src chrome:" />
+    <title></title>
+    <link rel="stylesheet" href="chrome://custom/content/film-window.css" />
+    <script src="chrome://global/content/pictureinpicture/player.js"></script>
+    <script type="module" src="chrome://custom/content/film-window.mjs"></script>
+  </head>
+  <body>
+    <xul:commandset>
+      <xul:command id="View:PictureInPicture" />
+      <xul:command id="View:Fullscreen" />
+    </xul:commandset>
+    <xul:keyset>
+      <xul:key id="closeShortcut" key="W" modifiers="accel" />
+      <xul:key id="muteShortcut" key="↓" modifiers="accel" />
+      <xul:key id="unMuteShortcut" key="↑" modifiers="accel" />
+      <xul:key class="back" key="]" command="View:PictureInPicture" modifiers="accel,shift" />
+      <xul:key class="back" key="}" command="View:PictureInPicture" modifiers="accel,shift" />
+      <xul:key id="fullscreenToggleShortcut" key="F" command="View:Fullscreen" />
+      <!-- The same key while the keyboard is Greek. -->
+      <xul:key key="Φ" command="View:Fullscreen" />
+    </xul:keyset>
+    <xul:tooltip id="hint" page="true" />
+
+    <div class="player-holder">
+      <xul:browser type="content" primary="true" remote="true" remoteType="web" id="browser" tabindex="-1" messagemanagergroup="pip-player" />
+    </div>
+
+    <xul:box tooltip="hint">
+      <div id="controls" dir="ltr">
+        <button id="unpip" class="control-item" tabindex="12"><span></span></button>
+        <button id="close" class="control-item" tabindex="13" />
+
+        <div class="middle">
+          <button id="seekBackward" class="control-item" hidden="true" tabindex="2" />
+          <button id="playpause" class="control-item" tabindex="1" />
+          <button id="seekForward" class="control-item" hidden="true" tabindex="3" />
+        </div>
+
+        <div id="controls-bottom" class="control-item">
+          <span id="position" aria-hidden="true" />
+          <input id="scrubber" min="0" max="1" step=".001" type="range" tabindex="4" hidden="true" />
+          <span id="length" aria-hidden="true" />
+          <span id="live" />
+          <button id="audio" hidden="true" tabindex="5" />
+          <input id="audio-scrubber" min="0" max="1" step=".001" type="range" tabindex="6" hidden="true" />
+          <button id="closed-caption" hidden="true" disabled="true" aria-haspopup="dialog" aria-expanded="false" aria-controls="settings" tabindex="7" />
+          <button id="fullscreen" hidden="true" tabindex="11" />
+        </div>
+
+        <div id="settings" class="hide" role="group">
+          <label class="line"><span id="subtitles-toggle-label" /><input id="subtitles-toggle" type="checkbox" role="switch" tabindex="8" checked="" /></label>
+          <div class="font-size-selection" role="radiogroup">
+            <label><input id="small" type="radio" name="cc-size" tabindex="9" /><span aria-hidden="true" /></label>
+            <label><input id="medium" type="radio" name="cc-size" tabindex="9" /><span aria-hidden="true" /></label>
+            <label><input id="large" type="radio" name="cc-size" tabindex="9" /><span aria-hidden="true" /></label>
+          </div>
+        </div>
+
+        <!-- player.js writes the time here, and expects a shade behind the controls. -->
+        <div id="timestamp" hidden="true" />
+        <div id="controls-bottom-gradient" hidden="true" />
+      </div>
+    </xul:box>
+  </body>
+</html>

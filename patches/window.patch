@@ -1,0 +1,138 @@
+diff --git a/browser/base/content/browser.xhtml b/browser/base/content/browser.xhtml
+index 661a815519..7d188c4094 100644
+--- a/browser/base/content/browser.xhtml
++++ b/browser/base/content/browser.xhtml
+@@ -24,36 +24,13 @@
+   <!-- CSP might be disabled by C++ code. -->
+   <meta http-equiv="Content-Security-Policy" content="script-src chrome: moz-src: resource:; frame-src chrome:; object-src 'none';" />
+ 
+-  <!-- The "global.css" stylesheet is imported first to allow other stylesheets to
+-      override rules using selectors with the same specificity. This applies to
+-      both "content" and "skin" packages, which bug 1385444 will unify later. -->
+-  <link rel="stylesheet" href="chrome://global/skin/global.css" />
+-
+-  <link
+-    rel="stylesheet"
+-    href="chrome://browser/content/downloads/downloads.css"
+-  />
+-  <link rel="stylesheet" href="chrome://browser/content/places/places.css" />
+-  <link
+-    rel="stylesheet"
+-    href="chrome://browser/content/usercontext/usercontext.css"
+-  />
+-  <link rel="stylesheet" href="chrome://browser/skin/" />
+-
+-  <link rel="stylesheet" href="chrome://browser/skin/controlcenter/panel.css" />
+-  <link
+-    rel="stylesheet"
+-    href="chrome://browser/skin/customizableui/panelUI.css"
+-  />
+-  <link rel="stylesheet" href="chrome://browser/skin/downloads/downloads.css" />
+-  <link rel="stylesheet" href="chrome://browser/skin/translations/panel.css" />
+-  <link rel="stylesheet" href="chrome://browser/skin/places/tree-icons.css" />
+-  <link rel="stylesheet" href="chrome://browser/skin/places/editBookmark.css" />
+   <link
+     rel="stylesheet"
+     href="chrome://global/content/resistfingerprinting/letterboxing.css"
+   />
+ 
++  <link rel="stylesheet" href="chrome://custom/content/main.css" />
++
+   <link rel="localization" href="branding/brand.ftl"/>
+   <link rel="localization" href="browser/allTabsMenu.ftl"/>
+   <link rel="localization" href="browser/appmenu.ftl"/>
+@@ -102,6 +79,7 @@
+ 
+   <script src="chrome://browser/content/global-scripts.js"></script>
+   <script src="chrome://browser/content/browser-main.js"></script>
++  <script type="module" src="chrome://custom/content/main.mjs"></script>
+ </head>
+ <html:body xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul">
+ # All sets except for popupsets (commands, keys, and stringbundles)
+diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
+index 5009406c82..809e88a4c5 100644
+--- a/browser/components/customizableui/CustomizableUI.sys.mjs
++++ b/browser/components/customizableui/CustomizableUI.sys.mjs
+@@ -352,24 +352,13 @@ var CustomizableUIInternal = {
+       false
+     );
+ 
++    // Everything else in the bar is ours (custom/content/page-bar.mjs).
+     let navbarPlacements = [
+-      lazy.sidebarRevampEnabled ? "sidebar-button" : null,
+       "back-button",
+       "forward-button",
+       "stop-reload-button",
+-      Services.policies.isAllowed("removeHomeButtonByDefault")
+-        ? null
+-        : "home-button",
+-      "spring",
+-      "vertical-spacer",
+       "urlbar-container",
+-      "spring",
+-      "downloads-button",
+-      AppConstants.MOZ_DEV_EDITION ? "developer-button" : null,
+-      lazy.ippEnabled ? "ipprotection-button" : null,
+-      "fxa-toolbar-menu-button",
+-      lazy.resetPBMToolbarButtonEnabled ? "reset-pbm-toolbar-button" : null,
+-    ].filter(name => name);
++    ];
+ 
+     this.registerArea(
+       CustomizableUI.AREA_NAVBAR,
+@@ -377,10 +366,6 @@ var CustomizableUIInternal = {
+         type: CustomizableUI.TYPE_TOOLBAR,
+         overflowable: true,
+         defaultPlacements: navbarPlacements,
+-        verticalTabsDefaultPlacements: [
+-          "firefox-view-button",
+-          "alltabs-button",
+-        ],
+         defaultCollapsed: false,
+       },
+       true
+@@ -402,12 +387,7 @@ var CustomizableUIInternal = {
+       CustomizableUI.AREA_TABSTRIP,
+       {
+         type: CustomizableUI.TYPE_TOOLBAR,
+-        defaultPlacements: [
+-          "firefox-view-button",
+-          "tabbrowser-tabs",
+-          "new-tab-button",
+-          "alltabs-button",
+-        ],
++        defaultPlacements: ["tabbrowser-tabs", "new-tab-button"],
+         verticalTabsDefaultPlacements: [],
+         defaultCollapsed: null,
+       },
+@@ -754,18 +734,6 @@ var CustomizableUIInternal = {
+       }
+     }
+ 
+-    // Add firefox-view if not present
+-    if (currentVersion < 18) {
+-      let tabstripPlacements =
+-        gSavedState.placements[CustomizableUI.AREA_TABSTRIP];
+-      if (
+-        tabstripPlacements &&
+-        !tabstripPlacements.includes("firefox-view-button")
+-      ) {
+-        tabstripPlacements.unshift("firefox-view-button");
+-      }
+-    }
+-
+     // Unified Extensions addon button migration, which puts any browser action
+     // buttons in the overflow menu into the addons panel instead.
+     if (currentVersion < 19) {
+diff --git a/browser/components/moz.build b/browser/components/moz.build
+index d1d769ab09..c0fb9b22ce 100644
+--- a/browser/components/moz.build
++++ b/browser/components/moz.build
+@@ -36,6 +36,7 @@ DIRS += [
+     "contentsharing",
+     "contextualidentity",
+     "controlcenter",
++    "custom",
+     "customizableui",
+     "customkeys",
+     "downloads",

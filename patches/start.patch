@@ -1,0 +1,16 @@
+diff --git a/startupcache/StartupCache.cpp b/startupcache/StartupCache.cpp
+index 2c69ad24b0..5e28569ac7 100644
+--- a/startupcache/StartupCache.cpp
++++ b/startupcache/StartupCache.cpp
+@@ -673,7 +673,10 @@ void StartupCache::CountAllowedInvalidation() { mAllowedInvalidationsCount++; }
+ void StartupCache::MaybeKickOffInitialWrite() {
+   if (gWantInitialWrite) {
+     gWantInitialWrite = false;
+-    MaybeWriteOffMainThread(WriteType::InitialWrite);
++    // The window waits for the same lock while this is written. With low
++    // priority that took seconds on a busy computer at the very first start.
++    MaybeWriteOffMainThread(WriteType::InitialWrite,
++                            /* aUseLowPriorityIO */ false);
+   }
+ }
+ 

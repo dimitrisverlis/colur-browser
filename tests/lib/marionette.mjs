@@ -1,0 +1,101 @@
+// Small client for Marionette, Firefox's own automation protocol. It drives the real
+// browser window, including the toolbar and our own windows, not only web pages.
+import net from 'node:net'
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+async function open(port, deadline) {
+  for (;;) {
+    try {
+      return await new Promise((resolve, reject) => {
+        const socket = net.connect(port, '127.0.0.1', () => resolve(socket))
+        socket.once('error', reject)
+      })
+    } catch (error) {
+      if (Date.now() > deadline) throw error
+      await wait(200)
+    }
+  }
+}
+
+export async function connect({ port = 2828, timeout = 60_000 } = {}) {
+  const socket = await open(port, Date.now() + timeout)
+  const pending = new Map()
+  let buffer = Buffer.alloc(0)
+  let lastId = 0
+
+  const failAll = error => {
+    for (const { reject } of pending.values()) reject(error)
+    pending.clear()
+  }
+  socket.on('error', failAll)
+  socket.on('close', () => failAll(new Error('The browser closed the connection')))
+  socket.on('data', chunk => {
+    buffer = Buffer.concat([buffer, chunk])
+    for (;;) {
+      const colon = buffer.indexOf(':')
+      if (colon < 0) return
+      const length = Number(buffer.subarray(0, colon))
+      if (buffer.length < colon + 1 + length) return
+      const message = JSON.parse(buffer.subarray(colon + 1, colon + 1 + length))
+      buffer = buffer.subarray(colon + 1 + length)
+      if (!Array.isArray(message)) continue
+      const [, id, error, result] = message
+      const request = pending.get(id)
+      pending.delete(id)
+      if (error) request?.reject(new Error(`${error.error}: ${error.message}`))
+      else request?.resolve(result)
+    }
+  })
+
+  const send = (command, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = ++lastId
+      pending.set(id, { resolve, reject })
+      const body = Buffer.from(JSON.stringify([0, id, command, params]))
+      socket.write(Buffer.concat([Buffer.from(`${body.length}:`), body]))
+    })
+
+  await send('WebDriver:NewSession', {
+    capabilities: { alwaysMatch: { acceptInsecureCerts: false } },
+  })
+  // It would stop waiting after 30 seconds, whatever a script itself asks for.
+  await send('WebDriver:SetTimeouts', { script: 60_000 })
+
+  const script = context => async (code, ...args) => {
+    await send('Marionette:SetContext', { value: context })
+    const { value } = await send('WebDriver:ExecuteAsyncScript', {
+      script: `const done = arguments[arguments.length - 1];
+        (async (...args) => { ${code} })(...Array.from(arguments).slice(0, -1))
+          .then(value => done({ value }), error => done({ error: String(error) }))`,
+      args,
+      newSandbox: true,
+      sandbox: context === 'chrome' ? 'system' : null,
+      scriptTimeout: 60_000,
+    })
+    if (value?.error) throw new Error(value.error)
+    return value?.value
+  }
+
+  return {
+    send,
+    /** Runs code in the browser's own window (toolbar, tabs, our windows). */
+    chrome: script('chrome'),
+    /** Runs code in the web page of the current tab. */
+    page: script('content'),
+    async goto(url) {
+      await send('Marionette:SetContext', { value: 'content' })
+      await send('WebDriver:Navigate', { url })
+    },
+    /** PNG of the whole browser window ('chrome') or of the page ('content'). */
+    async screenshot(context = 'chrome') {
+      await send('Marionette:SetContext', { value: context })
+      const { value } = await send('WebDriver:TakeScreenshot', { full: false, hash: false })
+      return Buffer.from(value, 'base64')
+    },
+    async quit() {
+      await send('Marionette:Quit', { flags: ['eForceQuit'] }).catch(() => {})
+      socket.destroy()
+    },
+  }
+}

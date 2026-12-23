@@ -1,0 +1,153 @@
+/* The window in which somebody says that something went wrong. */
+
+.report-body {
+  gap: 0;
+  padding: 0;
+}
+
+.report-parts {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  overflow: auto;
+  scrollbar-width: thin;
+
+  > .set-row {
+    padding: 0;
+    border: 0;
+    background: none;
+
+    .set-choices {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      width: 100%;
+      margin: 0;
+      padding: 0;
+    }
+  }
+
+  .set-hint {
+    overflow-wrap: anywhere;
+  }
+
+  /* The picture of each kind takes the colour of its letters. */
+  .set-choice img {
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+}
+
+.report-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+
+  :is(textarea, input) {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0;
+    padding: 10px 12px;
+    resize: vertical;
+    border: 1px solid var(--look-rule-strong);
+    border-radius: var(--look-radius-control);
+    outline: 0;
+    background: var(--look-control);
+    color: var(--look-ink);
+    font: 400 14px/1.45 var(--look-font);
+
+    &:focus {
+      border-color: var(--look-accent);
+      outline: 1px solid var(--look-accent);
+    }
+
+    &:user-invalid {
+      border-color: var(--tone-red);
+      outline-color: var(--tone-red);
+    }
+
+    &::placeholder {
+      color: var(--look-ink-soft);
+      opacity: 1;
+    }
+
+    :root[easy] & {
+      font-size: 17px;
+    }
+  }
+}
+
+.report-canvas {
+  position: relative;
+  margin: 12px 12px 0;
+
+  canvas {
+    display: block;
+    width: 100%;
+    border: 1px solid var(--look-rule);
+    border-radius: var(--look-radius-panel);
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  .glass-control {
+    position: absolute;
+    inset: 8px 8px auto auto;
+    border: 1px solid var(--look-rule-strong);
+    background: var(--look-menu);
+  }
+
+  + .set-hint {
+    margin: 8px 12px 12px;
+  }
+}
+
+.report-parts details {
+  font-size: 13px;
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: fit-content;
+    color: var(--look-ink-soft);
+    list-style: none;
+    cursor: pointer;
+  }
+
+  &[open] summary .glass-icon {
+    rotate: 180deg;
+  }
+
+  dl {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 16px;
+    margin: 10px 0;
+    user-select: text;
+  }
+
+  dt {
+    color: var(--look-ink-soft);
+  }
+
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+.report-body .guide-foot {
+  justify-content: end;
+  padding-inline: 16px;
+}
+
+.report-problem {
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  color: var(--tone-red);
+}

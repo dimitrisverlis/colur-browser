@@ -1,0 +1,85 @@
+diff --git a/toolkit/components/cookiebanners/CookieBannerChild.sys.mjs b/toolkit/components/cookiebanners/CookieBannerChild.sys.mjs
+index c81be54b99..111b81062c 100644
+--- a/toolkit/components/cookiebanners/CookieBannerChild.sys.mjs
++++ b/toolkit/components/cookiebanners/CookieBannerChild.sys.mjs
+@@ -68,6 +68,11 @@ ChromeUtils.defineLazyGetter(lazy, "logConsole", () => {
+   });
+ });
+ 
++// How often to press the button of a question that stays, and how long to wait
++// for it to go each time.
++const MAX_CLICKS = 12;
++const CLICK_PAUSE = 700;
++
+ export class CookieBannerChild extends JSWindowActorChild {
+   // Caches the enabled state to ensure we only compute it once for the lifetime
+   // of the actor. Particularly the private browsing check can be expensive.
+@@ -337,6 +342,15 @@ export class CookieBannerChild extends JSWindowActorChild {
+         }
+       );
+       this.#timeoutTimerID = null;
++      // A page that nobody has looked at yet may ask once somebody does.
++      if (this.document.hidden) {
++        this.document.addEventListener(
++          "visibilitychange",
++          () => this.#startOrResetCleanupTimer(),
++          { once: true, mozSystemGroup: true }
++        );
++        return;
++      }
+       this.#timeoutSignalController.abort();
+     }, durationMS);
+   }
+@@ -595,7 +609,7 @@ export class CookieBannerChild extends JSWindowActorChild {
+ 
+     let targetEl;
+     for (let rule of rules) {
+-      targetEl = this.document.querySelector(rule.target);
++      targetEl = this.#find(rule.target);
+       if (targetEl) {
+         break;
+       }
+@@ -606,7 +620,7 @@ export class CookieBannerChild extends JSWindowActorChild {
+     if (!targetEl) {
+       targetEl = await this.#promiseObserve(() => {
+         for (let rule of rules) {
+-          let el = this.document.querySelector(rule.target);
++          let el = this.#find(rule.target);
+ 
+           lazy.logConsole.debug("Testing button el presence", {
+             result: el,
+@@ -634,8 +648,32 @@ export class CookieBannerChild extends JSWindowActorChild {
+     }
+ 
+     lazy.logConsole.debug("Found the target button, click it.", targetEl);
+-    targetEl.click();
+-    return true;
++    // Many pages show their question before they listen to its buttons. So this
++    // goes on until the button is gone.
++    for (let tries = 0; targetEl && tries < MAX_CLICKS; tries++) {
++      targetEl.click();
++      await new Promise(resolve => lazy.setTimeout(resolve, CLICK_PAUSE));
++      // The page may have loaded itself again with the answer.
++      if (this.#abortController.signal.aborted) {
++        return true;
++      }
++      targetEl = rules
++        .map(rule => this.#find(rule.target))
++        .find(el => el && this.#isVisible(el));
++    }
++    return !targetEl;
++  }
++
++  // " >>> " in a selector leads into the shadow tree of the element before it.
++  // A rule may have no button for this answer.
++  #find(selector) {
++    return selector
++      ?.split(" >>> ")
++      .reduce(
++        (root, part) =>
++          (root?.openOrClosedShadowRoot ?? root)?.querySelector(part),
++        this.document
++      );
+   }
+ 
+   // The helper function to check if the given element if visible.

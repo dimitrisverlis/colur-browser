@@ -1,0 +1,115 @@
+/* Firefox's own shortcuts, commands, calls and pages lead to our windows. */
+
+import { openBox } from './box.mjs'
+import { becomeHome, goHome, isHome } from './home.mjs'
+import { keepPage } from './page-bar.mjs'
+import { takePicture } from './picture.mjs'
+import { openSettings } from './settings.mjs'
+import { text } from './texts.mjs'
+import { say } from './toast.mjs'
+import { openWindow, toggleWindow } from './windows.mjs'
+
+/** Parts of Firefox that have no place in this browser. */
+const UNUSED = ['viewGenaiChatSidebarKb', 'viewOpenTabsSidebarKb', 'Tools:AIWindow', 'Tools:ClassicWindow', 'Tools:ChatsHistory']
+
+/** The parts of Firefox's settings page, as they are named in its addresses, and where they are here. */
+const SETTINGS_PARTS = { privacy: 'safety', search: 'start', home: 'start', languages: 'language', 'general-translations': 'language' }
+
+/** Whoever asks for one of Firefox's own pages, by typing its address or from inside Firefox, gets our
+ * window over the page they are on. Behind the address lies only an empty page (AboutRedirector.cpp). */
+function leadPages(windows) {
+  const windowOf = address => {
+    const [, page, part] = /^about:(\w+)[^#]*#?(.*)$/.exec(address?.spec ?? address) ?? []
+    return Object.hasOwn(windows, page) ? () => windows[page](part) : null
+  }
+
+  for (const name of ['openTrustedLinkIn', 'openLinkIn', 'switchToTabHavingURI']) {
+    const go = window[name]
+    window[name] = (address, ...rest) => {
+      const open = windowOf(address)
+      if (!open) return go(address, ...rest)
+      open()
+      return true
+    }
+  }
+
+  const leave = browser => {
+    const tab = gBrowser.getTabForBrowser(browser)
+    if (!tab || isHome(browser)) return
+    if (browser.canGoBack) browser.goBack()
+    else if (gBrowser.tabs.length > 1) gBrowser.removeTab(tab)
+    else becomeHome(browser)
+  }
+  gBrowser.addTabsProgressListener({
+    onLocationChange(browser, progress, request, location) {
+      const open = progress.isTopLevel && windowOf(location)
+      if (!open) return
+      open()
+      setTimeout(leave, 0, browser)
+    },
+  })
+}
+
+export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
+  const showHistory = () => toggleWindow(history)
+  const showBookmarks = () => toggleWindow(bookmarks)
+  leadPages({
+    preferences: part => openSettings(SETTINGS_PARTS[part]),
+    settings: part => openSettings(SETTINGS_PARTS[part]),
+    addons: () => openSettings('addons'),
+    logins: () => openSettings('passwords'),
+    loginsimportreport: () => openSettings('passwords'),
+    protections: () => openSettings('safety'),
+    downloads: () => openWindow(downloads),
+    firefoxview: () => openWindow(history),
+    opentabs: () => {},
+  })
+  const commands = {
+    ...Object.fromEntries(UNUSED.map(id => [id, () => {}])),
+    cmd_newNavigatorTab: newPage,
+    cmd_newNavigatorTabNoEvent: newPage,
+    'Tools:Search': () => openBox(),
+    goHome,
+    'Tools:Downloads': () => toggleWindow(downloads),
+    'Tools:Addons': () => openSettings('addons'),
+    'Tools:Sanitize': () => openSettings('forget'),
+    cmd_CustomizeToolbars: () => openSettings('look'),
+    'View:PageInfo': () => toggleWindow(here),
+    'Browser:AddBookmarkAs': () => keepPage(),
+    'Browser:Screenshot': takePicture,
+    key_gotoHistory: showHistory,
+    'Browser:ShowAllHistory': showHistory,
+    'History:SearchHistory': showHistory,
+    viewBookmarksSidebarKb: showBookmarks,
+    viewBookmarksToolbarKb: showBookmarks,
+    'Browser:ShowAllBookmarks': showBookmarks,
+    'Browser:SearchBookmarks': showBookmarks,
+  }
+  window.addEventListener(
+    'command',
+    event => {
+      const run = commands[event.target.id]
+      if (!run) return
+      event.stopImmediatePropagation()
+      run()
+    },
+    true,
+  )
+
+  // Firefox opens its own panel when a download starts. Ours opens instead, without taking the keyboard.
+  DownloadsPanel.showPanel = byPerson => {
+    const win = openWindow(downloads, { focus: byPerson === true })
+    if (byPerson !== true && !win.isInFront) win.pause()
+  }
+  // Where it does not open its panel it draws something on a button that is not here: when somebody chose the place
+  // of the file, when another one is on its way already, and each time one has ended, well or not.
+  DownloadsIndicatorView.showEventNotification = type => {
+    if (document.getElementById(downloads.id)?.checkVisibility()) return
+    say(type === 'start' ? text.downloadStarted : text.downloadEnded, { picture: 'download', button: [downloads.title, () => openWindow(downloads)] })
+  }
+
+  window.openPreferences = () => openSettings()
+
+  // The large window of Firefox for favourites, history and downloads.
+  PlacesCommandHook.showPlacesOrganizer = where => openWindow(/History/i.test(where) ? history : /Downloads/i.test(where) ? downloads : bookmarks)
+}

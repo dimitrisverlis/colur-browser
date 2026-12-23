@@ -1,0 +1,164 @@
+/* The list behind the puzzle button, and the extensions in the settings. */
+
+#addons {
+  width: min(410px, 100vw - 20px);
+
+  --glass-panel: light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.04));
+
+  .glass-list {
+    flex: none;
+  }
+
+  h3 {
+    margin: 4px 2px -2px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--look-ink-soft);
+  }
+}
+
+/* It has a larger picture than a page, and at its end a number of its own or an arrow. */
+.own .addon {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+
+  > .glass-note {
+    grid-column: 2;
+  }
+
+  > :is(b, .glass-icon) {
+    grid-area: 1 / 3 / span 2;
+  }
+
+  > b {
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: var(--look-chosen);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--look-chosen-ink);
+  }
+
+  > .glass-icon {
+    color: var(--look-ink-soft);
+    transition: rotate 140ms;
+  }
+
+  &[aria-expanded="true"] {
+    > .glass-icon {
+      rotate: 180deg;
+    }
+
+    /* There is room for all of it now. */
+    > .glass-note {
+      white-space: normal;
+    }
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+[data-state="works"] .glass-note {
+  color: var(--tone-green);
+}
+
+[data-off="true"] > .glass-row :is(img, .glass-title, .glass-note) {
+  opacity: 0.55;
+}
+
+/* Everything about one of them. It begins where the names do. */
+.addon-more {
+  padding: 2px 16px 16px 58px;
+
+  &[hidden] {
+    display: none;
+  }
+
+  h5 {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--look-ink-soft);
+  }
+
+  ul {
+    display: grid;
+    gap: 6px;
+    margin: 0 0 14px;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    gap: 10px;
+
+    > .glass-icon {
+      margin-block-start: 2px;
+      color: var(--tone-green);
+    }
+  }
+
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-block-start: 14px;
+
+    > .glass-note {
+      flex: 1;
+    }
+  }
+}
+
+:root[easy] #addons {
+  width: min(500px, 100vw - 20px);
+  font-size: 16px;
+
+  .glass-note {
+    font-size: 14px;
+  }
+}
+
+/* ---- The small windows of extensions. What stands in them is their own. This is only what the engine
+ * needs to show them in the size that they ask for. */
+panelmultiview {
+  align-items: flex-start;
+  min-width: 0;
+  min-height: 0;
+}
+
+panelview {
+  flex-direction: column;
+  padding: 0;
+
+  &:not([visible]) {
+    visibility: collapse;
+  }
+}
+
+.panel-viewcontainer {
+  flex-shrink: 0;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
+
+  &.offscreen {
+    display: block;
+  }
+}
+
+.panel-viewstack {
+  overflow: visible;
+}
+
+.webextension-popup-stack {
+  position: relative;
+}
+
+.webextension-popup-browser,
+.webextension-popup-stack {
+  border-radius: inherit;
+}

@@ -1,0 +1,3 @@
+# Everything stays exactly as it was written, also on Windows. A patch with other line endings does not fit any more.
+* text=auto eol=lf
+*.patch -text

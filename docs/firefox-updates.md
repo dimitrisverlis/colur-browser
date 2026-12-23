@@ -1,0 +1,20 @@
+# A new Firefox every two weeks
+
+Mozilla publishes a new Firefox about every two weeks, nearly always with security repairs. Until our browser has them too, everybody who uses it is less safe than they should be. This is the one piece of work that never ends.
+
+## What to do
+
+1. **Look:** `node scripts/update-engine.mjs --look`. It finds the newest release of our line (now 153 ESR), fetches it and tries all our patches on it. Nothing is changed.
+2. **If a patch does not fit,** the script names it and the file. Open that file as Mozilla ships it now (`git -C engine show <tag>:<file>`), change the lines in `patches/<name>.patch`, and look again. Files that we replace as a whole (`overlay/`, and pages that `jar.mn` puts in the place of Firefox's) always fit, but the original may have learned something new: compare it with the last version (`git -C engine diff <old tag> <new tag> -- <file>`).
+3. **Move:** `node scripts/update-engine.mjs`.
+4. **Build and pack:** `node scripts/build.mjs release`, then `node scripts/package.mjs`.
+5. **Test the packed program:** all files in `tests/`, with `PROGRAM=…/obj-release/dist/<exe>/<exe>.exe BUILD=release`. Then use it for a few minutes by hand: sign in somewhere, play a film, print a page, open a PDF.
+6. **Release** it. Only the owner decides that.
+
+## Which files deserve a look each time
+
+`docs/STATUS.md` lists the pages and parts of Firefox that we replaced. After a new version, see whether their originals changed.
+
+## Once a year
+
+The long-support line ends about a year after it began, and the next one takes over (after 153 comes 166 or later). Then much more changes at once: name the first release of the new line in `update-engine.mjs <tag> --look`, and plan several days for it.

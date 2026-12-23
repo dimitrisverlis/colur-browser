@@ -1,0 +1,470 @@
+/* What stands beside the sheets in the window for printing: rows like those of our settings, and at the end what will
+ * happen. The glass and the line around it are in print-frame.css. Sizes follow the letters, which are larger in Easy
+ * mode (messages.css). All of it stands in #print, and so do these rules: that makes them stronger than those of our
+ * windows and settings, whatever these say about the same parts. */
+
+:root {
+  --glass-bar: light-dark(rgba(226, 231, 241, 0.62), rgba(8, 13, 19, 0.6));
+  --glass-panel: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.04));
+
+  height: 100%;
+  background: none;
+  color: var(--look-ink);
+  font: 400 15px/1.5 var(--look-font);
+
+  &[solid] {
+    --glass-bar: light-dark(#e4e9f2, #0c1118);
+    --glass-panel: light-dark(#fff, #1c252f);
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  user-select: none;
+}
+
+#print {
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+
+  /* Until the printers are known. */
+  body[loading] > & {
+    visibility: hidden;
+  }
+
+  .print-choices {
+    /* The controls that nobody sees lie in here, and not on the page, which would scroll away with the main button. */
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    padding: 14px;
+    scrollbar-width: thin;
+  }
+
+  .for-readers {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  /* As large as the letters, which are larger in Easy mode. */
+  .glass-button {
+    height: auto;
+    min-height: 2.45em;
+    margin: 0;
+    font-size: 0.9em;
+  }
+
+  /* ---- Rows */
+  .set-panel + .set-panel {
+    margin-top: 12px;
+  }
+
+  .set-row {
+    min-height: 3.6em;
+    padding: 11px 14px;
+
+    &[data-look="list"] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+      padding-block: 12px 14px;
+    }
+
+    label& {
+      cursor: pointer;
+
+      &:hover {
+        background: var(--look-control);
+      }
+    }
+  }
+
+  .set-row:has(> input:focus-visible) {
+    outline: 2px solid var(--look-accent);
+    outline-offset: -2px;
+  }
+
+  .set-hint {
+    font-size: 0.87em;
+    line-height: 1.4;
+
+    &:empty {
+      display: none;
+    }
+
+    [data-good="false"] > .set-about & {
+      color: var(--tone-amber);
+    }
+
+    &[changed] {
+      color: var(--look-accent);
+    }
+  }
+
+  /* ---- Choices next to each other. What is pressed is a button of the engine, out of sight. */
+  .set-choices {
+    gap: 6px;
+    padding: 0;
+
+    .set-choice {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      box-sizing: border-box;
+      min-height: 2.45em;
+      padding: 5px 11px;
+      border: 1px solid var(--look-rule-strong);
+      border-radius: var(--look-radius-control);
+      background: var(--look-control);
+      font-size: 0.9em;
+      font-weight: 600;
+      line-height: 1.3;
+      text-align: center;
+      cursor: pointer;
+      transition: background-color 120ms, color 120ms;
+
+      &:hover {
+        background: var(--look-control-hover);
+      }
+
+      &:has(:checked) {
+        border-color: var(--look-chosen-edge);
+        background: var(--look-chosen);
+        color: var(--look-chosen-ink);
+      }
+
+      &:has(:disabled) {
+        opacity: 0.55;
+        cursor: default;
+      }
+
+      &:has(:focus-visible) {
+        outline: 2px solid var(--look-accent);
+        outline-offset: -2px;
+      }
+    }
+  }
+
+  :is(.set-choice, label.set-row) > input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+  }
+
+  :checked + .set-track {
+    background: var(--look-primary);
+
+    &::before {
+      translate: 20px 0;
+    }
+  }
+
+  /* ---- Fields and lists */
+  select,
+  input:is([type="text"], [type="number"]) {
+    appearance: none;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    height: 2.6em;
+    margin: 0;
+    padding: 0 12px;
+    border: 1px solid var(--look-rule-strong);
+    border-radius: var(--look-radius-control);
+    background-color: var(--look-control);
+    color: var(--look-ink);
+    font: 500 1em/1.3 var(--look-font);
+
+    &:focus-visible {
+      border-color: var(--look-accent);
+      outline: 1px solid var(--look-accent);
+    }
+
+    &:user-invalid {
+      border-color: light-dark(#e11d48, #fda4af);
+      outline: 1px solid light-dark(#e11d48, #fda4af);
+    }
+
+    &::placeholder {
+      color: var(--look-ink-soft);
+      opacity: 1;
+    }
+  }
+
+  select {
+    padding-inline-end: 38px;
+    background: var(--look-control) url("icons/chevron-down.svg") no-repeat right 11px center / 18px;
+    -moz-context-properties: fill;
+    fill: var(--look-ink-soft);
+    text-overflow: ellipsis;
+    cursor: pointer;
+
+    &:hover {
+      background-color: var(--look-control-hover);
+    }
+  }
+
+  input[type="number"] {
+    appearance: textfield;
+  }
+
+  .set-steps {
+    input[type="number"] {
+      width: 3.4em;
+      height: 2.4em;
+      padding: 0;
+      border-width: 0 1px;
+      border-radius: 0;
+      background: none;
+      text-align: center;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .glass-control {
+      width: 2.6em;
+      height: 2.4em;
+    }
+  }
+
+  .mistake {
+    display: none;
+    flex-basis: 100%;
+    margin: 0;
+    color: light-dark(#be123c, #fda4af);
+    font-size: 0.87em;
+    line-height: 1.4;
+
+    /* print.js shows and hides its own words, which nobody sees. Ours stand right behind them. */
+    [id^="error-"]:not([hidden]) + & {
+      display: block;
+    }
+  }
+
+  [id^="error-"] {
+    display: none;
+  }
+
+  /* ---- Each of the rows */
+  copy-count-input {
+    display: contents;
+  }
+
+  #copies,
+  #color-mode {
+    flex-wrap: wrap;
+  }
+
+  #color-mode[fixed] > .set-choices,
+  #pages[fixed] > #page-range-input {
+    display: none;
+  }
+
+  #page-range-input,
+  scale-input,
+  #margins-select {
+    display: grid;
+    gap: 8px;
+  }
+
+  .own-pages {
+    display: flex;
+    gap: 6px;
+
+    &:has(> input[hidden]) {
+      display: none;
+    }
+
+    > .glass-button {
+      flex: none;
+    }
+  }
+
+  scale-input .set-steps {
+    position: relative;
+
+    > [aria-hidden] {
+      position: absolute;
+      /* Left of the button, whose width follows the larger letters around this one. */
+      right: calc(2.6em / 0.87 + 7px);
+      pointer-events: none;
+      color: var(--look-ink-soft);
+      font-size: 0.87em;
+    }
+
+    > input[type="number"] {
+      width: 4.6em;
+      padding-inline-end: 0.8em;
+    }
+
+    .set-choices:has(#fit-choice:checked) > & {
+      display: none;
+    }
+  }
+
+  .margin-group {
+    display: grid;
+    grid-template: "top top top" auto "left sheet right" auto "bottom bottom bottom" auto / 1fr auto 1fr;
+    align-items: center;
+    justify-items: center;
+    gap: 8px;
+    padding: 4px 0;
+
+    > input[type="number"] {
+      width: 5em;
+      padding: 0;
+      text-align: center;
+    }
+  }
+
+  #custom-margin-top {
+    grid-area: top;
+  }
+  #custom-margin-left {
+    grid-area: left;
+  }
+  #custom-margin-right {
+    grid-area: right;
+  }
+  #custom-margin-bottom {
+    grid-area: bottom;
+  }
+
+  .margin-sheet {
+    grid-area: sheet;
+    position: relative;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    border: 1px solid var(--look-rule-strong);
+    background: #fff;
+    color: #475569;
+    font-size: 0.8em;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: var(--margins);
+      border: 1px dashed #0057f5;
+    }
+  }
+
+  #more-settings {
+    > summary {
+      list-style: none;
+      cursor: pointer;
+
+      &:hover {
+        background: var(--look-control);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--look-accent);
+        outline-offset: -2px;
+      }
+
+      > .glass-icon {
+        color: var(--look-ink-soft);
+      }
+    }
+
+    &[open] > summary > .glass-icon {
+      rotate: 180deg;
+    }
+  }
+
+  #more-settings-options > .set-row:not(:last-child) {
+    border-bottom: 1px solid var(--look-rule-hair);
+  }
+
+  /* ---- What will happen */
+  .print-end {
+    flex: none;
+    padding: 12px 14px 14px;
+    border-top: 1px solid var(--look-rule);
+    background: var(--glass-bar);
+  }
+
+  #paper-count {
+    margin: 0 2px 10px;
+    color: var(--look-ink-soft);
+  }
+
+  .print-buttons {
+    display: grid;
+    gap: 8px;
+
+    /* Next to each other where there is little height, with the main one on the right as in our messages. */
+    @container (height < 560px) {
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+
+      > #print-button {
+        order: 1;
+      }
+    }
+
+    > .glass-button {
+      min-height: 44px;
+      padding-block: 7px;
+      font-size: 1em;
+      line-height: 1.25;
+      text-wrap: balance;
+    }
+
+    [data-to="pdf"] & > #save-pdf {
+      display: none;
+    }
+  }
+
+  #advice:not(:empty) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: 8px 10px;
+    margin-bottom: 12px;
+    padding: 11px 12px 12px;
+    border: 1px solid color-mix(in oklab, var(--tone-amber) 45%, transparent);
+    border-radius: var(--look-radius-panel);
+    background: light-dark(#fff8e6, color-mix(in oklab, var(--tone-amber) 12%, transparent));
+
+    > .glass-icon {
+      margin-top: 2px;
+      color: var(--tone-amber);
+    }
+
+    > p {
+      margin: 0;
+      font-weight: 600;
+    }
+
+    > div {
+      grid-column: 2;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    + #paper-count {
+      display: none;
+    }
+  }
+
+  /* Something is wrong in one of the fields, and that comes first. */
+  body[invalid] & :is(#advice, #paper-count) {
+    display: none;
+  }
+}

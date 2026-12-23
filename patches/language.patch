@@ -1,0 +1,32 @@
+diff --git a/intl/locale/LocaleService.cpp b/intl/locale/LocaleService.cpp
+index 0d120cc683..d7dfb5ed6f 100644
+--- a/intl/locale/LocaleService.cpp
++++ b/intl/locale/LocaleService.cpp
+@@ -360,7 +360,12 @@ static bool GetGREFileContents(const char* aFilePath, nsCString* aOutString) {
+     return false;
+   }
+ 
+-  path->AppendRelativeNativePath(nsDependentCString(aFilePath));
++  nsAutoCString filePath(aFilePath);
++#ifdef XP_WIN
++  // Windows paths are refused when they contain a slash.
++  filePath.ReplaceChar('/', '\\');
++#endif
++  path->AppendRelativeNativePath(filePath);
+   bool result;
+   if (NS_FAILED(path->IsFile(&result)) || !result ||
+       NS_FAILED(path->IsReadable(&result)) || !result) {
+diff --git a/toolkit/locales/moz.build b/toolkit/locales/moz.build
+index 0929f51367..a6006d25af 100644
+--- a/toolkit/locales/moz.build
++++ b/toolkit/locales/moz.build
+@@ -10,7 +10,8 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
+ 
+ JAR_MANIFESTS += ["jar.mn"]
+ 
+-GeneratedFile("multilocale.txt", script="gen_multilocale.py")
++# Greek is part of this browser. scripts/build.mjs puts its files in.
++GeneratedFile("multilocale.txt", script="gen_multilocale.py", flags=["el"])
+ FINAL_TARGET_FILES.res += [
+     "!multilocale.txt",
+ ]

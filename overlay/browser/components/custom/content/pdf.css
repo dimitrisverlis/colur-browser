@@ -1,0 +1,16 @@
+/* The reader for PDF files in our look. The styles of PDF.js lie in a layer of their own, so every rule of ours is
+ * stronger, however simple it is. What they know about text, fields and paper stays as it is.
+ *
+ * Ours are for the screen only. On paper there is nothing but the file. */
+
+@layer engine;
+
+@import url("resource://pdf.js/web/viewer.css") layer(engine);
+@import url("tokens.css");
+@import url("pdf-base.css") screen;
+@import url("pdf-bar.css") screen;
+@import url("pdf-find.css") screen;
+@import url("pdf-list.css") screen;
+@import url("pdf-work.css") screen;
+@import url("pdf-paper.css") screen;
+@import url("pdf-windows.css") screen;

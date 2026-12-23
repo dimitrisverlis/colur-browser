@@ -1,0 +1,750 @@
+/* The pages that appear when a page cannot be shown (error-page.mjs): one column in the middle, with a picture of what
+ * happened, one sentence, the most likely help as a button, and the rest as a list with thin lines. All sizes hang on the
+ * size of the letters, so easy mode has only one thing to change. */
+
+@import url("tokens.css");
+
+:root {
+  /* The picture that everything is about, the others on the way, and the room around them. */
+  --high: 3.75rem;
+  --low: 2.75rem;
+  --room: 0.5rem;
+
+  color-scheme: light dark;
+  font-size: 16px;
+  scrollbar-width: thin;
+
+  &[private] {
+    color-scheme: dark;
+  }
+
+  @media -moz-pref("custom.easy") {
+    font-size: 19px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: clamp(1.5rem, 11vh, 7rem) 1.25rem 3rem;
+  font: 400 0.9375rem/1.45 var(--look-font);
+  color: var(--look-ink);
+  background: var(--look-canvas);
+}
+
+/* Danger is not louder than the rest, only a little warmer. */
+:root[data-tone="red"] {
+  --look-canvas: light-dark(#f8eff2, #170f15);
+  --look-surface: light-dark(#fffdfd, #20171e);
+}
+
+main {
+  width: min(36rem, 100%);
+  margin: 0 auto;
+}
+
+[data-tone] {
+  --tone: var(--tone-blue);
+}
+[data-tone="green"] {
+  --tone: var(--tone-green);
+}
+[data-tone="amber"] {
+  --tone: var(--tone-amber);
+}
+[data-tone="violet"] {
+  --tone: var(--tone-violet);
+}
+[data-tone="red"] {
+  --tone: var(--tone-red);
+}
+[data-tone="plain"] {
+  --tone: var(--tone-plain);
+}
+
+.icon {
+  --icon: url("icons/circle-alert.svg");
+
+  flex: none;
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+  background-color: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--tone) 15%, transparent);
+  color: var(--tone);
+}
+
+.panel {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--look-surface);
+  overflow: clip;
+}
+
+/* Names and addresses are read letter by letter, so none of their letters are drawn as one. And when they are written from
+ * right to left, they do not turn the words around them. */
+:is(b, .name, dd, .words strong) {
+  unicode-bidi: isolate;
+  font-variant-ligatures: none;
+}
+
+/* ---- What happened */
+header {
+  text-align: center;
+  overflow-wrap: anywhere;
+
+  > .tile {
+    width: var(--high);
+    height: var(--high);
+    margin: 0 auto;
+    border: 1px solid color-mix(in oklab, var(--tone) 40%, transparent);
+    border-radius: 0.95rem;
+
+    > .icon {
+      width: 1.8rem;
+      height: 1.8rem;
+    }
+  }
+
+  h1 {
+    margin: 1.35rem 0 0;
+    font-size: 1.75rem;
+    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+}
+
+.says {
+  margin: 0.65rem auto 0;
+  max-width: 33rem;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  color: var(--look-ink-soft);
+  text-wrap: balance;
+
+  b {
+    font-weight: 600;
+    color: var(--look-ink);
+  }
+
+  .whole {
+    white-space: nowrap;
+  }
+}
+
+/* ---- The way to the site */
+.way {
+  --line: var(--look-rule-strong);
+
+  display: flex;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    --size: var(--low);
+    --size-before: var(--low);
+
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  > [bad] {
+    --size: var(--high);
+
+    & + li {
+      --size-before: var(--high);
+    }
+  }
+
+  .tile {
+    width: var(--size);
+    height: var(--size);
+    margin-block: calc((var(--high) - var(--size)) / 2);
+    border: 1px solid color-mix(in oklab, var(--tone) 40%, transparent);
+    border-radius: calc(var(--size) / 4);
+
+    > .icon {
+      width: calc(var(--size) * 0.48);
+      height: calc(var(--size) * 0.48);
+    }
+  }
+
+  /* From the edge of the picture before to the edge of this one. */
+  .link {
+    position: absolute;
+    top: calc(var(--high) / 2 - 1px);
+    left: calc(-50% + var(--size-before) / 2 + var(--room));
+    right: calc(50% + var(--size) / 2 + var(--room));
+    display: flex;
+    align-items: center;
+    gap: calc(var(--room) * 0.75);
+    height: 2px;
+
+    > i {
+      flex: 1;
+      border-top: 2px dashed var(--line);
+    }
+  }
+
+  .mark {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    border: 1px solid color-mix(in oklab, var(--tone) 40%, transparent);
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--tone) 15%, transparent);
+    color: var(--tone);
+
+    > .icon {
+      width: 0.8rem;
+      height: 0.8rem;
+    }
+  }
+
+  [data-link="works"] > .link {
+    --line: color-mix(in oklab, var(--tone-green) 60%, transparent);
+
+    > i {
+      border-top-style: solid;
+    }
+
+    > :not(:first-child) {
+      display: none;
+    }
+  }
+
+  [data-link="broken"] > .link {
+    --line: color-mix(in oklab, var(--tone) 70%, transparent);
+  }
+
+  /* Something sets out for the site, each time that it is tried again. */
+  &[trying] .mark::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--tone);
+    animation: set-out 900ms ease-in-out both;
+  }
+
+  .name,
+  .state {
+    max-width: 100%;
+    padding-inline: 0.35rem;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+  }
+
+  .name {
+    margin-top: 0.55rem;
+    font-weight: 600;
+  }
+
+  .state {
+    min-height: 1.35em;
+    color: var(--look-ink-soft);
+  }
+
+  [data-link="broken"] > .state {
+    color: var(--tone);
+    font-weight: 500;
+  }
+}
+
+/* ---- The most likely help */
+.first {
+  margin-top: 1.6rem;
+}
+
+.first,
+section,
+details {
+  animation: appear 140ms ease-out;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.button {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  min-height: 2.65rem;
+  margin: 0;
+  padding: 0.4rem 1.4rem;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-control);
+  background: var(--look-control);
+  color: var(--look-ink);
+  font: 600 0.9375rem/1.3 var(--look-font);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms;
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &.primary {
+    border-color: var(--look-primary);
+    background: var(--look-primary);
+    color: #fff;
+
+    &:hover {
+      background: var(--look-primary-hover);
+    }
+  }
+
+  &.small {
+    min-height: 2rem;
+    padding: 0.3rem 0.9rem;
+    font-size: 0.8125rem;
+  }
+
+  &:is(:disabled, [busy]) {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--look-accent);
+  outline-offset: 2px;
+}
+
+.aside,
+.status {
+  margin: 0.7rem 0 0;
+  font-size: 0.84375rem;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--look-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.status {
+  &:empty {
+    display: none;
+  }
+
+  > .icon {
+    display: inline-block;
+    width: 1rem;
+    height: 1rem;
+    margin-inline-end: 0.4rem;
+    vertical-align: -0.15rem;
+  }
+
+  &[good] {
+    color: var(--tone-green);
+    font-weight: 500;
+  }
+}
+
+.pulse {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline-end: 0.5rem;
+  border-radius: 50%;
+  background: var(--tone);
+  vertical-align: 0.05rem;
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes set-out {
+  from {
+    opacity: 0;
+  }
+  25%,
+  80% {
+    opacity: 1;
+  }
+  to {
+    left: calc(50% - 1.2rem);
+    opacity: 0;
+  }
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+/* When the name needs the whole width, the button goes under it and is as wide as both. */
+.meant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.9rem 1rem;
+  border-color: var(--look-chosen-edge);
+
+  > .words {
+    flex: 999 1 auto;
+    max-width: calc(100% - 3.5rem);
+  }
+
+  > .button {
+    flex: 1 0 auto;
+  }
+
+  .tile {
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 0.65rem;
+
+    > .icon {
+      width: 1.35rem;
+      height: 1.35rem;
+    }
+  }
+
+  strong {
+    font-size: 1.25rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* ---- What else helps */
+section {
+  margin-top: 1.75rem;
+
+  h2 {
+    margin: 0 0 0.5rem 0.15rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--look-ink-soft);
+  }
+
+  li:not(:last-child) {
+    border-bottom: 1px solid var(--look-rule-hair);
+  }
+}
+
+.row {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  min-height: 3.6rem;
+  margin: 0;
+  padding: 0.65rem 1rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+
+  &:is(a, button) {
+    cursor: pointer;
+    transition: background-color 120ms;
+
+    &:hover {
+      background: var(--look-control);
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+      border-radius: var(--look-radius-panel);
+    }
+
+    &:is(:disabled, [busy]) {
+      opacity: 0.55;
+      cursor: default;
+    }
+  }
+
+  > .icon {
+    margin-inline-start: auto;
+    color: var(--look-ink-soft);
+  }
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  strong {
+    display: block;
+    font-weight: 600;
+  }
+}
+
+.note {
+  display: block;
+  font-size: 0.84375rem;
+  color: var(--look-ink-soft);
+}
+
+/* ---- Details */
+details.panel {
+  margin-top: 0.75rem;
+
+  .first + & {
+    margin-top: 1.75rem;
+  }
+
+  > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 2.75rem;
+    padding: 0.4rem 1rem;
+    font-weight: 600;
+    font-size: 0.875rem;
+    color: var(--look-ink-soft);
+    list-style: none;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--look-control);
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+      border-radius: var(--look-radius-panel);
+    }
+
+    > .icon {
+      transition: rotate 140ms;
+    }
+  }
+
+  &[open] > summary {
+    border-bottom: 1px solid var(--look-rule-hair);
+
+    > .icon {
+      rotate: 180deg;
+    }
+  }
+}
+
+.technical {
+  padding: 0.9rem 1rem 1rem;
+
+  dl {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.35rem 1.1rem;
+    margin: 0 0 0.9rem;
+    font-size: 0.84375rem;
+  }
+
+  dt {
+    color: var(--look-ink-soft);
+  }
+
+  dd {
+    margin: 0;
+    max-height: 9em;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+  }
+
+  a:not(.button) {
+    color: var(--look-accent);
+  }
+
+  .buttons {
+    justify-content: start;
+  }
+}
+
+.go-on {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  padding: 0.85rem 1rem;
+  border-top: 1px solid var(--look-rule-hair);
+  font-size: 0.84375rem;
+  color: var(--look-ink-soft);
+
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  > .button {
+    flex: none;
+  }
+}
+
+/* ---- A narrow page, for example one that stands beside another */
+@media (width < 480px) {
+  :root {
+    --high: 3.25rem;
+    --low: 2.4rem;
+    --room: 0.3rem;
+  }
+
+  body {
+    padding-inline: 1rem;
+  }
+
+  header h1 {
+    font-size: 1.5rem;
+  }
+
+  .says {
+    font-size: 1rem;
+  }
+
+  .row {
+    gap: 0.8rem;
+    padding-inline: 0.8rem;
+  }
+
+  .technical dl {
+    display: block;
+
+    dd {
+      margin-bottom: 0.5rem;
+    }
+  }
+
+  .go-on {
+    flex-direction: column;
+    align-items: start;
+  }
+}
+
+/* ---- Inside another page there is often little room, and what counts is that something is missing here and why. */
+:root[framed] {
+  body {
+    display: grid;
+    align-content: safe center;
+    padding: 1rem;
+  }
+
+  @media (height < 420px) {
+    --high: 2.5rem;
+
+    header > .tile {
+      border-radius: 0.7rem;
+
+      > .icon {
+        width: 1.3rem;
+        height: 1.3rem;
+      }
+    }
+
+    header h1 {
+      margin-top: 0.7rem;
+      font-size: 1.125rem;
+    }
+
+    .says {
+      margin-top: 0.3rem;
+      font-size: 0.875rem;
+    }
+
+    .first {
+      margin-top: 0.8rem;
+    }
+
+    section,
+    details {
+      display: none;
+    }
+  }
+
+  @media (height < 200px) {
+    header > .tile,
+    .says,
+    .status {
+      display: none;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 0.9375rem;
+    }
+
+    .button {
+      min-height: 2rem;
+      padding: 0.2rem 0.8rem;
+      font-size: 0.8125rem;
+    }
+  }
+}
+
+/* ---- For people who asked their computer for strong contrast or for less motion */
+@media (forced-colors) {
+  .icon,
+  .pulse {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
+  .button.primary {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+@media (prefers-reduced-motion) {
+  .pulse,
+  .first,
+  section,
+  details {
+    animation: none;
+  }
+
+  .way[trying] .mark::before {
+    display: none;
+  }
+
+  * {
+    transition: none !important;
+  }
+}

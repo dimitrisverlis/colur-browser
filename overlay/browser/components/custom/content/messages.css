@@ -1,0 +1,352 @@
+/* What opens in front of a page to say or ask something. The browser window uses this file for the
+ * card and for what lies behind it, and the card uses it for what stands inside. */
+
+/* ---- What holds the card: over one page, or over the whole window */
+.dialogStack {
+  position: absolute;
+  z-index: var(--browser-stack-z-index-dialog-stack);
+  inset: 0;
+  position-anchor: --browser-with-dialog;
+  position-area: center;
+  /* The next card waits in here already, unseen. It may not push this one out of a narrow window. */
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+
+  :root[window-modal-open] .browserStack > &,
+  &.temporarilyHidden {
+    visibility: hidden;
+  }
+}
+
+.dialogOverlay {
+  align-items: center;
+  visibility: hidden;
+
+  &[topmost="true"] {
+    z-index: 1;
+    background: rgba(8, 13, 24, 0.42);
+  }
+
+  .content-prompt-dialog > & {
+    display: grid;
+    align-items: unset;
+    place-content: center;
+    grid-auto-rows: min(90%, var(--doc-height-px));
+  }
+}
+
+#window-modal-dialog {
+  overflow: visible;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+
+  &.spotlight {
+    inset: 0;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+
+    > .dialogOverlay {
+      width: 100%;
+      height: 100%;
+    }
+  }
+
+  &::backdrop {
+    background: rgba(8, 13, 24, 0.42);
+  }
+
+  > .dialogOverlay[topmost="true"] {
+    background: none;
+  }
+}
+
+/* ---- The card */
+.dialogBox {
+  display: flex;
+  min-width: 0;
+  padding: 0;
+  overflow-x: auto;
+  background-clip: content-box;
+
+  &[resizable="true"] {
+    min-height: 20em;
+    overflow: hidden;
+    resize: both;
+  }
+
+  /* As large as there is room for, with some of the page around it. */
+  &[sizeto="available"] {
+    --most: calc(100% + (600px - 100%) / 2);
+
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    max-width: var(--box-max-width-requested, clamp(80%, var(--most), 100%));
+    max-height: var(--box-max-height-requested, clamp(90%, var(--most), 100%));
+  }
+}
+
+.dialogFrame {
+  flex: 1;
+  width: 34em;
+  margin: 0;
+}
+
+.dialogBox:not(.spotlightBox) {
+  /* No border: Firefox measures the card without one. */
+  outline: 1px solid var(--look-rule-strong);
+  outline-offset: -1px;
+  border-radius: 14px;
+  background: var(--look-float);
+  backdrop-filter: var(--look-float-blur);
+  box-shadow: var(--look-float-shadow);
+  animation: glass-open 140ms ease-out;
+}
+
+/* In the middle, as everything else of ours that opens over a page. */
+.dialogStack:not(.content-prompt-dialog) > .dialogOverlay > .dialogBox:not(.spotlightBox, #window-modal-dialog *) {
+  margin: auto;
+}
+
+#window-modal-dialog:not(.spotlight) {
+  bottom: 0;
+
+  > .dialogOverlay > .dialogBox:not(.spotlightBox) {
+    margin-top: 0;
+  }
+}
+
+/* A page that is not the one we are on asks for a password: nothing of the other one may be seen. */
+.dialogOverlay[hideContent="true"][topmost="true"] {
+  background: var(--look-canvas);
+}
+
+@media (prefers-reduced-motion) {
+  .dialogBox:not(.spotlightBox) {
+    animation: none;
+  }
+}
+
+/* ---- Inside: large letters, and buttons as wide as the card */
+:root[subdialog]:not(#main-window) {
+  font: 400 15px/1.5 var(--look-font);
+
+  &[easy] {
+    font-size: 18px;
+  }
+
+  .glass-icon {
+    flex: none;
+    display: block;
+    width: 1.2em;
+    height: 1.2em;
+    background-color: currentColor;
+    mask: var(--icon) center / contain no-repeat;
+  }
+
+  dialog {
+    padding: 22px;
+  }
+
+  /* No on the left, yes on the right, both equally large. Three and more stand under each other. */
+  dialog::part(button-row) {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 22px;
+  }
+
+  dialog::part(button-spacer) {
+    display: none;
+  }
+
+  dialog::part(dialog-button) {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    padding-inline: 12px;
+    font: 600 1em/1.3 var(--look-font);
+  }
+
+  dialog::part(accept) {
+    order: 3;
+  }
+  dialog::part(extra1) {
+    order: 2;
+  }
+  dialog::part(cancel) {
+    order: 1;
+  }
+
+  dialog::part(way-out) {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    margin: 12px 0 -8px;
+    border: 0;
+    background: none;
+    color: var(--look-ink-soft);
+    font: 600 0.95em/1.3 var(--look-font);
+  }
+  dialog::part(way-out):hover {
+    background: var(--look-control-hover);
+    color: var(--look-ink);
+  }
+
+  dialog[many]::part(button-row) {
+    grid-auto-flow: row;
+  }
+  dialog[many]::part(accept) {
+    order: 0;
+  }
+  dialog[many]::part(cancel) {
+    order: 4;
+  }
+}
+
+/* ---- The messages of a page */
+#commonDialogWindow[subdialog] {
+  width: min(440px, var(--room));
+  min-width: 0;
+
+  &[easy] {
+    width: min(540px, var(--room));
+  }
+
+  #dialogGrid {
+    gap: 14px;
+  }
+
+  .dialogRow:not([hidden]) {
+    margin: 0;
+  }
+
+  #titleContainer {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    max-width: none;
+
+    > .titleIcon {
+      display: none;
+    }
+
+    > #titleCropper {
+      flex: 1;
+      min-width: 0;
+      translate: none;
+      justify-content: left;
+
+      &[overflown] {
+        justify-content: right;
+      }
+    }
+  }
+
+  #titleText {
+    font-size: 1.07em;
+    font-weight: 700;
+  }
+
+  .speaker {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--look-rule);
+    border-radius: 10px;
+    background: var(--look-control);
+    color: var(--look-accent);
+
+    > canvas {
+      width: 24px;
+      height: 24px;
+    }
+
+    > .glass-icon {
+      width: 20px;
+      height: 20px;
+    }
+  }
+
+  #infoContainer {
+    max-width: none;
+  }
+
+  #infoBody {
+    margin: 0;
+    font-size: 1.13em;
+    line-height: 1.5;
+  }
+
+  :is(#loginContainer, #password1Container):not([hidden]) {
+    gap: 6px;
+
+    > label {
+      margin: 0;
+      font-size: 0.93em;
+      font-weight: 600;
+      color: var(--look-ink-soft);
+    }
+
+    > input {
+      min-height: 44px;
+      margin: 0;
+      padding: 0 12px;
+      border-color: var(--look-rule-strong);
+      border-radius: var(--look-radius-control);
+      background-color: var(--look-control);
+      font-size: 1.07em;
+
+      &:focus {
+        border-color: var(--look-accent);
+        outline: 1px solid var(--look-accent);
+        outline-offset: 0;
+      }
+    }
+  }
+
+  #checkboxContainer {
+    --checkbox-size: 20px;
+    --checkbox-margin-inline: 10px;
+
+    > div {
+      display: none;
+    }
+
+    > checkbox {
+      margin: 0;
+    }
+
+    .checkbox-label {
+      margin: 0;
+      color: var(--look-ink);
+    }
+  }
+
+  .unsafe {
+    display: flex;
+    align-items: start;
+    gap: 10px;
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid color-mix(in oklab, #e11d48 45%, transparent);
+    border-radius: var(--look-radius-panel);
+    background: color-mix(in oklab, #e11d48 10%, transparent);
+    color: light-dark(#be123c, #fda4af);
+
+    > .glass-icon {
+      margin-top: 2px;
+    }
+  }
+}

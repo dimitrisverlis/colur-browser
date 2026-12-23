@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- A page or a link wants to open another program: may it, and which one? Firefox asks this in two windows, one after the
+     other. This one stands in the place of both (ask-program.mjs). -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src chrome:; img-src moz-icon: moz-remote-image:; object-src 'none'" />
+    <title></title>
+    <!-- Every window of this kind gets Firefox's look, unless it has it already. Here it has it, and the module switches
+         it off. -->
+    <link id="not-used" rel="stylesheet" href="chrome://global/skin/in-content/common.css" />
+    <link rel="stylesheet" href="chrome://custom/content/ask.css" />
+    <script type="module" src="chrome://custom/content/ask-program.mjs"></script>
+  </head>
+  <body>
+    <form class="ask" tabindex="-1" aria-labelledby="who wants question">
+      <header class="about">
+        <span class="picture" id="picture"></span>
+        <div>
+          <h1 id="who"></h1>
+          <p id="wants"></p>
+        </div>
+      </header>
+      <p class="warning" id="warning" hidden></p>
+      <h2 id="question"></h2>
+      <div class="ways" id="ways" role="radiogroup" aria-labelledby="question" tabindex="-1"></div>
+      <label class="remember" id="remember-row">
+        <span><strong id="remember-title"></strong><small id="remember-note"></small></span>
+        <input type="checkbox" role="switch" id="remember" />
+        <span class="track"></span>
+      </label>
+      <div class="answers">
+        <button type="button" id="no"></button>
+        <button type="submit" id="yes" class="primary" disabled></button>
+      </div>
+      <button type="button" id="other" class="quiet" hidden></button>
+    </form>
+  </body>
+</html>

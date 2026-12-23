@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- «Μόνο το κείμενο», shown at about:reader in place of Firefox's page. So every address in here has to be a whole
+     one. There is no script on this page: reading.sys.mjs fills it from outside. -->
+<html data-state="starting">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="viewport" content="width=device-width" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src chrome:; font-src chrome:; img-src chrome: data: *; media-src *" />
+    <title></title>
+    <link rel="stylesheet" href="chrome://custom/content/reading.css" />
+  </head>
+  <body>
+    <header class="strip"></header>
+    <main>
+      <div class="waiting" role="status">
+        <p></p>
+        <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <!-- Other parts of the browser look for the article by the names "container" and "moz-reader-content". -->
+      <article class="container">
+        <header class="about"></header>
+        <div class="moz-reader-content"></div>
+      </article>
+      <footer class="end"></footer>
+    </main>
+  </body>
+</html>

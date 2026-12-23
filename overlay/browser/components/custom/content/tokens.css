@@ -1,0 +1,100 @@
+/* The letters, colours and lines of Workflow Repair, for the browser window and for our own pages.
+ * Flat: a surface is told apart by its fill and by one thin line, never by a shadow or a shine. */
+
+@font-face {
+  font-family: "Fira Sans";
+  font-weight: 400;
+  src: url("fonts/fira-sans-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fira Sans";
+  font-weight: 400;
+  src: url("fonts/fira-sans-greek-400-normal.woff2") format("woff2");
+  unicode-range: U+0370-03FF;
+}
+@font-face {
+  font-family: "Fira Sans";
+  font-weight: 500 600;
+  src: url("fonts/fira-sans-latin-500-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fira Sans";
+  font-weight: 500 600;
+  src: url("fonts/fira-sans-greek-500-normal.woff2") format("woff2");
+  unicode-range: U+0370-03FF;
+}
+@font-face {
+  font-family: "Fira Sans";
+  font-weight: 700;
+  src: url("fonts/fira-sans-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fira Sans";
+  font-weight: 700;
+  src: url("fonts/fira-sans-greek-700-normal.woff2") format("woff2");
+  unicode-range: U+0370-03FF;
+}
+
+/* Also inside the parts that the engine draws over a web page, such as its picture tool and the controls of
+ * a film. */
+:root,
+:host(.anonymous-content-host),
+.film {
+  --look-font: "Fira Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+
+  --look-canvas: light-dark(#f1f5f9, #0c1218);
+  --look-surface: light-dark(#fff, #141b22);
+  --look-menu: light-dark(#fff, #141c25);
+  --look-surface-hover: light-dark(#f6f7f9, #202831);
+  --look-ink: light-dark(#0f172a, rgba(248, 250, 252, 0.92));
+  --look-ink-soft: light-dark(#475569, #a3b0c2);
+
+  /* Three weights of one line: inside a group, around a surface, around a field. */
+  --look-rule-hair: light-dark(rgba(100, 116, 139, 0.16), rgba(148, 163, 184, 0.13));
+  --look-rule: light-dark(rgba(100, 116, 139, 0.28), rgba(148, 163, 184, 0.22));
+  --look-rule-strong: light-dark(rgba(100, 116, 139, 0.45), rgba(148, 163, 184, 0.34));
+
+  --look-control: light-dark(rgba(15, 23, 42, 0.05), rgba(255, 255, 255, 0.08));
+  --look-control-hover: light-dark(rgba(15, 23, 42, 0.09), rgba(255, 255, 255, 0.13));
+
+  --look-accent: light-dark(#0057f5, #6298ff);
+  --look-primary: #0057f5;
+  --look-primary-hover: #0b4ac5;
+
+  /* What is chosen: a blue wash, one blue line and blue letters. */
+  --look-chosen: light-dark(color-mix(in oklab, #3679fe 11%, transparent), color-mix(in oklab, #3679fe 20%, transparent));
+  --look-chosen-edge: light-dark(color-mix(in oklab, #0057f5 40%, transparent), color-mix(in oklab, #6298ff 48%, transparent));
+  --look-chosen-ink: light-dark(#0b4ac5, #a9c7ff);
+
+  /* One colour for each kind of work, the same wherever its picture stands: blue leads somewhere, green
+   * brings something in, amber is dear or wants a look, violet is quiet or private, red takes away. */
+  --tone-blue: light-dark(#0057f5, #7aa8ff);
+  --tone-green: light-dark(#047857, #6ee7b7);
+  --tone-amber: light-dark(#b45309, #fcd34d);
+  --tone-violet: light-dark(#6d28d9, #c4b5fd);
+  --tone-red: light-dark(#be123c, #fda4af);
+  --tone-plain: light-dark(#475569, #b6c2d2);
+
+  /* What floats above the page for a moment: the box and the menu. The page behind can be black or white
+   * in either theme, so what shows through is dimmed enough to keep every word readable. */
+  --look-float: light-dark(rgba(248, 250, 253, 0.88), rgba(15, 21, 31, 0.72));
+  --look-float-blur: blur(32px) saturate(1.6);
+  --look-float-shadow: 0 2px 4px rgba(15, 23, 42, 0.08), 0 16px 34px -20px rgba(8, 13, 24, 0.36);
+
+  @media (prefers-color-scheme: dark) {
+    --look-float-blur: blur(32px) saturate(1.4) brightness(0.4);
+  }
+
+  /* Lists, panels and the names of buttons. Windows itself blurs whatever lies behind them. */
+  --look-list: light-dark(rgba(248, 250, 253, 0.7), rgba(15, 21, 31, 0.58));
+
+  --look-radius-control: 5px;
+  --look-radius-panel: 8px;
+  --look-radius-window: 10px;
+}
+
+:root[solid] {
+  --look-float: light-dark(#f8fafd, #111928);
+  --look-float-blur: none;
+  --look-list: var(--look-menu);
+}

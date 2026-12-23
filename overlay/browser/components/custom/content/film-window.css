@@ -1,0 +1,686 @@
+/* The small window of a video (film-window.xhtml): only the film, with our line around it. When the mouse comes there
+ * are the way back to the page, one round button with ten seconds to either side, and the same bar as on a film in a
+ * page. Everything stands 16px from the edge, because up to there the window can be made larger and smaller. */
+
+@layer engine;
+
+@import url("chrome://global/skin/global.css") layer(engine);
+@import url("tokens.css");
+@import url("list.css");
+
+:root {
+  --look-edge: #4c74be;
+  --glass: rgba(15, 22, 30, 0.62);
+  --glass-blur: blur(24px) saturate(1.4) brightness(0.42);
+  --glass-edge: rgba(148, 163, 184, 0.34);
+  --button: 36px;
+  --picture: 20px;
+
+  height: 100%;
+  overflow: clip;
+  color-scheme: dark;
+  background: #000;
+  font: 500 13px/1.35 var(--look-font);
+  color: var(--look-ink);
+  user-select: none;
+  /* Never drawn. frame.mjs reads the colour here and gives it to Windows. */
+  outline-color: var(--look-edge);
+
+  &[private] {
+    --look-edge: #7d64c4;
+  }
+  &:-moz-window-inactive {
+    --look-edge: #37404b;
+  }
+  &[solid] {
+    --glass: #111928;
+    --glass-blur: none;
+  }
+  &[easy] {
+    --button: 44px;
+    --picture: 24px;
+
+    font-size: 16px;
+  }
+}
+
+body {
+  position: relative;
+  height: 100%;
+  margin: 0;
+
+  /* The line around the window lies over the film. */
+  &:not(:fullscreen)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--look-edge);
+    border-radius: 7px;
+    pointer-events: none;
+  }
+
+  /* The drawing engine keeps the film in a layer of its own, where a blur cannot reach it. These two lines make it
+   * draw the film and the glass as one picture, but only while there is glass (as in windows.css). */
+  &:has(#controls:is(:is(:hover, [keying], [showing]):not([resting]), [donthide])) {
+    opacity: 0.999;
+    will-change: opacity;
+  }
+}
+
+.player-holder {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: clip;
+
+  body:not(:fullscreen) > & {
+    border-radius: 7px;
+  }
+  > browser {
+    flex: 1;
+  }
+}
+
+/* The engine can make the window see-through while the mouse is on it. That is off, unless somebody turns it on. */
+.seethrough-mode {
+  background: transparent;
+
+  body:hover:not(:fullscreen) > .player-holder {
+    opacity: 0.35;
+    filter: blur(8px);
+  }
+}
+
+[hidden],
+#timestamp,
+#controls-bottom-gradient {
+  display: none !important;
+}
+
+/* ---- The film can be held anywhere, except on what can be pressed */
+#controls {
+  position: absolute;
+  inset: 0;
+  -moz-window-dragging: drag;
+
+  body:fullscreen & {
+    -moz-window-dragging: no-drag;
+
+    &:not(:is(:hover, [keying], [showing]):not([resting]), [donthide]) {
+      cursor: none;
+    }
+  }
+}
+
+.control-item,
+#settings {
+  -moz-window-dragging: no-drag;
+}
+
+.control-item {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms;
+
+  #controls:is(:is(:hover, [keying], [showing]):not([resting]), [donthide]) & {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+button,
+input {
+  appearance: none;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: -2px;
+  }
+}
+
+button {
+  flex: none;
+  width: var(--button);
+  height: var(--button);
+  border-radius: 9px;
+  background: center / var(--picture) no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+/* The engine asks what exactly was pressed. */
+button > span {
+  pointer-events: none;
+}
+
+#controls-bottom > button:hover {
+  background-color: var(--look-control-hover);
+}
+
+/* ---- Glass, with the film behind it */
+#unpip,
+#close,
+#seekBackward,
+#seekForward,
+#controls-bottom,
+#settings {
+  border: 1px solid var(--glass-edge);
+  background-color: var(--glass);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* ---- Back to the page, and away */
+#unpip,
+#close {
+  position: absolute;
+  top: 16px;
+}
+
+#unpip {
+  left: 16px;
+  width: auto;
+  max-width: calc(100% - 2 * 16px - var(--button) - 8px);
+  padding: 0 14px 0 calc(var(--picture) + 20px);
+  background-image: url("icons/picture-back.svg");
+  background-position: 10px 50%;
+  white-space: nowrap;
+
+  &:hover {
+    background-color: #1c2632;
+  }
+}
+
+#close {
+  right: 16px;
+  background-image: url("icons/x.svg");
+
+  &:hover {
+    border-color: #e11d48;
+    background-color: #e11d48;
+    color: #fff;
+  }
+}
+
+/* On a Mac windows are closed at the left. */
+[mac] {
+  #unpip {
+    right: 16px;
+    left: auto;
+  }
+  #close {
+    right: auto;
+    left: 16px;
+  }
+}
+
+/* ---- The one round button, and ten seconds to either side */
+.middle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  pointer-events: none;
+
+  > button {
+    border-radius: 50%;
+  }
+}
+
+#playpause {
+  width: calc(var(--button) * 1.7);
+  height: calc(var(--button) * 1.7);
+  background-color: var(--look-primary);
+  background-image: url("icons/play-full.svg");
+  background-position: 57% 50%;
+  background-size: 42%;
+  color: #fff;
+
+  &:hover {
+    background-color: var(--look-primary-hover);
+  }
+  &:focus-visible {
+    outline: 3px solid #fff;
+    outline-offset: 2px;
+  }
+  .playing & {
+    background-image: url("icons/pause-full.svg");
+    background-position: center;
+    background-size: 38%;
+  }
+
+  /* When the film stands still, this one stays. The rest leaves, so that a picture or a line can be read. */
+  #controls:not(.playing) & {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  /* Large subtitles need its place. */
+  @media (height < 600px) {
+    body:has(#closed-caption:enabled):has(#subtitles-toggle:checked):has(#large:checked) #controls[resting]:not(.playing, [donthide]) & {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
+}
+
+#seekBackward,
+#seekForward {
+  width: calc(var(--button) + 8px);
+  height: calc(var(--button) + 8px);
+  background-image: url("icons/back-10.svg");
+  background-size: calc(var(--picture) + 4px);
+
+  &:hover {
+    background-color: #1c2632;
+  }
+}
+#seekForward {
+  background-image: url("icons/forward-10.svg");
+}
+
+/* ---- The bar, the same as on a film in a page (film.css) */
+#controls-bottom {
+  position: absolute;
+  inset: auto 16px 16px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  max-width: 1040px;
+  height: calc(var(--button) + 10px);
+  margin-inline: auto;
+  padding: 4px;
+  border-radius: 14px;
+  /* With only sound and the whole screen left on it, they stand at its end. */
+  justify-content: end;
+}
+
+#position,
+#length {
+  flex: none;
+  min-width: 2.4em;
+  padding-inline: 5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+
+  &:empty {
+    display: none;
+  }
+}
+#position {
+  padding-inline-start: 10px;
+}
+#length {
+  color: var(--look-ink-soft);
+}
+
+/* A video without an end is on right now. The engine then takes the line away. */
+#live {
+  display: none;
+  align-items: center;
+  gap: 7px;
+  margin-inline: 12px auto;
+
+  &::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #f43f5e;
+  }
+  #scrubber[hidden] ~ & {
+    display: flex;
+  }
+}
+
+#scrubber,
+#audio-scrubber {
+  height: 100%;
+  border-radius: 6px;
+
+  &::-moz-range-track,
+  &::-moz-range-progress {
+    height: 4px;
+    border-radius: 2px;
+  }
+  &::-moz-range-track {
+    background: rgba(255, 255, 255, 0.24);
+  }
+  &::-moz-range-progress {
+    background: currentColor;
+  }
+  &::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    border: 0;
+    border-radius: 50%;
+    background: #fff;
+  }
+}
+
+#scrubber {
+  flex: 1;
+  min-width: 0;
+  margin-inline: 4px;
+
+  &::-moz-range-progress {
+    background: var(--look-accent);
+  }
+  &::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+  }
+  &:is(:hover, :active)::-moz-range-track,
+  &:is(:hover, :active)::-moz-range-progress {
+    height: 6px;
+    border-radius: 3px;
+  }
+}
+
+#audio-scrubber {
+  flex: none;
+  width: 72px;
+  margin-inline: 2px 8px;
+}
+
+#audio {
+  background-image: url("icons/volume-2.svg");
+
+  .muted & {
+    background-image: url("icons/volume-x.svg");
+  }
+}
+
+/* Only a film that has subtitles has a button for them. */
+#closed-caption {
+  background-image: url("icons/captions.svg");
+
+  &:disabled {
+    display: none;
+  }
+  &[aria-expanded="true"] {
+    outline: 1px solid var(--look-chosen-edge);
+    outline-offset: -1px;
+    background-color: color-mix(in oklab, #3679fe 28%, transparent);
+    color: var(--look-chosen-ink);
+  }
+}
+
+#fullscreen {
+  background-image: url("icons/maximize.svg");
+
+  body:fullscreen & {
+    background-image: url("icons/minimize.svg");
+  }
+}
+
+/* ---- Subtitles: whether, and how large */
+#settings {
+  position: absolute;
+  right: max(16px, 50% - 520px);
+  bottom: calc(var(--button) + 34px);
+  box-sizing: border-box;
+  width: 236px;
+  padding: 10px;
+  border-radius: 14px;
+  cursor: default;
+
+  &.hide {
+    display: none;
+  }
+
+  > .line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px 10px 6px;
+    font-size: 1.07em;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}
+
+/* The switch of our settings. */
+#subtitles-toggle {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  background: #475569;
+  transition: background-color 140ms;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 2px auto auto 2px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    transition: translate 140ms;
+  }
+  &:checked {
+    background: var(--look-primary);
+
+    &::before {
+      translate: 20px 0;
+    }
+  }
+  &:focus-visible {
+    outline-offset: 2px;
+  }
+}
+
+.font-size-selection {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 6px;
+
+  > label {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 46px;
+    border: 1px solid var(--look-rule-strong);
+    border-radius: var(--look-radius-panel);
+    background: var(--look-control);
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--look-control-hover);
+    }
+    &:has(:checked) {
+      border-color: var(--look-chosen-edge);
+      background: color-mix(in oklab, #3679fe 28%, transparent);
+      color: var(--look-chosen-ink);
+    }
+    &:has(:focus-visible) {
+      outline: 2px solid var(--look-accent);
+    }
+    &:nth-child(1) {
+      font-size: 13px;
+    }
+    &:nth-child(2) {
+      font-size: 18px;
+    }
+    &:nth-child(3) {
+      font-size: 24px;
+    }
+  }
+  input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+
+  /* player.js writes this while there are none. */
+  &.font-size-overlay {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+}
+
+/* ---- What fits. The window can be very small, and then the film matters more. */
+@media (width < 560px) {
+  #audio-scrubber {
+    display: none;
+  }
+}
+@media (width < 420px) {
+  #unpip {
+    width: var(--button);
+    padding: 0;
+    background-position: center;
+
+    > span {
+      display: none;
+    }
+  }
+}
+@media (width < 340px) or (height < 210px) {
+  :root,
+  :root[easy] {
+    --button: 32px;
+    --picture: 18px;
+  }
+  .middle {
+    gap: 10px;
+  }
+  #position,
+  #length {
+    display: none;
+  }
+  #scrubber {
+    margin-inline-start: 10px;
+  }
+}
+@media (height < 210px) {
+  #settings {
+    bottom: 8px;
+  }
+}
+@media (height < 170px) {
+  #controls-bottom {
+    display: none;
+  }
+}
+@media (width < 230px) {
+  #audio,
+  #closed-caption {
+    display: none;
+  }
+}
+@media (width < 190px) {
+  #seekBackward,
+  #seekForward {
+    display: none;
+  }
+}
+
+/* The whole screen is looked at from further away. */
+body:fullscreen {
+  --button: 44px;
+  --picture: 24px;
+
+  font-size: 15px;
+
+  .middle {
+    gap: 28px;
+  }
+  #playpause {
+    width: 88px;
+    height: 88px;
+  }
+  #seekBackward,
+  #seekForward {
+    width: 60px;
+    height: 60px;
+    background-size: 32px;
+  }
+  #controls-bottom {
+    max-width: 1160px;
+    bottom: 24px;
+  }
+  #settings {
+    right: max(16px, 50% - 580px);
+    bottom: calc(var(--button) + 42px);
+  }
+}
+
+@media (prefers-reduced-motion) {
+  *,
+  *::before {
+    transition: none !important;
+  }
+}
+
+/* ---- Somebody chose strong colours for the whole computer. Then it is these, and a line around everything. */
+@media (prefers-contrast) {
+  :root,
+  :root[solid] {
+    --glass: Canvas;
+    --glass-edge: CanvasText;
+    --look-edge: CanvasText;
+    --look-ink: CanvasText;
+    --look-ink-soft: CanvasText;
+    --look-rule-strong: CanvasText;
+    --look-accent: SelectedItem;
+  }
+  #unpip,
+  #close,
+  #seekBackward,
+  #seekForward,
+  #controls-bottom > button,
+  .font-size-selection > label {
+    &:hover,
+    &[aria-expanded="true"],
+    &:has(:checked) {
+      border-color: CanvasText;
+      background-color: SelectedItem;
+      color: SelectedItemText;
+    }
+  }
+  #playpause,
+  #playpause:hover {
+    border: 1px solid Canvas;
+    background-color: CanvasText;
+    color: Canvas;
+  }
+  #scrubber,
+  #audio-scrubber {
+    &::-moz-range-track {
+      border: 1px solid CanvasText;
+      background: Canvas;
+    }
+    &::-moz-range-thumb {
+      background: CanvasText;
+    }
+  }
+  #subtitles-toggle {
+    border: 1px solid CanvasText;
+    background: Canvas;
+
+    &::before {
+      inset: 1px auto auto 1px;
+      background: CanvasText;
+    }
+    &:checked {
+      background: SelectedItem;
+    }
+  }
+  #live::before {
+    background: CanvasText;
+  }
+}

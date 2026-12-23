@@ -1,0 +1,91 @@
+diff --git a/toolkit/actors/PictureInPictureChild.sys.mjs b/toolkit/actors/PictureInPictureChild.sys.mjs
+index eb31b10af9..fdef803499 100644
+--- a/toolkit/actors/PictureInPictureChild.sys.mjs
++++ b/toolkit/actors/PictureInPictureChild.sys.mjs
+@@ -80,8 +80,8 @@ const TEXT_TRACK_FONT_SIZE =
+ 
+ const MOUSEMOVE_PROCESSING_DELAY_MS = 50;
+ const TOGGLE_HIDING_TIMEOUT_MS = 3000;
+-// If you change this, also change VideoControlsWidget.SEEK_TIME_SECS:
+-const SEEK_TIME_SECS = 5;
++// If you change this, also change STEP in film.js (chrome://custom/content/):
++const SEEK_TIME_SECS = 10;
+ 
+ // The ToggleChild does not want to capture events from the PiP
+ // windows themselves. This set contains all currently open PiP
+@@ -549,6 +549,20 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+       return;
+     }
+ 
++    // While a video is away, film.js shows a button that brings it back. The
++    // page hears nothing of the press.
++    if (/^(click|(mouse|pointer)(down|up))$/.test(event.type)) {
++      let button = event.originalTarget;
++      let video =
++        button.matches?.(".pip-wrapper") && button.containingShadowRoot?.host;
++      if (video?.isCloningElementVisually) {
++        event.stopImmediatePropagation();
++        if (event.type == "click") {
++          this.startPictureInPicture(event, video);
++        }
++        return;
++      }
++    }
+     switch (event.type) {
+       case "touchstart": {
+         // Even if this is a touch event, there may be subsequent click events.
+@@ -1139,7 +1153,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+       "MozTogglePictureInPicture",
+       {
+         bubbles: true,
+-        detail: { reason: "Toggle" },
++        detail: { reason: video.isCloningElementVisually ? "Unpip" : "Toggle" },
+       }
+     );
+     this.contentWindow.windowUtils.dispatchEventToChromeOnly(video, pipEvent);
+@@ -1283,7 +1297,8 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+       // Check for hovering over the video controls or so too, not only
+       // directly over the video.
+       for (let el = element; el; el = el.containingShadowRoot?.host) {
+-        if (state.weakVisibleVideos.has(el) && !el.isCloningElementVisually) {
++        // One that is away counts too: it has the button that brings it back.
++        if (state.weakVisibleVideos.has(el)) {
+           lazy.logConsole.debug("Found supported element");
+           this.onMouseOverVideo(el, event);
+           return;
+@@ -1531,7 +1546,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+     state.weakOverVideo = null;
+ 
+     if (!this.toggleTesting) {
+-      state.hideToggleDeferredTask.disarm();
++      state.hideToggleDeferredTask?.disarm();
+       state.mousemoveDeferredTask.disarm();
+     }
+ 
+@@ -1591,7 +1606,7 @@ export class PictureInPictureToggleChild extends JSWindowActorChild {
+    */
+   checkContextMenu(event) {
+     let video = this.getWeakOverVideo();
+-    if (!video) {
++    if (!video || video.isCloningElementVisually) {
+       return;
+     }
+ 
+@@ -1806,15 +1821,12 @@ export class PictureInPictureChild extends JSWindowActorChild {
+       isScrubberShowing,
+     } = data;
+     let textTracks = this.document.getElementById("texttracks");
+-    const originatingWindow = this.getWeakVideo().documentGlobal;
+-    const isReducedMotionEnabled = originatingWindow.matchMedia(
+-      "(prefers-reduced-motion: reduce)"
+-    ).matches;
+     const textTracksFontScale = this.document
+       .querySelector(":root")
+       .style.getPropertyValue("--font-scale");
+ 
+-    if (isFullscreen || isReducedMotionEnabled) {
++    // Whoever wants less motion: film-subtitles.css then keeps them in one place.
++    if (isFullscreen) {
+       textTracks.removeAttribute("overlap-video-controls");
+       return;
+     }

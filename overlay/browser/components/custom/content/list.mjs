@@ -1,0 +1,98 @@
+/* Lists that open with the right button of the mouse. They are the engine's own kind of list, because only
+ * those may reach past the edge of the window. On top stands what was pressed, then the few things that
+ * people do with it as large buttons, and the rest as lines. */
+
+import { make, pictureLine } from './make.mjs'
+
+const GLOBE = import.meta.resolve('./icons/globe.svg')
+
+/** The line of Firefox with this id, if it can be used now. Of several ids the first one that can. */
+export const lineOf = ids =>
+  [ids]
+    .flat()
+    .map(id => document.getElementById(id))
+    .find(line => line && !line.hidden && !line.parentNode.hidden)
+
+export const xul = (tag, className = '') => Object.assign(document.createXULElement(tag), { className })
+
+/** `image` is for a page, which has a picture of its own. */
+export function entry(className, { icon, image, words, press, checked, disabled, keys }) {
+  const item = xul('menuitem', `menuitem-iconic ${className}`)
+  item.setAttribute('label', words)
+  pictureLine(item, icon)
+  if (image) {
+    item.style.setProperty('--menuitem-icon', `url("${CSS.escape(image)}")`)
+    item.dataset.tone = 'page'
+  }
+  if (keys) item.setAttribute('acceltext', keys)
+  if (disabled) item.setAttribute('disabled', 'true')
+  item.toggleAttribute('lit', Boolean(checked))
+  item.addEventListener('command', event => {
+    event.stopPropagation()
+    press()
+  })
+  return item
+}
+
+/** Another list behind one line. */
+export function deeper(className, { icon, words }, list = xul('menupopup')) {
+  const line = xul('menu', `menu-iconic ${className}`)
+  line.setAttribute('label', words)
+  pictureLine(line, icon)
+  line.append(list)
+  return line
+}
+
+/** Turns { from, can, … } into an entry, or into nothing when it makes no sense here. `from` names the line of
+ * Firefox that does the work. That one is pressed, and does not appear a second time. */
+function build(className, options) {
+  if (!options) return null
+  const { from, can, press } = options
+  const line = from ? lineOf(from) : null
+  if (from ? !line : can && !can()) return null
+  line?.setAttribute('taken', '')
+  return entry(className, {
+    ...options,
+    disabled: options.disabled ?? line?.hasAttribute('disabled'),
+    checked: options.checked ?? line?.hasAttribute('checked'),
+    press: () => (press ? press(line) : line.doCommand()),
+  })
+}
+
+/** One thing that was pressed: what it is, large buttons, and lines. */
+export function part({ id, head, tiles = [], lines = [] }) {
+  const group = xul('menugroup', 'click-part')
+  group.dataset.part = id
+  const row = xul('menugroup', 'click-tiles')
+  row.append(...tiles.map(options => build('click-tile', options)).filter(Boolean))
+  const rest = lines.map(options => build('click-line', options)).filter(Boolean)
+  if (!row.children.length && !rest.length) return null
+  if (head) group.append(head)
+  if (row.children.length) group.append(row)
+  group.append(...rest)
+  return group
+}
+
+export function head({ image, picture, title, note, quote }) {
+  return make(
+    'div',
+    { className: quote ? 'click-head click-quote' : 'click-head' },
+    image ? make('img', { src: image, alt: '', width: 20, height: 20, on: { error: event => (event.target.src = GLOBE) } }) : null,
+    picture ?? null,
+    make('span', {}, make('strong', {}, title), note ? make('small', {}, note) : null),
+  )
+}
+
+/** Opens a list of ours where the mouse is, or under the button that was pressed, in place of whatever Firefox
+ * has there. `more(list)` may still add to it before it is seen. */
+export function openList(event, parts, more = () => {}) {
+  event.preventDefault()
+  event.stopPropagation()
+  const list = xul('menupopup', 'click-list')
+  list.append(...parts.filter(Boolean))
+  more(list)
+  list.addEventListener('popuphidden', ({ target }) => target === list && list.remove())
+  document.getElementById('mainPopupSet').append(list)
+  if (event.type === 'click') list.openPopup(event.currentTarget, 'after_end', 0, 4, true, false, event)
+  else list.openPopupAtScreen(event.screenX, event.screenY, true, event)
+}

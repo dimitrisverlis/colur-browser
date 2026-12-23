@@ -1,0 +1,477 @@
+/* What opens at a field of a web page: suggestions, the list of a drop-down, the calendar and the clock, colours,
+ * and what is wrong with a field. All of them are lists and panels like the others (list.css). */
+
+/* ---- All of them stand a little away from their field, above it or under it. When somebody has made the page larger,
+ * --larger says how much (at-field.mjs). */
+:is(#PopupAutoComplete, #ContentSelectDropdownPopup, #DateTimePickerPanel, #ColorPickerPanel, #invalid-form-popup) {
+  margin-block: calc(4px - var(--panel-box-shadow-margin));
+}
+
+/* ---- The calendar, the clock and the colours are pages of their own (picker-panels.mjs). */
+:is(#DateTimePickerPanel, #ColorPickerPanel) {
+  --panel-padding: 0;
+
+  color-scheme: env(-moz-content-preferred-color-scheme);
+
+  &[beside] {
+    margin: calc(-1 * var(--panel-box-shadow-margin)) calc(4px - var(--panel-box-shadow-margin));
+  }
+}
+
+/* ---- Suggestions under a field: as wide as the field, or as wide as what stands in them */
+#PopupAutoComplete {
+  --panel-padding: 0;
+
+  &::part(content) {
+    min-width: min(max(var(--field-width, 0px), 200px * var(--larger, 1)), var(--field-room, 100%));
+    max-width: min(max(520px * var(--larger, 1), var(--field-width, 0px)), var(--field-room, 100%));
+  }
+
+  > richlistbox {
+    zoom: var(--larger, 1);
+    flex: 1;
+    min-width: 0;
+    max-height: 338px;
+    margin: 0;
+    padding: 6px;
+    overflow: hidden auto;
+    scrollbar-width: thin;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 400 14.5px/1.35 var(--look-font);
+  }
+
+  /* The part of Firefox that fills in addresses makes these pale. */
+  > richlistbox > .field-row[disabled] {
+    opacity: 1;
+  }
+
+  /* Few people have so many passwords for one page. The way to all of them should be seen at once. */
+  > richlistbox:has(> [data-group="more"]) {
+    max-height: 480px;
+  }
+
+  hr {
+    flex: none;
+    margin: 6px 8px;
+    border: 0;
+    border-top: 1px solid var(--look-rule);
+  }
+}
+
+.field-heading {
+  flex: none;
+  padding: 5px 10px 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--look-ink-soft);
+}
+
+.field-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: var(--look-radius-control);
+  background: none;
+  color: inherit;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:has(> :is(.icon-tile, .field-card, .glass-icon:first-child)) {
+    min-height: 44px;
+    padding-inline-start: 8px;
+  }
+
+  &:has(code) {
+    align-items: start;
+    padding-block: 8px;
+  }
+
+  &[selected]:not([disabled]) {
+    background: var(--look-chosen);
+    color: inherit;
+  }
+
+  small {
+    font-size: 12.5px;
+    color: var(--look-ink-soft);
+  }
+
+  /* Only names make the list wider than its field. */
+  .field-words > small,
+  &[note] .field-title {
+    contain: inline-size;
+  }
+
+  code {
+    font: 500 15px/1.4 Consolas, monospace;
+    letter-spacing: 0.02em;
+    color: var(--look-chosen-ink);
+  }
+
+  > .glass-icon {
+    color: var(--look-ink-soft);
+
+    /* As wide as the tiles of the lines above. */
+    &:first-child {
+      width: 28px;
+      height: 18px;
+    }
+  }
+
+  > .icon-tile > img {
+    object-fit: contain;
+  }
+
+  /* The cross is there for the line one is on. Fingers do not point before they press. */
+  > .glass-control {
+    width: 28px;
+    height: 28px;
+    margin: -4px -4px -4px 0;
+    visibility: hidden;
+
+    @media (hover: none) {
+      visibility: visible;
+    }
+  }
+
+  &[selected] > .glass-control {
+    visibility: visible;
+  }
+
+  &[note] {
+    margin-bottom: 4px;
+    padding: 9px 10px 9px 6px;
+    border: 1px solid color-mix(in oklab, #e11d48 45%, transparent);
+    background: color-mix(in oklab, #e11d48 10%, transparent);
+    color: light-dark(#be123c, #fda4af);
+
+    > .glass-icon {
+      color: inherit;
+    }
+  }
+}
+
+.field-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* A long name is read to its end, on a second line. */
+.field-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+
+  > b {
+    font-weight: 700;
+  }
+
+  .field-row[note] & {
+    -webkit-line-clamp: none;
+  }
+}
+
+/* In the window with all of them an address is read to its end. */
+#addresses :is(.glass-title, .glass-note) {
+  white-space: normal;
+}
+
+/* The signs of the card companies are made for white. */
+.field-card {
+  flex: none;
+  box-sizing: border-box;
+  width: 36px;
+  height: 26px;
+  padding: 3px 4px;
+  border: 1px solid var(--look-rule);
+  border-radius: 4px;
+  object-fit: contain;
+  background: #fff;
+}
+
+:root[easy] #PopupAutoComplete {
+  &::part(content) {
+    min-width: min(max(var(--field-width, 0px), 260px * var(--larger, 1)), var(--field-room, 100%));
+    max-width: min(max(640px * var(--larger, 1), var(--field-width, 0px)), var(--field-room, 100%));
+  }
+
+  > richlistbox {
+    max-height: 400px;
+    font-size: 17px;
+  }
+
+  .field-heading,
+  small {
+    font-size: 14.5px;
+  }
+
+  .field-row {
+    min-height: 46px;
+  }
+
+  code {
+    font-size: 18px;
+  }
+}
+
+/* ---- The list of a drop-down. The colours that a page gave it stay, because the page counts on them. */
+#ContentSelectDropdownPopup {
+  --panel-padding: 6px;
+
+  /* The letters are ours too. Only an entry with letters of its own keeps them: there are lists of fonts. */
+  font-family: var(--look-font) !important;
+
+  &::part(content) {
+    min-width: min(var(--field-width, 0px), var(--field-room, 100%));
+  }
+
+  /* Half of the next one shows that there are more. */
+  &::part(arrowscrollbox-scrollbox) {
+    max-height: calc(450px * var(--larger, 1));
+  }
+
+  > :is(menuitem, menucaption) {
+    box-sizing: border-box;
+    min-height: 36px;
+    padding: 5px 10px 5px 12px;
+
+    > .menu-text {
+      padding: 0;
+    }
+  }
+
+  > menuitem {
+    &[indented] {
+      padding-inline-start: 24px;
+
+      > .menu-text {
+        padding-inline-start: 0;
+      }
+    }
+
+    &[selected] {
+      font-weight: 600;
+      color: var(--look-chosen-ink);
+    }
+
+    /* Room for the check on every line, so that no name is cut because it was chosen. */
+    &::after {
+      content: "";
+      flex: none;
+      width: calc(18px * var(--larger, 1));
+      height: calc(18px * var(--larger, 1));
+      margin-inline: auto 0;
+      background: currentColor;
+      mask: url("icons/check.svg") center / contain no-repeat;
+      visibility: hidden;
+    }
+
+    > .menu-text {
+      margin-inline-end: 14px;
+    }
+
+    &[selected]::after {
+      visibility: visible;
+    }
+
+    &[long] {
+      max-width: calc(620px * var(--larger, 1));
+
+      > .menu-text {
+        flex: 1;
+        min-width: 0;
+        white-space: normal;
+      }
+    }
+  }
+
+  > menucaption {
+    min-height: 0;
+    padding: 10px 12px 5px;
+    /* Firefox writes the page's letters on each kind of line. A title of a group is quiet in any case. */
+    font-size: calc(12.5px * var(--larger, 1)) !important;
+    font-weight: 600 !important;
+    font-style: normal !important;
+    color: var(--look-ink-soft);
+
+    &:first-child {
+      padding-top: 5px;
+    }
+  }
+
+  > menuseparator {
+    padding: 6px 8px;
+  }
+
+  &:not([customoptionstyling="true"]) > menuitem[disabled] {
+    background: none;
+    color: color-mix(in srgb, var(--look-ink) 42%, transparent);
+  }
+
+  /* The page's colours: what is chosen and where one is are told apart with them, too. */
+  &[customoptionstyling="true"] {
+    > menuitem[selected],
+    > menucaption {
+      color: inherit;
+    }
+
+    > menucaption {
+      opacity: 0.75;
+    }
+
+    > menuitem[_moz-menuactive]:not([disabled]) {
+      background-color: color-mix(in srgb, currentColor 18%, transparent);
+      color: inherit;
+    }
+
+    > menuitem[disabled] {
+      opacity: 0.5;
+    }
+  }
+
+  /* ---- What was typed, above a long list */
+  &::part(find),
+  &::part(find-nothing) {
+    zoom: var(--larger, 1);
+  }
+
+  &::part(find) {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    margin-bottom: 6px;
+    padding: 0 12px;
+    border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+    border-radius: var(--look-radius-control);
+    background: color-mix(in srgb, currentColor 6%, transparent);
+    font-size: 14.5px;
+  }
+
+  &::part(find-icon) {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    mask: url("icons/search.svg") center / contain no-repeat;
+    opacity: 0.7;
+  }
+
+  &::part(find-words) {
+    flex: 1;
+    overflow: hidden;
+    white-space: pre;
+    opacity: 0.7;
+  }
+
+  &::part(find-typed) {
+    font-weight: 600;
+    opacity: 1;
+  }
+
+  /* Letters go here from the beginning, nobody has to press it first. */
+  &::part(find-words)::before,
+  &::part(find-typed)::after {
+    content: "";
+    display: inline-block;
+    width: 1.5px;
+    height: 1.2em;
+    margin-inline: 0 2px;
+    vertical-align: -0.2em;
+    background: currentColor;
+    animation: caret 1.1s steps(1) infinite;
+  }
+
+  &::part(find-typed)::before {
+    content: none;
+  }
+
+  &::part(find-nothing) {
+    position: absolute;
+    inset: 58px 18px auto;
+    font-size: 14.5px;
+    opacity: 0.7;
+  }
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion) {
+  #ContentSelectDropdownPopup::part(find-words)::before,
+  #ContentSelectDropdownPopup::part(find-typed)::after {
+    animation: none;
+  }
+}
+
+:root[easy] #ContentSelectDropdownPopup {
+  > menuitem {
+    min-height: 44px;
+  }
+
+  > menucaption {
+    font-size: calc(14.5px * var(--larger, 1)) !important;
+  }
+
+  &::part(arrowscrollbox-scrollbox) {
+    max-height: calc(530px * var(--larger, 1));
+  }
+
+  &::part(find) {
+    height: 44px;
+    font-size: 17px;
+  }
+}
+
+/* ---- What is missing or wrong at a field */
+#invalid-form-popup {
+  --panel-padding: 11px 14px 11px 12px;
+  --panel-width: max-content;
+
+  max-width: calc(380px * var(--larger, 1));
+
+  > description {
+    zoom: var(--larger, 1);
+    display: flex;
+    align-items: start;
+    gap: 10px;
+    margin: 0;
+    font: 500 14.5px/1.4 var(--look-font);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    unicode-bidi: plaintext;
+
+    &::before {
+      content: "";
+      flex: none;
+      width: 20px;
+      height: 20px;
+      background: var(--tone-amber);
+      mask: url("icons/circle-alert.svg") center / contain no-repeat;
+    }
+  }
+}
+
+:root[easy] #invalid-form-popup {
+  max-width: calc(440px * var(--larger, 1));
+
+  > description {
+    font-size: 17px;
+  }
+}

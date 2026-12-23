@@ -1,0 +1,67 @@
+# Colur (working name)
+
+A web browser built from Firefox ESR. Windows first, Mac and Linux later. The approved plan is `docs/plan.md`, what people see and why is in `docs/design.md`.
+
+## Rules
+
+- **No code, icons, texts or music from TWBP or the old Colur.** TWBP is GPL v3. Reuse ideas only.
+- **Firefox's source lives in `engine/` and is never committed.** Change it only through `patches/` (small edits) and `overlay/` (our own files), so a new Firefox version can be dropped in.
+- **`docs/STATUS.md` lists only what was run and seen working.** No percentages, no "should work".
+- **Nothing is uploaded, published or deployed without the owner's explicit yes.**
+- The product name comes from `brand.json` only. Folder names, preferences and IDs stay neutral, so the product can be renamed.
+- No Windows-only code outside packaging and window glass.
+- Every visible text exists in Greek and English. Greek uses the polite plural and plain words.
+- **The look is Workflow Repair's, and flat.** A surface is told apart by its fill and one thin line, never by a shadow, a shine or a coloured glow. The window in use has a blue line all around it. Whatever is chosen gets a blue wash, a blue line and blue letters. The values are in `tokens.css` in `overlay/browser/components/custom/content/`.
+- Toolbar buttons are pictures only. Their names beside them are an option (`custom.toolbar.names`), on in Easy mode.
+- **Nothing of Firefox's own interface may be seen, not even for a moment while a window opens.** `docs/design.md` says what that means.
+- Crash reports never contain web addresses, page text, passwords or the memory file unless the person agrees for that one crash.
+- Bug reports never record what the person was doing.
+
+## Where things are
+
+| Place | What |
+|---|---|
+| `engine/` | Firefox's source at the commit in `engine.lock`, with our changes in it. Not in git |
+| `overlay/` | Our own files, in the layout of the source. Nearly all of the interface is in `browser/components/custom/content/`: `main.mjs` puts the window together, `main.css` lists the styles, `tokens.css` has the colours and lines, `texts.mjs` the words |
+| `patches/` | Our small changes to Firefox's files. Words such as `{{name}}` come from `brand.json`, also in `overlay/` |
+| `obj-quick/`, `obj-release/` | The two builds. Quick: Mozilla's compiled program with our interface, ready in half a minute. Release: compiled here, what people get |
+| `tests/` | Tests that use the real browser like a person |
+
+## Working on it
+
+```
+node scripts/fetch-engine.mjs             fetches Firefox's source, only in a new copy of this project
+node scripts/apply.mjs                    puts overlay/ and patches/ into engine/
+node scripts/build.mjs quick              builds the quick version
+node scripts/build.mjs release            builds everything (an hour the first time)
+node scripts/build.mjs release screens    only what is not compiled (a minute)
+node scripts/package.mjs                  packs the release build: program folder, zip, installer
+node scripts/patch.mjs <name> <file> …    saves what was changed by hand in engine/ as patches/<name>.patch
+BUILD=quick node --test tests/<name>.test.mjs
+PROGRAM=<path>/colur.exe BUILD=release node --test tests/<name>.test.mjs    the packed program, as people get it
+```
+
+- The files of both builds are links into `engine/`. A changed style or script works after `apply`; a **new** file needs a build.
+- Never run `apply` while something builds or packs. A program from `obj-release/dist/bin` that is still open makes linking fail.
+- `patches/` with `{{words}}` in them are changed by hand; `patch.mjs` refuses them. Name all files of a patch again when you save it.
+- Test windows open on a Windows desktop that nobody sees (`tests/lib/hidden.ps1`), never on the owner's screen. The clipboard is shared with it, so a test that copies something runs with `visible: false`.
+- The quick build has no Greek inside. Tests use English; pictures in Greek need a language pack.
+
+## Things that are not obvious
+
+- **Styles.** Firefox's own rules for the window lie in a layer (`main.css`), so every rule of ours is stronger. Its shared values for pages and buttons get ours through `engine.css`. `leftovers.css` holds what a few panels of Firefox still need and only gets shorter.
+- **The window shows itself after `load`.** Whatever is asked for before that must be local and quick, and pictures of pages (`page-icon:`) must wait until afterwards.
+- **Our modules** run in the window with all rights. `*.sys.mjs` run once for the whole program. `home-page.mjs` and other pages of ours run without rights and hear from the window what they need.
+- **A page of Firefox** is replaced by one of ours with `% override` in `jar.mn`, or its address leads to a window (`lead.mjs`).
+- **A page that cannot be shown** gets `error-page.mjs`. A new name of the engine for a failure needs a line in `error-cases.mjs`, and a new case its words in `error-words.mjs`; `tests/errors.test.mjs` says which are missing.
+- **Printing and the questions about files and links** are pages of ours (`print-window.html`, `ask-program.html`, `ask-file.xhtml`) on which Firefox's scripts still work. They find every part by its id or name, so those stay, and what nobody should see is hidden and not removed.
+- **What opens at a field of a page** starts in `fields.mjs`. Firefox finds, fills in and talks to the page; its two lists get lines of ours (`suggestions.mjs`, `drop-down.mjs`). The calendar, the clock and the colours are pages of ours (`calendar.html`, `colours.html`) in panels whose size and place come from `picker-panels.mjs`. `FieldsChild` asks the page about its fields.
+- **The reader for PDF files** is PDF.js with its own elements in our order. `viewer.html` loads `pdf.css` and, before PDF.js itself, `pdf-words.js` and `pdf-page.js` as plain scripts, because a module of ours is refused there. A new version of PDF.js can bring new sentences and other elements: `tests/pdf.test.mjs` shows whether it still fits.
+- **The reading view** (`reading*.sys.mjs`) takes the place of Firefox's `AboutReader`; Firefox still finds the article.
+- **What the engine wants to say** comes as cards (`notes.mjs`), short messages (`toast.mjs`), questions (`questions.mjs`) or windows over the page (`messages.mjs`). A new kind needs words of ours in `notes.mjs`.
+- **Glass** inside the window only sees the page while a common parent is drawn as one picture (`windows.css`, the rule with `opacity: 0.999`). Lists and panels are windows of Windows, which blurs them itself (`list.css`).
+- Firefox's tabs, address field and side bar still work underneath. Some of its code reads the styles of its elements; comments in the style files say where.
+
+## Engine version
+
+`engine.lock` holds the exact Firefox release. Mozilla ships security updates about every two weeks; see `docs/firefox-updates.md`.

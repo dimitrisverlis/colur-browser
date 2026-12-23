@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- Shown at about:sessionrestore and about:welcomeback, so every address in here has to be a whole one. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src chrome:; style-src chrome:; font-src chrome:; img-src chrome: data: cached-favicon: moz-remote-image:" />
+    <title></title>
+    <link rel="icon" href="chrome://custom/content/icons/history.svg" />
+    <link rel="stylesheet" href="chrome://custom/content/recovery.css" />
+    <link rel="stylesheet" href="chrome://custom/content/restore.css" />
+    <script type="module" blocking="render" src="chrome://custom/content/restore-page.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1></h1>
+        <p></p>
+      </header>
+      <div id="below"></div>
+    </main>
+    <!-- The engine puts the last session in here, and takes it from here again if the browser closes once more. -->
+    <input type="text" id="sessionData" hidden />
+  </body>
+</html>

@@ -1,0 +1,242 @@
+/* Pages as windows. The page keeps its own box inside the browser, only smaller and somewhere else, with
+ * a title bar and edges to pull like every other window. */
+
+#tabbrowser-tabpanels {
+  /* A window that fills one side leaves the rest to the page behind it. */
+  > .browserSidebarContainer:not(.page-window) {
+    inset: 0 var(--room-right, 0) 0 var(--room-left, 0);
+
+    #tabbrowser-tabbox[shared] & {
+      padding-block-start: var(--page-bar-height);
+    }
+  }
+
+  /* The page behind the windows stays in sight while one of them is in use. */
+  > .page-window:not([away]),
+  &:has(> .page-window.deck-selected) > .page-behind {
+    -moz-subtree-hidden-only-visually: 0;
+    visibility: inherit;
+  }
+
+  /* While a video fills the whole screen, no other page lies over it. */
+  :root[inDOMFullscreen] & > .page-window:not(.deck-selected) {
+    -moz-subtree-hidden-only-visually: 1;
+  }
+}
+
+#tabbrowser-tabbox {
+  --page-bar-height: 42px;
+}
+
+/* A white page over a white page: only a line that nothing shows through tells them apart. */
+.page-window {
+  padding-block-start: var(--page-bar-height);
+  border-color: light-dark(#a9b4c4, #3d4b5c);
+
+  > .browserContainer {
+    border-radius: 0 0 calc(var(--look-radius-window) - 1px) calc(var(--look-radius-window) - 1px);
+    overflow: clip;
+    outline: none;
+    box-shadow: none;
+  }
+
+  &[zone] > .browserContainer {
+    border-radius: 0;
+  }
+
+  /* One line between two halves, so that both pages begin at the same height. */
+  &[zone="left"] {
+    border-width: 0 1px 0 0;
+  }
+  &[zone="right"] {
+    border-width: 0 0 0 1px;
+  }
+
+  /* The page wants its own edge, where its scroll bar is. */
+  .glass-edge {
+    &[data-edges="e"],
+    &[data-edges="se"],
+    &[data-edges="ne"] {
+      right: -8px;
+    }
+    &[data-edges="s"],
+    &[data-edges="se"],
+    &[data-edges="sw"] {
+      bottom: -8px;
+    }
+  }
+
+  /* A video that fills the whole screen has no window around it. */
+  :root[inDOMFullscreen] &.deck-selected {
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    z-index: 2147483647 !important;
+    padding: 0;
+    border: 0;
+    outline: none;
+
+    > .browserContainer {
+      border-radius: 0;
+    }
+
+    > .page-window-parts {
+      display: none;
+    }
+  }
+}
+
+.page-window-parts {
+  display: contents;
+}
+
+/* What is left of the space next to a window that fills one side. */
+#rest {
+  position: absolute;
+  inset: 0 var(--room-right, 0) 0 var(--room-left, 0);
+
+  #tabbrowser-tabbox:not([shared]) & {
+    display: none;
+  }
+
+  &[active]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid light-dark(#0057f5, #4c74be);
+  }
+
+  .glass-bar {
+    pointer-events: auto;
+    border-radius: 0;
+  }
+
+  &[active] h2 {
+    color: var(--look-ink);
+  }
+}
+
+:is(.page-window-parts, #rest) > .glass-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--page-bar-height);
+  padding-inline: 14px 6px;
+  background: var(--glass-page-bar);
+  backdrop-filter: var(--glass-blur);
+  font: 400 14px/1.4 var(--look-font);
+  color: var(--look-ink);
+
+  img {
+    flex: none;
+    -moz-context-properties: fill;
+    fill: var(--look-ink-soft);
+  }
+
+  h2 {
+    margin-inline-start: 10px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+}
+
+/* ---- The button on every entry of the list */
+.tab-window {
+  appearance: none;
+  flex: none;
+  display: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--look-ink-soft);
+  cursor: pointer;
+
+  .glass-icon {
+    width: 15px;
+    height: 15px;
+  }
+
+  &:hover {
+    background: var(--look-control-hover);
+    color: var(--look-ink);
+  }
+
+  :root:not([narrow]) #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab:hover & {
+    display: grid;
+  }
+}
+
+/* ---- Four small drawings to choose from */
+#shapes {
+  width: min(420px, 100vw - 20px);
+
+  h2 {
+    margin: 2px 4px 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+}
+
+.shape-choices {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.own .shape-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 12px 6px 10px;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--look-control);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &[aria-checked="true"] {
+    border-color: var(--look-chosen-edge);
+    background: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+}
+
+.shape-drawing {
+  position: relative;
+  width: 58px;
+  height: 38px;
+  border: 1.5px solid var(--look-ink-soft);
+  border-radius: 4px;
+  overflow: clip;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--look-accent);
+  }
+
+  &[data-shape="window"]::before {
+    inset: 7px 6px 9px 22px;
+    border-radius: 2px;
+  }
+
+  &[data-shape="left"]::before {
+    inset-inline-end: 50%;
+  }
+
+  &[data-shape="right"]::before {
+    inset-inline-start: 50%;
+  }
+}

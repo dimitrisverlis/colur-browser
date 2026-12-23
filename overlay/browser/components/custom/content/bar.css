@@ -1,0 +1,541 @@
+/* The bar above the page: back, forward and reload, which page this is, what there is to do with it, and
+ * the buttons of extensions. It is the same whether the open pages stand at the side or above it. */
+
+:root {
+  --look-bar-height: 48px;
+
+  &[easy] {
+    --look-bar-height: 60px;
+  }
+}
+
+#navigator-toolbox {
+  appearance: none;
+  flex: none;
+  position: relative;
+  z-index: 4;
+
+  /* On the whole screen the bars slide away, and come back when the mouse touches the upper edge. */
+  &[fullscreenShouldAnimate] {
+    transition: margin-top 400ms ease-out;
+  }
+}
+
+.browser-toolbar {
+  appearance: none;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+
+/* The window can be held anywhere on its bars, except on what can be pressed. */
+#nav-bar,
+#urlbar-container,
+#page-bar {
+  -moz-window-dragging: drag;
+}
+
+/* What it shows depends on how wide the bar itself is. The menu at the side takes some of the window. */
+#nav-bar {
+  container: bar / inline-size;
+  flex: none;
+  position: relative;
+  align-items: center;
+  box-sizing: border-box;
+  height: var(--look-bar-height);
+  padding-inline-start: 8px;
+  border-bottom: 1px solid var(--look-rule);
+  background: var(--look-bar);
+
+  /* While a page is pulled along the strip above, nothing here may catch it. */
+  #navigator-toolbox[movingtab] > & {
+    pointer-events: none;
+  }
+}
+
+#nav-bar-customization-target {
+  align-items: center;
+  min-width: 0;
+}
+
+/* Firefox keeps a place on the bar for many more buttons than these. */
+#nav-bar-customization-target > :not(#back-button, #forward-button, #stop-reload-button, #urlbar-container, #unified-extensions-button, #reset-pbm-toolbar-button, .unified-extensions-item),
+#nav-bar > :not(#nav-bar-customization-target, .titlebar-buttonbox-container, #page-line, #document-pip-return-to-opener-button, toolbartabstop) {
+  display: none;
+}
+
+/* A page can open a small window that stays above everything. From there this leads back to the page. */
+#document-pip-return-to-opener-button {
+  list-style-image: url("icons/corner-up-left.svg");
+
+  @media not (display-mode: picture-in-picture) {
+    display: none;
+  }
+
+  :root[disallowReturnToOpener] & {
+    display: none;
+  }
+}
+
+/* The keyboard goes from group to group along these. */
+toolbar[keyNav]:not([collapsed]) toolbartabstop {
+  -moz-user-focus: normal;
+}
+
+/* ---- Buttons. Pictures only: how the browser starts. Their names are there for the mouse and for
+ * screen readers. */
+.toolbarbutton-1 {
+  appearance: none;
+  position: relative;
+  flex: none;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 36px;
+  height: 36px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--look-radius-control);
+  font-weight: 500;
+  color: var(--look-ink-soft);
+  transition: background-color 120ms, color 120ms;
+
+  > .toolbarbutton-icon,
+  > .toolbarbutton-badge-stack > .toolbarbutton-icon {
+    width: 18px;
+    height: 18px;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+
+  &:not([disabled]):hover {
+    background-color: var(--look-control-hover);
+    color: var(--look-ink);
+  }
+
+  &[disabled] {
+    color: color-mix(in srgb, var(--look-ink) 34%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: -2px;
+  }
+
+  &:is([open], [checked], [aria-pressed="true"], [aria-expanded="true"]) {
+    outline: 1px solid var(--look-chosen-edge);
+    outline-offset: -1px;
+    background-color: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+}
+
+.toolbarbutton-animatable-box {
+  display: none;
+}
+
+#nav-bar .toolbarbutton-1,
+#nav-bar .unified-extensions-item {
+  margin-inline: 2px;
+}
+
+#nav-bar .unified-extensions-item .toolbarbutton-1 {
+  margin-inline: 0;
+}
+
+/* One place for both: a page that loads can be stopped, all others can be loaded again. */
+#reload-button:not([displaystop]) + #stop-button,
+#reload-button[displaystop] {
+  display: none;
+}
+
+#back-button {
+  list-style-image: url("icons/arrow-left.svg");
+}
+#forward-button {
+  list-style-image: url("icons/arrow-right.svg");
+}
+#reload-button {
+  list-style-image: url("icons/rotate-cw.svg");
+}
+#stop-button {
+  list-style-image: url("icons/x.svg");
+}
+#unified-extensions-button {
+  list-style-image: url("icons/puzzle.svg");
+}
+#reset-pbm-toolbar-button {
+  list-style-image: url("icons/trash-2.svg");
+}
+
+/* An extension on the bar has its own picture, sometimes with a number on it. */
+.unified-extensions-item-action-button.toolbarbutton-1 {
+  list-style-image: var(--webextension-toolbar-image, inherit);
+
+  @media (prefers-color-scheme: dark) {
+    list-style-image: var(--webextension-toolbar-image-dark, inherit);
+  }
+
+  > .unified-extensions-item-contents {
+    display: none;
+  }
+}
+
+.unified-extensions-item:not([cui-areatype="panel"], [overflowedItem="true"]) > .unified-extensions-item-row-wrapper > .unified-extensions-item-menu-button,
+.unified-extensions-item:not([cui-areatype="panel"], [overflowedItem="true"]) > unified-extensions-item-messagebar-wrapper {
+  display: none;
+}
+
+.unified-extensions-item[attention] .unified-extensions-item-action-button.toolbarbutton-1::after,
+#unified-extensions-button:is([attention], [waiting])::after {
+  content: "";
+  position: absolute;
+  inset: auto 50% 3px auto;
+  translate: 50% 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--look-accent);
+}
+
+.toolbarbutton-badge-stack {
+  display: grid;
+  place-items: center;
+}
+
+.toolbarbutton-badge {
+  min-width: 14px;
+  max-width: 26px;
+  margin: -9px -11px 0 0 !important;
+  padding: 1px 3px;
+  border-radius: 5px;
+  box-shadow: none;
+  background-color: var(--look-primary);
+  font: 600 10px/1.2 var(--look-font);
+  color: #fff;
+}
+
+/* With their names beside them: for whoever wants it, and for easy mode. The page's own name matters more, so where
+ * there is little room these words go: first those of what people seldom look for (further down), then «forward» and
+ * «reload», and «back» last of all. */
+:root[names] :is(#back-button, #forward-button, #reload-button, #stop-button, #unified-extensions-button) {
+  padding-inline: 10px 12px;
+  color: var(--look-ink);
+
+  > .toolbarbutton-text {
+    display: block;
+    white-space: nowrap;
+  }
+}
+
+@container bar (width <= 1000px) {
+  :root[names] :is(#forward-button, #reload-button, #stop-button) {
+    padding: 0;
+
+    > .toolbarbutton-text {
+      display: none;
+    }
+  }
+}
+
+@container bar (width <= 800px) {
+  :root[names] #back-button {
+    padding: 0;
+
+    > .toolbarbutton-text {
+      display: none;
+    }
+  }
+
+  /* In easy mode everything is larger. The extensions are in the settings too. */
+  :root[easy] #unified-extensions-button {
+    display: none;
+  }
+}
+
+/* ---- Which page this is */
+#urlbar-container {
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  margin: 0 6px;
+  padding: 0;
+}
+
+#page-bar {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+
+  .glass-control {
+    width: 36px;
+    height: 36px;
+    -moz-window-dragging: no-drag;
+
+    .glass-icon {
+      width: 18px;
+      height: 18px;
+    }
+
+    &[hidden] {
+      display: none;
+    }
+  }
+}
+
+.page-word {
+  display: none;
+}
+
+/* A small window of a page stays as it is, and in easy mode the name of the page is worth more than this. */
+:root:is([easy], [chromehidden~="toolbar"]) #page-bar > #page-shape,
+:root[chromehidden~="toolbar"] #page-bar > #page-star {
+  display: none;
+}
+
+/* Whoever gets frightened by a page needs the way out before their eyes. All others find it in the window about the page. */
+:root:not([easy]) #page-bar > #page-leave {
+  display: none;
+}
+
+@container bar (width > 800px) {
+  :root[names] #page-bar .glass-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    padding-inline: 10px 12px;
+    font-weight: 500;
+    color: var(--look-ink);
+
+    &[hidden] {
+      display: none;
+    }
+
+    > .page-word {
+      display: block;
+    }
+  }
+}
+
+@container bar (width <= 1440px) {
+  :root[names] :is(#page-star, #open-here, #page-reading) > .page-word,
+  :root[names] #unified-extensions-button > .toolbarbutton-text {
+    display: none !important;
+  }
+
+  :root[names] #page-bar > :is(#page-star, #open-here, #page-reading),
+  :root[names] #unified-extensions-button {
+    padding-inline: 10px;
+  }
+}
+
+#page-star[aria-pressed="true"] {
+  background: none;
+  color: light-dark(#d97706, #fbbf24);
+
+  .glass-icon {
+    mask-image: url("icons/star-full.svg");
+  }
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+#page-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px 0 10px;
+  margin-inline-end: auto;
+  overflow: clip;
+  -moz-window-dragging: no-drag;
+
+  img {
+    flex: none;
+    -moz-context-properties: fill;
+    fill: var(--look-ink-soft);
+  }
+
+  strong {
+    flex-shrink: 10000;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  &:hover {
+    background: var(--look-control);
+  }
+}
+
+/* Whose page this is. When there is little room the title gives way first, then what stands before the name that
+ * belongs to somebody, and that name itself last of all. */
+.page-site {
+  flex: 0 1 auto;
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--look-ink-soft);
+
+  > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  > span {
+    flex-shrink: 10000;
+  }
+
+  > b {
+    font-weight: inherit;
+  }
+}
+
+/* The page sees, hears or shows something now. */
+.page-uses {
+  flex: none;
+  color: #e11d48;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.page-lock {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--look-ink-soft);
+
+  &[data-safety=""] {
+    display: none;
+  }
+
+  &[data-safety="unsafe"] {
+    padding: 2px 8px;
+    border: 1px solid color-mix(in oklab, #e11d48 55%, transparent);
+    border-radius: 999px;
+    background: color-mix(in oklab, #e11d48 14%, transparent);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: light-dark(#be123c, #fda4af);
+  }
+}
+
+/* Half of a small screen. Whose page it is matters more than what can be done with it. The list of a page has all of
+ * this too. */
+@container bar (width <= 520px) {
+  #page-bar > #page-star,
+  #forward-button[disabled] {
+    display: none;
+  }
+}
+
+@container bar (width <= 640px) {
+  #page-bar > :is(#page-shape, #page-reading),
+  #page-name > img {
+    display: none;
+  }
+
+  #urlbar-container {
+    margin-inline: 2px;
+  }
+
+  #page-name {
+    gap: 8px;
+    padding-inline: 8px;
+  }
+
+  .page-lock[data-safety="unsafe"] {
+    gap: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: 0;
+  }
+}
+
+/* A thin line that runs while the page loads. */
+#page-line {
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  overflow: clip;
+  pointer-events: none;
+
+  &[busy]::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    width: 30%;
+    background: var(--look-accent);
+    animation: page-line 1.1s ease-in-out infinite;
+  }
+}
+
+@keyframes page-line {
+  from {
+    inset-inline-start: -30%;
+  }
+  to {
+    inset-inline-start: 100%;
+  }
+}
+
+/* ---- Easy mode: the same places, larger */
+:root[easy] {
+  .toolbarbutton-1 {
+    min-width: 44px;
+    height: 44px;
+    font-size: 16px;
+
+    > .toolbarbutton-icon,
+    > .toolbarbutton-badge-stack > .toolbarbutton-icon {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  #page-bar .glass-control,
+  #page-name {
+    height: 44px;
+  }
+
+  #page-bar .glass-control {
+    min-width: 44px;
+    font-size: 16px;
+
+    .glass-icon {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  #page-name strong {
+    font-size: 18px;
+  }
+
+  .page-site {
+    font-size: 15px;
+  }
+}

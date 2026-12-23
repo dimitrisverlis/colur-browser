@@ -1,0 +1,119 @@
+/* The cards at a field of a page that are pages of their own: the calendar with the clock, and the colours. They
+ * fill the glass of their panel. How large it is and how large their letters are says picker-panels.mjs. */
+
+:root {
+  color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow: clip;
+  font: 400 0.9375rem/1.3 var(--look-font);
+  color: var(--look-ink);
+  user-select: none;
+  cursor: default;
+}
+
+#card {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: 0.875rem;
+}
+
+button {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--look-radius-control);
+  background: none;
+  font: inherit;
+  color: inherit;
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 1px;
+  }
+
+  &:disabled {
+    opacity: 0.3;
+  }
+}
+
+.glass-icon {
+  flex: none;
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+  background-color: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+/* ---- What is asked, or what was chosen */
+#head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 2.75rem;
+  margin: 0 0.25rem 0.625rem;
+
+  strong,
+  span > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    font-size: 1.0625rem;
+    font-weight: 700;
+  }
+
+  strong + span {
+    font-size: 0.8125rem;
+    color: var(--look-ink-soft);
+  }
+}
+
+/* ---- Buttons */
+footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  margin-top: 0.625rem;
+
+  > .space {
+    flex: 1;
+  }
+}
+
+.button {
+  height: 100%;
+  padding: 0 0.875rem;
+  border: 1px solid var(--look-rule-strong);
+  background: var(--look-control);
+  font-size: 0.875rem;
+  font-weight: 600;
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &.primary {
+    border-color: transparent;
+    background: var(--look-primary);
+    color: #fff;
+
+    &:hover {
+      background: var(--look-primary-hover);
+    }
+  }
+}

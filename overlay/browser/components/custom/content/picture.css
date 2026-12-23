@@ -1,0 +1,606 @@
+/* A picture of the page. The page darkens, and what will be in the picture stays lit. Here are the bar with the
+ * choices, the frame that people pull, and the card with the picture that was taken. */
+
+#tabbrowser-tabbox {
+  /* Nothing of ours lies between the page and whoever chooses a part of it. */
+  &[picture] :is(.glass-window, .page-window:not(:has(.picture-layer)), #toast, #aloud, findbar) {
+    visibility: hidden;
+  }
+
+  /* Glass sees the page behind it only while both are drawn as one (windows.css). */
+  &:is([picture], :has(> #picture-card)) {
+    opacity: 0.999;
+    will-change: opacity;
+  }
+}
+
+.picture-layer {
+  --picture-dark: rgba(8, 13, 24, 0.46);
+  /* The same in both themes, because it always lies between something dark and the page. */
+  --picture-line: #5b95ff;
+
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: clip;
+  container: picture / size;
+  font: 400 14px/1.4 var(--look-font);
+  color: var(--look-ink);
+  cursor: crosshair;
+  touch-action: none;
+
+  &:not([lit], [gone])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--picture-dark);
+    pointer-events: none;
+    animation: picture-darken 140ms ease-out;
+  }
+
+  /* It is over, and only keeps a second press away from the page. */
+  &[gone] {
+    cursor: auto;
+  }
+
+  :root[easy] & {
+    font-size: 17px;
+  }
+}
+
+@keyframes picture-darken {
+  from {
+    opacity: 0;
+  }
+}
+
+.picture-still {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+
+/* ---- What is lit. The darkness around it is the shadow of its frame. */
+.picture-frame {
+  position: absolute;
+  border-radius: 1px;
+  outline: 2px solid var(--picture-line);
+  box-shadow: 0 0 0 200vmax var(--picture-dark);
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &[full] {
+    outline-offset: -2px;
+  }
+
+  [own] > & {
+    pointer-events: auto;
+    cursor: move;
+  }
+
+  > i {
+    display: none;
+    position: absolute;
+    width: 28px;
+    height: 28px;
+    margin: -14px;
+
+    [own] & {
+      display: block;
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      border: 2px solid var(--picture-line);
+      border-radius: 4px;
+      background: #fff;
+    }
+
+    /* The keyboard moves it now. */
+    :focus-visible > &::before {
+      background: var(--picture-line);
+    }
+
+    &[data-edges^="n"] {
+      top: 0;
+    }
+    &[data-edges^="s"] {
+      top: 100%;
+    }
+    &[data-edges$="w"] {
+      left: 0;
+    }
+    &[data-edges$="e"] {
+      left: 100%;
+    }
+    &:is([data-edges="n"], [data-edges="s"]) {
+      left: 50%;
+      cursor: ns-resize;
+    }
+    &:is([data-edges="e"], [data-edges="w"]) {
+      top: 50%;
+      cursor: ew-resize;
+    }
+    &:is([data-edges="nw"], [data-edges="se"]) {
+      cursor: nwse-resize;
+    }
+    &:is([data-edges="ne"], [data-edges="sw"]) {
+      cursor: nesw-resize;
+    }
+  }
+}
+
+/* ---- What floats over the page */
+.picture-bar,
+.picture-tools,
+#picture-card {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--look-rule-strong);
+  background: var(--look-float);
+  backdrop-filter: var(--look-float-blur);
+  box-shadow: var(--look-float-shadow);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.picture-tools {
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: calc(100% - 8px);
+  padding: 6px;
+  border-radius: var(--look-radius-window);
+  cursor: default;
+
+  .own & .glass-button {
+    height: 36px;
+    margin: 0;
+    font-size: 14px;
+  }
+}
+
+/* Which keys do what, for whoever has come here with them. */
+#picture-keys {
+  display: none;
+
+  .picture-layer[keys] & {
+    display: block;
+    flex: 1 0 100%;
+    margin: 0;
+    padding: 1px 8px 3px;
+    font-size: 13px;
+    color: var(--look-ink-soft);
+  }
+}
+
+.picture-size {
+  flex: 1;
+  padding-inline: 8px 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--look-ink-soft);
+}
+
+.picture-bar {
+  z-index: 1;
+  inset: auto auto 20px 50%;
+  translate: -50% 0;
+  width: min(560px, 100% - 24px);
+  padding: 14px;
+  border-radius: 14px;
+  cursor: default;
+  animation: toast 160ms ease-out;
+
+  > header {
+    display: flex;
+    align-items: center;
+    margin: -4px -4px 8px 4px;
+
+    h2 {
+      flex: 1;
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+  }
+}
+
+.picture-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.own .picture-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 11px;
+  padding: 16px 6px 13px;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--look-control);
+  font-weight: 600;
+
+  &:hover {
+    border-color: var(--look-chosen-edge);
+    background: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+}
+
+.picture-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 4px 0;
+  font-size: 13px;
+  color: var(--look-ink-soft);
+
+  :root[easy] & {
+    font-size: 15px;
+  }
+}
+
+/* ---- Three small drawings of a page. Blue is what the picture shows of it: all that is seen, one piece in a frame, or
+ * a page that goes on below the window. */
+.picture-drawing {
+  --pen: color-mix(in oklab, var(--look-ink-soft) 46%, transparent);
+  --picture-sheet: light-dark(#fff, #1a222c);
+  --picture-wash: color-mix(in oklab, var(--look-accent) 17%, var(--picture-sheet));
+  --picture-lit-pen: color-mix(in oklab, var(--look-accent) 76%, var(--picture-sheet));
+
+  position: relative;
+  box-sizing: border-box;
+  width: 86px;
+  height: 56px;
+
+  &,
+  &::before,
+  &::after {
+    --line: linear-gradient(var(--pen), var(--pen));
+
+    box-sizing: border-box;
+    border-radius: 5px;
+    background-repeat: no-repeat;
+  }
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+  }
+
+  :is([data-choice="seen"], [data-choice="piece"]) > & {
+    border: 1.5px solid var(--look-ink-soft);
+    background-color: var(--picture-sheet);
+    background-image: var(--line), var(--line), var(--line), var(--line), var(--line);
+    background-position: 8px 8px, 8px 19px, 45px 20px, 45px 28px, 45px 36px;
+    background-size: 32px 5px, 30px 24px, 29px 3px, 29px 3px, 18px 3px;
+  }
+
+  [data-choice="seen"] > & {
+    --pen: var(--picture-lit-pen);
+
+    border: 2px solid var(--look-accent);
+    background-color: var(--picture-wash);
+  }
+
+  [data-choice="piece"] > & {
+    &::before {
+      inset: 15px auto auto 4px;
+      width: 38px;
+      height: 32px;
+      border: 2px solid var(--look-accent);
+      border-radius: 1px;
+      background: var(--picture-wash);
+    }
+
+    /* The four corners that can be pulled. */
+    &::after {
+      --pen: var(--look-accent);
+
+      inset: 12.5px auto auto 1.5px;
+      width: 43px;
+      height: 37px;
+      border-radius: 0;
+      background-image: var(--line), var(--line), var(--line), var(--line);
+      background-position: 0 0, 100% 0, 0 100%, 100% 100%;
+      background-size: 7px 7px;
+    }
+  }
+
+  [data-choice="whole"] > & {
+    &::before {
+      inset: 0 0 22px;
+      border: 1.5px solid var(--look-ink-soft);
+      background: var(--picture-sheet);
+    }
+
+    &::after {
+      --pen: var(--picture-lit-pen);
+
+      inset: 5px 20px 0;
+      border: 2px solid var(--look-accent);
+      border-radius: 3px;
+      background-color: var(--picture-wash);
+      background-image: var(--line), var(--line), var(--line), var(--line), var(--line);
+      background-position: 5px 5px, 5px 12px, 5px 27px, 5px 33px, 5px 39px;
+      background-size: 16px 4px, 32px 11px, 32px 3px, 32px 3px, 20px 3px;
+    }
+  }
+}
+
+/* ---- While a whole page is read to its end */
+.picture-bar[busy] {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(460px, 100% - 24px);
+  padding: 14px 14px 14px 18px;
+
+  > .glass-icon {
+    width: 22px;
+    height: 22px;
+    color: var(--look-accent);
+  }
+
+  > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  p {
+    margin: 0 0 8px;
+    font-weight: 500;
+  }
+
+  progress {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 4px;
+    border: 0;
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--look-control-hover);
+
+    &::-moz-progress-bar {
+      background: var(--look-accent);
+    }
+  }
+
+  .own & .glass-button {
+    height: 36px;
+    margin: 0;
+  }
+}
+
+/* ---- A picture that was taken while a film fills the screen */
+.picture-flash {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 5px solid #5b95ff;
+  background: none;
+  pointer-events: none;
+}
+
+/* ---- The card with the picture */
+#picture-card {
+  z-index: 2147483646;
+  inset: auto 20px 20px auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(342px, 100% - 40px);
+  max-height: calc(100% - 40px);
+  padding: 12px;
+  border-radius: 14px;
+  font: 400 14px/1.4 var(--look-font);
+  color: var(--look-ink);
+  animation: picture-card 160ms ease-out;
+
+  &:focus-within {
+    outline: 2px solid light-dark(#0057f5, #4c74be);
+    outline-offset: -1px;
+  }
+
+  &:is([new], [leaving]) {
+    pointer-events: none;
+  }
+
+  :root[inDOMFullscreen] & {
+    display: none;
+  }
+
+  > header {
+    display: flex;
+    align-items: start;
+    gap: 8px;
+    margin: -2px -4px 0 4px;
+
+    > div {
+      flex: 1;
+      min-width: 0;
+      padding-top: 4px;
+    }
+
+    strong {
+      display: block;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    span:not(.glass-icon) {
+      display: block;
+      margin-top: 1px;
+      font-size: 13px;
+      color: var(--look-ink-soft);
+    }
+  }
+}
+
+.picture-view {
+  flex: 0 1 auto;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--look-control);
+  overflow: clip;
+
+  &[role="button"] {
+    cursor: pointer;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 1px;
+  }
+}
+
+.picture-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+
+  .own & .tile {
+    gap: 6px;
+    padding: 9px 2px 8px;
+    font-size: 12.5px;
+
+    .icon-tile {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+    }
+  }
+}
+
+@keyframes picture-card {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+/* ---- A picture that shows only the beginning of a long page */
+.picture-view > canvas[long] {
+  mask: linear-gradient(#000 70%, transparent);
+}
+
+/* ---- Little room: a page in a small window, or a small window of the browser */
+@container picture (width < 470px) {
+  .picture-bar {
+    padding: 12px;
+  }
+
+  .own .picture-choice {
+    padding-inline: 2px;
+    font-size: 13px;
+  }
+}
+
+@container picture (height < 330px) {
+  .picture-hint {
+    display: none;
+  }
+
+  .picture-bar:not([busy]) {
+    bottom: 10px;
+  }
+}
+
+@container picture (height < 240px) {
+  .picture-drawing {
+    display: none;
+  }
+
+  .own .picture-choice {
+    padding-block: 12px;
+  }
+}
+
+/* ---- Easy mode */
+:root[easy] {
+  .picture-bar:not([busy]) {
+    width: min(700px, 100% - 24px);
+
+    h2 {
+      font-size: 19px;
+    }
+  }
+
+  .picture-drawing {
+    scale: 1.15;
+  }
+
+  .own .picture-choice {
+    gap: 15px;
+    padding-block: 21px 15px;
+  }
+
+  .own .picture-tools .glass-button {
+    height: 44px;
+    padding-inline: 18px;
+    font-size: 17px;
+  }
+
+  .picture-size {
+    font-size: 15px;
+  }
+
+  .picture-frame > i {
+    width: 34px;
+    height: 34px;
+    margin: -17px;
+  }
+
+  #picture-card {
+    width: min(410px, 100% - 40px);
+    font-size: 16px;
+
+    > header {
+      strong {
+        font-size: 18px;
+      }
+
+      span:not(.glass-icon) {
+        font-size: 15px;
+      }
+    }
+  }
+
+  .picture-actions .tile {
+    font-size: 14.5px;
+  }
+}
+
+@media (prefers-reduced-motion) {
+  .picture-bar,
+  .picture-layer::after,
+  #picture-card {
+    animation: none;
+  }
+}

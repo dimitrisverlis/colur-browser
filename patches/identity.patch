@@ -1,0 +1,52 @@
+diff --git a/browser/moz.configure b/browser/moz.configure
+index 3ea3d88b93..eadeffb892 100644
+--- a/browser/moz.configure
++++ b/browser/moz.configure
+@@ -3,15 +3,16 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ imply_option("MOZ_PLACES", True)
+-imply_option("MOZ_SERVICES_HEALTHREPORT", True)
++imply_option("MOZ_SERVICES_HEALTHREPORT", False)
+ imply_option("MOZ_SERVICES_SYNC", True)
+ imply_option("MOZ_DEDICATED_PROFILES", True)
+ imply_option("MOZ_BLOCK_PROFILE_DOWNGRADE", True)
+-imply_option("MOZ_NORMANDY", True)
++imply_option("MOZ_NORMANDY", False)
+ imply_option("MOZ_PROFILE_MIGRATOR", True)
+ 
+ 
+-imply_option("MOZ_APP_VENDOR", "Mozilla")
++imply_option("MOZ_APP_VENDOR", "{{vendor}}")
++imply_option("MOZ_APP_PROFILE", "{{dataFolder}}")
+ imply_option("MOZ_APP_ID", "{ec8030f7-c20a-464f-9b0e-13a3a9e97384}")
+ # Include the DevTools client, not just the server (which is the default)
+ imply_option("MOZ_DEVTOOLS", "all")
+diff --git a/config/create_rc.py b/config/create_rc.py
+index a3cabd5064..f619bdb3ac 100644
+--- a/config/create_rc.py
++++ b/config/create_rc.py
+@@ -286,7 +286,7 @@ def generate_module_rc():
+ 
+     # Set the identity field for the Limited Access Feature
+     # Must match the Product Name used in limited_access_features.rs
+-    lafidentity = "MozillaFirefox"
++    lafidentity = "{{name}}"
+     # lafidentity = "FirefoxBeta"
+     # lafidentity = "FirefoxNightly"
+ 
+@@ -300,12 +300,12 @@ def generate_module_rc():
+         fileflags=" | ".join(flags),
+         comment=overrides.get("WIN32_MODULE_COMMENT", ""),
+         copyright=overrides.get("WIN32_MODULE_COPYRIGHT", "License: MPL 2"),
+-        company=overrides.get("WIN32_MODULE_COMPANYNAME", "Mozilla Foundation"),
++        company=overrides.get("WIN32_MODULE_COMPANYNAME", "{{vendor}}"),
+         description=overrides.get("WIN32_MODULE_DESCRIPTION", ""),
+         mfversion=overrides.get("WIN32_MODULE_FILEVERSION_STRING", milestone_string),
+         mpversion=overrides.get("WIN32_MODULE_PRODUCTVERSION_STRING", milestone_string),
+         module=overrides.get("WIN32_MODULE_NAME", ""),
+-        trademarks=overrides.get("WIN32_MODULE_TRADEMARKS", "Mozilla"),
++        trademarks=overrides.get("WIN32_MODULE_TRADEMARKS", ""),
+         binary=overrides.get("WIN32_MODULE_ORIGINAL_FILENAME", binary),
+         productname=overrides.get("WIN32_MODULE_PRODUCTNAME", display_name),
+         buildid=buildid,

@@ -1,0 +1,36 @@
+diff --git a/browser/actors/AboutReaderChild.sys.mjs b/browser/actors/AboutReaderChild.sys.mjs
+index 3d70b963f3..e25877b432 100644
+--- a/browser/actors/AboutReaderChild.sys.mjs
++++ b/browser/actors/AboutReaderChild.sys.mjs
+@@ -5,7 +5,7 @@
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+-  AboutReader: "moz-src:///toolkit/components/reader/AboutReader.sys.mjs",
++  AboutReader: "resource://custom/reading.sys.mjs",
+   ReaderMode: "moz-src:///toolkit/components/reader/ReaderMode.sys.mjs",
+   Readerable: "resource://gre/modules/Readerable.sys.mjs",
+ });
+@@ -43,7 +43,7 @@ export class AboutReaderChild extends JSWindowActorChild {
+             this.document.contentType
+           );
+           gUrlsToDocTitle.set(this.document.URL, this.document.title);
+-          this._articlePromise = lazy.ReaderMode.parseDocument(
++          this._articlePromise = lazy.AboutReader.articleOf(
+             this.document
+           ).catch(console.error);
+ 
+diff --git a/toolkit/components/reader/readability/Readability.js b/toolkit/components/reader/readability/Readability.js
+index ad32a65c6b..3e5f3a6d6d 100644
+--- a/toolkit/components/reader/readability/Readability.js
++++ b/toolkit/components/reader/readability/Readability.js
+@@ -155,7 +155,8 @@ Readability.prototype = {
+     shareElements: /(\b|_)(share|sharedaddy)(\b|_)/i,
+     nextLink: /(next|weiter|continue|>([^\|]|$)|»([^\|]|$))/i,
+     prevLink: /(prev|earl|old|new|<|«)/i,
+-    tokenize: /\W+/g,
++    // Letters of every alphabet. A Greek title would stand twice otherwise.
++    tokenize: /[^\p{L}\p{M}\p{N}]+/gu,
+     whitespace: /^\s*$/,
+     hasContent: /\S$/,
+     hashUrl: /^#.+/,

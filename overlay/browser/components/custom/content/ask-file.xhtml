@@ -1,0 +1,70 @@
+<?xml version="1.0"?>
+<?csp default-src chrome:; img-src moz-icon:; object-src 'none' ?>
+<!-- What should happen with a file that this browser does not show itself? People see the form. The engine's part of this
+     question (HelperAppDlg.sys.mjs) writes what it knows about the file into the parts below it, by their ids, and reads
+     the answer there. Nobody sees those: ask-file.mjs carries everything from the one to the other. -->
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:xul="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul">
+  <head>
+    <title></title>
+    <!-- Every window of this kind gets Firefox's look, unless it has it already. Here it has it, and the module switches
+         it off. -->
+    <link id="not-used" rel="stylesheet" href="chrome://global/skin/in-content/common.css" />
+    <link rel="stylesheet" href="chrome://custom/content/ask.css" />
+    <script type="module" src="chrome://custom/content/ask-file.mjs"></script>
+  </head>
+  <body>
+    <form class="ask" tabindex="-1" aria-labelledby="name kind from question">
+      <header class="about">
+        <span class="picture" id="picture"></span>
+        <div>
+          <h1 id="name"></h1>
+          <p id="kind"></p>
+          <p id="from"></p>
+        </div>
+      </header>
+      <p class="warning" id="warning" hidden=""></p>
+      <h2 id="question"></h2>
+      <div class="ways" id="ways" role="radiogroup" aria-labelledby="question" tabindex="-1"></div>
+      <label class="remember" id="remember-row">
+        <span><strong id="remember-title"></strong></span>
+        <input type="checkbox" role="switch" id="remember" />
+        <span class="track"></span>
+      </label>
+      <div class="answers">
+        <button type="button" id="no"></button>
+        <button type="submit" id="yes" class="primary" disabled=""></button>
+      </div>
+    </form>
+
+    <div hidden="">
+      <xul:dialog id="unknownContentType" defaultButton="none">
+        <xul:stringbundle id="strings" src="chrome://mozapps/locale/downloads/unknownContentType.properties" />
+        <xul:description id="location" />
+        <xul:image id="contentTypeImage" />
+        <xul:label id="type" />
+        <xul:description id="source" />
+        <xul:hbox id="basicBox" collapsed="true" />
+        <xul:vbox id="normalBox">
+          <xul:radiogroup id="mode">
+            <xul:radio id="handleInternally" hidden="true" />
+            <xul:radio id="open" />
+            <xul:deck id="modeDeck">
+              <xul:menulist id="openHandler">
+                <xul:menupopup id="openHandlerPopup">
+                  <xul:menuitem id="defaultHandler" default="true" />
+                  <xul:menuitem id="otherHandler" hidden="true" />
+                  <xul:menuseparator />
+                  <xul:menuitem id="choose" />
+                </xul:menupopup>
+              </xul:menulist>
+              <xul:button id="chooseButton" />
+            </xul:deck>
+            <xul:radio id="save" />
+          </xul:radiogroup>
+          <xul:checkbox id="rememberChoice" />
+          <xul:description id="settingsChange" hidden="true" />
+        </xul:vbox>
+      </xul:dialog>
+    </div>
+  </body>
+</html>

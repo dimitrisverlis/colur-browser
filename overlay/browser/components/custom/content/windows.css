@@ -1,0 +1,834 @@
+/* The glass windows over the page, drawn as in Workflow Repair: a darker title bar, one thin line under
+ * it, and a blue line around the window in use. The page behind can be black or white in either theme,
+ * so what shows through is dimmed enough to keep every word readable. */
+
+#tabbrowser-tabbox {
+  --glass-fill: light-dark(rgba(246, 248, 252, 0.74), rgba(15, 22, 30, 0.62));
+  --glass-bar: light-dark(rgba(226, 231, 241, 0.62), rgba(8, 13, 19, 0.6));
+  --glass-panel: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.04));
+  /* The title bar of a page has no other glass under it. */
+  --glass-page-bar: light-dark(rgba(232, 237, 246, 0.86), rgba(11, 17, 24, 0.78));
+  --glass-blur: blur(24px) saturate(1.7);
+  /* The only shadow there is: a window that moves has to lie above the page, but only just. */
+  --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.1), 0 10px 24px -14px rgba(15, 23, 42, 0.28);
+
+  @media (prefers-color-scheme: dark) {
+    --glass-blur: blur(24px) saturate(1.4) brightness(0.34);
+  }
+}
+
+/* It has no place of its own in the order of what lies above what. Pages can be windows too, and the
+ * two kinds go before and behind each other. */
+#glass-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  font: 400 14px/1.4 var(--look-font);
+  color: var(--look-ink);
+
+  :root[easy] & {
+    font-size: 16px;
+  }
+
+  :root[inDOMFullscreen] & {
+    display: none;
+  }
+}
+
+/* The drawing engine keeps the web page in a layer of its own, where a blur cannot reach it. These
+ * two lines together make it draw the page and what lies over it as one picture; one of them alone does
+ * not (measured). Only while there is glass over the page, because drawing the page then costs more. */
+#tabbrowser-tabbox:has(> #glass-layer > .glass-window:not([away]), .page-window:not([away]), > :is(#toast, #aloud):not([hidden]), notification-message, findbar:not([hidden]), .dialogOverlay[topmost]),
+:root[box] #tabbrowser-tabbox {
+  opacity: 0.999;
+  will-change: opacity;
+}
+
+.glass-window,
+.page-window {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-window);
+  box-shadow: var(--glass-shadow);
+  animation: glass-open 140ms ease-out;
+
+  &[active] {
+    outline: 2px solid light-dark(#0057f5, #4c74be);
+    outline-offset: -1px;
+  }
+
+  &[zone] {
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  /* It comes out of its entry in the list, and does not open once more. */
+  &[returned] {
+    animation: none;
+  }
+}
+
+/* The small windows that a page opens have no list where something could be put away. */
+:root[chromehidden~="toolbar"] .glass-minimise {
+  display: none !important;
+}
+
+.glass-window {
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  background: var(--glass-fill);
+  backdrop-filter: var(--glass-blur);
+
+  &:not([active]) {
+    outline: none;
+  }
+
+  &[away] {
+    display: none;
+  }
+}
+
+@keyframes glass-open {
+  from {
+    opacity: 0;
+    scale: 0.985;
+  }
+}
+
+.glass-icon {
+  flex: none;
+  display: block;
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+/* What kind of work a picture stands for decides its colour (make.mjs). */
+[data-tone] {
+  --tone: var(--tone-blue);
+}
+[data-tone="green"] {
+  --tone: var(--tone-green);
+}
+[data-tone="amber"] {
+  --tone: var(--tone-amber);
+}
+[data-tone="violet"] {
+  --tone: var(--tone-violet);
+}
+[data-tone="red"] {
+  --tone: var(--tone-red);
+}
+[data-tone="plain"] {
+  --tone: var(--tone-plain);
+}
+
+.icon-tile {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--tone) 15%, transparent);
+  color: var(--tone);
+
+  /* A page has a picture of its own. */
+  &[data-image] {
+    background: var(--look-control);
+    color: var(--look-ink-soft);
+  }
+
+  > img {
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+}
+
+/* ---- Title bar */
+.glass-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--look-rule);
+  border-radius: calc(var(--look-radius-window) - 1px) calc(var(--look-radius-window) - 1px) 0 0;
+  background: var(--glass-bar);
+  touch-action: none;
+
+  :is(.glass-window, .page-window)[zone] & {
+    border-radius: 0;
+  }
+
+  > .glass-icon {
+    color: var(--look-ink-soft);
+  }
+
+  h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0 0 0 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--look-ink-soft);
+
+    :is(.glass-window, .page-window)[active] & {
+      color: var(--look-ink);
+    }
+  }
+}
+
+.own button {
+  appearance: none;
+  margin: 0;
+  border: 0;
+  border-radius: var(--look-radius-control);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 120ms, color 120ms;
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: -2px;
+  }
+}
+
+.own .glass-control {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--look-ink-soft);
+
+  &:hover {
+    background: var(--look-control-hover);
+    color: var(--look-ink);
+  }
+
+  &.glass-close:hover {
+    background: #e11d48;
+    color: #fff;
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+
+  &[aria-pressed="true"] {
+    outline: 1px solid var(--look-chosen-edge);
+    outline-offset: -1px;
+    background: var(--look-chosen);
+    color: var(--look-chosen-ink);
+
+    &:focus-visible {
+      outline: 2px solid var(--look-accent);
+      outline-offset: -2px;
+    }
+  }
+}
+
+/* ---- Content */
+.glass-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 0 0 calc(var(--look-radius-window) - 1px) calc(var(--look-radius-window) - 1px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+.glass-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-control);
+  background: var(--look-control);
+  color: var(--look-ink-soft);
+
+  &:focus-within {
+    border-color: var(--look-accent);
+    outline: 1px solid var(--look-accent);
+  }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--look-ink);
+    font: inherit;
+
+    &::placeholder {
+      color: var(--look-ink-soft);
+      opacity: 1;
+    }
+  }
+}
+
+/* One panel with a thin line between its rows. */
+.glass-list {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--glass-panel);
+  scrollbar-width: thin;
+
+  > :not(:last-child) {
+    border-bottom: 1px solid var(--look-rule-hair);
+  }
+
+  &:has(> .glass-empty),
+  &:empty {
+    border: 0;
+    background: none;
+  }
+}
+
+.glass-day {
+  padding: 7px 14px;
+  background: var(--look-control);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--look-ink-soft);
+}
+
+.glass-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px 10px 14px;
+
+  &:hover {
+    background: var(--look-control);
+  }
+
+  &:has(> .glass-page) {
+    gap: 0;
+    padding: 0 8px 0 0;
+  }
+
+  &[data-state="dangerous"] .glass-note,
+  &[data-state="failed"] .glass-note {
+    color: light-dark(#be123c, #fda4af);
+  }
+
+  img {
+    flex: none;
+    -moz-context-properties: fill;
+    fill: var(--look-ink-soft);
+  }
+}
+
+.glass-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.glass-title,
+.glass-note {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.glass-title {
+  font-weight: 600;
+}
+
+.glass-note {
+  font-size: 12.5px;
+  color: var(--look-ink-soft);
+}
+
+.own .glass-page {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  column-gap: 12px;
+  align-items: center;
+  padding: 9px 14px;
+  text-align: start;
+
+  img {
+    grid-row: span 2;
+  }
+}
+
+.glass-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.own .glass-button {
+  height: 32px;
+  margin-inline-end: 4px;
+  padding: 0 14px;
+  border: 1px solid var(--look-rule-strong);
+  background: var(--look-control);
+  color: var(--look-ink);
+  font-size: 13px;
+  font-weight: 600;
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &.primary {
+    border-color: var(--look-primary);
+    background: var(--look-primary);
+    color: #fff;
+
+    &:hover {
+      background: var(--look-primary-hover);
+    }
+  }
+
+  &.danger {
+    border-color: #be123c;
+    background: #be123c;
+    color: #fff;
+
+    &:hover {
+      background: #9f1239;
+    }
+  }
+
+  /* On their own colour the blue line would not be seen. */
+  &:is(.primary, .danger):focus-visible {
+    outline-offset: 2px;
+  }
+
+  &:disabled,
+  &[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: default;
+  }
+}
+
+.glass-text progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin: 7px 0 5px;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--look-control-hover);
+
+  &::-moz-progress-bar {
+    background: var(--look-accent);
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.glass-empty {
+  margin: auto;
+  padding: 32px;
+  max-width: 320px;
+  text-align: center;
+  color: var(--look-ink-soft);
+
+  .glass-icon {
+    width: 28px;
+    height: 28px;
+    margin: 0 auto 14px;
+  }
+
+  strong {
+    display: block;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--look-ink);
+  }
+
+  p {
+    margin: 6px 0 0;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:not([hidden]) + .glass-list {
+    display: none;
+  }
+}
+
+/* ---- Edges to pull, half inside and half outside the window, and the place it will snap to */
+.glass-edge {
+  position: absolute;
+  touch-action: none;
+
+  [zone="full"] > & {
+    display: none;
+  }
+
+  &[data-edges="n"],
+  &[data-edges="s"] {
+    inset-inline: 12px;
+    height: 10px;
+    cursor: ns-resize;
+  }
+  &[data-edges="e"],
+  &[data-edges="w"] {
+    inset-block: 12px;
+    width: 10px;
+    cursor: ew-resize;
+  }
+  &[data-edges="ne"],
+  &[data-edges="sw"] {
+    width: 18px;
+    height: 18px;
+    cursor: nesw-resize;
+  }
+  &[data-edges="nw"],
+  &[data-edges="se"] {
+    width: 18px;
+    height: 18px;
+    cursor: nwse-resize;
+  }
+  &[data-edges^="n"] {
+    top: -6px;
+  }
+  &[data-edges^="s"] {
+    bottom: -6px;
+  }
+  &[data-edges$="e"] {
+    right: -6px;
+  }
+  &[data-edges$="w"] {
+    left: -6px;
+  }
+}
+
+.glass-snap {
+  position: absolute;
+  z-index: 2147483646;
+  box-sizing: border-box;
+  border: 2px solid var(--look-accent);
+  border-radius: var(--look-radius-window);
+  background: rgba(0, 87, 245, 0.18);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+/* ---- A message with one button, at the bottom of the page */
+#toast {
+  position: absolute;
+  inset: auto auto 20px 50%;
+  translate: -50% 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  /* As wide as its words. Without this it would only get the half of the page that lies right of its place. */
+  width: max-content;
+  max-width: calc(100% - 40px);
+  min-height: 48px;
+  padding: 7px 8px 7px 16px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-window);
+  background: var(--look-float);
+  backdrop-filter: var(--look-float-blur);
+  font: 500 14px/1.4 var(--look-font);
+  color: var(--look-ink);
+  animation: toast 160ms ease-out;
+
+  > .glass-icon {
+    color: var(--look-accent);
+  }
+
+  > span:not(.glass-icon) {
+    min-width: 0;
+    margin-inline-end: 8px;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow-wrap: anywhere;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+
+  :root[inDOMFullscreen] & {
+    display: none;
+  }
+}
+
+@keyframes toast {
+  from {
+    opacity: 0;
+    translate: -50% 8px;
+  }
+}
+
+/* ---- Reading aloud: what it says now, with large buttons */
+#aloud {
+  position: absolute;
+  inset: auto auto 20px 50%;
+  translate: -50% 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: min(760px, 100% - 40px);
+  padding: 10px 10px 10px 12px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: 14px;
+  background: var(--look-float);
+  backdrop-filter: var(--look-float-blur);
+  font: 400 16px/1.4 var(--look-font);
+  color: var(--look-ink);
+  animation: toast 160ms ease-out;
+
+  p {
+    flex: 1;
+    min-width: 0;
+    max-height: 2.8em;
+    margin: 0 14px;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  /* The page in front marks the words itself, so only the buttons are left. */
+  &[small] {
+    width: auto;
+
+    > p {
+      display: none;
+    }
+  }
+
+  .glass-control {
+    width: 40px;
+    height: 40px;
+  }
+
+  .aloud-word {
+    display: none;
+  }
+
+  .aloud-main {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: var(--look-primary);
+    color: #fff;
+
+    &:hover {
+      background: var(--look-primary-hover);
+      color: #fff;
+    }
+
+    &:focus-visible {
+      outline-offset: 2px;
+    }
+
+    .glass-icon {
+      width: 22px;
+      height: 22px;
+    }
+  }
+
+  .glass-button {
+    min-width: 58px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A message lies above it, not on it. */
+  #tabbrowser-tabbox:has(> &) > #toast {
+    bottom: 100px;
+  }
+
+  :root[easy] & {
+    font-size: 19px;
+
+    .glass-control {
+      width: 48px;
+      height: 48px;
+    }
+
+    .aloud-main {
+      width: 56px;
+      height: 56px;
+    }
+
+    .glass-icon {
+      width: 24px;
+      height: 24px;
+    }
+
+    .aloud-word {
+      display: inline;
+    }
+  }
+  :root[easy] #tabbrowser-tabbox:has(> &) > #toast {
+    bottom: 110px;
+  }
+}
+
+/* ---- Solid colours for whoever turned transparency off, here or in Windows. Less motion on request. */
+:root[solid] #tabbrowser-tabbox {
+  --glass-fill: light-dark(#f3f6fb, #151d26);
+  --glass-bar: light-dark(#e4e9f2, #0c1118);
+  --glass-panel: light-dark(#fff, #1c252f);
+  --glass-page-bar: light-dark(#e4e9f2, #0c1118);
+  --glass-blur: none;
+}
+
+@media (prefers-reduced-motion) {
+  .glass-window,
+  .page-window,
+  #toast,
+  #aloud {
+    animation: none;
+  }
+}
+
+/* ---- Easy mode: what is said and what can be pressed is larger here too */
+:root[easy] .own {
+  .glass-button:not(.guide-button) {
+    height: 40px;
+    font-size: 16px;
+  }
+
+  .guide-button {
+    height: 48px;
+    font-size: 17px;
+  }
+
+  .glass-body .glass-control {
+    width: 40px;
+    height: 40px;
+  }
+
+  :is(.glass-note, .glass-day, .set-hint, .set-restart),
+  .set-group > h4,
+  .set-panel .set-choice {
+    font-size: 15px;
+  }
+
+  .set-choice small {
+    font-size: 14px;
+  }
+}
+
+:root[easy] #toast {
+  font-size: 17px;
+}
+
+/* ---- A piece of text in another language */
+.translation-body {
+  gap: 14px;
+  padding: 16px;
+
+  p {
+    margin: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+    user-select: text;
+  }
+}
+
+.translation-languages {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+
+  > .glass-icon {
+    margin-bottom: 11px;
+    color: var(--look-ink-soft);
+  }
+}
+
+.language-choice {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--look-ink-soft);
+
+  select {
+    width: 100%;
+    height: 38px;
+    margin: 0;
+    padding: 0 10px;
+    border: 1px solid var(--look-rule-strong);
+    border-radius: var(--look-radius-control);
+    background-color: var(--look-control);
+    color: var(--look-ink);
+    font: 500 14px/1.3 var(--look-font);
+  }
+}
+
+.translation-source {
+  flex: 0 1 auto;
+  max-height: 30%;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--look-rule-strong);
+  color: var(--look-ink-soft);
+}
+
+.translation-answer {
+  flex: 1;
+  padding: 14px 16px;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--glass-panel);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.translation-actions {
+  display: flex;
+  gap: 6px;
+}

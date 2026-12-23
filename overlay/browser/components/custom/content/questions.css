@@ -1,0 +1,214 @@
+/* What a page asks for, as one of our cards: a large picture, the question, and two large buttons. */
+
+#notification-popup {
+  --panel-padding: 18px;
+  --panel-border-radius: 14px;
+  --popup-notification-body-width: 350px;
+  --button-min-height: 40px;
+  --button-font-size: 14px;
+  --button-font-weight: 600;
+  --button-background-color: var(--look-control);
+  --button-background-color-hover: var(--look-control-hover);
+  --button-border-color: var(--look-rule-strong);
+  font: 400 14px/1.45 var(--look-font);
+}
+
+#notification-popup popupnotification {
+  font: inherit;
+}
+
+#notification-popup .popup-notification-icon {
+  display: flex;
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
+  margin-inline-end: 16px;
+  padding: 11px;
+  border-radius: 12px;
+  background: var(--look-chosen);
+  -moz-context-properties: fill, fill-opacity;
+  fill: var(--look-accent);
+  list-style-image: url("icons/circle-help.svg");
+
+  &[popupid="geolocation"] {
+    list-style-image: url("icons/map-pin.svg");
+  }
+  &[popupid="web-notifications"] {
+    list-style-image: url("icons/bell.svg");
+  }
+  &[popupid="webRTC-shareDevices"] {
+    list-style-image: url("icons/video.svg");
+  }
+  &[popupid^="password"] {
+    list-style-image: url("icons/key-round.svg");
+  }
+  &[popupid="persistent-storage"],
+  &[popupid="storage-access"] {
+    list-style-image: url("icons/hard-drive.svg");
+  }
+  &[popupid^="addon"],
+  &[popupid^="install"] {
+    list-style-image: url("icons/puzzle.svg");
+  }
+  &[popupid$="local-network"],
+  &[popupid="loopback-network"] {
+    list-style-image: url("icons/monitor.svg");
+  }
+
+  /* An extension shows its own picture, as large as the others. */
+  &[src] {
+    padding: 0;
+    background: none;
+  }
+}
+
+#notification-popup .popup-notification-description {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--look-ink);
+}
+
+#notification-popup .popup-notification-hint-text {
+  margin: 8px 0 0 !important;
+  color: var(--look-ink-soft);
+}
+
+/* It leads to the help pages of Mozilla. */
+#notification-popup .popup-notification-learnmore-link {
+  display: none;
+}
+
+#notification-popup .popup-notification-checkbox {
+  margin: 12px 0 0;
+  padding-inline: 0;
+  color: var(--look-ink);
+
+  > .checkbox-label-box > .checkbox-label {
+    opacity: 1;
+  }
+}
+
+/* ---- An extension wants to come in: what it asks for, one thing on each line */
+#notification-popup .addon-webext-perm-notification-content {
+  margin-top: 14px;
+
+  > h2 {
+    margin: 0 0 4px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--look-ink-soft);
+
+    &:empty {
+      display: none;
+    }
+  }
+
+  > [hidden] {
+    display: none;
+  }
+}
+
+#notification-popup .addon-webext-perm-list {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    padding-block: 5px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  > .webext-perm-granted {
+    display: grid;
+    grid-template-columns: 16px 1fr;
+    gap: 6px 10px;
+
+    &::before {
+      content: "";
+      height: 1lh;
+      background: var(--look-accent);
+      mask: url("icons/check.svg") center / 16px no-repeat;
+    }
+  }
+
+  > .webext-perm-optional {
+    margin-top: 4px;
+    padding-top: 12px;
+    border-top: 1px solid var(--look-rule-hair);
+  }
+
+  .webext-perm-domains-list {
+    grid-column: 2;
+    max-height: 5.5lh;
+    margin: 0;
+    padding: 6px 12px;
+    overflow: auto;
+    border: 1px solid var(--look-rule);
+    border-radius: var(--look-radius-panel);
+    list-style: none;
+    font-size: 13px;
+    color: var(--look-ink-soft);
+    scrollbar-width: thin;
+  }
+}
+
+/* While it is on its way. */
+#addon-progress-notification progress {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  margin: 14px 0 8px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--look-control-hover);
+  overflow: clip;
+
+  &::-moz-progress-bar {
+    border-radius: 3px;
+    background: var(--look-accent);
+  }
+}
+
+#addon-progress-notification-progresstext {
+  margin: 0;
+  font-size: 13px;
+  color: var(--look-ink-soft);
+}
+
+/* No on the left, yes on the right, both equally large. */
+#notification-popup .panel-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 0;
+  padding: 16px 18px 18px;
+
+  > moz-button:not([hidden]) {
+    display: flex;
+    width: auto;
+    margin: 0 !important;
+
+    &::part(button) {
+      flex: 1;
+      width: 100%;
+    }
+  }
+
+  > .popup-notification-primary-button {
+    order: 1;
+  }
+}
+
+:root[easy] #notification-popup {
+  --popup-notification-body-width: 420px;
+  --button-min-height: 48px;
+  --button-font-size: 16px;
+  font-size: 16px;
+
+  .popup-notification-description {
+    font-size: 19px;
+  }
+}

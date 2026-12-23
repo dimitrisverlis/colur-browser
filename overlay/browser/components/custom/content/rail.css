@@ -1,0 +1,608 @@
+/* Our menu at the side, with the open pages in the middle of it. It reaches the top of the window, and
+ * the bar begins next to it. When the pages stand at the top there is no menu here at all. */
+
+:root {
+  --look-rail: var(--rail-width, 240px);
+  --look-rail-now: 0px;
+
+  &[easy] {
+    --look-rail: var(--rail-width, 280px);
+  }
+
+  @media -moz-pref("sidebar.verticalTabs") {
+    &:not([chromehidden~="toolbar"], [inDOMFullscreen]) {
+      --look-rail-now: var(--look-rail);
+
+      &[narrow] {
+        --look-rail-now: 60px;
+      }
+
+      #navigator-toolbox {
+        margin-inline-start: var(--look-rail-now);
+      }
+
+      #browser {
+        margin-block-start: calc(-1 * var(--look-bar-height));
+      }
+
+      :is(#tabbrowser-tabbox, #sidebar-box, #sidebar-splitter) {
+        margin-block-start: var(--look-bar-height);
+      }
+    }
+  }
+}
+
+#sidebar-container {
+  position: relative;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--look-rail-now) !important;
+  border-inline-end: 1px solid var(--look-rule);
+  background: var(--look-titlebar);
+  /* In a very low window, or with very large letters, all of it can be moved with the wheel. */
+  overflow: hidden auto;
+  scrollbar-width: none;
+
+  :root[easy] & {
+    font-size: 16px;
+  }
+
+  > * {
+    flex-shrink: 0;
+  }
+
+  /* Whether it is here depends on the setting alone. Firefox shows and hides it by rules of its own. */
+  display: flex !important;
+
+  @media not -moz-pref("sidebar.verticalTabs") {
+    display: none !important;
+  }
+
+  :root[chromehidden~="toolbar"] & {
+    display: none !important;
+  }
+
+  /* Firefox's side menu is not here. This only holds its list of pages. There is always room for three. */
+  > sidebar-main {
+    display: flex;
+    flex: 1;
+    min-height: calc(3 * 38px);
+
+    :root[easy] & {
+      min-height: calc(3 * 48px);
+    }
+  }
+}
+
+/* Whoever wants more or less of the names pulls the edge. */
+#rail-edge {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+  -moz-window-dragging: no-drag;
+
+  &:hover,
+  &[pulled] {
+    background: linear-gradient(to left, var(--look-accent) 2px, transparent 2px);
+  }
+
+  :root[narrow] & {
+    display: none;
+  }
+}
+
+.rail-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  -moz-window-dragging: drag;
+
+  button {
+    -moz-window-dragging: no-drag;
+  }
+}
+
+.rail-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: start;
+
+  img {
+    width: 26px;
+    height: 26px;
+  }
+
+  strong {
+    flex: 1;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .glass-icon {
+    color: var(--look-ink-soft);
+  }
+
+  &:hover,
+  &[aria-expanded="true"] {
+    background: var(--look-control) !important;
+  }
+}
+
+/* A private window says so where our name stands in all others. */
+:root[privatebrowsingmode] .rail-brand strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--tone-violet);
+
+  > .glass-icon {
+    color: inherit;
+  }
+}
+
+.strip-head > .rail-brand {
+  gap: 6px;
+  height: 34px;
+  padding: 0 7px;
+
+  > strong {
+    font-size: 13px;
+
+    :root:not([privatebrowsingmode]) & {
+      display: none;
+    }
+  }
+}
+
+#rail-brand {
+  box-sizing: border-box;
+  height: var(--look-bar-height);
+  padding: 0 14px 0 16px;
+  border-bottom: 1px solid var(--look-rule);
+  border-radius: 0;
+}
+
+#rail-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  margin: 12px 10px 0;
+  padding: 0 8px 0 12px;
+  background: var(--look-control);
+  color: var(--look-ink-soft);
+  text-align: start;
+
+  :root[easy] & {
+    height: 46px;
+  }
+
+  span:not(.glass-icon) {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  kbd {
+    padding: 2px 6px;
+    border: 1px solid var(--look-rule-strong);
+    border-radius: 4px;
+    font: 500 11px/1.3 var(--look-font);
+  }
+
+  &:hover {
+    background: var(--look-control-hover);
+    color: var(--look-ink);
+  }
+}
+
+.rail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 10px 2px 20px;
+
+  h2 {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--look-ink-soft);
+
+    :root[easy] & {
+      font-size: 14px;
+    }
+  }
+}
+
+/* Our own windows, under the pages. */
+#sidebar-container > #window-entries {
+  flex-direction: column;
+  padding: 8px 10px;
+  border-top: 1px solid var(--look-rule-hair);
+}
+
+.rail-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-top: 1px solid var(--look-rule);
+}
+
+/* Downloads, history, favourites and settings. They stand here, or next to the window buttons when the
+ * pages are at the top. */
+.rail-tools {
+  display: flex;
+  gap: 4px;
+
+  .glass-control {
+    width: 36px;
+    height: 36px;
+
+    .glass-icon {
+      width: 18px;
+      height: 18px;
+    }
+
+    :root[easy] & {
+      width: 42px;
+      height: 42px;
+
+      .glass-icon {
+        width: 22px;
+        height: 22px;
+      }
+    }
+  }
+}
+
+#rail-fold {
+  width: 28px;
+  height: 36px;
+  margin-inline-end: -4px;
+}
+
+/* The tools show only their pictures. With names on, they stand under each other like the pages, and in the strip
+ * at the top the names are there as long as the window is wide. */
+.rail-word {
+  display: none;
+}
+
+@media (width > 1400px) {
+  :root[names] #TabsToolbar > .rail-tools .glass-control {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    padding-inline: 10px 12px;
+    font-weight: 500;
+    color: var(--look-ink);
+
+    > .rail-word {
+      display: block;
+    }
+  }
+}
+
+:root[names]:not([narrow]) .rail-foot {
+  align-items: end;
+
+  .rail-tools {
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .rail-tools .glass-control {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding-inline: 10px;
+    font-weight: 500;
+    color: var(--look-ink);
+  }
+
+  .rail-word {
+    display: block;
+  }
+}
+
+/* ---- The open pages, as the entries of the menu */
+#vertical-tabs {
+  display: none;
+  overflow: hidden;
+
+  &[visible] {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+#tabbrowser-tabs[orient="vertical"] {
+  --tab-height: 36px;
+
+  flex-direction: column;
+
+  :root[easy] & {
+    --tab-height: 46px;
+  }
+
+  :is(#tabbrowser-arrowscrollbox, #pinned-tabs-container) {
+    &::part(scrollbutton-up),
+    &::part(scrollbutton-down) {
+      display: none;
+    }
+
+    &::part(scrollbox) {
+      overflow-y: auto;
+      scrollbar-width: thin;
+    }
+
+    &::part(overflow-start-indicator) {
+      height: 1px;
+      margin-block: 0 -1px;
+      background: var(--look-rule-strong);
+    }
+    &::part(overflow-end-indicator) {
+      height: 1px;
+      margin-block: -1px 0;
+      background: var(--look-rule-strong);
+    }
+  }
+
+  #tabbrowser-arrowscrollbox {
+    min-height: 0;
+  }
+
+  /* Our own button stands beside the heading. */
+  #tabs-newtab-button {
+    display: none;
+  }
+
+  .tabbrowser-tab {
+    flex: none;
+    max-width: none;
+    padding: 1px 10px;
+  }
+
+  .tab-background {
+    min-height: var(--tab-height);
+  }
+
+  .tab-content {
+    padding-inline: 10px;
+  }
+
+  /* The width of the menu does not depend on the names in it. */
+  .tab-label-container {
+    contain: inline-size;
+  }
+
+  .tab-context-line {
+    width: 2px;
+    margin-block: 4px;
+  }
+
+  .tabbrowser-tab:not(:hover) .tab-close-button:not([selected]) {
+    display: none;
+  }
+
+  /* Pages that stay for good: only their pictures, next to each other. */
+  #pinned-tabs-container {
+    min-height: calc(var(--tab-height) + 2px);
+    margin-block-end: 4px;
+    padding-inline: 8px;
+
+    &::part(items-wrapper) {
+      display: grid;
+      flex: 0 1 0;
+      grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+    }
+
+    .tabbrowser-tab {
+      padding-inline: 2px;
+    }
+
+    .tab-background {
+      background-color: var(--look-control);
+    }
+
+    .tab-content {
+      padding-inline: 0;
+    }
+  }
+
+  #pinned-drop-indicator[visible] {
+    height: 64px;
+    margin: 6px 10px 0;
+  }
+}
+
+/* ---- Folded: only pictures */
+:root[narrow] {
+  #rail-brand {
+    justify-content: center;
+    padding: 0;
+
+    > :not(img) {
+      display: none;
+    }
+  }
+
+  #rail-search {
+    justify-content: center;
+    padding: 0;
+
+    > :not(.glass-icon) {
+      display: none;
+    }
+  }
+
+  .rail-heading {
+    justify-content: center;
+    margin-inline: 10px;
+
+    h2 {
+      display: none;
+    }
+  }
+
+  .rail-foot,
+  .rail-foot > .rail-tools {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  #rail-fold {
+    margin: 0;
+  }
+
+  #sidebar-container > #window-entries > .window-entry {
+    position: relative;
+    justify-content: center;
+    padding: 0;
+
+    > .entry-word {
+      display: none;
+    }
+  }
+
+  /* The mark of a window lies under its picture. */
+  #sidebar-container > #window-entries > .window-entry > .entry-mark,
+  #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab[floats] > .tab-stack > .tab-content::after {
+    position: absolute;
+    inset: auto auto 2px 50%;
+    translate: -50% 0;
+    width: 5px;
+    height: 5px;
+    margin: 0;
+    border-width: 1px;
+    border-radius: 1.5px;
+  }
+
+  #tabbrowser-tabs[orient="vertical"] {
+    .tab-content {
+      justify-content: center;
+      padding: 0;
+    }
+
+    .tab-icon-stack {
+      margin: 0;
+    }
+
+    :is(.tab-label-container, .tab-audio-button, .tab-window) {
+      display: none !important;
+    }
+
+    /* The button to close a page is small here and lies on the corner of its picture. */
+    .tab-close-button {
+      position: absolute;
+      inset: -2px auto auto 1px;
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      padding: 2px;
+      border-radius: 50%;
+      background-color: light-dark(#fff, #1b2430);
+      color: var(--look-ink);
+
+      &:hover {
+        background-color: #e11d48;
+        color: #fff;
+      }
+    }
+
+    .tabbrowser-tab:not(:hover) .tab-close-button {
+      display: none;
+    }
+
+    #pinned-tabs-container {
+      padding-inline: 0;
+
+      &::part(items-wrapper) {
+        grid-template-columns: 1fr;
+      }
+
+      .tabbrowser-tab {
+        padding-inline: 10px;
+      }
+    }
+
+    #pinned-drop-indicator-text {
+      display: none;
+    }
+  }
+}
+
+/* ---- What an extension shows beside the page */
+#sidebar-box {
+  position: relative;
+  z-index: 1;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-width: 260px;
+  width: 340px;
+  max-width: 60vw;
+  border-inline-end: 1px solid var(--look-rule);
+  background: var(--look-surface);
+  color: var(--look-ink);
+
+  > .glass-bar {
+    height: 42px;
+    padding: 0 6px 0 14px;
+    border-radius: 0;
+    background: var(--look-bar);
+
+    > img {
+      flex: none;
+      width: 16px;
+      height: 16px;
+    }
+
+    h2 {
+      margin-inline-start: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--look-ink);
+    }
+  }
+}
+
+#sidebar-header {
+  display: none;
+}
+
+.sidebar-browser-stack,
+#sidebar {
+  flex: 1;
+}
+
+#sidebar-splitter {
+  appearance: none;
+  position: relative;
+  z-index: 3;
+  width: 6px;
+  min-width: 0;
+  margin-inline-start: -6px;
+  border: 0;
+  background: none;
+
+  &:hover {
+    background: linear-gradient(to left, var(--look-accent) 2px, transparent 2px);
+  }
+}
+
+#sidebar-launcher-splitter {
+  display: none;
+}

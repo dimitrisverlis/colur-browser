@@ -1,0 +1,8 @@
+# Quick build: our screens on top of the engine files that Mozilla already built. Minutes, not hours.
+# The program file itself is Mozilla's, so names, addresses and crash settings inside it are theirs.
+ac_add_options --enable-application=browser
+ac_add_options --enable-artifact-builds
+ac_add_options --with-branding=browser/branding/custom
+ac_add_options --disable-tests
+ac_add_options --enable-bootstrap
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj-quick

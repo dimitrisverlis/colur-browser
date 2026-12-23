@@ -1,0 +1,343 @@
+/* A question about a file or a link that belongs to another program. It looks like the messages of a page (messages.css),
+ * and lies over the page like them or, without one, in a small window of its own. */
+
+@import url("tokens.css");
+
+:root {
+  background: var(--look-menu);
+  color: var(--look-ink);
+  font: 400 15px/1.5 var(--look-font);
+
+  &[easy] {
+    font-size: 18px;
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* The card becomes as large as this. How much room there is over the page comes from messages.mjs. */
+body {
+  width: min(460px, var(--room, 460px));
+  margin: 0 auto;
+  user-select: none;
+
+  [easy] > & {
+    width: min(560px, var(--room, 560px));
+  }
+}
+
+.ask {
+  display: grid;
+  gap: 16px;
+  padding: 22px;
+  outline: 0;
+}
+
+.glass-icon {
+  flex: none;
+  display: block;
+  width: 20px;
+  height: 20px;
+  background-color: currentColor;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+h1,
+h2,
+p {
+  margin: 0;
+}
+
+h2 {
+  font-size: 1.27em;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+/* ---- Who asks, or which file it is about */
+.about {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  > div {
+    flex: 1;
+    min-width: 0;
+  }
+
+  h1 {
+    font-size: 1.07em;
+    line-height: 1.35;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+
+  p {
+    font-size: 0.93em;
+    line-height: 1.4;
+    color: var(--look-ink-soft);
+    overflow-wrap: anywhere;
+  }
+}
+
+.picture {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--look-rule);
+  border-radius: 10px;
+  background: var(--look-control);
+  color: var(--look-accent);
+
+  > :is(img, canvas) {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+/* ---- What can be done: large, one under the other, and the chosen one blue */
+.ways {
+  display: grid;
+  gap: 8px;
+  /* Six of them. Whoever has more programs than that scrolls. */
+  max-height: 378px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.way {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: 8px 14px 8px 10px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-panel);
+  background: var(--look-control);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &:has(:checked) {
+    border-color: var(--look-chosen-edge);
+    background: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+
+  &:has(:focus-visible) {
+    outline: 2px solid var(--look-accent);
+    outline-offset: -2px;
+  }
+
+  &:has(:disabled) {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  > input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+  }
+
+  > .tile {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background: color-mix(in oklab, currentColor 12%, transparent);
+
+    &:has(> img) {
+      background: none;
+    }
+
+    > img {
+      width: 28px;
+      height: 28px;
+    }
+  }
+
+  > span:last-child {
+    min-width: 0;
+  }
+
+  strong {
+    display: block;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    display: block;
+    font-size: 0.87em;
+    line-height: 1.35;
+    color: var(--look-ink-soft);
+    overflow-wrap: anywhere;
+  }
+}
+
+/* ---- What a person should know before */
+.warning {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid color-mix(in oklab, var(--tone-red) 45%, transparent);
+  border-radius: var(--look-radius-panel);
+  background: color-mix(in oklab, var(--tone-red) 10%, transparent);
+  color: var(--tone-red);
+
+  > .glass-icon {
+    margin-top: 2px;
+  }
+}
+
+/* ---- Remember it: a switch like those of the settings, over the whole row */
+.remember {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: -4px -8px;
+  padding: 6px 8px;
+  border-radius: var(--look-radius-panel);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--look-control);
+  }
+
+  &:has(:focus-visible) {
+    outline: 2px solid var(--look-accent);
+    outline-offset: -2px;
+  }
+
+  > span:first-child {
+    flex: 1;
+    min-width: 0;
+  }
+
+  strong {
+    display: block;
+    font-weight: 600;
+  }
+
+  small {
+    display: block;
+    font-size: 0.87em;
+    line-height: 1.4;
+    color: var(--look-ink-soft);
+    overflow-wrap: anywhere;
+  }
+
+  > input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    opacity: 0;
+  }
+
+  > .track {
+    flex: none;
+    position: relative;
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    background: light-dark(#94a3b8, #475569);
+    transition: background-color 140ms;
+
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 2px auto auto 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #fff;
+      transition: translate 140ms;
+    }
+  }
+
+  > :checked + .track {
+    background: var(--look-primary);
+
+    &::before {
+      translate: 20px 0;
+    }
+  }
+}
+
+/* ---- No on the left, yes on the right, both equally large */
+.answers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+button {
+  appearance: none;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-control);
+  background: var(--look-control);
+  color: var(--look-ink);
+  font: 600 1em/1.3 var(--look-font);
+  cursor: pointer;
+  transition: background-color 120ms, opacity 120ms;
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 1px;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  &.primary {
+    border-color: var(--look-primary);
+    background: var(--look-primary);
+    color: #fff;
+
+    &:hover:enabled {
+      background: var(--look-primary-hover);
+    }
+  }
+
+  /* Another way, for those who look for one. */
+  &.quiet {
+    justify-self: center;
+    min-height: 36px;
+    margin: -4px 0 -10px;
+    border-color: transparent;
+    background: none;
+    color: var(--look-ink-soft);
+
+    &:hover {
+      background: var(--look-control-hover);
+      color: var(--look-ink);
+    }
+  }
+}

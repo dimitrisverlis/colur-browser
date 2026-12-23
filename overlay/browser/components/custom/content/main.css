@@ -1,0 +1,32 @@
+/* All the styles of the browser window, in the order in which they build on each other. None of Firefox's own
+ * are here: its window has only ours, and what the engine needs for its parts to work at all (global.css).
+ *
+ * The engine's rules lie in a layer of their own, so every rule of ours is stronger, however simple it is.
+ * The second layer is empty until one of the few panels opens that still look like Firefox's (leftovers.mjs). */
+
+@layer engine, leftovers;
+
+@import url("chrome://global/skin/global.css") layer(engine);
+@import url("tokens.css");
+@import url("window.css");
+@import url("windows.css");
+@import url("bar.css");
+@import url("strip.css");
+@import url("rail.css");
+@import url("pages.css");
+@import url("box.css");
+@import url("settings.css");
+@import url("guide.css");
+@import url("menu.css");
+@import url("list.css");
+@import url("fields.css");
+@import url("addons.css");
+@import url("questions.css");
+@import url("messages.css");
+@import url("notes.css");
+@import url("updates.css");
+@import url("report.css");
+@import url("find.css");
+@import url("hints.css");
+@import url("picture.css");
+@import url("whole-screen.css");

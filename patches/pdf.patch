@@ -1,0 +1,68 @@
+diff --git a/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs b/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
+index 4d76863c12..4cc60449e4 100644
+--- a/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
++++ b/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
+@@ -775,8 +775,15 @@ class RangedChromeActions extends ChromeActions {
+           chunk ? [chunk.buffer] : undefined
+         );
+       };
+-      this.dataListener.oncomplete = () => {
+-        if (!done && this.dataListener.isDone) {
++      this.dataListener.oncomplete = (_data, errorCode) => {
++        if (errorCode && !this.rangeEnabled) {
++          // The connection broke off and the rest cannot be fetched on its own.
++          // Without this word the viewer waits for it forever.
++          this.domWindow.postMessage(
++            { pdfjsLoadAction: "complete", errorCode },
++            PDF_VIEWER_ORIGIN
++          );
++        } else if (!done && this.dataListener.isDone) {
+           this.domWindow.postMessage(
+             {
+               pdfjsLoadAction: "progressiveDone",
+diff --git a/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs b/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs
+index a4cb73ec13..8f65a9d5af 100644
+--- a/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs
++++ b/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs
+@@ -570,13 +570,14 @@ export class PdfjsParent extends JSWindowActorParent {
+ 
+   _saveURL(aMsg) {
+     const { blobUrl, originalUrl, filename } = aMsg.data;
++    const { browsingContext } = this;
+     this.browser.documentGlobal.saveURL(
+       blobUrl /* aURL */,
+       originalUrl /* aOriginalURL */,
+       filename /* aFileName */,
+       null /* aFilePickerTitleKey */,
+       true /* aShouldBypassCache */,
+-      false /* aSkipPrompt */,
++      true /* aSkipPrompt, unless somebody wants to be asked each time */,
+       null /* aReferrerInfo */,
+       null /* aCookieJarSettings*/,
+       null /* aSourceDocument */,
+@@ -588,7 +589,7 @@ export class PdfjsParent extends JSWindowActorParent {
+         if (blobUrl.startsWith("blob:")) {
+           URL.revokeObjectURL(blobUrl);
+         }
+-        Services.obs.notifyObservers(null, "pdfjs:saveComplete");
++        Services.obs.notifyObservers(browsingContext, "pdfjs:saveComplete");
+       }
+     );
+   }
+diff --git a/toolkit/components/pdfjs/content/web/viewer.html b/toolkit/components/pdfjs/content/web/viewer.html
+index 73b84f344e..6dfcc9806a 100644
+--- a/toolkit/components/pdfjs/content/web/viewer.html
++++ b/toolkit/components/pdfjs/content/web/viewer.html
+@@ -35,9 +35,11 @@ See https://github.com/adobe-type-tools/cmap-resources
+ <!-- This snippet is used in the Firefox extension (included from viewer.html) -->
+ <script src="resource://pdf.js/build/pdf.mjs" type="module"></script>
+ 
+-  <link rel="stylesheet" href="resource://pdf.js/web/viewer.css">
++  <link rel="stylesheet" href="resource://custom/pdf.css">
+   <link rel="localization" href="toolkit/pdfviewer/viewer.ftl"/>
+ 
++  <script src="resource://custom/pdf-words.js" defer></script>
++  <script src="resource://custom/pdf-page.js" defer></script>
+   <script src="resource://pdf.js/web/viewer.mjs" type="module"></script>
+   </head>
+ 

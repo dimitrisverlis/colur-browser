@@ -1,0 +1,1118 @@
+/* The controls on the videos and sounds of pages, and the small button on every other video (film.js). They lie
+ * on pictures of strangers, so on a film they are dark glass in either theme. A sound alone is a card in the page
+ * and has the colours of the page. What fits is asked of the film itself (@container); nothing is measured. */
+
+@import url("tokens.css");
+
+.film {
+  container: film / size;
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  user-select: none;
+  color-scheme: dark;
+  color: var(--look-ink);
+
+  /* Nothing of the page's own way of writing comes in here. */
+  direction: ltr;
+  writing-mode: horizontal-tb;
+  text-align: left;
+  text-indent: 0;
+  text-transform: none;
+  text-shadow: none;
+  letter-spacing: normal;
+  word-spacing: normal;
+  white-space: normal;
+  /* Our own letters would have to be loaded by the page, and a page may have others of the same name. */
+  font: 13px/1.35 system-ui, sans-serif;
+
+  @media -moz-pref("custom.easy") {
+    font-size: 16px;
+  }
+
+  --film-glass: rgba(15, 22, 30, 0.62);
+  --film-blur: blur(24px) saturate(1.4) brightness(0.42);
+  --film-edge: rgba(148, 163, 184, 0.34);
+  --film-chosen: color-mix(in oklab, #3679fe 28%, transparent);
+  --film-rest: rgba(255, 255, 255, 0.2);
+  --film-arrived: rgba(255, 255, 255, 0.38);
+  --film-knob: #fff;
+
+  &[sound] {
+    color-scheme: inherit;
+
+    --film-rest: light-dark(rgba(100, 116, 139, 0.24), rgba(255, 255, 255, 0.16));
+    --film-arrived: light-dark(rgba(100, 116, 139, 0.42), rgba(255, 255, 255, 0.32));
+    --film-knob: light-dark(#0057f5, #fff);
+  }
+
+  /* A page may show a film as in a mirror. Its controls stay as they are. */
+  &[flipped] {
+    transform: scaleX(-1);
+  }
+
+  /* Solid for whoever turned glass off, here or in the system. */
+  @media not -moz-pref("custom.glass") {
+    --film-glass: #111928;
+    --film-blur: none;
+  }
+  @media (prefers-reduced-transparency) or (prefers-contrast) {
+    --film-glass: #111928;
+    --film-blur: none;
+  }
+  @media (prefers-contrast) {
+    --film-edge: currentColor;
+  }
+
+  > * {
+    --button: 36px;
+    --picture: 20px;
+    --gap: 10px;
+    --most: 1040px;
+
+    @media -moz-pref("custom.easy") {
+      --button: 44px;
+      --picture: 24px;
+    }
+  }
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* The engine tells how large subtitles are on a film of this size. A page may give them other clothes. */
+:host::cue {
+  font: 500 var(--cue-font-size, 1em) / 1.35 system-ui, sans-serif;
+  background: rgba(10, 15, 21, 0.8);
+}
+
+button,
+input {
+  appearance: none;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: -2px;
+  }
+}
+
+/* The engine asks what exactly was pressed. */
+button > span {
+  pointer-events: none;
+}
+
+/* ---- The film itself: a press anywhere stops it, and lets it go on */
+#stage {
+  position: absolute;
+  inset: 0;
+
+  /* The arrow of the mouse leaves with the bar, but only on the whole screen. */
+  [whole][resting] > & {
+    cursor: none;
+  }
+}
+
+/* ---- The way to begin */
+#clickToPlay {
+  position: absolute;
+  inset: 0 0 calc(var(--button) + var(--gap));
+  margin: auto;
+  width: clamp(46px, 17cqmin, 84px);
+  height: clamp(46px, 17cqmin, 84px);
+  border-radius: 50%;
+  background: var(--look-primary) url("icons/play-full.svg") 56% 50% / 40% no-repeat;
+  -moz-context-properties: fill;
+  fill: #fff;
+  opacity: 0;
+  scale: 0.9;
+  visibility: hidden;
+  transition: opacity 140ms, scale 140ms, visibility 140ms, background-color 120ms;
+
+  &:hover {
+    background-color: var(--look-primary-hover);
+  }
+
+  [start] > & {
+    opacity: 1;
+    scale: 1;
+    visibility: visible;
+  }
+  [ended] > & {
+    background-image: url("icons/rotate-ccw.svg");
+    background-position: center;
+    background-size: 46%;
+  }
+}
+
+/* ---- Waiting. It says so only after a moment, because most waits are over by then. */
+#wait {
+  position: absolute;
+  inset: 0 8px calc(var(--button) + var(--gap));
+  display: grid;
+  place-content: center;
+  place-items: center;
+  gap: 10px;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+
+  /* A ring that turns, on a round piece of the same glass. */
+  &::before,
+  &::after {
+    content: "";
+    grid-area: 1 / 1;
+    box-sizing: border-box;
+    border-radius: 50%;
+  }
+  &::before {
+    width: 60px;
+    height: 60px;
+    background: var(--film-glass);
+    backdrop-filter: var(--film-blur);
+  }
+  &::after {
+    width: 34px;
+    height: 34px;
+    border: 3px solid rgba(255, 255, 255, 0.24);
+    border-top-color: #fff;
+  }
+
+  > span {
+    display: none;
+    padding: 6px 12px;
+    border: 1px solid var(--film-edge);
+    border-radius: var(--look-radius-panel);
+    background: var(--film-glass);
+    backdrop-filter: var(--film-blur);
+    font-size: 1.07em;
+    text-align: center;
+  }
+
+  [waiting]:not([sound]) > & {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity 160ms 700ms, visibility 0s 700ms;
+
+    &::after {
+      animation: film-ring 1s linear infinite;
+    }
+  }
+  [slow] > & > span {
+    display: block;
+  }
+}
+
+@keyframes film-ring {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* ---- What is said in the place of the film: that it does not play, or that it plays elsewhere */
+#note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  padding: 12px 20px;
+  background: var(--look-canvas);
+  text-align: center;
+
+  > span:empty:not(#sign) {
+    display: none;
+  }
+  > strong {
+    max-width: 30em;
+    font-size: 1.23em;
+    font-weight: 600;
+  }
+  > #reason {
+    max-width: 34em;
+    font-size: 1.04em;
+    font-weight: 400;
+    color: var(--look-ink-soft);
+  }
+  > button {
+    height: 2.6em;
+    margin-top: 12px;
+    padding: 0 16px;
+    border: 1px solid var(--look-rule-strong);
+    border-radius: var(--look-radius-control);
+    background: var(--look-control);
+    font-weight: 600;
+    white-space: nowrap;
+
+    /* The engine marks it, too: the page may lie between it and the mouse. */
+    &:is(:hover, .hovering) {
+      background: var(--look-control-hover);
+    }
+  }
+}
+
+#sign {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--tone-amber) 15%, transparent) url("icons/triangle-alert.svg") center / 50% no-repeat;
+  -moz-context-properties: fill;
+  fill: var(--tone-amber);
+
+  [data-why="network"] > & {
+    background-image: url("icons/wifi-off.svg");
+  }
+  [data-why="away"] > & {
+    background-color: color-mix(in oklab, var(--tone-blue) 15%, transparent);
+    background-image: url("icons/picture-in-picture-2.svg");
+    fill: var(--tone-blue);
+  }
+}
+
+/* ---- The bar. It floats, with some of the film around it. The outer box reaches down to the edge of the film:
+ * the engine measures it to know where subtitles may stand. */
+#controlBar {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 6px var(--gap) var(--gap);
+  pointer-events: none;
+  transition: opacity 160ms;
+
+  /* Still there for the keyboard and for screen readers. */
+  &[hidden] {
+    display: block !important;
+    opacity: 0;
+  }
+  [failed]:not([sound]) > & {
+    display: none !important;
+  }
+}
+
+#bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  max-width: var(--most);
+  height: calc(var(--button) + 10px);
+  margin-inline: auto;
+  padding: 4px;
+  border: 1px solid var(--film-edge);
+  border-radius: 14px;
+  background: var(--film-glass);
+  backdrop-filter: var(--film-blur);
+  pointer-events: auto;
+
+  #controlBar[hidden] > & {
+    pointer-events: none;
+  }
+}
+
+.control {
+  flex: none;
+  width: var(--button);
+  height: var(--button);
+  border-radius: 9px;
+  background: center / var(--picture) no-repeat;
+  -moz-context-properties: fill;
+  fill: currentColor;
+  transition: background-color 120ms;
+
+  &:enabled:hover {
+    background-color: var(--look-control-hover);
+  }
+  &:disabled {
+    color: var(--look-ink-soft);
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  > .name {
+    display: none;
+  }
+}
+
+#play {
+  border-radius: 50%;
+  background-image: url("icons/pause.svg");
+  background-size: calc(var(--picture) - 2px);
+
+  /* While the large one is there, that is the one to press. */
+  .film:not([start]) & {
+    background-color: var(--look-primary);
+    color: #fff;
+
+    &:hover {
+      background-color: var(--look-primary-hover);
+    }
+  }
+  [paused] & {
+    background-image: url("icons/play.svg");
+    background-position: 58% 50%;
+  }
+  [ended] & {
+    background-image: url("icons/rotate-ccw.svg");
+    background-position: center;
+  }
+}
+
+#back,
+#forward {
+  background-image: url("icons/back-10.svg");
+  background-size: calc(var(--picture) + 2px);
+}
+#forward {
+  background-image: url("icons/forward-10.svg");
+}
+#mute {
+  background-image: url("icons/volume-2.svg");
+
+  :is([muted], [silent]) & {
+    background-image: url("icons/volume-x.svg");
+  }
+}
+#subtitles {
+  background-image: url("icons/captions.svg");
+
+  &[chosen] {
+    outline: 1px solid var(--look-chosen-edge);
+    outline-offset: -1px;
+    background-color: var(--film-chosen);
+    color: var(--look-chosen-ink);
+  }
+}
+.control.pip-wrapper {
+  background-image: url("icons/picture-in-picture-2.svg");
+
+  [away] & {
+    background-image: url("icons/picture-back.svg");
+  }
+}
+#whole {
+  background-image: url("icons/maximize.svg");
+
+  [whole] & {
+    background-image: url("icons/minimize.svg");
+  }
+}
+
+/* ---- Where the film is, and how long it is, at the two ends of one line */
+#position,
+#length {
+  flex: none;
+  min-width: 2.4em;
+  padding-inline: 5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+
+  &:empty {
+    display: none;
+  }
+}
+#length {
+  color: var(--look-ink-soft);
+}
+
+#way {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  margin-inline: 4px;
+}
+
+input {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+
+  &::-moz-range-track,
+  &::-moz-range-progress {
+    height: 4px;
+    border-radius: 2px;
+  }
+  &::-moz-range-track {
+    background: var(--film-rest);
+  }
+  &::-moz-range-progress {
+    background: currentColor;
+  }
+  &::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--film-knob);
+  }
+}
+
+#line {
+  &::-moz-range-track {
+    background: linear-gradient(to right, var(--film-arrived) var(--loaded, 0%), var(--film-rest) 0);
+  }
+  &::-moz-range-progress {
+    background: var(--look-accent);
+  }
+  &:is(:hover, :active)::-moz-range-track,
+  &:is(:hover, :active)::-moz-range-progress {
+    height: 6px;
+    border-radius: 3px;
+  }
+}
+
+/* The time under the mouse. */
+#peek {
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  translate: -50% 0;
+  padding: 3px 8px;
+  border: 1px solid var(--film-edge);
+  border-radius: 6px;
+  background: var(--look-menu);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+
+  #way:hover > & {
+    display: block;
+  }
+}
+
+#volume {
+  flex: none;
+  width: 72px;
+  margin-inline: 2px 8px;
+
+  &::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    background: currentColor;
+  }
+}
+
+/* What is on right now has no end that a line could lead to. */
+[live] :is(#way, #position, #length) {
+  display: none;
+}
+
+#live {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 26px;
+  margin: 0 auto 0 4px;
+  padding-inline: 8px;
+  border: 1px solid transparent;
+  border-radius: var(--look-radius-control);
+  white-space: nowrap;
+
+  &::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #f43f5e;
+  }
+  &:disabled {
+    cursor: default;
+  }
+  &[behind] {
+    border-color: var(--look-rule-strong);
+
+    &::before {
+      background: var(--look-ink-soft);
+    }
+    &:hover {
+      background: var(--look-control-hover);
+    }
+  }
+}
+
+/* ---- The languages of the subtitles */
+#list {
+  position: absolute;
+  right: max(var(--gap), 50cqw - var(--most) / 2);
+  bottom: calc(var(--button) + var(--gap) + 18px);
+  box-sizing: border-box;
+  min-width: 190px;
+  max-width: min(360px, 100% - 2 * var(--gap));
+  max-height: calc(100% - var(--button) - 2 * var(--gap) - 18px);
+  padding: 6px;
+  overflow: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--film-edge);
+  border-radius: 14px;
+  background: var(--film-glass);
+  backdrop-filter: var(--film-blur);
+
+  > button {
+    display: block;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 14px 6px 36px;
+    border-radius: 8px;
+    overflow-wrap: anywhere;
+    text-align: left;
+    font-size: 1.07em;
+
+    &:hover {
+      background-color: var(--look-control-hover);
+    }
+    &[aria-checked="true"] {
+      background: var(--film-chosen) url("icons/check.svg") 10px 50% / 16px no-repeat;
+      -moz-context-properties: fill;
+      fill: currentColor;
+      color: var(--look-chosen-ink);
+    }
+  }
+}
+
+/* ---- What fits. What is needed most stays longest. */
+#title {
+  display: none;
+}
+
+/* A film this large is looked at from further away. */
+@container film (width >= 1200px) {
+  .film > * {
+    --button: 44px;
+    --picture: 24px;
+    --gap: 20px;
+    --most: 1160px;
+  }
+  #bar,
+  #list {
+    font-size: 15px;
+  }
+}
+
+/* Easy mode has words beside its pictures. */
+@media -moz-pref("custom.easy") {
+  @container film (width >= 1000px) {
+    .film > * {
+      --most: 1360px;
+    }
+    #bar,
+    #list {
+      font-size: 17px;
+    }
+    .control:not(#back, #forward, #mute) {
+      display: flex;
+      align-items: center;
+      width: auto;
+      padding: 0 16px 0 calc(var(--picture) + 20px);
+      background-position: 12px 50%;
+      white-space: nowrap;
+
+      > .name {
+        display: block;
+      }
+    }
+    .control#play {
+      border-radius: calc(var(--button) / 2);
+    }
+  }
+}
+
+[live][fleeting] :is(#back, #forward) {
+  display: none;
+}
+@container film (width < 640px) {
+  .film:not([live]) :is(#back, #forward) {
+    display: none;
+  }
+}
+@container film (width < 520px) {
+  .film:not([live]) #volume {
+    display: none;
+  }
+}
+@container film (width < 360px) {
+  #volume {
+    display: none;
+  }
+}
+@container film (width < 400px) {
+  .film > * {
+    --button: 32px;
+    --picture: 18px;
+    --gap: 7px;
+
+    @media -moz-pref("custom.easy") {
+      --button: 36px;
+      --picture: 20px;
+    }
+  }
+  #bar:has(#subtitles:not([hidden])) > #length {
+    display: none;
+  }
+}
+@container film (width < 300px) {
+  .control.pip-wrapper,
+  #position,
+  #length {
+    display: none;
+  }
+}
+@container film (width < 260px) {
+  :is(#back, #forward) {
+    display: none;
+  }
+}
+@container film (width < 240px) or (height < 130px) {
+  .film > * {
+    --button: 28px;
+    --picture: 16px;
+    --gap: 4px;
+  }
+  #bar {
+    height: calc(var(--button) + 8px);
+    padding: 3px;
+    border-radius: 11px;
+  }
+  #subtitles {
+    display: none;
+  }
+}
+@container film (width < 180px) {
+  #mute {
+    display: none;
+  }
+}
+
+/* An upright film has room above. There the line stands over the buttons, and all of them stay. */
+@container film (140px <= width < 300px) and (height >= 240px) {
+  .film:not([live]) > #controlBar > #bar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    height: auto;
+
+    > :is(#position, #length, #mute, #subtitles, .pip-wrapper) {
+      display: block;
+    }
+    > #position {
+      order: -3;
+    }
+    > #way {
+      order: -2;
+      height: 24px;
+    }
+    > #length {
+      order: -1;
+    }
+    /* Here the second row begins. */
+    &::before {
+      content: "";
+      flex-basis: 100%;
+    }
+  }
+}
+
+/* Only the one button is left, and it needs nothing around it. */
+@container film (width < 130px) {
+  #way,
+  #whole {
+    display: none;
+  }
+  #bar {
+    justify-content: center;
+    border: 0;
+    background: none;
+    backdrop-filter: none;
+  }
+  /* The large one is there. For the keyboard and for screen readers it is this one all the same. */
+  [start] #play:not(:focus-visible) {
+    opacity: 0;
+  }
+}
+@container film (width < 50px) or (height < 34px) {
+  #controlBar {
+    display: none !important;
+  }
+}
+
+/* No room for a large button, so the one on the bar is the one to press. */
+@container film (height < 110px) or (width < 90px) {
+  #clickToPlay,
+  #wait {
+    display: none;
+  }
+  #bar > #play {
+    background-color: var(--look-primary);
+    color: #fff;
+    opacity: 1 !important;
+  }
+}
+@container film (width < 140px) or (height < 140px) {
+  :is(#bar, .film) > .pip-wrapper {
+    display: none;
+  }
+}
+@container film (width < 280px) or (height < 170px) {
+  .film > #wait > span {
+    display: none;
+  }
+}
+
+@container film (height < 210px) or (width < 260px) {
+  #note {
+    padding: 8px;
+
+    > #sign {
+      width: 32px;
+      height: 32px;
+      margin-bottom: 2px;
+      border-radius: 8px;
+    }
+    > strong {
+      font-size: 1.04em;
+    }
+    > #reason {
+      font-size: 0.96em;
+    }
+    > button {
+      height: 2.3em;
+      margin-top: 6px;
+      padding-inline: 12px;
+    }
+  }
+}
+@container film (height < 150px) or (width < 220px) {
+  #note > #reason {
+    display: none;
+  }
+}
+@container film (height < 110px) {
+  .film:not([sound]) > #note {
+    padding: 4px 8px;
+    font-size: 13px;
+  }
+  #note > #sign {
+    display: none;
+  }
+}
+
+/* ---- A sound alone: a small card in the page. Its height is ours unless the page wants another. */
+.film[sound] {
+  > #stage {
+    display: none;
+  }
+
+  > #controlBar {
+    display: grid;
+    align-items: center;
+    padding: 0;
+  }
+
+  #bar {
+    width: 100%;
+    height: 54px;
+    max-width: none;
+    padding: 0 8px;
+    border-color: var(--look-rule-strong);
+    background: var(--look-surface);
+    backdrop-filter: none;
+  }
+
+  /* A video without pictures: the card stands in the middle of its place. */
+  &:not([audio]) > #controlBar {
+    inset: 0;
+  }
+
+  /* The ring runs around the button that was pressed. */
+  &[waiting] #play {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -4px;
+      border: 2px solid transparent;
+      border-top-color: var(--look-accent);
+      border-radius: 50%;
+      animation: film-ring 1s linear infinite;
+    }
+  }
+
+  /* All that has to be said stands on one line of the same card. */
+  &[failed] > #controlBar {
+    visibility: hidden;
+  }
+  > #note {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 9px;
+    border: 1px solid var(--look-rule-strong);
+    border-radius: 14px;
+    background: var(--look-surface);
+    text-align: left;
+
+    > #sign {
+      flex: none;
+      width: 34px;
+      height: 34px;
+      margin: 0;
+      border-radius: 9px;
+    }
+    > strong {
+      flex: 1;
+      min-width: 0;
+      font-size: 1em;
+      line-height: 1.25;
+    }
+    > #reason {
+      display: none;
+    }
+    > button {
+      height: 32px;
+      margin: 0;
+      padding-inline: 12px;
+    }
+  }
+}
+@media -moz-pref("custom.easy") {
+  @container film (width < 380px) {
+    .film[sound] > #note > #sign {
+      display: none;
+    }
+  }
+}
+
+/* One that was opened by itself: a larger card with its name, in the middle of its page. */
+.film[alone] #bar {
+  flex-wrap: wrap;
+  row-gap: 14px;
+  height: auto;
+  padding: 18px 18px 14px;
+  border-radius: 18px;
+
+  > #title {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-basis: 100%;
+    padding-inline: 2px;
+    font-size: 1.3em;
+    font-weight: 600;
+
+    > span {
+      display: -webkit-box;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+    }
+
+    &::before {
+      content: "";
+      flex: none;
+      width: 44px;
+      height: 44px;
+      border-radius: 11px;
+      background: color-mix(in oklab, var(--tone-blue) 15%, transparent) url("icons/music.svg") center / 22px no-repeat;
+      -moz-context-properties: fill;
+      fill: var(--tone-blue);
+    }
+  }
+  > #way,
+  > #volume {
+    height: var(--button);
+  }
+}
+
+.film[audio] {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+
+  > #controlBar {
+    position: relative;
+    flex: 0 1 54px;
+    grid-template-rows: 100%;
+    min-height: 28px;
+  }
+  #bar {
+    height: 100%;
+  }
+  .control {
+    max-height: calc(100% - 4px);
+  }
+  #play {
+    width: auto;
+    aspect-ratio: 1;
+  }
+}
+
+/* ---- On a film with controls of the page: one small tile at its side. The page may lie over the film, so the
+ * engine tells where the mouse is (.hovering) and takes the press itself. */
+.film > .pip-wrapper {
+  position: absolute;
+  top: calc(70% - 40px);
+  right: 14px;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--film-edge);
+  border-radius: 10px;
+  background: var(--film-glass) url("icons/picture-in-picture-2.svg") center / 20px no-repeat;
+  backdrop-filter: var(--film-blur);
+  -moz-context-properties: fill;
+  fill: currentColor;
+  opacity: 0;
+  transition: opacity 160ms;
+
+  > .hint {
+    display: none;
+    position: absolute;
+    right: calc(100% + 8px);
+    top: 50%;
+    translate: 0 -50%;
+    padding: 6px 10px;
+    border: 1px solid var(--film-edge);
+    border-radius: 6px;
+    background: var(--look-menu);
+    white-space: nowrap;
+  }
+
+  /* Of some sites the engine knows that they have something of their own in that place. */
+  &[policy="top"] {
+    top: 14px;
+  }
+  &[policy="one-quarter"] {
+    top: 25%;
+  }
+  &[policy="middle"] {
+    top: calc(50% - 19px);
+  }
+  &[policy="three-quarters"] {
+    top: 75%;
+  }
+  &[policy="bottom"] {
+    top: auto;
+    bottom: 14px;
+  }
+
+  &[position="left"] {
+    right: auto;
+    left: 14px;
+
+    > .hint {
+      right: auto;
+      left: calc(100% + 8px);
+    }
+  }
+
+  .film.hovering:not([hidetoggle]) > &,
+  .film.hovering > &.hovering,
+  &:focus-visible {
+    opacity: 1;
+  }
+  &.hovering,
+  &:focus-visible {
+    background-color: #1c2632;
+
+    > .hint {
+      display: block;
+    }
+  }
+}
+
+:is(#bar, .film) > .pip-wrapper[policy="hidden"] {
+  display: none;
+}
+
+/* ---- Less motion on request */
+@media (prefers-reduced-motion) {
+  .film * {
+    transition-duration: 0s !important;
+  }
+  #wait::before {
+    background: var(--film-glass) url("icons/hourglass.svg") center / 26px no-repeat;
+    -moz-context-properties: fill;
+    fill: #fff;
+  }
+  #wait::after {
+    display: none;
+  }
+  .film[sound][waiting] #play::after {
+    animation: none;
+    border: 2px dotted var(--look-accent);
+  }
+}
+
+/* ---- On paper a film is only its picture, and nobody can press anything. A sound is the card from the screen. */
+@media print {
+  .film:not([sound]) > :not(#note),
+  #note > :is(#sign, button) {
+    display: none !important;
+  }
+  .film[sound] {
+    print-color-adjust: exact;
+  }
+}
+
+/* ---- The colours that somebody chose for the whole computer. Fills are gone then, so lines take their place. */
+@media (forced-colors) {
+  .film,
+  .film[sound] {
+    --film-glass: Canvas;
+    --film-edge: CanvasText;
+    --film-knob: CanvasText;
+    --look-canvas: Canvas;
+    --look-surface: Canvas;
+    --look-menu: Canvas;
+    --look-ink: CanvasText;
+    --look-ink-soft: CanvasText;
+    --look-rule-strong: CanvasText;
+    --look-accent: SelectedItem;
+    --look-primary: CanvasText;
+    --look-primary-hover: SelectedItem;
+  }
+  .control:enabled:hover,
+  #list > button:hover,
+  #live[behind]:hover {
+    outline: 2px solid SelectedItem;
+    outline-offset: -2px;
+  }
+  #subtitles[chosen],
+  #list > button[aria-checked="true"] {
+    background-color: SelectedItem;
+    color: SelectedItemText;
+  }
+  #clickToPlay,
+  #bar > #play {
+    background-color: CanvasText;
+    fill: Canvas;
+  }
+  #sign,
+  #title::before {
+    border: 1px solid CanvasText;
+    fill: CanvasText !important;
+  }
+  input::-moz-range-track {
+    border: 1px solid CanvasText;
+  }
+  input::-moz-range-progress {
+    background: SelectedItem;
+  }
+  #live::before {
+    background: CanvasText;
+  }
+}

@@ -1,0 +1,333 @@
+/* The list of the pages of the last time, window by window. All that come along have a blue mark. */
+
+main {
+  width: min(880px, 100%);
+
+  &[wide] {
+    width: min(1240px, 100%);
+  }
+}
+
+#below {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+}
+
+.window {
+  > header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 32px;
+    margin-bottom: 8px;
+
+    > div {
+      flex: 1;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 10px;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+  }
+}
+
+/* The gaps of the grid let the colour of the line through. */
+.pages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--look-rule-hair);
+
+  > li {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    background: var(--look-surface);
+    content-visibility: auto;
+    contain-intrinsic-height: auto 62px;
+
+    &:hover {
+      background: var(--look-surface-hover);
+    }
+  }
+
+  /* An uneven last row is filled up, so that no line ends in nothing. */
+  > :nth-child(odd of :not([hidden])):nth-last-child(1 of :not([hidden])) {
+    grid-column: span 2;
+  }
+}
+
+.page {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  height: auto;
+  min-height: 62px;
+  padding: 10px 44px 10px 14px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-weight: 400;
+  text-align: start;
+  white-space: normal;
+
+  &:hover {
+    background: none;
+  }
+
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+
+  > .words {
+    flex: 1;
+    min-width: 0;
+
+    > strong {
+      font-size: 14px;
+      line-height: 1.35;
+    }
+  }
+
+  .note {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12.5px;
+  }
+
+  > .badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+
+    > :is(img, .glass-icon) {
+      width: 22px;
+      height: 22px;
+    }
+
+    > img[small] {
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  > .glass-icon {
+    width: 14px;
+    height: 14px;
+    color: var(--look-ink-soft);
+  }
+
+  /* What stays behind steps back, but can still be read. */
+  &[aria-checked="false"] {
+    > .badge {
+      opacity: 0.45;
+    }
+
+    > .words > strong {
+      opacity: 0.7;
+    }
+  }
+}
+
+/* A blue mark on the picture of every page that comes along, as on photos that somebody chooses. */
+.mark {
+  position: absolute;
+  inset-inline-start: 41px;
+  top: calc(50% + 6px);
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border: 1.5px solid var(--look-ink-soft);
+  border-radius: 50%;
+  background: var(--look-surface);
+
+  > .glass-icon {
+    width: 12px;
+    height: 12px;
+    color: #fff;
+    visibility: hidden;
+  }
+
+  [aria-checked="true"] > & {
+    border-color: var(--look-primary);
+    outline: 2px solid var(--look-surface);
+    background: var(--look-primary);
+
+    > .glass-icon {
+      visibility: visible;
+    }
+  }
+}
+
+.alone {
+  position: absolute;
+  inset: 0 8px auto auto;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: auto 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--look-ink-soft);
+  opacity: 0;
+
+  > .glass-icon {
+    width: 16px;
+    height: 16px;
+  }
+
+  :is(li:hover, li:focus-within) > & {
+    opacity: 1;
+  }
+
+  &:hover {
+    color: var(--look-ink);
+  }
+}
+
+/* ---- */
+.look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 6px 10px;
+}
+
+.search {
+  flex: 1 1 220px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-control);
+  background: var(--look-surface);
+  color: var(--look-ink-soft);
+
+  &:focus-within {
+    border-color: var(--look-accent);
+    outline: 1px solid var(--look-accent);
+  }
+
+  > input {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--look-ink);
+    font: inherit;
+
+    &::placeholder {
+      color: var(--look-ink-soft);
+      opacity: 1;
+    }
+
+    &::-moz-search-clear-button {
+      background-image: url("icons/x.svg");
+      fill: var(--look-ink-soft);
+    }
+  }
+}
+
+#below > button {
+  justify-self: start;
+}
+
+.nothing {
+  margin: 0;
+  padding: 30px;
+  text-align: center;
+  color: var(--look-ink-soft);
+}
+
+/* Always in sight, however many pages there are. */
+.actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  /* There is not always something to say on the left. */
+  justify-content: end;
+  gap: 16px;
+  margin: 0 0 -40px;
+  padding: 14px 0 18px;
+  border-top: 1px solid var(--look-rule);
+  background: var(--look-canvas);
+
+  > .note {
+    flex: 1;
+  }
+}
+
+/* ---- Very many pages in a large window. The last row is filled up here as well. */
+@container (width > 1080px) {
+  .pages {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    > :nth-child(n of :not([hidden])):nth-last-child(1 of :not([hidden])) {
+      grid-column: auto;
+    }
+    > :nth-child(3n + 1 of :not([hidden])):nth-last-child(1 of :not([hidden])) {
+      grid-column: span 3;
+    }
+    > :nth-child(3n + 2 of :not([hidden])):nth-last-child(1 of :not([hidden])) {
+      grid-column: span 2;
+    }
+  }
+}
+
+@container (width < 620px) {
+  .pages {
+    grid-template-columns: minmax(0, 1fr);
+
+    > :nth-child(odd of :not([hidden])):nth-last-child(1 of :not([hidden])) {
+      grid-column: auto;
+    }
+  }
+
+  .actions {
+    flex-wrap: wrap;
+    gap: 10px;
+
+    > .note {
+      flex: 1 0 100%;
+    }
+
+    /* Side by side if there is room, otherwise the main one on top. */
+    > .buttons {
+      flex: 1;
+      flex-wrap: wrap-reverse;
+
+      > button {
+        flex: 1 0 auto;
+      }
+    }
+  }
+}

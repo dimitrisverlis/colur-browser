@@ -1,0 +1,18 @@
+// A small website on this computer for tests: site({ '/': '<p>hello</p>', '/sea.svg': { type: 'image/svg+xml', body: '<svg…' } })
+import http from 'node:http'
+
+export async function site(pages) {
+  const server = http.createServer((request, response) => {
+    const page = pages[new URL(request.url, 'http://localhost').pathname]
+    response.writeHead(page === undefined ? 404 : 200, { 'content-type': page?.type ?? 'text/html; charset=utf-8' })
+    response.end(page?.body ?? page ?? 'not found')
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  return {
+    url: `http://127.0.0.1:${server.address().port}/`,
+    close: () => {
+      server.closeAllConnections()
+      return new Promise(resolve => server.close(resolve))
+    },
+  }
+}

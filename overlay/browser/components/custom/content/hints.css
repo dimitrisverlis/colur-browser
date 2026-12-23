@@ -1,0 +1,140 @@
+/* What shows itself while the mouse rests on something: where a link leads, and what a page of the list looks
+ * like. The names of buttons are in list.css. */
+
+/* ---- Where a link leads */
+#statuspanel {
+  direction: ltr;
+  transition: opacity 120ms ease-out, visibility 120ms;
+
+  &:is([inactive], :root[inDOMFullscreen] &:not([type="overLink"])) {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  &:not([hidden]) {
+    position: absolute;
+    pointer-events: none;
+    left: 10px;
+    bottom: 10px;
+    max-width: min(680px, 100% - 20px);
+    padding-top: 26px;
+  }
+
+  &[mirror] {
+    left: auto;
+    right: 10px;
+  }
+
+  &[sizelimit] {
+    max-width: min(680px, 50%);
+  }
+
+  > #statuspanel-label {
+    display: none;
+  }
+
+  /* That a page is loading is shown by the line under the bar. */
+  &:is([type="status"], [type="defaultStatus"]):not([inactive]) {
+    visibility: hidden;
+  }
+}
+
+.link-card {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 0 13px 0 11px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-panel);
+  /* No blur: for that the whole page would have to be drawn in another way each time the mouse crosses a link. */
+  background: color-mix(in srgb, var(--look-menu) 93%, transparent);
+  font: 400 13.5px/1.4 var(--look-font);
+  white-space: nowrap;
+  color: var(--look-ink-soft);
+
+  &[hidden] {
+    display: none;
+  }
+
+  > .glass-icon {
+    width: 15px;
+    height: 15px;
+    margin-inline-end: 9px;
+    color: var(--look-accent);
+  }
+
+  strong {
+    flex: none;
+    font-weight: 600;
+    color: var(--look-ink);
+  }
+
+  .link-before {
+    flex: none;
+  }
+
+  .link-after {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ---- What a page of the menu looks like */
+#tab-preview-panel {
+  --panel-width: 300px;
+  --panel-padding: 8px;
+  --panel-border-radius: 14px;
+
+  font: 400 14px/1.4 var(--look-font);
+}
+
+.tab-preview-content-main {
+  gap: 0;
+  padding: 0;
+}
+
+.tab-preview-text-container {
+  margin: 0;
+  padding: 4px 6px;
+}
+
+.tab-preview-title {
+  font-weight: 600;
+}
+
+.tab-preview-uri {
+  margin-top: 1px;
+  font-size: 12.5px;
+  color: var(--look-ink-soft);
+}
+
+.tab-preview-pid-activeness {
+  display: none;
+}
+
+.tab-preview-thumbnail-container {
+  width: 100%;
+  margin-top: 6px;
+
+  > canvas {
+    border-color: var(--look-rule);
+    border-radius: var(--look-radius-panel);
+  }
+}
+
+:root[easy] {
+  .link-card,
+  #tab-preview-panel {
+    font-size: 16px;
+  }
+
+  .link-card {
+    min-height: 42px;
+  }
+
+  .tab-preview-uri {
+    font-size: 14px;
+  }
+}

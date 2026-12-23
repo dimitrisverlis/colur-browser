@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- Shown at about:framecrashed, in the place of one part of a page. It may not run anything. Its words come from
+     CrashedPartChild, and the English ones stand here in case nobody brings them. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src chrome:; font-src chrome:; img-src chrome:" />
+    <link rel="stylesheet" href="chrome://custom/content/crashed-part.css" />
+  </head>
+  <body>
+    <span class="picture"></span>
+    <p>
+      <strong data-word="stopped">This part stopped</strong>
+      <span data-word="rest">The rest of the page works as before.</span>
+    </p>
+    <button type="button"><span class="picture"></span><span data-word="again">Try again</span></button>
+  </body>
+</html>

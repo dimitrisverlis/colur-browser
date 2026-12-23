@@ -1,0 +1,15 @@
+{
+  "name": "browser",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "apply": "node scripts/apply.mjs",
+    "build:quick": "node scripts/build.mjs quick",
+    "build:release": "node scripts/build.mjs release",
+    "package": "node scripts/package.mjs",
+    "test": "node --test --test-concurrency=3 \"tests/*.test.mjs\""
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6"
+  }
+}

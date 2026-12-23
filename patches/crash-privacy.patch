@@ -1,0 +1,600 @@
+diff --git a/toolkit/crashreporter/CrashSubmit.sys.mjs b/toolkit/crashreporter/CrashSubmit.sys.mjs
+index 7f92c66e45..bbc4d97aa7 100644
+--- a/toolkit/crashreporter/CrashSubmit.sys.mjs
++++ b/toolkit/crashreporter/CrashSubmit.sys.mjs
+@@ -161,38 +161,7 @@ Submitter.prototype = {
+     });
+     formData.append("extra", json);
+ 
+-    // add the minidumps
+-    let promises = [
+-      File.createFromFileName(this.dump, {
+-        type: "application/octet-stream",
+-      }).then(file => {
+-        formData.append("upload_file_minidump", file);
+-      }),
+-    ];
+-
+-    if (this.memory) {
+-      promises.push(
+-        File.createFromFileName(this.memory, {
+-          type: "application/gzip",
+-        }).then(file => {
+-          formData.append("memory_report", file);
+-        })
+-      );
+-    }
+-
+-    if (this.additionalDumps.length) {
+-      let names = [];
+-      for (let i of this.additionalDumps) {
+-        names.push(i.name);
+-        promises.push(
+-          File.createFromFileName(i.dump, {
+-            type: "application/octet-stream",
+-          }).then(file => {
+-            formData.append("upload_file_minidump_" + i.name, file);
+-          })
+-        );
+-      }
+-    }
++    // The memory files are never sent. They can hold pieces of open pages and passwords.
+ 
+     let manager = Services.crashmanager;
+     let submissionID = manager.generateSubmissionID();
+@@ -259,7 +228,7 @@ Submitter.prototype = {
+       }
+     });
+ 
+-    let p = Promise.all(promises);
++    let p = Promise.resolve();
+     let id = this.id;
+ 
+     if (this.recordSubmission) {
+diff --git a/toolkit/crashreporter/annotations/generate.py b/toolkit/crashreporter/annotations/generate.py
+index 6d4ed2c499..1d20a947e4 100644
+--- a/toolkit/crashreporter/annotations/generate.py
++++ b/toolkit/crashreporter/annotations/generate.py
+@@ -31,12 +31,21 @@ def read_template(template_filename):
+     return template
+ 
+ 
++# Only the fields on our own list may leave the computer.
++our_fields_path = path.join(path.dirname(path.dirname(__file__)), "OurReportFields.txt")
++
++
+ def extract_crash_scope_list(annotations, scope):
+     """Extract an array holding the names of the annotations allowed for
+     inclusion in a crash scope."""
+ 
++    with open(our_fields_path) as our_fields:
++        ours = {line.strip() for line in our_fields}
++
+     return [
+-        name for (name, data) in annotations if data.get("scope", "client") == scope
++        name
++        for (name, data) in annotations
++        if name in ours and data.get("scope", "client") == scope
+     ]
+ 
+ 
+@@ -225,4 +234,4 @@ def main(output, annotations_path):
+     except OSError as ex:
+         sys.exit("Error while writing out the generated file:\n" + str(ex) + "\n")
+ 
+-    return {template_path}
++    return {template_path, our_fields_path}
+diff --git a/toolkit/crashreporter/client/app/build.rs b/toolkit/crashreporter/client/app/build.rs
+index 5d14dc964e..fe1ab7b58a 100644
+--- a/toolkit/crashreporter/client/app/build.rs
++++ b/toolkit/crashreporter/client/app/build.rs
+@@ -57,6 +57,12 @@ fn crash_annotations() {
+         panic!("unexpected crash annotations root type");
+     };
+ 
++    // Only the fields on our own list may leave the computer.
++    let list = Path::new("../../OurReportFields.txt").canonicalize().unwrap();
++    println!("cargo:rerun-if-changed={}", list.display());
++    let list = std::fs::read_to_string(list).unwrap();
++    let ours: std::collections::HashSet<&str> = list.lines().map(str::trim).collect();
++
+     let mut annotations = phf_codegen::Set::new();
+ 
+     for (k, v) in entries {
+@@ -67,7 +73,9 @@ fn crash_annotations() {
+                     .as_str()
+                     .map(str::to_owned)
+                     .unwrap_or_else(|| k.into_string().unwrap());
+-                annotations.entry(name);
++                if ours.contains(name.as_str()) {
++                    annotations.entry(name);
++                }
+             }
+             _ => (),
+         }
+diff --git a/toolkit/crashreporter/client/app/src/config.rs b/toolkit/crashreporter/client/app/src/config.rs
+index 00eafd1d51..8971b0bded 100644
+--- a/toolkit/crashreporter/client/app/src/config.rs
++++ b/toolkit/crashreporter/client/app/src/config.rs
+@@ -184,7 +184,8 @@ impl Config {
+         self.auto_submit = env_bool(ekey!("AUTO_SUBMIT"));
+         self.dump_all_threads = env_bool(ekey!("DUMP_ALL_THREADS"));
+         self.delete_dump = !env_bool(ekey!("NO_DELETE_DUMP"));
+-        self.run_memtest = env_bool(ekey!("RUN_MEMTEST"));
++        // What that test finds is not among what we send, so nobody has to wait for it.
++        self.run_memtest = false;
+         self.data_dir = env_path(ekey!("DATA_DIRECTORY"));
+         self.events_dir = env_path(ekey!("EVENTS_DIRECTORY"));
+         self.app_file = std::env::var_os(ekey!("RESTART_XUL_APP_FILE"));
+diff --git a/toolkit/crashreporter/client/app/src/glean.rs b/toolkit/crashreporter/client/app/src/glean.rs
+index f5f125ea34..f07aa1fd97 100644
+--- a/toolkit/crashreporter/client/app/src/glean.rs
++++ b/toolkit/crashreporter/client/app/src/glean.rs
+@@ -94,7 +94,8 @@ impl InitOptions {
+             },
+         );
+         init_glean.configuration.uploader = Some(Box::new(uploader::Uploader::new()));
+-        init_glean.configuration.upload_enabled = self.upload_enabled;
++        // Only the tests use this. Our builds never send statistics to Mozilla.
++        init_glean.configuration.upload_enabled = self.upload_enabled && cfg!(mock);
+ 
+         if cfg!(mock) {
+             init_glean.configuration.server_endpoint =
+diff --git a/toolkit/crashreporter/client/app/src/lang/language_info.rs b/toolkit/crashreporter/client/app/src/lang/language_info.rs
+index 565172b4f9..44d602d11e 100644
+--- a/toolkit/crashreporter/client/app/src/lang/language_info.rs
++++ b/toolkit/crashreporter/client/app/src/lang/language_info.rs
+@@ -11,9 +11,15 @@ const FALLBACK_FTL_FILE: &str = include_str!(mozbuild::srcdir_path!(
+     "/toolkit/locales/en-US/crashreporter/crashreporter.ftl"
+ ));
+ const FALLBACK_BRANDING_FILE: &str = include_str!(mozbuild::srcdir_path!(
+-    "/browser/branding/official/locales/en-US/brand.ftl"
++    "/browser/branding/custom/locales/en-US/brand.ftl"
+ ));
+ 
++/// Our own words, in the languages of this browser.
++const OUR_WORDS: [(&str, &str); 2] = [
++    ("el", include_str!("ours-el.ftl")),
++    ("en", include_str!("ours-en.ftl")),
++];
++
+ /// Localization language information.
+ #[derive(Debug, Clone)]
+ pub struct LanguageInfo {
+@@ -78,6 +84,9 @@ impl LanguageInfo {
+ 
+         add_ftl(&mut bundle, branding).context("failed to add branding")?;
+         add_ftl(&mut bundle, definitions).context("failed to add localization")?;
++        if let Some((_, words)) = OUR_WORDS.iter().find(|(name, _)| lang.starts_with(name)) {
++            add_ftl(&mut bundle, words.to_string()).context("failed to add our words")?;
++        }
+ 
+         Ok(LanguageBundle::new(bundle, rtl))
+     }
+diff --git a/toolkit/crashreporter/client/app/src/logic.rs b/toolkit/crashreporter/client/app/src/logic.rs
+index 26a9fa3f8c..bb0eba1d87 100644
+--- a/toolkit/crashreporter/client/app/src/logic.rs
++++ b/toolkit/crashreporter/client/app/src/logic.rs
+@@ -122,18 +122,33 @@ impl ReportCrash {
+         }
+         self.check_eol_version()?;
+ 
+-        if !self.config.auto_submit {
+-            self.run_ui();
+-        } else {
++        if self.config.auto_submit {
+             anyhow::ensure!(
+                 block_on(self.try_send()).unwrap_or(false),
+                 "failed to send report"
+             );
++        } else if self.config.restart_command.is_none() || self.comes_back() {
++            // No window. The browser says itself what happened as soon as it is there again, and sends the report if the
++            // person agreed to that. The files stay for it.
++            self.attempted_to_send.store(true, Relaxed);
++            if self.config.restart_command.is_some() {
++                self.restart_process();
++            }
++        } else {
++            self.run_ui();
+         }
+ 
+         Ok(self.attempted_to_send.load(Relaxed))
+     }
+ 
++    /// Whether the browser comes back by itself. Somebody has to decide only when it would not last: it fell over while it
++    /// was starting, or only a moment after the last time.
++    fn comes_back(&self) -> bool {
++        let number = |name: &str| self.extra[name].as_str().and_then(|v| v.parse::<u64>().ok());
++        number("StartupCrash") != Some(1)
++            && number("SecondsSinceLastCrash").map_or(true, |seconds| seconds > 120)
++    }
++
+     /// Set the log file based on the current configured paths.
+     ///
+     /// This is the earliest that this can occur as the configuration data dir may be set based on
+@@ -525,12 +540,6 @@ impl ReportCrash {
+             }
+             let _ = writeln!(details);
+         }
+-        let _ = writeln!(
+-            details,
+-            "{}",
+-            self.config.string("crashreporter-report-info")
+-        );
+-
+         self.ui().push(move |ui| *ui.details.borrow_mut() = details);
+     }
+ 
+@@ -630,13 +639,7 @@ impl ReportCrash {
+         };
+ 
+         // Send the report to the server.
+-        let memory_file = self.config.memory_file();
+-        let report = net::report::CrashReport {
+-            extra: &extra,
+-            dump_file: self.config.dump_file(),
+-            memory_file: memory_file.as_deref(),
+-            url,
+-        };
++        let report = net::report::CrashReport { extra: &extra, url };
+ 
+         let report_response = async_scoped_thread(|| report.send())
+             .await
+@@ -685,23 +688,9 @@ impl ReportCrash {
+ 
+     /// Form the extra data, taking into account user input.
+     fn current_extra_data(&self) -> serde_json::Value {
+-        let include_address = self.settings.borrow().include_url;
+-        let comment = if !self.config.auto_submit {
+-            self.ui().wait(|r| r.comment.get())
+-        } else {
+-            Default::default()
+-        };
+-
++        // Which page was open is nobody's business. Whoever wants to tell more does so in the browser's own window.
+         let mut extra = self.extra.clone();
+-
+-        if !comment.is_empty() {
+-            extra["Comments"] = comment.into();
+-        }
+-
+-        if !include_address {
+-            extra.as_object_mut().unwrap().remove("URL");
+-        }
+-
++        extra.as_object_mut().unwrap().remove("URL");
+         extra
+     }
+ 
+diff --git a/toolkit/crashreporter/client/app/src/net/report.rs b/toolkit/crashreporter/client/app/src/net/report.rs
+index 2f71576998..77916ed3fa 100644
+--- a/toolkit/crashreporter/client/app/src/net/report.rs
++++ b/toolkit/crashreporter/client/app/src/net/report.rs
+@@ -8,7 +8,6 @@
+ //! curl is more mature, albeit the code to interact with it must be a bit more careful).
+ 
+ use super::http;
+-use crate::std::path::Path;
+ 
+ #[cfg(mock)]
+ use crate::std::mock::{mock_key, MockKey};
+@@ -27,13 +26,10 @@ mock_key! {
+ /// | name | filename | content | mime |
+ /// ====================================
+ /// | `extra` | `extra.json` | extra json object | `application/json`|
+-/// | `upload_file_minidump` | dump file name | dump file contents | derived (probably application/binary) |
+-/// if present:
+-/// | `memory_report` | memory file name | memory file contents | derived (probably gzipped json) |
++///
++/// The memory files are never sent. They can hold pieces of open pages and passwords.
+ pub struct CrashReport<'a> {
+     pub extra: &'a serde_json::Value,
+-    pub dump_file: &'a Path,
+-    pub memory_file: Option<&'a Path>,
+     pub url: &'a str,
+ }
+ 
+@@ -64,28 +60,12 @@ impl CrashReport<'_> {
+             }
+             extra_json_data = serde_json::to_string(&extra)?;
+ 
+-            let mut parts = vec![
+-                http::MimePart {
+-                    name: "extra",
+-                    content: http::MimePartContent::String(&extra_json_data),
+-                    filename: Some("extra.json"),
+-                    mime_type: Some("application/json"),
+-                },
+-                http::MimePart {
+-                    name: "upload_file_minidump",
+-                    content: http::MimePartContent::File(self.dump_file),
+-                    filename: None,
+-                    mime_type: None,
+-                },
+-            ];
+-            if let Some(path) = self.memory_file {
+-                parts.push(http::MimePart {
+-                    name: "memory_report",
+-                    content: http::MimePartContent::File(path),
+-                    filename: None,
+-                    mime_type: None,
+-                })
+-            }
++            let parts = vec![http::MimePart {
++                name: "extra",
++                content: http::MimePartContent::String(&extra_json_data),
++                filename: Some("extra.json"),
++                mime_type: Some("application/json"),
++            }];
+ 
+             request = Some(http::RequestBuilder::MimePost { parts }.build(self.url)?);
+         }
+@@ -138,66 +118,44 @@ mod test {
+ 
+     #[test]
+     fn report_http() {
+-        for memory_file in [None, Some(Path::new("minidump.memory.gz"))] {
+-            let report = CrashReport {
+-                extra: &serde_json::json! {{
+-                    "Foo": "Bar"
+-                }},
+-                dump_file: Path::new("minidump.dmp"),
+-                memory_file,
+-                url: "reports.example.com".as_ref(),
+-            };
+-
+-            let checked = crate::test::Counter::new();
+-
+-            mock::builder()
+-                .set(
+-                    http::MockHttp,
+-                    Box::new(cc!(
+-                        (checked)
+-                        move |request, url| {
+-                            checked.inc();
+-                            assert_eq!(url, "reports.example.com");
+-                            let mut parts = vec![
+-                                http::MimePart {
+-                                    name: "extra",
+-                                    content: http::MimePartContent::String(r#"{"Foo":"Bar"}"#),
+-                                    filename: Some("extra.json"),
+-                                    mime_type: Some("application/json"),
+-                                },
+-                                http::MimePart {
+-                                    name: "upload_file_minidump",
+-                                    content: http::MimePartContent::File(Path::new("minidump.dmp")),
+-                                    filename: None,
+-                                    mime_type: None,
+-                                },
+-                            ];
+-                            if let Some(name) = memory_file {
+-                                parts.push(http::MimePart {
+-                                    name: "memory_report",
+-                                    content: http::MimePartContent::File(name),
+-                                    filename: None,
+-                                    mime_type: None,
+-                                });
+-                            }
+-                            assert_eq!(request, &http::RequestBuilder::MimePost { parts });
+-
+-                            Ok(Ok(vec![]))
+-                        }
+-                    )),
+-                )
+-                .run(|| report.send().unwrap());
++        let report = CrashReport {
++            extra: &serde_json::json! {{
++                "Foo": "Bar"
++            }},
++            url: "reports.example.com".as_ref(),
++        };
+ 
+-            checked.assert_one();
+-        }
++        let checked = crate::test::Counter::new();
++
++        mock::builder()
++            .set(
++                http::MockHttp,
++                Box::new(cc!(
++                    (checked)
++                    move |request, url| {
++                        checked.inc();
++                        assert_eq!(url, "reports.example.com");
++                        let parts = vec![http::MimePart {
++                            name: "extra",
++                            content: http::MimePartContent::String(r#"{"Foo":"Bar"}"#),
++                            filename: Some("extra.json"),
++                            mime_type: Some("application/json"),
++                        }];
++                        assert_eq!(request, &http::RequestBuilder::MimePost { parts });
++
++                        Ok(Ok(vec![]))
++                    }
++                )),
++            )
++            .run(|| report.send().unwrap());
++
++        checked.assert_one();
+     }
+ 
+     #[test]
+     fn report_response() {
+         let report = CrashReport {
+             extra: &serde_json::json! {{}},
+-            dump_file: Path::new("minidump.dmp"),
+-            memory_file: None,
+             url: "reports.example.com".as_ref(),
+         };
+ 
+diff --git a/toolkit/crashreporter/client/app/src/ui/mod.rs b/toolkit/crashreporter/client/app/src/ui/mod.rs
+index 7f01e3c427..16bc22da7a 100644
+--- a/toolkit/crashreporter/client/app/src/ui/mod.rs
++++ b/toolkit/crashreporter/client/app/src/ui/mod.rs
+@@ -80,20 +80,15 @@ pub fn error_dialog<M: std::fmt::Debug>(config: Arc<Config>, message: M) {
+             config.string(name)
+         }
+     };
++    // What went wrong stands in the log. It tells nobody anything here.
++    let _ = message;
+ 
+     let window = ui! {
+-        Window title(string_or("crashreporter-branded-title", "Firefox Crash Reporter")) hsize(600) vsize(400)
++        Window title(string_or("our-title", "Browser")) hsize(520) vsize(170)
+             close_when(&close) halign(Alignment::Fill) valign(Alignment::Fill) {
+-            VBox margin(10) spacing(10) halign(Alignment::Fill) valign(Alignment::Fill) {
+-                Label text(string_or(
+-                        "crashreporter-error",
+-                        "The application had a problem and crashed. \
+-                        Unfortunately, the crash reporter is unable to submit a report for the crash."
+-                )),
+-                Label text(string_or("crashreporter-error-details-header", "Details:")),
+-                Scroll halign(Alignment::Fill) valign(Alignment::Fill) {
+-                    TextBox content(format!("{message:?}")) halign(Alignment::Fill) valign(Alignment::Fill)
+-                },
++            VBox margin(20) spacing(14) halign(Alignment::Fill) valign(Alignment::Fill) {
++                Label text(string_or("our-head", "The browser closed suddenly")) bold(true),
++                Label text(string_or("our-safe", "Your pages are not lost.")),
+                 HBox valign(Alignment::End) halign(Alignment::End) spacing(10) affirmative_order(true)
+                 {
+                     Button["restart"] hsize(160) visible(config.restart_command.is_some())
+@@ -102,11 +97,11 @@ pub fn error_dialog<M: std::fmt::Debug>(config: Arc<Config>, message: M) {
+                             close.fire(&());
+                         }})
+                     {
+-                        Label text(string_or("crashreporter-button-restart", "Restart"))
++                        Label text(string_or("our-open", "Open it again"))
+                     },
+                     Button["quit"] hsize(160) on_click(move || close.fire(&()))
+                     {
+-                        Label text(string_or("crashreporter-button-quit", "Quit"))
++                        Label text(string_or("our-close", "Close"))
+                     }
+                 }
+             }
+@@ -144,7 +139,6 @@ pub struct ReportCrashUIState {
+     pub test_hardware: data::Synchronized<bool>,
+     pub show_details: data::Synchronized<bool>,
+     pub details: data::Synchronized<String>,
+-    pub comment: data::OnDemand<String>,
+     pub submit_state: data::Synchronized<SubmitState>,
+     pub close_window: data::Event<()>,
+ }
+@@ -166,7 +160,6 @@ impl ReportCrashUI {
+                 test_hardware,
+                 show_details: Default::default(),
+                 details: Default::default(),
+-                comment: Default::default(),
+                 submit_state: Default::default(),
+                 close_window: Default::default(),
+             })),
+@@ -200,7 +193,6 @@ impl ReportCrashUI {
+             show_details,
+             test_hardware,
+             details,
+-            comment,
+             submit_state,
+             close_window,
+         } = state.borrow();
+@@ -224,19 +216,17 @@ impl ReportCrashUI {
+ 
+         let submit_status_text = submit_state.mapped(cc! { (config) move |s| {
+             config.string(match s {
+-                SubmitState::Initial => "crashreporter-submit-status",
+-                SubmitState::WaitingHardwareTests => "crashreporter-submit-waiting-hardware-tests",
+-                SubmitState::InProgress => "crashreporter-submit-in-progress",
+-                SubmitState::Success => "crashreporter-submit-success",
+-                SubmitState::Failure => "crashreporter-submit-failure",
++                SubmitState::Initial => "our-without",
++                SubmitState::WaitingHardwareTests | SubmitState::InProgress => "our-sending",
++                SubmitState::Success => "our-sent",
++                SubmitState::Failure => "our-not-sent",
+             })
+         }});
+ 
+         let progress_visible = submit_state.mapped(|s| s == &SubmitState::InProgress);
+-        let hardware_test_checkbox_visible = data::Synchronized::new(self.config.run_memtest);
+ 
+         let details_window = ui! {
+-            Window["crash-details-window"] title(config.string("crashreporter-view-report-title"))
++            Window["crash-details-window"] title(config.string("our-what-title"))
+                 visible(show_details) modal(true) hsize(600) vsize(400)
+                 halign(Alignment::Fill) valign(Alignment::Fill)
+             {
+@@ -252,20 +242,17 @@ impl ReportCrashUI {
+         };
+ 
+         let main_window = ui! {
+-            Window title(config.string("crashreporter-branded-title")) hsize(600) vsize(400)
++            Window title(config.string("our-title")) hsize(540) vsize(290)
+                 halign(Alignment::Fill) valign(Alignment::Fill) close_when(close_window)
+                 child_window(details_window)
+             {
+-                VBox margin(10) spacing(10) halign(Alignment::Fill) valign(Alignment::Fill) {
+-                    Label text(config.string("crashreporter-apology")) bold(true),
+-                    Label text(config.string("crashreporter-crashed-and-restore")),
+-                    Label text(config.string("crashreporter-plea")),
+-                    Checkbox["test-hardware"] checked(test_hardware)
+-                        label(config.string("crashreporter-checkbox-test-hardware"))
+-                        enabled(&input_enabled) visible(&hardware_test_checkbox_visible),
+-                    Checkbox["send"] checked(send_report) label(config.string("crashreporter-checkbox-send-report"))
++                VBox margin(20) spacing(14) halign(Alignment::Fill) valign(Alignment::Fill) {
++                    Label text(config.string("our-head")) bold(true),
++                    Label text(config.string("our-again")),
++                    Checkbox["send"] checked(send_report) label(config.string("our-send"))
+                         enabled(&input_enabled),
+-                    VBox margin_start(20) spacing(5) halign(Alignment::Fill) valign(Alignment::Fill) {
++                    VBox margin_start(20) spacing(8) halign(Alignment::Fill) valign(Alignment::Fill) {
++                        Label text(&submit_status_text),
+                         Button["details"] enabled(&send_report_and_input_enabled) on_click(cc! { (config, details, show_details, logic) move || {
+                                 // Immediately display the window to feel responsive, even if forming
+                                 // the details string takes a little while (it really shouldn't
+@@ -275,18 +262,8 @@ impl ReportCrashUI {
+                                 *show_details.borrow_mut() = true;
+                             }})
+                         {
+-                            Label text(config.string("crashreporter-button-details"))
+-                        },
+-                        Scroll halign(Alignment::Fill) valign(Alignment::Fill) {
+-                            TextBox["comment"] placeholder(config.string("crashreporter-comment-prompt"))
+-                                content(comment)
+-                                editable(true)
+-                                enabled(&send_report_and_input_enabled)
+-                                halign(Alignment::Fill) valign(Alignment::Fill)
++                            Label text(config.string("our-what"))
+                         },
+-                        Checkbox["include-url"] checked(include_address)
+-                            label(config.string("crashreporter-checkbox-include-url")) enabled(&send_report_and_input_enabled),
+-                        Label text(&submit_status_text) margin_top(20),
+                         Progress halign(Alignment::Fill) visible(&progress_visible),
+                     },
+                     HBox valign(Alignment::End) halign(Alignment::End) spacing(10) affirmative_order(true)
+@@ -295,12 +272,12 @@ impl ReportCrashUI {
+                             on_click(cc! { (logic) move || logic.push_async(|s| Box::pin(s.restart())) })
+                             enabled(&input_enabled) hsize(160)
+                         {
+-                            Label text(config.string("crashreporter-button-restart"))
++                            Label text(config.string("our-open"))
+                         },
+                         Button["quit"] on_click(cc! { (logic) move || logic.push_async(|s| Box::pin(s.quit())) })
+                             enabled(&input_enabled) hsize(160)
+                         {
+-                            Label text(config.string("crashreporter-button-quit"))
++                            Label text(config.string("our-close"))
+                         }
+                     }
+                 }
+diff --git a/toolkit/crashreporter/crashping/src/lib.rs b/toolkit/crashreporter/crashping/src/lib.rs
+index 2188e15d34..abfb3f1b9f 100644
+--- a/toolkit/crashreporter/crashping/src/lib.rs
++++ b/toolkit/crashreporter/crashping/src/lib.rs
+@@ -19,7 +19,8 @@ mod single_instance;
+ 
+ use annotations::ANNOTATIONS;
+ 
+-const TELEMETRY_SERVER: &str = "https://incoming.telemetry.mozilla.org";
++// Not Mozilla's server: an address that cannot exist, in case something switches this on.
++const TELEMETRY_SERVER: &str = "https://telemetry.invalid";
+ 
+ /// Initialize the Glean ping. This must be called _before_ Glean initialization.
+ ///

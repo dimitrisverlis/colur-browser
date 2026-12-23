@@ -1,0 +1,60 @@
+/* The menu behind our name: what opens something new on top, the switches that people use most in the
+ * middle, and the ways out at the bottom. */
+
+import { lastClosed, leave, newWindow, privateWindow, reopen } from './commands.mjs'
+import { goHome } from './home.mjs'
+import { iconTile, make } from './make.mjs'
+import { closePopup, togglePopup } from './popup.mjs'
+import { SETTINGS } from './setting-list.mjs'
+import { settingRow } from './setting-rows.mjs'
+import { brand, text } from './texts.mjs'
+import { updateLine } from './updates.mjs'
+
+const tile = (picture, label, press) => make('button', { type: 'button', className: 'tile', on: { click: press } }, iconTile(picture), make('span', {}, label))
+
+const line = (picture, label, press, keys) =>
+  make(
+    'button',
+    { type: 'button', className: 'menu-line', on: { click: press } },
+    iconTile(picture),
+    make('span', {}, label),
+    keys ? make('kbd', {}, keys) : null,
+  )
+
+const after = press => () => {
+  closePopup()
+  press()
+}
+
+/** Opens the menu under its button, or closes it. `open` has what the lines of the menu lead to. */
+export const toggleMenu = (button, open) =>
+  togglePopup(button, {
+    id: 'menu',
+    label: `${text.menu} ${brand}`,
+    fill(signal) {
+      const closed = lastClosed()
+      const update = updateLine()
+      return [
+        update ? make('div', { className: 'set-panel' }, line(update.picture, update.label, after(update.press))) : null,
+        make(
+          'div',
+          { className: 'tiles' },
+          tile('plus', text.newPage, after(open.newPage)),
+          tile('app-window', text.newWindow, after(newWindow)),
+          tile('eye-off', text.privateWindow, after(privateWindow)),
+        ),
+        make('div', { className: 'set-panel' }, ...['colours', 'textSize', 'easy'].map(id => settingRow(SETTINGS[id], signal, { small: true }))),
+        make(
+          'div',
+          { className: 'menu-lines' },
+          line('house', text.home, after(goHome), 'Alt Home'),
+          closed ? line('undo-2', `${text.reopen}: ${closed}`, after(() => reopen()), 'Ctrl Shift T') : null,
+          line('key-round', text.passwords, after(() => open.settings('passwords'))),
+          line('puzzle', text.addons, after(() => open.settings('addons'))),
+          line('settings', text.settings, after(() => open.settings())),
+          line('circle-help', text.help, after(() => open.settings('help'))),
+          line('power', text.exit, after(leave)),
+        ),
+      ].filter(Boolean)
+    },
+  })

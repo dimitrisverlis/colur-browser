@@ -1,0 +1,141 @@
+/* Around the window for printing and behind its sheets, in the place of Firefox's file for this. The browser window reads
+ * it as soon as the first of these windows opens. It looks like our other windows over the page (windows.css), and lies
+ * over one page like its messages (messages.css). */
+
+.dialogOverlay:has(> .printDialogBox) {
+  container-type: size;
+}
+
+.dialogBox.printDialogBox:not(.spotlightBox) {
+  --beside: 384px;
+
+  display: grid;
+  grid-template: "bar bar" 48px "sheets choices" minmax(0, 1fr) / minmax(0, 1fr) var(--beside);
+  box-sizing: border-box;
+  width: min(1240px, 100% - 40px);
+  height: min(1100px, 100% - 40px);
+  min-width: 0 !important;
+  max-width: none;
+  max-height: none;
+  overflow: clip;
+  outline: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-window);
+  background: var(--glass-fill);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+  color: var(--look-ink);
+
+  &[active] {
+    outline: 2px solid light-dark(#0057f5, #4c74be);
+  }
+
+  > .glass-bar {
+    grid-area: bar;
+
+    h2 {
+      color: var(--look-ink);
+
+      > span {
+        margin-inline-start: 10px;
+        font-size: 14px;
+        font-weight: 400;
+        color: var(--look-ink-soft);
+      }
+    }
+  }
+
+  > .dialogFrame {
+    grid-area: choices;
+    width: 100%;
+    border-inline-start: 1px solid var(--look-rule);
+  }
+
+  :root[easy] & {
+    --beside: 440px;
+  }
+}
+
+/* ---- The sheets */
+print-preview {
+  grid-area: sheets;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  background: light-dark(rgba(226, 231, 241, 0.4), rgba(8, 13, 19, 0.36));
+}
+
+.previewStack {
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+
+  > printpreview-pagination {
+    grid-area: 2 / 1;
+    font-size: 14px;
+
+    :root[easy] & {
+      font-size: 17px;
+    }
+  }
+}
+
+.printPreviewBrowser {
+  visibility: collapse;
+
+  .previewStack[previewtype="source"] > &[previewtype="source"],
+  .previewStack[previewtype="selection"] > &[previewtype="selection"],
+  .previewStack[previewtype="simplified"] > &[previewtype="simplified"] {
+    visibility: inherit;
+  }
+
+  /* A quick change shows at once. Only when it takes longer the old sheets go away. */
+  .previewStack[rendering="true"] > & {
+    opacity: 0;
+    transition: opacity 1ms 250ms;
+  }
+}
+
+/* An empty sheet stands in the place of the first one until the engine has drawn it. */
+.previewRendering {
+  container-type: size;
+  display: grid;
+  place-items: center;
+
+  .previewStack:not([rendering="true"]) > & {
+    visibility: hidden;
+  }
+
+  > .print-pending-label {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: min(100cqw - 44px, (100cqh - 22px) * var(--shape, 0.707));
+    aspect-ratio: var(--shape, 0.707);
+    margin: 0;
+    padding: 12px;
+    border: 1px dashed var(--look-rule-strong);
+    text-align: center;
+    font: 500 15px/1.4 var(--look-font);
+    color: var(--look-ink-soft);
+  }
+}
+
+/* ---- In a narrow window the sheets lie above the choices */
+@container (width < 760px) {
+  .dialogBox.printDialogBox:not(.spotlightBox) {
+    grid-template: "bar" 48px "sheets" 34% "choices" minmax(0, 1fr) / minmax(0, 1fr);
+    width: calc(100% - 16px);
+    height: calc(100% - 16px);
+
+    > .dialogFrame {
+      border-inline-start: 0;
+      border-top: 1px solid var(--look-rule);
+    }
+
+    &[large] {
+      grid-template-rows: 48px minmax(0, 1fr) 0;
+
+      > .dialogFrame {
+        visibility: hidden;
+      }
+    }
+  }
+}

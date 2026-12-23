@@ -1,0 +1,823 @@
+/* The open pages. Firefox keeps the list and moves its entries about, but how they look and where they
+ * stand is ours: at the side as the entries of our menu (rail.css), or here in a strip above the bar. */
+
+#tabbrowser-tabs {
+  flex: 1000 1000;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+}
+
+.tabbrowser-tab {
+  appearance: none;
+  align-items: stretch;
+  /* A name that is too long goes on at its end, not at both sides. */
+  justify-content: flex-start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 500;
+  color: var(--look-ink);
+  overflow: clip;
+  overflow-clip-margin: 2px;
+}
+
+.tab-stack {
+  min-width: 0;
+}
+
+.tab-background {
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: var(--look-radius-control);
+  transition: background-color 120ms;
+
+  .tabbrowser-tab:hover > .tab-stack > & {
+    background-color: var(--look-control-hover);
+  }
+
+  &:is([selected], [multiselected]) {
+    border-color: var(--look-chosen-edge);
+    background-color: var(--look-chosen) !important;
+  }
+
+  &:not([fadein]) {
+    visibility: hidden;
+  }
+
+  #tabbrowser-tabs[tablist-has-focus] .tablist-keyboard-focus > .tab-stack > & {
+    outline: 2px solid var(--look-accent);
+    outline-offset: -2px;
+  }
+
+  > :is(.tab-loading-burst, .tab-group-line) {
+    display: none;
+  }
+}
+
+.tab-content {
+  position: relative;
+  align-items: center;
+  min-width: 0;
+
+  &:is([selected], [multiselected]) {
+    color: var(--look-chosen-ink);
+  }
+
+  &[pinned] {
+    justify-content: center;
+    min-width: auto;
+  }
+}
+
+/* ---- Its picture: what the page has, a globe for pages without one, a ring while it loads */
+.tab-icon-stack {
+  flex: none;
+  margin-inline-end: 10px;
+
+  .tab-content[pinned] > & {
+    margin-inline-end: 0;
+  }
+
+  > * {
+    box-sizing: border-box;
+    width: 16px;
+    height: 16px;
+  }
+
+  /* Why a page is quiet or shares something matters only where there is no room to say it otherwise. */
+  > :is(.tab-icon-pending, .tab-sharing-icon-overlay, .tab-icon-overlay, .tab-note-icon-overlay) {
+    display: none;
+  }
+}
+
+.tab-icon-image {
+  -moz-context-properties: fill, stroke;
+  fill: currentColor;
+
+  &:not([src]),
+  &:-moz-broken {
+    content: url("icons/globe.svg");
+  }
+
+  &[busy] {
+    display: none;
+  }
+}
+
+.tab-throbber {
+  border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-top-color: var(--look-accent);
+  border-radius: 50%;
+  animation: tab-ring 0.9s linear infinite;
+
+  &:not([busy]) {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion) {
+    animation: none;
+  }
+}
+
+@keyframes tab-ring {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* A page that uses the camera, the microphone or the screen, and one that plays sound where its button
+ * has no room, say so with a small sign on their picture. */
+.tab-sharing-icon-overlay[sharing],
+.tab-icon-overlay[crashed],
+.tab-content[pinned] .tab-icon-overlay:is([soundplaying], [muted], [activemedia-blocked]),
+:root[narrow] #tabbrowser-tabs[orient="vertical"] .tab-icon-overlay:is([soundplaying], [muted], [activemedia-blocked]) {
+  display: flex;
+  position: relative;
+  z-index: 1;
+  inset: -8px -9px auto auto;
+  padding: 2px;
+  border-radius: 50%;
+  background: light-dark(#fff, #1b2430);
+  -moz-context-properties: fill;
+  fill: var(--look-ink);
+}
+
+.tab-sharing-icon-overlay {
+  fill: #e11d48 !important;
+
+  &[sharing="camera"] {
+    list-style-image: url("icons/video.svg");
+  }
+  &[sharing="microphone"] {
+    list-style-image: url("icons/mic.svg");
+  }
+  &[sharing="screen"] {
+    list-style-image: url("icons/monitor.svg");
+  }
+}
+
+.tab-icon-overlay {
+  list-style-image: url("icons/volume-2.svg");
+
+  &[muted] {
+    list-style-image: url("icons/volume-x.svg");
+  }
+  &[activemedia-blocked] {
+    list-style-image: url("icons/play.svg");
+  }
+  &[crashed] {
+    list-style-image: url("icons/triangle-alert.svg");
+  }
+}
+
+/* ---- Its sound, its name, and the button to close it */
+.tab-audio-button {
+  flex: none;
+  display: none;
+  margin-inline-end: 6px;
+
+  &:is([soundplaying], [muted], [activemedia-blocked]):not([pinned], [crashed]) {
+    display: flex;
+  }
+
+  &::part(button) {
+    appearance: none;
+    box-sizing: border-box;
+    width: 24px;
+    min-width: 0;
+    height: 24px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: url("icons/volume-2.svg") center / 15px no-repeat;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+
+  &[muted]::part(button) {
+    background-image: url("icons/volume-x.svg");
+  }
+  &[activemedia-blocked]::part(button) {
+    background-image: url("icons/play.svg");
+  }
+  &:hover::part(button) {
+    background-color: var(--look-control-hover);
+  }
+}
+
+.tab-label-container {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+
+  .tab-content[pinned] > & {
+    display: none;
+  }
+
+  /* A name that does not fit fades away at its end, whichever way it is written. */
+  &[textoverflow] {
+    mask-image: linear-gradient(to left, transparent, black 1.4em);
+
+    &[labeldirection="rtl"] {
+      direction: rtl;
+      mask-image: linear-gradient(to right, transparent, black 1.4em);
+    }
+    &[labeldirection="ltr"] {
+      direction: ltr;
+    }
+  }
+}
+
+.tab-label {
+  margin: 0;
+  line-height: 1.7;
+  white-space: nowrap;
+
+  &:not([fadein]) {
+    display: none;
+  }
+
+  /* Something new happened there. */
+  &[attention]:not([selected]) {
+    font-weight: 700;
+  }
+}
+
+.tab-note-icon {
+  display: none;
+}
+
+.tab-close-button {
+  flex: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin-inline: 4px -4px;
+  padding: 4px;
+  outline: none;
+  border-radius: 4px;
+  list-style-image: url("icons/x.svg");
+  -moz-context-properties: fill;
+  fill: currentColor;
+
+  &:hover {
+    background-color: var(--look-control-hover);
+  }
+
+  &[pinned] {
+    display: none;
+  }
+}
+
+/* A dot on the picture of a page where something changed while nobody looked. */
+.tab-content:is([attention], [titlechanged]):not([selected]) > .tab-icon-stack::after {
+  content: "";
+  position: relative;
+  grid-area: 1 / 1;
+  align-self: end;
+  justify-self: end;
+  width: 7px;
+  height: 7px;
+  margin: 0 -3px -3px 0;
+  border-radius: 50%;
+  background: var(--look-accent);
+}
+
+/* ---- Windows among the pages, as in the taskbar of Workflow Repair. A small square says that something is a
+ * window: full while the window is open, empty while it is put away. A page can be one too (pages.mjs). */
+.entry-mark,
+.tabbrowser-tab[floats] > .tab-stack > .tab-content::after {
+  flex: none;
+  box-sizing: border-box;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.75;
+}
+
+.window-entry[away] > .entry-mark,
+.tabbrowser-tab[away] > .tab-stack > .tab-content::after {
+  background: none;
+}
+
+.tabbrowser-tab[floats] > .tab-stack {
+  > .tab-content {
+    &::after {
+      content: "";
+      order: 1;
+      margin-inline-start: 8px;
+    }
+
+    > :is(.tab-window, .tab-close-button) {
+      order: 2;
+    }
+  }
+
+  > .tab-background:not([selected]) {
+    background-color: var(--look-control);
+  }
+}
+
+.tabbrowser-tab[away] > .tab-stack {
+  > .tab-background {
+    border-color: var(--look-rule);
+    background-color: transparent;
+  }
+
+  > .tab-content {
+    color: var(--look-ink-soft);
+  }
+}
+
+#window-entries {
+  flex: none;
+  display: flex;
+  gap: 2px;
+
+  &:empty {
+    display: none !important;
+  }
+}
+
+.own .window-entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: 36px;
+  padding: 0 11px 0 10px;
+  border: 1px solid transparent;
+  background: var(--look-control);
+  font-weight: 500;
+  text-align: start;
+
+  :root[easy] & {
+    height: 46px;
+  }
+
+  > .icon-tile {
+    width: 16px;
+    height: 16px;
+    background: none;
+  }
+
+  > .entry-word {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &[aria-pressed="true"] {
+    border-color: var(--look-chosen-edge);
+    background: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+
+  &[away] {
+    border-color: var(--look-rule);
+    background: none;
+    color: var(--look-ink-soft);
+
+    &:hover {
+      background: var(--look-control);
+      color: var(--look-ink);
+    }
+  }
+
+  &[pulled] {
+    border-color: var(--look-accent);
+    cursor: grabbing;
+  }
+}
+
+/* Pages in a container of their own have its colour as a line. An extension gives the containers their names,
+ * their pictures and these colours. */
+.tabbrowser-tab[usercontextid] > .tab-stack > .tab-background > .tab-context-line {
+  background: var(--identity-icon-color);
+  border-radius: 1px;
+}
+
+.identity-color-blue {
+  --identity-icon-color: #37adff;
+}
+.identity-color-cyan {
+  --identity-icon-color: #00c79a;
+}
+.identity-color-green {
+  --identity-icon-color: #51cd00;
+}
+.identity-color-yellow {
+  --identity-icon-color: #ffcb00;
+}
+.identity-color-orange {
+  --identity-icon-color: #ff9f00;
+}
+.identity-color-red {
+  --identity-icon-color: #ff613d;
+}
+.identity-color-pink {
+  --identity-icon-color: #ff4bda;
+}
+.identity-color-purple {
+  --identity-icon-color: #af51f5;
+}
+.identity-color-violet {
+  --identity-icon-color: #764edd;
+}
+.identity-color-gray {
+  --identity-icon-color: currentColor;
+}
+
+/* ---- While one is pulled to another place */
+.tabbrowser-tab[dragtarget] {
+  position: absolute !important;
+  z-index: 3 !important;
+  overflow-clip-margin: 4px;
+  pointer-events: none;
+
+  > .tab-stack > .tab-background {
+    border-color: var(--look-accent);
+    background-color: light-dark(#e6eeff, #16284d) !important;
+  }
+
+  &[multiselected]:not([small-stack], [big-stack], [hasactivetab]) {
+    visibility: hidden;
+  }
+}
+
+#tabbrowser-tabs[movingtab] .tabbrowser-tab {
+  position: relative;
+
+  @media not (prefers-reduced-motion) {
+    &:is([fadein]:not(:active, [multiselected]), [multiselected-move-together], [tabdrop-samewindow]) {
+      transition: transform 200ms cubic-bezier(0.07, 0.95, 0, 1);
+    }
+  }
+}
+
+.tabbrowser-tab[multiselected-move-together][multiselected] {
+  z-index: 3;
+
+  &[visually-selected] {
+    z-index: 4;
+  }
+  &:not([selected]) {
+    z-index: 2;
+  }
+}
+
+/* Several at once lie on each other. */
+.tabbrowser-tab:is([small-stack], [big-stack]) > .tab-stack > .tab-background {
+  box-shadow: 0 5px 0 -2px color-mix(in srgb, var(--look-accent) 60%, transparent);
+}
+
+.dragfeedback-tab {
+  appearance: none;
+  opacity: 0.65;
+  -moz-window-shadow: none;
+}
+
+.tab-drop-indicator {
+  position: relative;
+  z-index: 2;
+  width: 3px;
+  margin-inline-start: -3px;
+  border-radius: 2px;
+  background: var(--look-accent);
+  pointer-events: none;
+}
+
+/* Where a page can be let go to stay for good. */
+#pinned-drop-indicator {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px dashed var(--look-chosen-edge);
+  border-radius: var(--look-radius-control);
+  background: var(--look-chosen);
+  font-size: 13px;
+  color: var(--look-chosen-ink);
+
+  &[visible] {
+    display: flex;
+  }
+  &[interactive] {
+    border-style: solid;
+    border-color: var(--look-accent);
+  }
+}
+
+#pinned-drop-indicator-icon {
+  content: url("icons/pin.svg");
+  width: 16px;
+  height: 16px;
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+#pinned-tabs-container:empty {
+  display: none;
+}
+
+/* Lists of pages that an extension made. We have no headings for them. */
+tab-group {
+  display: contents;
+
+  > :not(.tabbrowser-tab) {
+    display: none;
+  }
+}
+
+/* ---- What fades at the ends when there are more than fit */
+:is(#tabbrowser-arrowscrollbox, #pinned-tabs-container) {
+  &::part(overflow-start-indicator),
+  &::part(overflow-end-indicator) {
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+    transition: opacity 150ms;
+  }
+
+  &[scrolledtostart]::part(overflow-start-indicator),
+  &[scrolledtoend]::part(overflow-end-indicator) {
+    opacity: 0;
+  }
+}
+
+/* ---- The strip at the top. Only when the pages stand there. */
+#TabsToolbar {
+  --strip-height: 44px;
+
+  align-items: stretch;
+  box-sizing: border-box;
+  /* Firefox lets it grow, and its rule for that cannot be changed from here. */
+  min-height: var(--strip-height);
+  padding-inline-start: 6px;
+  border-bottom: 1px solid var(--look-rule-hair);
+  background: var(--look-titlebar);
+  -moz-window-dragging: drag;
+
+  :root[easy] & {
+    --strip-height: 54px;
+  }
+
+  > .toolbar-items {
+    flex: 1;
+    align-items: stretch;
+    min-width: 0;
+  }
+
+  > :not(.toolbar-items, .titlebar-buttonbox-container, .strip-part),
+  > .toolbar-items > :not(#TabsToolbar-customization-target, toolbartabstop) {
+    display: none;
+  }
+}
+
+/* Our name with the menu behind it, the windows, and our tools: what stands around the pages here. */
+.strip-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  margin-inline-end: 4px;
+}
+
+#TabsToolbar {
+  :is(.strip-head, #window-entries, .rail-tools) button {
+    -moz-window-dragging: no-drag;
+  }
+
+  > :is(#window-entries, .rail-tools) {
+    align-items: center;
+    padding-inline-start: 8px;
+    margin-inline-start: 8px;
+
+    /* A short line sets them apart from the pages. */
+    background: linear-gradient(var(--look-rule-strong), var(--look-rule-strong)) 0 50% / 1px 20px no-repeat;
+  }
+
+  /* Their names are whole until they need nearly half of the strip. */
+  > #window-entries {
+    flex: none;
+    max-width: 45%;
+    gap: 4px;
+  }
+
+  .window-entry {
+    flex: 0 1 auto;
+    min-width: 34px;
+    max-width: 180px;
+    height: 32px;
+    padding: 0 9px;
+    gap: 8px;
+    overflow: clip;
+    font-size: 13px;
+
+    :root[easy] & {
+      height: 42px;
+      font-size: 15px;
+    }
+  }
+
+  > .rail-tools {
+    flex: none;
+  }
+}
+
+#TabsToolbar-customization-target {
+  min-width: 0;
+  align-self: stretch;
+  align-items: center;
+
+  /* Firefox keeps a place here for more than the pages and the button that opens another one. */
+  > :not(#tabbrowser-tabs, #new-tab-button) {
+    display: none;
+  }
+}
+
+#tabs-newtab-button,
+#new-tab-button {
+  min-width: 32px;
+  height: 32px;
+  margin-inline: 4px;
+  list-style-image: url("icons/plus.svg");
+
+  :root[easy] & {
+    min-width: 40px;
+    height: 40px;
+  }
+}
+
+/* It stands right behind the last page, or at the end of the strip when that is full. */
+#tabbrowser-tabs[hasadjacentnewtabbutton]:not([overflow]) ~ #new-tab-button,
+#tabbrowser-tabs:not([hasadjacentnewtabbutton]) #tabs-newtab-button,
+#tabbrowser-arrowscrollbox[overflowing] #tabs-newtab-button {
+  display: none;
+}
+
+#tabbrowser-tabs[orient="horizontal"] {
+  --tab-height: 32px;
+
+  align-self: stretch;
+  align-items: center;
+
+  :root[easy] & {
+    --tab-height: 42px;
+  }
+
+  /* A page can be pulled a little lower without leaving the strip. */
+  &[movingtab] {
+    padding-bottom: 15px;
+    margin-bottom: -15px;
+  }
+
+  :is(#tabbrowser-arrowscrollbox, #pinned-tabs-container)::part(scrollbox) {
+    align-items: center;
+  }
+
+  #tabbrowser-arrowscrollbox::part(scrollbox) {
+    contain: inline-size;
+  }
+
+  #pinned-tabs-container {
+    max-width: max(80px, 100vw - 440px);
+  }
+
+  #pinned-drop-indicator[visible] {
+    align-self: center;
+    min-width: 80px;
+    height: var(--tab-height);
+    margin-inline: 4px;
+
+    > #pinned-drop-indicator-text {
+      display: none;
+    }
+  }
+
+  .tabbrowser-tab {
+    padding-inline: 2px;
+    font-size: 13px;
+
+    &:not([selected]) {
+      color: var(--look-ink-soft);
+    }
+    &:not([selected]):hover {
+      color: var(--look-ink);
+    }
+
+    /* Firefox reads these two numbers to know when a page has come or gone. */
+    &:not([pinned]) {
+      flex: 100 100;
+      max-width: 220px;
+      transition: min-width 100ms ease-out, max-width 100ms ease-out;
+
+      &[fadein] {
+        min-width: calc(var(--tab-min-width-pref, 76px) + var(--tab-sound, 0px));
+      }
+      &:not([fadein]) {
+        min-width: 0.1px;
+        max-width: 0.1px;
+        visibility: hidden;
+      }
+      &:is([soundplaying], [muted], [activemedia-blocked]) {
+        --tab-sound: 24px;
+      }
+    }
+  }
+
+  :root[easy] & .tabbrowser-tab {
+    font-size: 15px;
+
+    &:not([pinned]) {
+      max-width: 270px;
+    }
+  }
+
+  .tab-background {
+    min-height: var(--tab-height);
+    background-color: var(--look-control);
+  }
+
+  .tab-content {
+    padding-inline: 9px;
+  }
+
+  .tab-icon-stack {
+    margin-inline-end: 8px;
+  }
+
+  .tab-content[pinned] > .tab-icon-stack {
+    margin-inline-end: 0;
+  }
+
+  /* When they are narrow only the page in use has a button to close it. */
+  &[closebuttons="activetab"] .tab-close-button:not([selected]) {
+    display: none;
+  }
+
+  .tab-context-line {
+    height: 2px;
+    margin-inline: 4px;
+  }
+
+  /* Its name is in sight here, so a new one needs no dot. */
+  .tab-content[titlechanged]:not([pinned], [attention]) > .tab-icon-stack::after {
+    display: none;
+  }
+
+  :is(#tabbrowser-arrowscrollbox, #pinned-tabs-container) {
+    &::part(scrollbutton-up),
+    &::part(scrollbutton-down) {
+      appearance: none;
+      align-self: center;
+      width: 26px;
+      height: var(--tab-height);
+      margin: 0;
+      padding: 0;
+      border-radius: var(--look-radius-control);
+      list-style-image: url("icons/chevron-right.svg");
+      -moz-context-properties: fill;
+      fill: var(--look-ink-soft);
+    }
+
+    &::part(scrollbutton-up):hover,
+    &::part(scrollbutton-down):hover {
+      background-color: var(--look-control-hover);
+      fill: var(--look-ink);
+    }
+
+    &::part(overflow-start-indicator),
+    &::part(overflow-end-indicator) {
+      width: 1px;
+      margin-inline: 0 -1px;
+      background: var(--look-rule-strong);
+    }
+  }
+}
+
+/* A page that goes leaves its room for a moment, so that the next one comes under the mouse. */
+.closing-tabs-spacer {
+  pointer-events: none;
+
+  #tabbrowser-arrowscrollbox:not(:hover) > #tabbrowser-arrowscrollbox-periphery > & {
+    transition: width 150ms ease-out;
+  }
+}
+
+#tabbrowser-arrowscrollbox-periphery {
+  position: relative;
+  align-items: center;
+}

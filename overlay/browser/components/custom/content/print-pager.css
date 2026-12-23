@@ -1,0 +1,107 @@
+/* What leads from sheet to sheet, under them, in the place of Firefox's file for this. It stands inside the engine's
+ * element for it, so these rules see nothing else. The engine asks for it under another address, so every address in
+ * here has to be a whole one. */
+
+:host {
+  display: flex;
+  justify-content: center;
+  padding: 0 0 12px;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+.container {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--glass-panel);
+  color: var(--look-ink);
+  font: 600 1em/1.3 var(--look-font);
+  font-variant-numeric: tabular-nums;
+}
+
+.toolbarButton {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 2.4em;
+  height: 2.3em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--look-radius-control);
+  background: none;
+  color: var(--look-ink-soft);
+  font: inherit;
+  cursor: pointer;
+
+  &::after {
+    content: "";
+    width: 1.3em;
+    height: 1.3em;
+    background: currentColor;
+    mask: var(--icon) center / contain no-repeat;
+  }
+
+  &:hover {
+    background: var(--look-control-hover);
+    color: var(--look-ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    opacity: 0.35;
+    pointer-events: none;
+  }
+}
+
+.toolbarCenter {
+  min-width: 6em;
+  padding: 0 8px;
+  text-align: center;
+}
+
+#navigateHome {
+  --icon: url("chrome://custom/content/icons/chevrons-left.svg");
+}
+#navigatePrevious {
+  --icon: url("chrome://custom/content/icons/arrow-left.svg");
+}
+#navigateNext {
+  --icon: url("chrome://custom/content/icons/arrow-right.svg");
+}
+#navigateEnd {
+  --icon: url("chrome://custom/content/icons/chevrons-right.svg");
+}
+
+#larger {
+  --icon: url("chrome://custom/content/icons/maximize-2.svg");
+
+  &[aria-pressed="true"] {
+    background: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+}
+
+/* The first and the last are near when there are only a few. */
+:host(:not([many])) :is(#navigateHome, #navigateEnd),
+:host([single]) :is(#navigatePrevious, .toolbarCenter, #navigateNext) {
+  display: none;
+}
+
+/* Beside the choices the sheets are large already (print-frame.css). */
+@container (width >= 760px) {
+  #larger,
+  :host([single]) {
+    display: none;
+  }
+}

@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- Stands at about:neterror, about:certerror, about:httpsonlyerror, about:blocked and about:restricted (jar.mn), so every
+     address in here has to be a whole one. Everything is put in by error-page.mjs. The engine lets the scripts of these pages
+     run even inside a page that forbids all scripts. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src chrome:; style-src chrome:; font-src chrome:; img-src chrome:" />
+    <title></title>
+    <link rel="icon" href="chrome://custom/content/icons/circle-alert.svg" />
+    <link rel="stylesheet" href="chrome://custom/content/error.css" />
+    <script type="module" src="chrome://custom/content/error-page.mjs"></script>
+  </head>
+  <body>
+    <main></main>
+  </body>
+</html>

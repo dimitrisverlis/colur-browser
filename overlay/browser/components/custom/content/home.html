@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Shown at about:home, so every address in here has to be a whole one. -->
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src chrome:; style-src chrome:; font-src chrome:; img-src chrome: data:" />
+    <title></title>
+    <link rel="icon" href="chrome://custom/content/icons/house.svg" />
+    <link rel="stylesheet" href="chrome://custom/content/home.css" />
+    <script type="module" src="chrome://custom/content/home-page.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1 id="greeting"></h1>
+          <p id="today"></p>
+        </div>
+        <time id="clock"></time>
+      </header>
+      <button type="button" id="field">
+        <span class="icon" data-icon="search"></span>
+        <span id="question"></span>
+        <kbd></kbd>
+      </button>
+      <div id="below"></div>
+    </main>
+  </body>
+</html>

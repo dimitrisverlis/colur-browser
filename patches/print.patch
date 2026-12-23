@@ -1,0 +1,130 @@
+diff --git a/layout/style/res/ua.css b/layout/style/res/ua.css
+index 037c5e20b4..a8b51f1e0e 100644
+--- a/layout/style/res/ua.css
++++ b/layout/style/res/ua.css
+@@ -317,7 +317,6 @@
+   /* Collection of pages in print/print preview. Visual styles may only appear
+    * in print preview. */
+   display: block;
+-  background: #606060 linear-gradient(#606060, #8a8a8a) fixed;
+   print-color-adjust: exact;
+   /* We always fill the available space in both directions */
+   height: 100%;
+@@ -330,7 +329,7 @@
+   display: block;
+   background: white;
+   print-color-adjust: exact;
+-  box-shadow: 5px 5px 8px #202020;
++  box-shadow: 0 0 0 1.5px rgba(100, 116, 139, 0.45);
+   box-decoration-break: clone;
+   /* TODO: Remove margin if viewport is small or something? */
+   margin: 0.125in 0.25in;
+diff --git a/toolkit/actors/PrintingChild.sys.mjs b/toolkit/actors/PrintingChild.sys.mjs
+index 9a4256e750..6fc5293a15 100644
+--- a/toolkit/actors/PrintingChild.sys.mjs
++++ b/toolkit/actors/PrintingChild.sys.mjs
+@@ -87,6 +87,7 @@ export class PrintingChild extends JSWindowActorChild {
+       console.error(ex);
+     }
+ 
++    let styled;
+     await new Promise(resolve => {
+       // We make use of a web progress listener in order to know when the content we inject
+       // into the DOM has finished rendering. If our layout engine is still painting, we
+@@ -240,7 +241,27 @@ export class PrintingChild extends JSWindowActorChild {
+         // Display reader message element
+         readerMessageElement.style.display = "block";
+       }
++
++      // The listener above goes on after the first of the two styles. Without
++      // the second one the paper would look different every time.
++      styled = Promise.all(
++        Array.from(document.querySelectorAll("link"), link => {
++          let { promise, resolve: done } = Promise.withResolvers();
++          link.addEventListener("load", done, { once: true });
++          link.addEventListener("error", done, { once: true });
++          return promise;
++        })
++      );
+     });
++    await styled;
++    // The letters of the style have to be there before the sheets are drawn.
++    // They take some milliseconds. (fonts.ready never comes in this page.)
++    await Promise.race([
++      Promise.allSettled(
++        Array.from(thisWindow.document.fonts, face => face.load())
++      ),
++      new Promise(resolve => lazy.setTimeout(resolve, 1000)),
++    ]);
+   }
+ 
+   updateCurrentPage() {
+diff --git a/toolkit/mozapps/downloads/HelperAppDlg.sys.mjs b/toolkit/mozapps/downloads/HelperAppDlg.sys.mjs
+index 22f0e34439..477c3a1373 100644
+--- a/toolkit/mozapps/downloads/HelperAppDlg.sys.mjs
++++ b/toolkit/mozapps/downloads/HelperAppDlg.sys.mjs
+@@ -212,6 +212,9 @@ export class nsUnknownContentTypeDialog {
+     try {
+       let docShell = this.mContext.getInterface(Ci.nsIDocShell);
+       let rootWin = docShell.browsingContext.topChromeWindow;
++      if (this.#showOverPage(rootWin)) {
++        return;
++      }
+       this.mDialog = Services.ww.openWindow(
+         rootWin,
+         "chrome://mozapps/content/downloads/unknownContentType.xhtml",
+@@ -244,6 +247,54 @@ export class nsUnknownContentTypeDialog {
+     this.mLauncher.setWebProgressListener(progressListener);
+   }
+ 
++  /**
++   * Asks in front of the page that the file comes from, like every other
++   * question, and not in a window of its own.
++   *
++   * @returns {boolean} false when there is no page to ask in front of.
++   */
++  #showOverPage(rootWin) {
++    let { gBrowser } = rootWin;
++    if (!gBrowser?.getTabDialogBox) {
++      return false;
++    }
++    let source = BrowsingContext.get(this.mLauncher.browsingContextId);
++    let tab =
++      gBrowser.getTabForBrowser(source?.top.embedderElement) ??
++      gBrowser.selectedTab;
++    let { dialog, closedPromise } = gBrowser
++      .getTabDialogBox(tab.linkedBrowser)
++      .open(
++        "chrome://mozapps/content/downloads/unknownContentType.xhtml",
++        { features: "resizable=no" },
++        { wrappedJSObject: this }
++      );
++    // The page may go on to its next address meanwhile. The question about its
++    // file stays, for as long as the tab does.
++    let { abort } = dialog;
++    dialog.abort = () => {
++      if (!tab.linkedBrowser?.isConnected) {
++        abort.call(dialog);
++      }
++    };
++    closedPromise.then(() => {
++      if (!this.mDialog) {
++        this.mLauncher.cancel(Cr.NS_BINDING_ABORTED);
++      }
++    });
++    return true;
++  }
++
++  // Called by the page of the question as soon as it is there.
++  connect(aDialog) {
++    this.mDialog = aDialog;
++    aDialog.dialog = this;
++    this.mLauncher.setWebProgressListener(
++      new nsUnknownContentTypeDialogProgressListener(this)
++    );
++    this.initDialog();
++  }
++
+   #log = null;
+   #logprefix = "";
+ 

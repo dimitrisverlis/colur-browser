@@ -1,0 +1,142 @@
+/* «Only the text» on paper, in the place of Firefox's file for this (simplifyMode.css). The engine puts the title, the
+ * author and the text of an article into an empty page, gives it the style of its reading pages, and then this one, which
+ * has the last word. Sizes are in points, because this is read on paper. The reading pages force their distances for
+ * paper, so ours have to be forced as well. (PrintingChild.sys.mjs waits until this file and its letters are there.) */
+
+@import url("chrome://custom/content/tokens.css");
+
+:root {
+  --quiet: #475569;
+  --line: #94a3b8;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: #000;
+}
+
+.container {
+  max-width: none;
+  margin: 0;
+  font: 11.5pt/1.5 Georgia, "Times New Roman", serif;
+  text-align: start;
+}
+
+/* ---- Title and author */
+.container > .header {
+  margin-bottom: 16pt;
+
+  > h1 {
+    margin: 0;
+    font: 700 21pt/1.2 var(--look-font);
+    letter-spacing: -0.01em;
+  }
+
+  > .credits {
+    margin: 5pt 0 0;
+    font: 400 10.5pt/1.4 var(--look-font);
+    color: var(--quiet);
+  }
+}
+
+.reader-message {
+  font: 500 12pt/1.5 var(--look-font);
+}
+
+/* ---- The text */
+.container .moz-reader-content {
+  :is(h1, h2, h3, h4, h5, h6) {
+    margin: 16pt 0 5pt !important;
+    padding: 0;
+    font: 700 13.5pt/1.3 var(--look-font);
+    break-after: avoid;
+  }
+
+  :is(h3, h4, h5, h6) {
+    font-size: 11.5pt;
+  }
+
+  :is(p, blockquote, pre, table, figure, .wp-caption) {
+    margin: 0 0 8pt !important;
+  }
+
+  :is(ul, ol) {
+    margin: 0 0 8pt !important;
+    padding: 0 0 0 17pt !important;
+  }
+
+  li {
+    margin: 0 0 3pt !important;
+  }
+
+  ul > li {
+    list-style: disc outside;
+  }
+
+  ol > li {
+    list-style: decimal outside;
+  }
+
+  blockquote {
+    padding: 1pt 0 1pt 11pt !important;
+    border-inline-start: 2px solid var(--line) !important;
+    color: var(--quiet);
+  }
+
+  a:is(:link, :visited) {
+    color: inherit;
+    text-decoration: underline 0.5pt var(--line);
+  }
+
+  :is(img, svg, video, canvas) {
+    max-width: 100%;
+    max-height: 13cm;
+    object-fit: contain;
+  }
+
+  :is(figcaption, .caption, .wp-caption-text) {
+    margin-top: 4pt;
+    font: 400 9.5pt/1.4 var(--look-font);
+    color: var(--quiet);
+  }
+
+  /* What belongs together stays on one sheet. */
+  :is(img, svg, figure, blockquote, pre, tr) {
+    break-inside: avoid;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font: 400 10pt/1.4 var(--look-font);
+  }
+
+  :is(table, th, td) {
+    border: 0.5pt solid var(--line);
+  }
+
+  :is(th, td) {
+    padding: 4pt 7pt;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  th {
+    font-weight: 700;
+  }
+
+  :is(pre, code) {
+    border: 0;
+    background: none;
+    font: 9.5pt/1.45 ui-monospace, Consolas, monospace;
+  }
+
+  pre {
+    padding: 7pt 9pt !important;
+    border: 0.5pt solid var(--line);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}

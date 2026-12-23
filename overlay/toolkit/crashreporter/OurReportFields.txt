@@ -1,0 +1,46 @@
+# Everything that a crash report may contain. Names are those of CrashAnnotations.yaml.
+# A field that is not on this list never leaves the computer, also when Mozilla adds new ones.
+# Not here on purpose: web addresses, the list of add-ons, folder names, and the memory file.
+
+# The technical trace: which piece of code was running. File names only, no folders.
+StackTraces
+MozCrashReason
+CrashEventID
+CrashTime
+UptimeTS
+SecondsSinceLastCrash
+StartupCrash
+ShutdownProgress
+ShutdownReason
+Hang
+ProcessType
+OOMAllocationSize
+
+# The browser version
+ProductName
+Version
+BuildID
+ReleaseChannel
+SafeMode
+
+# Windows, processor and memory
+OS
+OSVersion
+CPUArchitecture
+CPUInfo
+TotalPhysicalMemory
+AvailablePhysicalMemory
+AvailablePageFile
+SystemMemoryUsePercentage
+
+# The graphics card
+AdapterVendorID
+AdapterDeviceID
+AdapterDriverVersion
+GPUProcessStatus
+GPUProcessLaunchCount
+DeviceResetReason
+
+# What the person wrote in the report window, and which window it was
+Comments
+SubmittedFrom

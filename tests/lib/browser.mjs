@@ -1,0 +1,124 @@
+// Starts one of our builds for a test. It always uses its own temporary profile, never the
+// data of a Firefox that is installed on this computer.
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import { engine, root } from '../../scripts/moz.mjs'
+import { connect } from './marionette.mjs'
+
+const windows = process.platform === 'win32'
+
+export function programPath(kind) {
+  const { exe } = JSON.parse(readFileSync(path.join(root, 'brand.json'), 'utf8'))
+  // Quick builds use the program file that Mozilla built, so it keeps Mozilla's name.
+  const name = kind === 'quick' ? 'firefox' : exe
+  return path.join(root, `obj-${kind}`, 'dist', 'bin', windows ? `${name}.exe` : name)
+}
+
+const freePort = () =>
+  new Promise((resolve, reject) => {
+    const server = net.createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => resolve(port))
+    })
+  })
+
+const settingsFile = settings =>
+  Object.entries(settings)
+    .map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});\n`)
+    .join('')
+
+export async function launch({
+  kind = process.env.BUILD ?? 'release',
+  // PROGRAM tests a packed or installed copy, exactly as people get it.
+  program = process.env.PROGRAM ?? programPath(kind),
+  // false: no window at all. 'hidden': a real window on a desktop that nobody sees (Windows only).
+  // true: on the screen of whoever works on this computer, only for pictures with the glass of Windows.
+  visible = false,
+  settings = {},
+  env = {},
+  args = [],
+  prepare = () => {},
+} = {}) {
+  if (!existsSync(program)) throw new Error(`Not built yet: ${program}`)
+  const profile = mkdtempSync(path.join(os.tmpdir(), 'browser-test-'))
+  const port = await freePort()
+  writeFileSync(
+    path.join(profile, 'user.js'),
+    settingsFile({
+      'marionette.port': port,
+      // Without this the browser gets settings made for tests and no longer behaves as it does for people.
+      'remote.prefs.recommended': false,
+      'browser.shell.checkDefaultBrowser': false,
+      // Windows that lie behind another one stop drawing. Tests that run at the same time cover each other.
+      'widget.windows.window_occlusion_tracking.enabled': false,
+      ...settings,
+    }),
+  )
+
+  prepare(profile)
+
+  const line = [
+    '--marionette',
+    '--remote-allow-system-access',
+    '--new-instance',
+    '--profile',
+    profile,
+    ...(windows ? ['--wait-for-browser'] : []),
+    ...(visible ? [] : ['--headless']),
+    ...args,
+  ]
+  const hidden = visible === 'hidden' && windows
+  const child = spawn(
+    hidden ? 'powershell' : program,
+    hidden
+      ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'tests/lib/hidden.ps1'), '-Program', program, '-Line', line.map(part => (/\s/.test(part) ? `"${part}"` : part)).join(' ')]
+      : line,
+    {
+      env: {
+        ...process.env,
+        // Quick builds would send crashes to Mozilla, so sending is off unless a test turns it on.
+        MOZ_CRASHREPORTER_DISABLE: '1',
+        // Our builds read files from these folders. Without this the sandbox around web pages
+        // blocks them and every page test hangs.
+        MOZ_DEVELOPER_REPO_DIR: engine,
+        MOZ_DEVELOPER_OBJ_DIR: path.join(root, `obj-${kind}`),
+        ...env,
+      },
+      stdio: 'ignore',
+      windowsHide: true,
+    },
+  )
+  const exited = new Promise(resolve => child.once('exit', resolve))
+
+  const stop = () => {
+    if (child.exitCode !== null) return
+    if (windows) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    else child.kill('SIGKILL')
+  }
+
+  let browser
+  try {
+    browser = await connect({ port })
+  } catch (error) {
+    stop()
+    throw error
+  }
+
+  return {
+    ...browser,
+    profile,
+    exited,
+    async close() {
+      await browser.quit()
+      const timer = setTimeout(stop, 15_000)
+      await exited
+      clearTimeout(timer)
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+    },
+  }
+}

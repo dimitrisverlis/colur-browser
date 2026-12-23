@@ -1,0 +1,74 @@
+diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
+index 5936f8a8d9..0d8ed0c2a2 100644
+--- a/browser/installer/package-manifest.in
++++ b/browser/installer/package-manifest.in
+@@ -104,6 +104,10 @@
+ @BINPATH@/@MSVC_CXX_RUNTIME_DLL@
+ @BINPATH@/@MSVC_CXX_RUNTIME_ATOMIC_WAIT_DLL@
+ #endif
++; Without these the program does not start on a computer that has never had
++; them. scripts/package.mjs puts them there.
++@BINPATH@/vcruntime*.dll
++@BINPATH@/msvcp*.dll
+ ; Windows App SDK DLLs
+ @BINPATH@/@DLL_PREFIX@CoreMessagingXP@DLL_SUFFIX@
+ @BINPATH@/@DLL_PREFIX@marshal@DLL_SUFFIX@
+@@ -151,15 +155,10 @@
+ @BINPATH@/libGLESv2.dll
+ #endif
+ 
+-#ifdef ONNX_RUNTIME
+-@BINPATH@/@DLL_PREFIX@onnxruntime@DLL_SUFFIX@
+-#endif
+-
+ [browser]
+ ; [Base Browser Files]
+ #ifndef XP_UNIX
+ @BINPATH@/@MOZ_APP_NAME@.exe
+-@BINPATH@/firefox.VisualElementsManifest.xml
+ @BINPATH@/browser/VisualElements/VisualElements_150.png
+ @BINPATH@/browser/VisualElements/VisualElements_70.png
+ @BINPATH@/private_browsing.exe
+@@ -187,7 +186,6 @@
+ @BINPATH@/@DLL_PREFIX@gkcodecs@DLL_SUFFIX@
+ @BINPATH@/@DLL_PREFIX@mozavutil@DLL_SUFFIX@
+ @BINPATH@/@DLL_PREFIX@mozavcodec@DLL_SUFFIX@
+-@BINPATH@/@DLL_PREFIX@mozinference@DLL_SUFFIX@
+ 
+ ; [Components]
+ #ifdef ACCESSIBILITY
+@@ -225,10 +223,6 @@
+ 
+ ; Bundled stub PDFs handed to the OS "Open with" picker by the
+ ; set-default-PDF-handler flow (see WindowsSetDefaultAppCmdHandler).
+-#ifdef XP_WIN
+-@RESPATH@/browser/confused_fox.pdf
+-@RESPATH@/browser/blank.pdf
+-#endif
+ 
+ ; [Browser Chrome Files]
+ @RESPATH@/browser/chrome.manifest
+@@ -416,13 +410,9 @@ bin/libfreebl_64int_3.so
+ 
+ ; [ Ping Sender ]
+ ;
+-@BINPATH@/pingsender@BIN_SUFFIX@
+ 
+ ; [ Native Messaging Host Proxy ]
+ ;
+-#if defined(XP_WIN) || defined(XP_MACOSX)
+-@BINPATH@/nmhproxy@BIN_SUFFIX@
+-#endif
+ 
+ ; [ Notification COM Server ]
+ ;
+@@ -458,9 +448,6 @@ bin/libfreebl_64int_3.so
+ @RESPATH@/jogfile.json
+ #endif
+ 
+-#if defined(DESKTOP_LAUNCHER_ENABLED)
+-@BINPATH@/desktop-launcher/desktop-launcher@BIN_SUFFIX@
+-#endif
+ 
+ #if defined(BUILT_BY_MOZILLA)
+ @RESPATH@/distribution/*

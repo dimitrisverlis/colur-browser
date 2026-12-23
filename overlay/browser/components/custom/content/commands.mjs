@@ -1,0 +1,59 @@
+/* What the browser can do besides showing pages. The menu shows a few of these, and the box finds all
+ * of them by their name or by other words for them. */
+
+import { openGuide } from './guide.mjs'
+import { goHome } from './home.mjs'
+import { PAGE_WORK } from './page-work.mjs'
+import { setShape, shapeOf } from './pages.mjs'
+import { canReport, openReport } from './report.mjs'
+import { SHAPES } from './shapes.mjs'
+import { text } from './texts.mjs'
+
+const lazy = {}
+ChromeUtils.defineESModuleGetters(lazy, {
+  SessionStore: 'resource:///modules/sessionstore/SessionStore.sys.mjs',
+})
+
+export const newWindow = () => OpenBrowserWindow()
+export const privateWindow = () => OpenBrowserWindow({ private: true })
+export const leave = () => goQuitApplication(new CustomEvent('command'))
+
+/** Opens the page again that was closed last. */
+export const reopen = () => lazy.SessionStore.undoCloseTab(window, 0)
+
+/** Opens everything again that was closed in one go at this time. The store writes each page down a moment after it has
+ * closed, and until then older ones stand in their place. */
+export async function reopenFrom(time, count) {
+  const { SessionStore: store } = lazy
+  const areThere = least => store.getClosedTabDataForWindow(window)[0]?.closedAt >= time && store.getLastClosedTabCount(window) >= least
+  for (let tries = 0; tries < 60 && !areThere(count); tries++) await new Promise(resolve => setTimeout(resolve, 50))
+  if (areThere(1)) SessionWindowUI.undoCloseTab(window)
+}
+
+/** The name of the page that was closed last. */
+export const lastClosed = () => lazy.SessionStore.getClosedTabDataForWindow(window)[0]?.title
+
+export function commandsFor({ windows, openWindow, openSettings }) {
+  const named = (id, icon, title, press, can) => ({ id, icon, title, words: text.commandWords[id], press, can })
+  return [
+    ...PAGE_WORK.map(({ id, icon, can, press }) => ({ id, icon, title: text.work[id], words: text.workWords[id], note: text.here, can, press })),
+    ...SHAPES.map(({ id, icon }) => ({
+      icon,
+      title: text.shapes[id],
+      words: text.shapeWords[id],
+      note: text.here,
+      can: () => shapeOf(gBrowser.selectedTab) !== id,
+      press: () => setShape(gBrowser.selectedTab, id),
+    })),
+    ...windows.map(options => named(options.id, options.icon, options.title, () => openWindow(options))),
+    named('home', 'house', text.home, goHome),
+    named('passwords', 'key-round', text.passwords, () => openSettings('passwords')),
+    named('addons', 'puzzle', text.addons, () => openSettings('addons')),
+    named('newWindow', 'app-window', text.newWindow, newWindow),
+    named('privateWindow', 'eye-off', text.privateWindow, privateWindow),
+    named('reopen', 'undo-2', text.reopen, () => reopen(), lastClosed),
+    named('guide', 'compass', text.guide.title, openGuide),
+    named('report', 'message-square-warning', text.report.title, () => openReport(), canReport),
+    named('exit', 'power', text.exit, leave),
+  ]
+}

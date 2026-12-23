@@ -1,0 +1,498 @@
+/* The box: one field and our own list under it, drawn as Workflow Repair's search. It lies in the
+ * middle above the page and can only be seen while it is in use. The field and what it knows about
+ * addresses are Firefox's, and so are the names of its parts. */
+
+:root {
+  --box-select: light-dark(#0057f5, #2f6ff0);
+}
+
+#urlbar {
+  --box-top: max(60px, 9vh);
+  --box-middle: calc(var(--look-rail-now) + (100vw - var(--look-rail-now)) / 2);
+  --box-width: min(760px, 100vw - var(--look-rail-now) - 48px);
+  --box-height: 60px;
+
+  position: fixed;
+  z-index: 5;
+  top: var(--box-top) !important;
+  left: var(--box-middle) !important;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: var(--box-width) !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0;
+  border: 0;
+  font: 400 15px/1.4 var(--look-font);
+  color: var(--look-ink);
+  -moz-user-focus: ignore;
+  -moz-window-dragging: no-drag;
+
+  :root:not([box]) & {
+    opacity: 0;
+    pointer-events: none;
+    /* It can hold the keyboard, which the home page needs, but takes no place on the screen. */
+    clip-path: inset(50%);
+  }
+
+  > .urlbar-background {
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--look-rule-strong);
+    border-radius: 18px;
+    outline: none;
+    background: var(--look-float);
+    box-shadow: var(--look-float-shadow);
+    backdrop-filter: var(--look-float-blur);
+  }
+
+  > .urlbar-input-container {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    height: var(--box-height);
+    padding: 0 14px;
+  }
+
+  /* What Firefox shows about the page lives in the bar and in «This page», its results in our list. Only
+   * the words themselves are left, and the name of the engine when one was chosen by its letter. */
+  > .urlbar-input-container > :not(.urlbar-input-box, #urlbar-search-mode-indicator),
+  > .urlbarView {
+    display: none;
+  }
+
+  > .urlbar-input-container::before {
+    content: "";
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin-inline: 6px 14px;
+    background: var(--look-ink-soft);
+    mask: url("icons/search.svg") center / contain no-repeat;
+  }
+}
+
+/* At rest on the home page it is only the field, and it looks exactly like the one drawn on the page. */
+:root[box="home"] #urlbar {
+  > .urlbar-background {
+    border-color: var(--look-accent);
+    outline: 1px solid var(--look-accent);
+    background: var(--look-surface);
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+
+  > :is(#box-list, #box-foot) {
+    display: none;
+  }
+}
+
+.urlbar-input-box {
+  position: relative;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  direction: ltr;
+}
+
+.urlbar-input,
+#urlbar-scheme {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  font-size: 21px;
+  letter-spacing: -0.01em;
+  color: inherit;
+
+  :root[easy] & {
+    font-size: 25px;
+  }
+}
+
+.urlbar-input {
+  /* An address reads from its beginning, whatever letters it has. */
+  unicode-bidi: plaintext;
+
+  &::placeholder {
+    color: var(--look-ink-soft);
+    opacity: 1;
+  }
+
+  &::selection {
+    background: color-mix(in oklab, var(--look-accent) 38%, transparent);
+    color: inherit;
+  }
+}
+
+/* Firefox measures the beginning of an address in here. */
+#urlbar-scheme {
+  position: absolute;
+  inset-inline: 0;
+  visibility: hidden;
+}
+
+/* What was typed goes to this search engine only. */
+#urlbar-search-mode-indicator {
+  display: none;
+
+  #urlbar[searchmode] & {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: none;
+    margin-inline-end: 12px;
+    padding: 5px 8px 5px 12px;
+    border: 1px solid var(--look-chosen-edge);
+    border-radius: 999px;
+    background: var(--look-chosen);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--look-chosen-ink);
+  }
+
+  > img,
+  > :is(html|img, #urlbar-search-mode-indicator-close) {
+    width: 14px;
+    height: 14px;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
+}
+
+/* ---- The list */
+#box-list {
+  position: relative;
+  box-sizing: border-box;
+  max-height: calc(100vh - var(--box-top) - 130px);
+  padding: 4px 10px 10px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--look-rule);
+
+  &:empty {
+    display: none;
+  }
+}
+
+.box-part {
+  h3 {
+    margin: 10px 8px 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--look-ink-soft);
+  }
+
+  &:first-child:not(:has(h3)) {
+    padding-top: 4px;
+  }
+}
+
+.box-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 38px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 8px;
+
+  &.best {
+    min-height: 50px;
+
+    .icon-tile {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+    }
+
+    .box-title {
+      font-size: 16px;
+      font-weight: 600;
+    }
+  }
+
+  &[aria-selected] {
+    background: var(--box-select);
+    color: #fff;
+
+    .icon-tile {
+      background: rgba(255, 255, 255, 0.2);
+      color: #fff;
+    }
+
+    .box-note,
+    .box-side,
+    .box-remove {
+      color: rgba(255, 255, 255, 0.84);
+    }
+  }
+}
+
+.box-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.box-title,
+.box-note {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.box-title {
+  flex: 0 1 auto;
+  font-weight: 500;
+
+  b {
+    font-weight: 700;
+  }
+}
+
+.box-note {
+  flex: 1 10 0;
+  font-size: 13px;
+  color: var(--look-ink-soft);
+}
+
+.box-side {
+  flex: none;
+  color: var(--look-ink-soft);
+}
+
+.own .box-remove {
+  display: none;
+  width: 26px;
+  height: 26px;
+
+  :is(.box-line, .box-card):hover > & {
+    display: grid;
+  }
+}
+
+/* A setting works right here. Its own blue would be lost on a blue line, so it gets the wash instead. */
+.box-setting {
+  border: 1px solid var(--look-rule);
+  border-radius: 8px;
+  background: var(--look-control);
+  overflow: clip;
+
+  & + & {
+    margin-top: 4px;
+  }
+
+  &[aria-selected] {
+    border-color: var(--look-chosen-edge);
+    background: var(--look-chosen);
+  }
+
+  .set-row {
+    min-height: 48px;
+    padding: 7px 12px 7px 13px;
+  }
+
+  .set-hint {
+    display: none;
+  }
+
+  .set-choices {
+    flex-wrap: nowrap;
+  }
+}
+
+/* ---- The open pages as pictures */
+.box-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 4px;
+}
+
+.box-card {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: 9px;
+  background: var(--look-control);
+  overflow: clip;
+  cursor: pointer;
+
+  .card-view {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 173 / 104;
+    background: light-dark(#e8edf4, #1a232d);
+  }
+
+  canvas {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  .card-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px 5px 4px;
+    border-top: 1px solid var(--look-rule);
+    font-size: 13px;
+    font-weight: 500;
+
+    .icon-tile {
+      width: 24px;
+      height: 24px;
+      background: none;
+    }
+
+    > :last-child {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  &[aria-selected] {
+    border-color: var(--box-select);
+    outline: 1px solid var(--box-select);
+
+    .card-name {
+      border-color: transparent;
+      background: var(--box-select);
+      color: #fff;
+    }
+  }
+
+  .own & > .box-remove {
+    position: absolute;
+    inset: 6px 6px auto auto;
+    background: light-dark(#fff, #1b2430);
+    color: var(--look-ink);
+
+    &:hover {
+      background: #e11d48;
+      color: #fff;
+    }
+  }
+}
+
+/* ---- The usual places */
+.box-places {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.box-place {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+
+  > :last-child {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &[aria-selected] {
+    border-color: var(--look-chosen-edge);
+    background: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+}
+
+.box-badge {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  box-sizing: border-box;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: 10px;
+  background: var(--look-control);
+
+  .box-place[style] & {
+    border-color: color-mix(in oklab, var(--colour) 45%, transparent);
+    background: color-mix(in oklab, var(--colour) 16%, transparent);
+    color: light-dark(color-mix(in oklab, var(--colour) 88%, black), color-mix(in oklab, var(--colour) 48%, white));
+  }
+
+  .glass-icon {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+/* ---- The foot */
+#box-foot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0 12px 0 18px;
+  border-top: 1px solid var(--look-rule);
+  font-size: 13px;
+  color: var(--look-ink-soft);
+
+  &:empty {
+    display: none;
+  }
+
+  .box-hint {
+    margin-inline-end: 6px;
+  }
+
+  .glass-control {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+@media (width < 900px) {
+  .box-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .box-places {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+:root[easy] #urlbar {
+  font-size: 18px;
+
+  .box-line {
+    min-height: 48px;
+  }
+
+  :is(.box-place, .card-name, .box-note, #box-foot, h3) {
+    font-size: 15px;
+  }
+}

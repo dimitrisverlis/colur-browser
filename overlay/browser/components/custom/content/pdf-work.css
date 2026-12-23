@@ -1,0 +1,624 @@
+/* Filling in: the tools at the right side, each with a sentence, and what they put on the paper. */
+
+#pdf-work {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 288px;
+  min-height: 0;
+  border-inline-start: 1px solid var(--look-rule);
+  background: var(--look-surface);
+
+  &[hidden] {
+    display: none;
+  }
+
+  @media -moz-pref("custom.easy") {
+    width: 330px;
+  }
+
+  > header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    box-sizing: border-box;
+    min-height: calc(var(--control) + 16px);
+    padding: 8px 8px 8px 16px;
+    border-bottom: 1px solid var(--look-rule-hair);
+
+    h2 {
+      flex: 1;
+      margin: 0;
+      font-size: 1.07em;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+  }
+}
+
+#pdf-tools {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+#pdf-first {
+  margin: 0 4px 12px;
+  color: var(--look-ink-soft);
+}
+
+#pdf-keep {
+  flex: none;
+  margin: 0;
+  padding: 12px 16px;
+  border-top: 1px solid var(--look-rule);
+  font-size: 0.93em;
+  color: var(--look-ink-soft);
+}
+
+#editorModeButtons {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  height: auto;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  overflow: clip;
+
+  /* One tool. The one in use opens and shows what can be chosen for it. */
+  > .toolbarButtonWithContainer {
+    display: block;
+
+    &:not(:last-child) {
+      border-bottom: 1px solid var(--look-rule-hair);
+    }
+
+    &:has(> .toggled) {
+      outline: 1px solid var(--look-chosen-edge);
+      outline-offset: -1px;
+      background: var(--look-chosen);
+    }
+
+    @media (width >= 720px) {
+      &:first-child,
+      &:first-child > .toolbarButton {
+        border-radius: 7px 7px 0 0;
+      }
+
+      &:last-child,
+      &:last-child > .toolbarButton {
+        border-radius: 0 0 7px 7px;
+      }
+    }
+
+    > .toolbarButton {
+      display: grid;
+      grid-template-columns: 34px 1fr;
+      column-gap: 12px;
+      align-items: center;
+      justify-content: stretch;
+      width: 100%;
+      height: auto;
+      min-height: 60px;
+      padding: 9px 12px 10px;
+      border-radius: 0;
+      text-align: start;
+      color: var(--look-ink);
+
+      &::before {
+        grid-row: span 2;
+        place-self: center;
+        z-index: 1;
+        background: var(--tone);
+      }
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 12px;
+        width: 34px;
+        height: 34px;
+        margin-block: auto;
+        border-radius: 8px;
+        background: color-mix(in oklab, var(--tone) 15%, transparent);
+      }
+
+      > span {
+        position: static;
+        align-self: end;
+        width: auto;
+        height: auto;
+        font-weight: 600;
+      }
+
+      > small {
+        align-self: start;
+        margin-top: 1px;
+        font-size: 0.9em;
+        font-weight: 400;
+        line-height: 1.35;
+        color: var(--look-ink-soft);
+      }
+
+      &:hover {
+        background: var(--look-control);
+      }
+
+      &.toggled {
+        outline: none;
+        background: none;
+
+        > span {
+          color: var(--look-chosen-ink);
+        }
+
+        &:focus-visible {
+          outline: 2px solid var(--look-accent);
+        }
+      }
+    }
+  }
+}
+
+#editorFreeText {
+  --picture: url("icons/type.svg");
+  --tone: var(--tone-blue);
+}
+#editorSignature {
+  --picture: url("icons/signature.svg");
+  --tone: var(--tone-violet);
+}
+#editorHighlight {
+  --picture: url("icons/highlighter.svg");
+  --tone: var(--tone-amber);
+}
+#editorInk {
+  --picture: url("icons/pencil.svg");
+  --tone: var(--tone-blue);
+}
+#editorStamp {
+  --picture: url("icons/image-plus.svg");
+  --tone: var(--tone-green);
+}
+#editorComment {
+  --picture: url("icons/message-square-text.svg");
+  --tone: var(--tone-blue);
+}
+
+/* ---- What can be chosen for a tool */
+#editorModeButtons .editorParamsToolbar {
+  position: static;
+  inset: auto !important;
+  width: auto;
+  min-width: 0;
+  padding: 0 14px 14px 58px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+
+  &::before,
+  &::after {
+    display: none;
+  }
+
+  .menuContainer {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .editorParamsToolbarContainer {
+    gap: 12px;
+    padding: 0;
+  }
+
+  .editorParamsLabel {
+    font: 500 0.93em/1.3 var(--look-font);
+    color: var(--look-ink);
+  }
+
+  .editorParamsSetter,
+  .toggler {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 28px;
+  }
+
+  .editorParamsColor {
+    width: 44px;
+    height: 28px;
+    padding: 0;
+    border: 1px solid var(--look-rule-strong);
+    border-radius: var(--look-radius-control);
+    background: none;
+    cursor: pointer;
+
+    &::-moz-color-swatch {
+      margin: 3px;
+      border: 0;
+      border-radius: 3px;
+    }
+  }
+
+  input[type="range"] {
+    flex: 0 1 116px;
+    width: auto;
+    min-width: 60px;
+    height: 20px;
+    margin: 0;
+    background: none;
+
+    &::-moz-range-track {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--look-rule-strong);
+    }
+
+    &::-moz-range-progress {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--look-accent);
+    }
+
+    &::-moz-range-thumb {
+      box-sizing: border-box;
+      width: 18px;
+      height: 18px;
+      border: 1px solid var(--look-rule-strong);
+      border-radius: 50%;
+      background: #fff;
+    }
+  }
+
+  .toolbarButton.labeled {
+    margin: 0;
+    padding-inline: 13px;
+    border: 1px solid var(--look-rule-strong);
+    background: var(--look-control);
+
+    &:hover {
+      background: var(--look-control-hover);
+    }
+
+    > .editorParamsLabel {
+      font-weight: 600;
+    }
+  }
+
+  :is(button, input):focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 1px;
+  }
+}
+
+#highlightParamsToolbarContainer {
+  .colorPicker {
+    gap: 8px;
+
+    .dropdown button {
+      display: grid;
+      place-items: center;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+
+      .swatch {
+        width: 24px;
+        height: 24px;
+        border: 1px solid rgba(15, 23, 42, 0.24);
+      }
+
+      &[aria-selected="true"] > .swatch,
+      &:is(:hover, :active, :focus-visible) > .swatch {
+        outline: 2px solid var(--look-accent);
+        outline-offset: 2px;
+      }
+
+      &:hover:not([aria-selected="true"]) > .swatch {
+        outline-color: var(--look-rule-strong);
+      }
+    }
+  }
+
+  #editorHighlightThickness {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+
+    .editorParamsLabel {
+      align-self: auto;
+    }
+
+    .thicknessPicker {
+      flex: none;
+
+      &::before,
+      &::after {
+        display: none;
+      }
+    }
+  }
+
+  #editorHighlightVisibility {
+    display: block;
+
+    > .divider {
+      display: none;
+    }
+  }
+}
+
+/* Our switch. */
+.toggle-button {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 24px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 12px;
+  background: light-dark(#94a3b8, #475569) !important;
+  cursor: pointer;
+  transition: background-color 140ms;
+
+  &::before {
+    position: absolute;
+    inset: 2px auto auto 2px;
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    border-radius: 50%;
+    background: #fff !important;
+    translate: none;
+    transition: translate 140ms;
+  }
+
+  &[aria-pressed="true"] {
+    background: var(--look-primary) !important;
+
+    &::before {
+      translate: 20px 0;
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* ---- The signatures that are ready */
+#editorModeButtons #editorSignatureParamsToolbar {
+  #addSignatureDoorHanger {
+    gap: 8px;
+    padding: 0;
+  }
+
+  .toolbarAddSignatureButtonContainer {
+    gap: 4px;
+    height: auto;
+
+    .toolbarAddSignatureButton {
+      gap: 10px;
+      width: auto;
+      min-width: 0;
+      height: 46px;
+      padding: 0 10px 0 4px;
+      border: 1px solid var(--look-rule-strong);
+      border-radius: var(--look-radius-control);
+      background: var(--look-menu);
+      cursor: pointer;
+
+      > svg {
+        width: 62px;
+        height: 36px;
+        padding: 3px 5px;
+        aspect-ratio: auto;
+        border-radius: 3px;
+        background: #fff;
+
+        > path {
+          stroke: #0f172a;
+
+          &.contours {
+            fill: #0f172a;
+          }
+        }
+      }
+
+      > span {
+        font: 500 0.93em/1.3 var(--look-font);
+        color: var(--look-ink);
+      }
+
+      &:hover {
+        border-color: var(--look-accent);
+        background: var(--look-menu);
+      }
+    }
+
+    .deleteButton {
+      --picture: url("icons/trash-2.svg");
+
+      width: 32px;
+      height: 32px;
+      border: 0;
+      background: none;
+      color: var(--look-ink-soft);
+
+      &:hover {
+        background: color-mix(in oklab, var(--tone-red) 16%, transparent);
+        color: var(--tone-red);
+      }
+    }
+  }
+}
+
+/* ---- The notes of this file */
+#editorModeButtons #editorCommentsSidebar {
+  position: static;
+  display: block;
+  width: auto !important;
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+
+  &[hidden] {
+    display: none;
+  }
+
+  > :is(#editorCommentsSidebarHeader, #editorCommentsSidebarResizer) {
+    display: none;
+  }
+
+  #editorCommentsSidebarListContainer {
+    overflow: visible;
+  }
+
+  #editorCommentsSidebarList {
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+
+    .sidebarComment {
+      gap: 2px;
+      box-sizing: border-box;
+      padding: 9px 12px 10px;
+      border: 1px solid var(--look-rule-strong);
+      border-radius: var(--look-radius-panel);
+      background: var(--look-menu);
+      cursor: pointer;
+
+      &:not(.noComments):hover {
+        filter: none;
+        border-color: var(--look-accent);
+      }
+
+      &:is(.selected, :focus-visible) {
+        outline: 2px solid var(--look-accent);
+        outline-offset: -1px;
+      }
+
+      > time {
+        font: 400 0.86em/1.35 var(--look-font);
+        color: var(--look-ink-soft);
+
+        &::after {
+          display: none !important;
+        }
+      }
+
+      > .sidebarCommentText {
+        font: 500 0.96em/1.4 var(--look-font);
+        color: var(--look-ink);
+
+        .richText > * {
+          font-size: 1em;
+        }
+
+        .richText span {
+          color: inherit !important;
+        }
+      }
+
+      /* PDF.js gives a note the colour of what it belongs to. Dark letters on it stay readable in both themes. */
+      &[style*="background-color"] {
+        color-scheme: light;
+        border-color: rgba(15, 23, 42, 0.2);
+      }
+    }
+
+    .noComments {
+      padding: 0;
+      border: 0;
+      background: none;
+      cursor: default;
+
+      > .sidebarCommentText {
+        font-weight: 400;
+        color: var(--look-ink-soft);
+      }
+
+      > a {
+        display: none;
+      }
+    }
+  }
+}
+
+/* ---- Where there is no room beside the paper the tools lie under it, side by side. */
+@media (width < 720px) {
+  #pdf-work {
+    grid-area: 3 / 1 / auto / -1;
+    width: auto;
+    max-height: 46vh;
+    border-inline-start: 0;
+    border-top: 1px solid var(--look-rule-strong);
+
+    > header {
+      min-height: 0;
+      padding-block: 5px;
+    }
+  }
+
+  #pdf-first {
+    display: none;
+  }
+
+  #editorModeButtons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+
+    > .toolbarButtonWithContainer {
+      display: contents;
+
+      > .toolbarButton {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 7px;
+        min-height: 0;
+        padding: 10px 4px 9px;
+        border: 1px solid var(--look-rule);
+        border-radius: var(--look-radius-panel);
+        background: var(--look-control);
+        text-align: center;
+
+        &::after,
+        > small {
+          display: none;
+        }
+
+        > span {
+          align-self: center;
+          font-size: 0.93em;
+        }
+
+        &.toggled {
+          border-color: var(--look-chosen-edge);
+          background: var(--look-chosen);
+        }
+      }
+
+      > .editorParamsToolbar {
+        order: 1;
+        grid-column: 1 / -1;
+        padding: 6px 4px 0;
+      }
+    }
+  }
+}

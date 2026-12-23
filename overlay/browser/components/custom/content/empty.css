@@ -1,0 +1,6 @@
+@import url("tokens.css");
+
+:root {
+  color-scheme: light dark;
+  background: var(--look-canvas);
+}

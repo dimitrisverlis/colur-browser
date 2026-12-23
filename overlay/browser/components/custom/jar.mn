@@ -1,0 +1,36 @@
+# Everything of ours that people see. Web pages may load it too, like Firefox's own files, because our
+# letters and colours are also used on pages that have no rights of their own, such as error pages.
+browser.jar:
+% content custom %content/custom/ contentaccessible=yes
+% resource custom %content/custom/ contentaccessible=yes
+# Parts of ours in the place of Firefox's.
+% override chrome://browser/skin/webRTC-indicator.css chrome://custom/content/sharing.css
+# The pages for failures: one page of ours in the place of all of Firefox's (error-page.mjs).
+% override chrome://global/content/aboutNetError.html chrome://custom/content/error.html
+% override chrome://global/content/httpsonlyerror/errorpage.html chrome://custom/content/error.html
+% override chrome://global/content/aboutRestricted/aboutRestricted.html chrome://custom/content/error.html
+% override chrome://browser/content/blockedSite.xhtml chrome://custom/content/error.html
+# A page as nothing but its text (reading.sys.mjs).
+% override chrome://global/content/reader/aboutReader.html chrome://custom/content/reading.html
+# Printing, and the questions about links and files that leave the browser.
+% override chrome://global/content/print.html chrome://custom/content/print-window.html
+% override chrome://global/content/printPreview.css chrome://custom/content/print-frame.css
+% override chrome://global/content/printPagination.css chrome://custom/content/print-pager.css
+% override chrome://global/content/simplifyMode.css chrome://custom/content/print-text.css
+% override chrome://mozapps/content/handling/permissionDialog.xhtml chrome://custom/content/ask-program.html
+% override chrome://mozapps/content/handling/appChooser.xhtml chrome://custom/content/ask-program.html
+% override chrome://mozapps/content/downloads/unknownContentType.xhtml chrome://custom/content/ask-file.xhtml
+# Films: what lies over them, their own small window, and the subtitles in it.
+% override chrome://global/content/elements/videocontrols.js chrome://custom/content/film.js
+% override chrome://global/content/pictureinpicture/player.xhtml chrome://custom/content/film-window.xhtml
+% override chrome://global/skin/pictureinpicture/texttracks.css chrome://custom/content/film-subtitles.css
+# After something has stopped working: a page or a part of one, the browser itself, and when it has to start again.
+% override chrome://browser/content/aboutTabCrashed.xhtml chrome://custom/content/crashed.html
+% override chrome://browser/content/aboutFrameCrashed.html chrome://custom/content/crashed-part.html
+% override chrome://browser/content/aboutSessionRestore.xhtml chrome://custom/content/restore.html
+% override chrome://browser/content/aboutWelcomeBack.xhtml chrome://custom/content/restore.html
+% override chrome://browser/content/aboutRestartRequired.xhtml chrome://custom/content/restart.html
+# The calendar with the clock, and the colours, at the fields of a page.
+% override chrome://global/content/datetimepicker.xhtml chrome://custom/content/calendar.html
+% override chrome://global/content/colorpicker.html chrome://custom/content/colours.html
+    content/custom/ (content/**)

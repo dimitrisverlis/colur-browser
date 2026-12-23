@@ -1,0 +1,505 @@
+/* The inside of the settings window. */
+
+.set-body {
+  container-type: inline-size;
+  flex-direction: row;
+  gap: 0;
+  padding: 0;
+}
+
+.set-nav {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: 252px;
+  padding: 12px;
+  overflow: auto;
+  border-inline-end: 1px solid var(--look-rule);
+  background: light-dark(rgba(226, 231, 241, 0.4), rgba(8, 13, 19, 0.36));
+  scrollbar-width: thin;
+
+  .own & [role="tab"] {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 40px;
+    margin-block: 1px;
+    padding: 5px 10px 5px 7px;
+    border: 1px solid transparent;
+    text-align: start;
+    font-weight: 500;
+
+    &:hover {
+      background: var(--look-control);
+    }
+
+    &[aria-selected="true"] {
+      border-color: var(--look-chosen-edge);
+      background: var(--look-chosen);
+      color: var(--look-chosen-ink);
+    }
+  }
+}
+
+.set-pane {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 20px 24px 28px;
+  outline: none;
+  scrollbar-width: thin;
+}
+
+.set-title {
+  margin: 0 0 14px;
+  font-size: 20px;
+  font-weight: 700;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.set-group {
+  margin-block-end: 20px;
+
+  > h4 {
+    margin: 0 0 8px 2px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--look-ink-soft);
+  }
+
+  > .glass-search {
+    margin-block-end: 10px;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.set-panel {
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--glass-panel);
+  overflow: clip;
+
+  > :not(:last-child) {
+    border-bottom: 1px solid var(--look-rule-hair);
+  }
+}
+
+.set-row,
+.own button.set-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px 10px 16px;
+  text-align: start;
+}
+
+/* What can be pressed goes under the words when it leaves them little room. */
+.set-pane div.set-row:not([data-look="pictures"], [data-look="cards"], [many]) {
+  flex-wrap: wrap;
+  justify-content: end;
+
+  > .set-about {
+    flex: 1 1 280px;
+  }
+}
+
+.own button.set-row {
+  border-radius: 0;
+
+  &:hover {
+    background: var(--look-control);
+  }
+
+  &[busy] {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+}
+
+.set-row[found] {
+  animation: set-found 1.6s ease-out;
+}
+
+@keyframes set-found {
+  from {
+    background: var(--look-chosen);
+    box-shadow: inset 0 0 0 1px var(--look-chosen-edge);
+  }
+}
+
+.set-row:is([data-look="pictures"], [data-look="cards"], [many]) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding-block: 14px 16px;
+}
+
+.set-about {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  > .icon-tile {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+
+    > .glass-icon {
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  strong {
+    display: block;
+    font-weight: 600;
+  }
+
+  [data-good="false"] > & > .icon-tile {
+    --tone: var(--tone-amber);
+  }
+}
+
+.set-hint {
+  display: block;
+  font-size: 13px;
+  color: var(--look-ink-soft);
+}
+
+/* ---- The window about this page: one narrow column */
+.here-body {
+  display: block;
+  padding: 16px;
+  overflow: auto;
+  scrollbar-width: thin;
+
+  .set-headline {
+    margin-block-end: 16px;
+
+    h3 {
+      font-size: 18px;
+      overflow-wrap: anywhere;
+    }
+  }
+
+  .tiles {
+    grid-template-columns: repeat(5, 1fr);
+    margin-block-end: 16px;
+  }
+
+  .set-group {
+    margin-block-end: 16px;
+  }
+
+  .set-row {
+    min-height: 50px;
+    gap: 12px;
+  }
+
+  .set-choices {
+    flex: none;
+    flex-wrap: nowrap;
+    gap: 4px;
+
+    .set-choice {
+      padding: 5px 10px;
+    }
+  }
+}
+
+/* ---- A switch */
+.set-track {
+  flex: none;
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  background: light-dark(#94a3b8, #475569);
+  transition: background-color 140ms;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 2px auto auto 2px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #fff;
+    transition: translate 140ms;
+  }
+
+  [aria-checked="true"] > & {
+    background: var(--look-primary);
+
+    &::before {
+      translate: 20px 0;
+    }
+  }
+}
+
+.own .set-switch {
+  padding: 4px;
+  border-radius: 16px;
+}
+
+/* ---- One out of a few */
+.set-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  .own & .set-choice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border: 1px solid var(--look-rule-strong);
+    background: var(--look-control);
+    font-size: 13px;
+    font-weight: 600;
+
+    &:hover {
+      background: var(--look-control-hover);
+    }
+
+    &[aria-checked="true"] {
+      border-color: var(--look-chosen-edge);
+      background: var(--look-chosen);
+      color: var(--look-chosen-ink);
+    }
+
+    small {
+      display: block;
+      margin-block-start: 2px;
+      font-size: 12.5px;
+      font-weight: 400;
+      color: var(--look-ink-soft);
+    }
+  }
+
+  .own [many] > & {
+    padding-inline-start: 46px;
+  }
+
+  .own [data-look="pictures"] > &,
+  .own [data-look="cards"] > & {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    padding-inline-start: 46px;
+  }
+
+  .own [data-look="cards"] > & .set-choice {
+    align-items: start;
+    padding: 12px 14px;
+    text-align: start;
+  }
+
+  .own [data-look="pictures"] > & .set-choice {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 8px 10px;
+    text-align: center;
+  }
+}
+
+/* A small drawing of the browser: the menu, the bar and a page. */
+.set-picture {
+  --page: #fff;
+  --side: #e2e8f0;
+  --line: #cbd5e1;
+  --mark: #3679fe;
+
+  display: block;
+  height: 84px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background:
+    linear-gradient(var(--mark), var(--mark)) 6px 20px / 26px 7px,
+    linear-gradient(var(--line), var(--line)) 6px 33px / 26px 5px,
+    linear-gradient(var(--line), var(--line)) 6px 44px / 20px 5px,
+    linear-gradient(var(--side), var(--side)) 0 0 / 38px 100%,
+    linear-gradient(var(--side), var(--side)) 0 0 / 100% 12px,
+    var(--page);
+  background-repeat: no-repeat;
+
+  &[data-picture="dark"] {
+    --page: #141c25;
+    --side: #0c1218;
+    --line: #37404b;
+  }
+
+  &[data-picture="auto"] {
+    --page: light-dark(#fff, #141c25);
+    background:
+      linear-gradient(var(--mark), var(--mark)) 6px 20px / 26px 7px,
+      linear-gradient(to right, #e2e8f0 50%, #0c1218 50%) 0 0 / 100% 12px,
+      linear-gradient(#e2e8f0, #e2e8f0) 0 0 / 38px 100%,
+      linear-gradient(to right, #fff 50%, #141c25 50%);
+    background-repeat: no-repeat;
+  }
+
+  &:is([data-picture="side"], [data-picture="top"]) {
+    --page: light-dark(#fff, #141c25);
+    --side: light-dark(#e2e8f0, #0c1218);
+    --line: light-dark(#cbd5e1, #37404b);
+  }
+
+  &[data-picture="top"] {
+    background:
+      linear-gradient(var(--mark), var(--mark)) 6px 5px / 34px 7px,
+      linear-gradient(var(--line), var(--line)) 44px 5px / 34px 7px,
+      linear-gradient(var(--line), var(--line)) 82px 5px / 34px 7px,
+      linear-gradient(var(--side), var(--side)) 0 0 / 100% 17px,
+      var(--page);
+    background-repeat: no-repeat;
+  }
+}
+
+/* ---- Smaller and bigger */
+.set-steps {
+  flex: none;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-control);
+  background: var(--look-control);
+
+  output {
+    min-width: 56px;
+    text-align: center;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.set-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.set-restart {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 14px 12px 62px;
+  font-size: 13px;
+  color: var(--look-ink-soft);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+/* ---- The top of the overview and of the version page */
+.set-headline {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-block-end: 20px;
+
+  h3 {
+    margin: 0;
+    font-size: 21px;
+    font-weight: 700;
+  }
+
+  p {
+    margin: 2px 0 0;
+    color: var(--look-ink-soft);
+  }
+}
+
+.set-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 1px solid;
+  border-radius: var(--look-radius-window);
+  color: light-dark(#b45309, #fbbf24);
+  background: color-mix(in oklab, currentColor 14%, transparent);
+
+  &[data-good="true"] {
+    color: light-dark(#15803d, #4ade80);
+  }
+
+  .glass-icon {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+.set-more {
+  margin: 14px 0 0;
+}
+
+.set-group .glass-note .glass-icon {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-inline-end: 6px;
+  vertical-align: -2px;
+}
+
+/* The keys of an extension. While it listens, the next keys that are pressed go into it. */
+.own .set-keys {
+  min-width: 120px;
+
+  &[listening] {
+    border-color: var(--look-accent);
+    background: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+}
+
+.set-secret {
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+/* In a narrow window only the pictures of the sections are left. The box (Ctrl K) finds every setting as well. */
+@container (width < 640px) {
+  .set-nav {
+    width: 68px;
+    overflow: hidden auto;
+
+    > .glass-search {
+      display: none;
+    }
+
+    [role="tab"] {
+      justify-content: center;
+      padding-inline: 0;
+
+      > :last-child {
+        display: none;
+      }
+    }
+  }
+
+  .set-pane {
+    padding-inline: 14px;
+  }
+
+  .set-pane div.set-row:not([data-look="pictures"], [data-look="cards"], [many]) > .set-about {
+    flex-basis: 200px;
+  }
+}

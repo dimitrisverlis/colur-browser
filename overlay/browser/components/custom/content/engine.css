@@ -1,0 +1,151 @@
+/* What is left of the engine's own windows and pages takes our letters, colours and lines from here:
+ * its buttons, fields, cards and links, inside the browser window and on its own pages. Firefox keeps
+ * its values in layers, so these win without any force. People who asked their system for strong
+ * contrast keep what Firefox made for them. */
+
+@import url("tokens.css");
+
+@media not ((prefers-contrast) or (forced-colors)) {
+  :root,
+  :host(.anonymous-content-host) {
+    /* ---- Letters and surfaces */
+    --text-color: var(--look-ink);
+    --text-color-deemphasized: var(--look-ink-soft);
+    --text-color-error: light-dark(#be123c, #fda4af);
+    --text-color-accent-primary-selected: #fff;
+    --icon-color: var(--look-ink-soft);
+    --icon-color-critical: light-dark(#e11d48, #fda4af);
+    --icon-color-information: var(--look-accent);
+    --icon-color-success: light-dark(#15803d, #4ade80);
+    --icon-color-warning: light-dark(#b45309, #fbbf24);
+    --background-color-canvas: var(--look-canvas);
+    --background-color-box: var(--look-surface);
+    --background-color-box-info: var(--look-control);
+    --background-color-dimmed: var(--look-control);
+    --background-color-dimmed-further: var(--look-control-hover);
+    --background-color-list-item-hover: var(--look-control-hover);
+    --background-color-overlay: rgba(8, 13, 24, 0.5);
+    --background-color-critical: light-dark(#fff1f3, #33141d);
+    --background-color-information: light-dark(#eef4ff, #10203f);
+    --background-color-success: light-dark(#effaf3, #0f2a1b);
+    --background-color-warning: light-dark(#fff8e6, #33260b);
+
+    /* ---- Lines instead of shadows */
+    --border-color: var(--look-rule-strong);
+    --border-color-deemphasized: var(--look-rule);
+    --border-color-interactive: var(--look-rule-strong);
+    --border-color-selected: var(--look-accent);
+    --border-radius-medium: var(--look-radius-panel);
+    --border-radius-large: var(--look-radius-window);
+    --box-shadow-level-1: 0 0 transparent;
+    --box-shadow-level-2: 0 0 transparent;
+    --box-shadow-level-3: 0 0 transparent;
+    --box-shadow-level-4: 0 0 transparent;
+
+    /* ---- One blue */
+    --color-accent-attention: var(--look-accent);
+    --color-accent-primary: var(--look-accent);
+    --color-accent-primary-hover: light-dark(#0b4ac5, #8bb2ff);
+    --color-accent-primary-active: light-dark(#08399a, #a9c7ff);
+    --color-accent-primary-selected: var(--look-accent);
+    --focus-outline-color: var(--look-accent);
+    --link-color: var(--look-accent);
+    --link-color-hover: var(--color-accent-primary-hover);
+    --link-color-active: var(--color-accent-primary-active);
+    --link-color-visited: var(--look-accent);
+
+    /* ---- Buttons and fields */
+    --button-background-color: var(--look-control);
+    --button-background-color-hover: var(--look-control-hover);
+    --button-background-color-active: var(--look-control-hover);
+    --button-border-color: var(--look-rule-strong);
+    --button-border-color-ghost: transparent;
+    --button-border-color-ghost-hover: transparent;
+    --button-border-color-ghost-active: transparent;
+    --button-border-color-ghost-disabled: transparent;
+    --button-border-color-toolbar: transparent;
+    --button-border-color-toolbar-hover: transparent;
+    --button-border-color-toolbar-active: transparent;
+    --button-border-color-toolbar-disabled: transparent;
+    --button-border-radius: var(--look-radius-control);
+    --button-text-color: var(--look-ink);
+    --button-background-color-primary: var(--look-primary);
+    --button-background-color-primary-hover: var(--look-primary-hover);
+    --button-background-color-primary-active: #08399a;
+    --button-text-color-primary: #fff;
+    --button-background-color-destructive: #be123c;
+    --button-background-color-destructive-hover: #9f1239;
+    --button-background-color-destructive-active: #881337;
+    --button-text-color-destructive: #fff;
+    --input-text-background-color: var(--look-control);
+    --input-text-border-color: var(--look-rule-strong);
+    --input-text-border-radius: var(--look-radius-control);
+    --input-text-color: var(--look-ink);
+
+    /* ---- Cards, tables and what opens for a moment */
+    --card-background-color: var(--look-surface);
+    --card-border-color: var(--look-rule);
+    --card-border-radius: var(--look-radius-panel);
+    --table-background-color: var(--look-surface);
+    --table-border-color: var(--look-rule);
+    --table-header-background-color: var(--look-control-hover);
+    --table-header-text-color: var(--look-ink);
+    --table-row-background-color: var(--look-surface);
+    --table-row-background-color-alternate: var(--look-control);
+    --panel-background-color: var(--look-menu);
+    --panel-text-color: var(--look-ink);
+    --panel-border-color: var(--look-rule-strong);
+    --panel-border-radius: var(--look-radius-window);
+    --panel-separator-color: var(--look-rule);
+    --panel-menuitem-border-radius: var(--look-radius-control);
+    --panel-box-shadow: var(--look-float-shadow);
+
+    /* ---- Bars */
+    --toolbar-background-color: var(--look-surface);
+    --toolbar-text-color: var(--look-ink);
+    --toolbar-field-background-color: var(--look-control);
+    --toolbar-field-background-color-focus: var(--look-menu);
+    --toolbar-field-border-color: var(--look-rule-strong);
+    --toolbar-field-border-color-focus: var(--look-accent);
+    --toolbar-field-text-color: var(--look-ink);
+    --toolbar-field-text-color-focus: var(--look-ink);
+    --toolbarbutton-background-color-hover: var(--look-control-hover);
+    --toolbarbutton-background-color-active: var(--look-chosen);
+    --toolbarbutton-icon-fill: currentColor;
+    --toolbarbutton-icon-fill-attention: var(--look-accent);
+    --toolbarseparator-color: var(--look-rule);
+    --toolbox-background-color: var(--look-canvas);
+    --toolbox-text-color: var(--look-ink);
+    --sidebar-background-color: var(--look-surface);
+    --sidebar-border-color: var(--look-rule);
+    --sidebar-text-color: var(--look-ink);
+
+    /* Older pages have names of their own for the yellow bars. */
+    --message-bar-background-color-warning: light-dark(#fff3cd, #3a2c0d);
+    --message-bar-text-color-warning: var(--look-ink);
+  }
+
+  /* Written twice, because Firefox says the same again further down. */
+  :root:root {
+    font-family: var(--look-font);
+
+    /* A question that lies over a page is one step nearer than the page. */
+    &[dialogroot] {
+      --background-color-canvas: var(--look-menu);
+    }
+  }
+}
+
+/* Firefox's switches, in the size and with the white knob that ours have. */
+moz-toggle {
+  --toggle-width: 44px;
+  --toggle-height: 24px;
+  --toggle-dot-margin: 2px;
+  --toggle-background-color: light-dark(#94a3b8, #475569);
+  --toggle-background-color-hover: light-dark(#64748b, #64748b);
+  --toggle-background-color-pressed: var(--look-primary);
+  --toggle-background-color-pressed-hover: var(--look-primary-hover);
+  --toggle-border-color: transparent;
+  --toggle-dot-background-color: #fff;
+  --toggle-dot-background-color-on-pressed: #fff;
+}

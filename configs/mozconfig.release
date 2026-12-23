@@ -1,0 +1,27 @@
+# Full build of our browser: everything is compiled on this computer, under our own name.
+ac_add_options --enable-application=browser
+ac_add_options --with-branding=browser/branding/custom
+ac_add_options "--with-app-basename={{name}}"
+ac_add_options --with-app-name={{exe}}
+ac_add_options --with-distribution-id={{distributionId}}
+ac_add_options --enable-update-channel=release
+ac_add_options --enable-release
+ac_add_options --enable-optimize
+ac_add_options --disable-tests
+ac_add_options --enable-bootstrap
+
+# Crash reports go to our own address, never to Mozilla.
+ac_add_options --with-crashreporter-url={{crashUrl}}
+
+# Updates: only files signed for this channel are accepted.
+export MAR_CHANNEL_ID=custom-release
+export ACCEPTED_MAR_CHANNEL_IDS=custom-release
+
+# Extensions must be signed by Mozilla's add-on site.
+export MOZ_REQUIRE_SIGNING=1
+
+# These two Windows helpers carry Mozilla's names and would clash with an installed Firefox.
+ac_add_options --disable-maintenance-service
+ac_add_options --disable-default-browser-agent
+
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj-release

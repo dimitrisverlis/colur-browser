@@ -1,0 +1,335 @@
+/* The words of every setting, in both languages. `words` are other names that people may search for. */
+
+export const SETTING_TEXTS = {
+  el: {
+    sections: {
+      overview: 'Με μια ματιά',
+      look: 'Εμφάνιση',
+      start: 'Αρχή και αναζήτηση',
+      safety: 'Ασφάλεια και απόρρητο',
+      passwords: 'Κωδικοί',
+      downloads: 'Λήψεις',
+      sites: 'Τι επιτρέπεται στις σελίδες',
+      language: 'Γλώσσα και μετάφραση',
+      addons: 'Πρόσθετα',
+      help: 'Έκδοση και βοήθεια',
+      advanced: 'Για προχωρημένους',
+    },
+    colours: {
+      title: 'Χρώματα',
+      hint: 'Αλλάζουν μαζί και οι σελίδες που το υποστηρίζουν.',
+      options: { auto: 'Όπως ο υπολογιστής', light: 'Φωτεινό', dark: 'Σκούρο' },
+      words: 'σκοτεινό νύχτα μαύρο άσπρο λευκό θέμα dark light mode theme',
+    },
+    pagesPlace: {
+      title: 'Πού είναι οι ανοιχτές σελίδες',
+      hint: 'Στο πλάι χωράνε ολόκληρα τα ονόματά τους.',
+      options: { side: 'Στο πλάι', top: 'Επάνω' },
+      words: 'καρτέλες tabs μενού πλαϊνό',
+    },
+    textSize: {
+      title: 'Μέγεθος στις σελίδες',
+      hint: 'Γράμματα και εικόνες, σε όλες τις σελίδες.',
+      words: 'μεγάλα γράμματα ζουμ μεγέθυνση zoom font',
+    },
+    easy: {
+      title: 'Εύκολη λειτουργία',
+      hint: 'Μεγαλύτερα κουμπιά και γράμματα, με λέξεις παντού.',
+      words: 'ηλικιωμένοι παππούς γιαγιά απλό μεγάλα κουμπιά',
+    },
+    names: {
+      title: 'Λέξεις στα κουμπιά',
+      hint: 'Κάθε κουμπί δείχνει και το όνομά του.',
+      words: 'ονόματα κείμενο εικονίδια πίσω εμπρός',
+    },
+    glass: {
+      title: 'Διαφάνεια',
+      hint: 'Η σελίδα φαίνεται πίσω από τα παράθυρα. Κλείστε τη διαφάνεια αν ο υπολογιστής σας είναι αργός.',
+      words: 'γυαλί εφέ αργός',
+    },
+    motion: {
+      title: 'Κίνηση',
+      hint: 'Τα παράθυρα ανοίγουν και κλείνουν με μια μικρή κίνηση.',
+      words: 'animation εφέ',
+    },
+    startWith: {
+      title: 'Όταν ανοίγετε τον browser',
+      options: { home: 'Η αρχική σελίδα', last: 'Οι σελίδες που είχατε ανοιχτές' },
+      words: 'εκκίνηση αρχική startup επαναφορά',
+    },
+    searchEngine: {
+      title: 'Μηχανή αναζήτησης',
+      hint: 'Με αυτήν ψάχνετε όταν γράφετε λέξεις στο κουτί.',
+      words: 'google bing duckduckgo ψάχνω',
+    },
+    suggestions: {
+      title: 'Προτάσεις ενώ γράφετε',
+      hint: 'Ό,τι γράφετε στέλνεται στη μηχανή αναζήτησης, για να σας προτείνει τη συνέχεια.',
+      words: 'αυτόματη συμπλήρωση',
+    },
+    adverts: {
+      title: 'Μπλοκάρισμα διαφημίσεων',
+      hint: 'Με το δωρεάν uBlock Origin, από τη σελίδα προσθέτων της Mozilla.',
+      words: 'διαφήμιση adblock ublock αναδυόμενα popup',
+    },
+    tracking: {
+      title: 'Προστασία από παρακολούθηση',
+      options: { standard: 'Κανονική', strict: 'Δυνατή' },
+      notes: {
+        standard: 'Όλες οι σελίδες δείχνουν σωστά.',
+        strict: 'Μπλοκάρει περισσότερα. Κάποιες σελίδες μπορεί να μη δείχνουν σωστά.',
+      },
+      words: 'cookies trackers ιδιωτικότητα',
+    },
+    cookies: {
+      title: 'Απάντηση «όχι» στα cookies',
+      hint: 'Ο browser απαντά μόνος του, όπου η σελίδα έχει κουμπί για «όχι».',
+      words: 'συγκατάθεση απόρριψη αποδοχή ερώτηση banner',
+    },
+    httpsOnly: {
+      title: 'Μόνο ασφαλείς συνδέσεις',
+      hint: 'Σας ρωτάμε πριν ανοίξει μια σελίδα που δεν είναι ασφαλής.',
+      words: 'https κλειδαριά',
+    },
+    forget: {
+      title: 'Διαγραφή ιστορικού',
+      hint: 'Σβήνει τις σελίδες που είδατε και σας αποσυνδέει από όσες είχατε μπει. Δεν αναιρείται.',
+      actions: { hour: 'Τελευταία ώρα', today: 'Σήμερα', everything: 'Όλα' },
+      words: 'καθαρισμός cookies cache προσωρινά σβήσιμο',
+    },
+    forgetOnClose: {
+      title: 'Διαγραφή κάθε φορά που κλείνετε τον browser',
+      hint: 'Θα χρειάζεται να συνδέεστε ξανά στις σελίδες σας.',
+      words: 'ιστορικό έξοδος cookies',
+    },
+    savePasswords: {
+      title: 'Αποθήκευση κωδικών',
+      hint: 'Σας ρωτάμε όταν μπαίνετε σε μια σελίδα για πρώτη φορά.',
+      words: 'password συνθηματικό',
+    },
+    fillPasswords: {
+      title: 'Συμπλήρωση κωδικών',
+      hint: 'Όσοι κωδικοί έχουν αποθηκευτεί γράφονται μόνοι τους.',
+      words: 'password αυτόματα',
+    },
+    downloadFolder: {
+      title: 'Φάκελος λήψεων',
+      words: 'αποθήκευση αρχεία κατέβασμα',
+    },
+    askWhere: {
+      title: 'Ερώτηση για κάθε αρχείο',
+      hint: 'Διαλέγετε κάθε φορά πού θα αποθηκευτεί.',
+      words: 'λήψεις κατέβασμα φάκελος',
+    },
+    askNotifications: {
+      title: 'Ειδοποιήσεις',
+      hint: 'Οι σελίδες μπορούν να ζητούν άδεια για να σας στέλνουν ειδοποιήσεις.',
+      words: 'notifications ενοχλητικά μηνύματα',
+    },
+    askLocation: {
+      title: 'Τοποθεσία',
+      hint: 'Οι σελίδες μπορούν να ζητούν άδεια για να δουν πού βρίσκεστε.',
+      words: 'gps χάρτης',
+    },
+    askCamera: {
+      title: 'Κάμερα',
+      hint: 'Οι σελίδες μπορούν να ζητούν άδεια για την κάμερα, για παράδειγμα σε βιντεοκλήσεις.',
+      words: 'βιντεοκλήση webcam',
+    },
+    askMicrophone: {
+      title: 'Μικρόφωνο',
+      hint: 'Οι σελίδες μπορούν να ζητούν άδεια για το μικρόφωνο.',
+      words: 'φωνή ήχος',
+    },
+    autoplay: {
+      title: 'Βίντεο που ξεκινούν μόνα τους',
+      options: { silent: 'Χωρίς ήχο', sound: 'Με ήχο', never: 'Ποτέ' },
+      words: 'autoplay ήχος αναπαραγωγή',
+    },
+    filmButton: {
+      title: 'Κουμπί μικρού παραθύρου στα βίντεο',
+      hint: 'Φαίνεται όταν το ποντίκι είναι πάνω σε ένα βίντεο.',
+      words: 'picture in picture εικόνα σε εικόνα πάνω από όλα',
+    },
+    language: {
+      title: 'Γλώσσα του browser',
+      options: { el: 'Ελληνικά', en: 'English' },
+      words: 'ελληνικά αγγλικά greek english',
+    },
+    offerTranslation: {
+      title: 'Πρόταση μετάφρασης',
+      hint: 'Όταν μια σελίδα είναι σε άλλη γλώσσα, σας προτείνουμε να τη μεταφράσετε.',
+      words: 'αγγλικά translate',
+    },
+    spelling: {
+      title: 'Ορθογραφικός έλεγχος',
+      hint: 'Τα λάθη υπογραμμίζονται όσο γράφετε.',
+      words: 'ορθογραφία λάθη',
+    },
+    crashReports: {
+      title: 'Αποστολή αναφορών σφαλμάτων',
+      hint: 'Όταν ο browser κλείνει ξαφνικά, στέλνει τεχνικές πληροφορίες για να διορθωθεί. Ποτέ διευθύνσεις, κείμενα ή κωδικούς.',
+      words: 'crash κλείνει μόνος του πρόβλημα',
+    },
+    hardware: {
+      title: 'Χρήση της κάρτας γραφικών',
+      hint: 'Κλείστε την μόνο αν βλέπετε προβλήματα στην εικόνα.',
+      words: 'gpu επιτάχυνση υλικού',
+    },
+    engine: {
+      title: 'Όλες οι ρυθμίσεις της μηχανής',
+      hint: 'Για ειδικούς. Μια λάθος αλλαγή μπορεί να χαλάσει τον browser.',
+      actions: { open: 'Άνοιγμα' },
+      words: 'about:config firefox gecko',
+    },
+  },
+
+  en: {
+    sections: {
+      overview: 'At a glance',
+      look: 'Appearance',
+      start: 'Start and search',
+      safety: 'Safety and privacy',
+      passwords: 'Passwords',
+      downloads: 'Downloads',
+      sites: 'What pages may do',
+      language: 'Language and translation',
+      addons: 'Extensions',
+      help: 'Version and help',
+      advanced: 'For experts',
+    },
+    colours: {
+      title: 'Colours',
+      hint: 'Pages that support it change too.',
+      options: { auto: 'Like the computer', light: 'Light', dark: 'Dark' },
+      words: 'dark light mode theme night black white',
+    },
+    pagesPlace: {
+      title: 'Where your open pages are',
+      hint: 'At the side there is room for their whole names.',
+      options: { side: 'At the side', top: 'At the top' },
+      words: 'tabs menu sidebar vertical',
+    },
+    textSize: { title: 'Size on pages', hint: 'Text and pictures, on every page.', words: 'zoom font big letters' },
+    easy: {
+      title: 'Easy mode',
+      hint: 'Bigger buttons and letters, with words everywhere.',
+      words: 'elderly simple big buttons',
+    },
+    names: {
+      title: 'Words on the buttons',
+      hint: 'Every button also shows its name.',
+      words: 'labels text icons back forward',
+    },
+    glass: {
+      title: 'Transparency',
+      hint: 'You can see the page behind the windows. Turn it off if your computer is slow.',
+      words: 'glass effect slow',
+    },
+    motion: { title: 'Motion', hint: 'Windows open and close with a small movement.', words: 'animation effect' },
+    startWith: {
+      title: 'When you open the browser',
+      options: { home: 'The home page', last: 'The pages you had open' },
+      words: 'startup restore homepage',
+    },
+    searchEngine: {
+      title: 'Search engine',
+      hint: 'Used when you type words into the box.',
+      words: 'google bing duckduckgo',
+    },
+    suggestions: {
+      title: 'Suggestions while you type',
+      hint: 'What you type is sent to the search engine, so that it can suggest the rest.',
+      words: 'autocomplete',
+    },
+    adverts: {
+      title: 'Block adverts',
+      hint: 'With the free uBlock Origin, from Mozilla’s extension site.',
+      words: 'ads adblock ublock popup',
+    },
+    tracking: {
+      title: 'Protection against tracking',
+      options: { standard: 'Standard', strict: 'Strong' },
+      notes: { standard: 'Every page looks right.', strict: 'Blocks more. Some pages may not look right.' },
+      words: 'cookies trackers privacy',
+    },
+    cookies: {
+      title: 'Say “no” to cookies',
+      hint: 'The browser answers by itself, wherever the page has a button for “no”.',
+      words: 'consent reject accept question banner',
+    },
+    httpsOnly: {
+      title: 'Only safe connections',
+      hint: 'We ask you before a page opens that is not safe.',
+      words: 'https lock',
+    },
+    forget: {
+      title: 'Clear history',
+      hint: 'Removes the pages you saw and signs you out of the ones you signed in to. This cannot be undone.',
+      actions: { hour: 'Last hour', today: 'Today', everything: 'Everything' },
+      words: 'clean cookies cache delete',
+    },
+    forgetOnClose: {
+      title: 'Clear it every time you close the browser',
+      hint: 'You will have to sign in to your pages again.',
+      words: 'history exit cookies',
+    },
+    savePasswords: {
+      title: 'Save passwords',
+      hint: 'We ask when you sign in to a page for the first time.',
+      words: 'login',
+    },
+    fillPasswords: { title: 'Fill in passwords', hint: 'Saved passwords are typed for you.', words: 'autofill login' },
+    downloadFolder: { title: 'Downloads folder', words: 'save files' },
+    askWhere: { title: 'Ask for every file', hint: 'You choose where to save it each time.', words: 'downloads folder' },
+    askNotifications: {
+      title: 'Notifications',
+      hint: 'Pages may ask to send you notifications.',
+      words: 'annoying messages',
+    },
+    askLocation: { title: 'Location', hint: 'Pages may ask to see where you are.', words: 'gps map' },
+    askCamera: {
+      title: 'Camera',
+      hint: 'Pages may ask to use the camera, for example for video calls.',
+      words: 'webcam video call',
+    },
+    askMicrophone: { title: 'Microphone', hint: 'Pages may ask to use the microphone.', words: 'voice sound' },
+    autoplay: {
+      title: 'Videos that start by themselves',
+      options: { silent: 'Without sound', sound: 'With sound', never: 'Never' },
+      words: 'autoplay',
+    },
+    filmButton: {
+      title: 'Button for a small window on videos',
+      hint: 'It shows while the mouse is on a video.',
+      words: 'picture in picture on top',
+    },
+    language: {
+      title: 'Language of the browser',
+      options: { el: 'Ελληνικά', en: 'English' },
+      words: 'greek english',
+    },
+    offerTranslation: {
+      title: 'Offer to translate',
+      hint: 'When a page is in another language, we offer to translate it.',
+      words: 'foreign',
+    },
+    spelling: { title: 'Check spelling', hint: 'Mistakes are underlined while you type.', words: 'typos' },
+    crashReports: {
+      title: 'Send crash reports',
+      hint: 'When the browser closes suddenly, it sends technical details so that it can be fixed. Never addresses, text or passwords.',
+      words: 'crash closes by itself problem',
+    },
+    hardware: {
+      title: 'Use the graphics card',
+      hint: 'Turn this off only if the picture has problems.',
+      words: 'gpu hardware acceleration',
+    },
+    engine: {
+      title: 'Every setting of the engine',
+      hint: 'For experts. A wrong change can break the browser.',
+      actions: { open: 'Open' },
+      words: 'about:config firefox gecko',
+    },
+  },
+}

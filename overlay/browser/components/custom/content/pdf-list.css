@@ -1,0 +1,784 @@
+/* The contents at the side: small pages, chapters, attached files and layers. */
+
+#viewsManager {
+  --sidebar-width: 248px;
+
+  position: relative;
+  inset: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  box-sizing: border-box;
+  min-width: 200px;
+  max-width: 50vw;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-inline-end: 1px solid var(--look-rule);
+  border-radius: 0;
+  background: var(--look-surface);
+  box-shadow: none;
+  backdrop-filter: none;
+  visibility: visible;
+  transition: none;
+}
+
+/* Whoever wants more or less of it pulls the edge. */
+#viewsManagerResizer {
+  z-index: 1;
+  inset-inline-start: calc(100% - 4px);
+  width: 6px;
+  border: 0;
+  background: none;
+  transition: none;
+  touch-action: none;
+
+  &:is(:hover, :focus-visible, .resizing > *) {
+    background: linear-gradient(to left, var(--look-accent) 2px, transparent 2px);
+  }
+
+  &:dir(rtl) {
+    scale: -1 1;
+  }
+}
+
+/* ---- What there is */
+#viewsManager #viewsManagerHeader {
+  display: block;
+  background: none;
+  box-shadow: none;
+  border-bottom: 1px solid var(--look-rule-hair);
+}
+
+#viewsManager #viewsManagerTitle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  min-height: calc(var(--control) + 16px);
+  padding: 8px;
+
+  &::after {
+    display: none;
+  }
+}
+
+#viewsManager #viewsManagerTitle #viewsManagerSelector {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  height: auto;
+
+  &:not(:has(> menu > :is([known], .selected):not(#thumbnailsViewMenu, :disabled))) {
+    display: none;
+  }
+}
+
+#viewsManagerSelectorOptions.popupMenu {
+  position: static;
+  visibility: visible;
+  display: flex;
+  flex-direction: row;
+  gap: 4px;
+  width: auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+
+  > button {
+    flex: 0 1 auto;
+    gap: 7px;
+    width: auto;
+    min-width: 0;
+    height: var(--control);
+    padding: 0 9px;
+    border: 0;
+    border-radius: var(--look-radius-control);
+    font: 500 0.96em/1.3 var(--look-font);
+    color: var(--look-ink-soft);
+    cursor: pointer;
+
+    &::before {
+      width: 16px !important;
+      height: 16px !important;
+      flex: none;
+      background: var(--picture-ink) !important;
+      mask: var(--picture) center / contain no-repeat !important;
+    }
+
+    &::after {
+      display: none !important;
+    }
+
+    > span {
+      display: block;
+      align-self: center;
+      min-width: 0;
+      padding: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font: inherit;
+      color: inherit;
+    }
+
+    &:not(:disabled):hover {
+      background: var(--look-control);
+      color: var(--look-ink);
+
+      > span {
+        color: inherit;
+      }
+    }
+
+    &:not(:disabled):focus-visible {
+      outline: 2px solid var(--look-accent);
+      outline-offset: -2px;
+      background: none;
+    }
+
+    &.selected,
+    &.selected:hover {
+      outline: 1px solid var(--look-chosen-edge);
+      outline-offset: -1px;
+      background: var(--look-chosen);
+      color: var(--look-chosen-ink);
+    }
+  }
+
+  /* Only what this file has. A single thing needs no choice, its name is enough. */
+  > button:is(:disabled, :not(#thumbnailsViewMenu, [known], .selected)),
+  &:not(:has(> :is([known], .selected):not(#thumbnailsViewMenu, :disabled))) > button {
+    display: none;
+  }
+
+  /* Three and more have room for one word. */
+  &:has(> [known]:not(:disabled) ~ [known]:not(:disabled)) > :not(.selected) > span {
+    display: none;
+  }
+}
+
+#thumbnailsViewMenu {
+  --picture: url("icons/copy.svg");
+}
+#outlinesViewMenu {
+  --picture: url("icons/table-of-contents.svg");
+}
+#attachmentsViewMenu {
+  --picture: url("icons/paperclip.svg");
+}
+#layersViewMenu {
+  --picture: url("icons/layers.svg");
+}
+
+#viewsManager #viewsManagerHeaderLabel {
+  flex: 1;
+  padding-inline-start: 8px;
+  text-align: start;
+  font: 700 1.07em/1.3 var(--look-font);
+  color: var(--look-ink);
+}
+
+#viewsManagerSelector:has(> menu > :is([known], .selected):not(#thumbnailsViewMenu, :disabled)) + #viewsManagerHeaderLabel {
+  display: none;
+}
+
+#viewsManagerCurrentOutlineButton {
+  --picture: url("icons/locate.svg");
+}
+
+#viewsManagerContent {
+  scrollbar-width: thin;
+  outline: none;
+}
+
+/* ---- Small pages */
+#viewsManager #viewsManagerContent #thumbnailsView {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 146px);
+  align-content: start;
+  align-items: start;
+  justify-content: center;
+  gap: 6px;
+  /* The line that shows where a dragged page will go needs this much room above the first one. */
+  padding: 20px 10px 10px;
+
+  > .thumbnail {
+    display: block;
+    box-sizing: border-box;
+    width: auto;
+    padding: 9px 9px 27px;
+    border: 1px solid transparent;
+    border-radius: var(--look-radius-panel);
+    scroll-margin-block: 10px;
+
+    &:hover {
+      background: var(--look-control);
+    }
+
+    &:has(> [aria-current="page"]) {
+      border-color: var(--look-chosen-edge);
+      background: var(--look-chosen);
+    }
+
+    > .thumbnailImageContainer {
+      border-radius: 2px;
+      outline: 1px solid var(--look-rule-strong);
+      outline-offset: 0;
+      background: #fff;
+      box-shadow: none;
+
+      > img {
+        display: block;
+        border-radius: 2px;
+      }
+
+      &::after {
+        inset: calc(100% + 5px) 0 auto !important;
+        width: auto;
+        min-width: 0;
+        height: auto;
+        translate: none;
+        border: 0;
+        outline: none !important;
+        background: none !important;
+        font: 500 0.9rem/1.3 var(--look-font) !important;
+        font-variant-numeric: tabular-nums !important;
+        color: var(--look-ink-soft) !important;
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--look-accent) !important;
+        outline-offset: 3px !important;
+        box-shadow: none;
+      }
+
+      &[aria-current="page"]::after {
+        font-weight: 600 !important;
+        color: var(--look-chosen-ink) !important;
+      }
+
+      /* Not drawn yet: the page is there, only still empty. */
+      &.missingThumbnailImage {
+        content-visibility: visible;
+
+        > img {
+          display: none;
+        }
+      }
+    }
+
+    /* It shows itself when somebody points at a page, or has begun to choose. */
+    > input {
+      position: absolute;
+      z-index: 1;
+      inset: 14px auto auto 14px;
+      opacity: 0;
+
+      /* It lies on paper, which is white in both themes. */
+      &:not(:checked) {
+        border-color: #64748b;
+        background: #fff;
+      }
+
+      &:focus-visible {
+        opacity: 1;
+      }
+    }
+
+    &:has(> input:checked) > .thumbnailImageContainer {
+      outline: 2px solid var(--look-accent);
+    }
+
+    &:hover > input,
+    #viewsManager[choosing] & > input,
+    #viewsManager[chosen] & > input {
+      opacity: 1;
+    }
+
+    > .thumbnailPasteButton {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 32px;
+      margin: 0;
+      padding: 0 10px;
+      border: 1px dashed var(--look-chosen-edge) !important;
+      border-radius: var(--look-radius-control);
+      background: var(--look-chosen) !important;
+      font: 600 0.93rem/1.3 var(--look-font);
+      color: var(--look-chosen-ink) !important;
+      cursor: pointer;
+
+      &:hover {
+        border-style: solid !important;
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--look-accent);
+        outline-offset: 1px;
+      }
+    }
+  }
+
+  /* Pages on their way to another place: the buttons between them say where they can go. */
+  &.pasteMode > .thumbnail > input {
+    display: none;
+  }
+
+  &.pasteMode > .thumbnail {
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    padding-bottom: 9px;
+
+    &:hover {
+      background: none;
+    }
+
+    > .thumbnailPasteButton:first-child {
+      margin-bottom: -24px;
+    }
+  }
+
+  > .dragMarker {
+    z-index: 1;
+    border: 1.5px solid var(--look-accent);
+    border-radius: 2px;
+  }
+
+  > .thumbnail.isDragging > .placeholder {
+    outline: 1px dashed var(--look-chosen-edge);
+    background: var(--look-chosen);
+  }
+
+  > .thumbnail > .thumbnailImageContainer.draggingThumbnail {
+    outline: 3px solid var(--look-accent);
+    outline-offset: 0;
+    opacity: 0.92;
+
+    &::after {
+      display: none;
+    }
+
+    &.multiple::after {
+      inset: auto !important;
+      top: -14px !important;
+      right: -14px !important;
+      display: grid;
+      place-items: center;
+      min-width: 34px;
+      height: 34px;
+      border-radius: 17px;
+      background: var(--look-primary) !important;
+      font: 700 18px/1 var(--look-font) !important;
+      color: #fff !important;
+    }
+  }
+}
+
+/* ---- Chapters and layers */
+#viewsManager .treeView {
+  padding: 8px;
+
+  &.withNesting > .treeItem,
+  &.withNesting .treeItem > .treeItems {
+    margin-inline-start: 0;
+  }
+
+  .treeItem {
+    position: relative;
+
+    > a {
+      display: block;
+      box-sizing: border-box;
+      min-width: 0;
+      margin: 0 0 1px;
+      padding: 7px 10px;
+      border-radius: var(--look-radius-control);
+      overflow-wrap: anywhere;
+      font: 500 1em/1.35 var(--look-font);
+      color: var(--look-ink);
+      cursor: pointer;
+
+      &:hover {
+        border-radius: var(--look-radius-control);
+        background: var(--look-control-hover);
+        color: var(--look-ink);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--look-accent);
+        outline-offset: -2px;
+      }
+    }
+
+    &.selected > a {
+      outline: 1px solid var(--look-chosen-edge);
+      outline-offset: -1px;
+      background: var(--look-chosen);
+      color: var(--look-chosen-ink);
+    }
+  }
+
+  .treeItems > .treeItem > a {
+    font-weight: 400;
+  }
+
+  /* Room for the arrow that opens and closes a chapter. */
+  &.withNesting .treeItem > a {
+    padding-inline-start: 30px;
+  }
+
+  &.withNesting .treeItems .treeItem > a {
+    margin-inline-start: 18px;
+  }
+
+  &.withNesting .treeItemToggler {
+    position: absolute;
+    z-index: 1;
+    float: none;
+    inset: 3px auto auto 3px;
+    width: 26px;
+    height: 26px;
+    border-radius: 4px;
+    cursor: pointer;
+
+    &::before {
+      position: static;
+      display: block;
+      width: 26px;
+      height: 26px;
+      background: var(--look-ink-soft);
+      mask: url("icons/chevron-down.svg") center / 15px no-repeat;
+    }
+
+    &.treeItemsHidden::before {
+      mask-image: url("icons/chevron-right.svg");
+    }
+
+    &:hover {
+      background: var(--look-control-hover);
+
+      + a,
+      ~ .treeItems {
+        background: none;
+      }
+    }
+
+    .treeItems & {
+      inset-inline-start: 21px;
+    }
+  }
+
+  &#layersView .treeItem > a {
+    padding: 0;
+
+    > label {
+      gap: 10px;
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+  }
+}
+
+/* ---- Attached files */
+#viewsManager #viewsManagerContent #attachmentsView > ul {
+  margin: 0;
+  padding: 8px;
+
+  > li > a {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 40px;
+    margin: 0;
+    padding: 6px 10px 6px 7px;
+    border-radius: var(--look-radius-control);
+    overflow-wrap: anywhere;
+    font: 500 1em/1.35 var(--look-font);
+    color: var(--look-ink);
+
+    &::before {
+      content: "";
+      flex: none;
+      width: 28px;
+      height: 28px;
+      background: var(--tone-green);
+      mask: url("icons/file-down.svg") center / 18px no-repeat;
+    }
+
+    &:hover {
+      border-radius: var(--look-radius-control);
+      background: var(--look-control-hover);
+      color: var(--look-ink);
+    }
+  }
+}
+
+/* ---- What can be done with whole pages, and the way back to the chapter one is reading */
+#pdf-pages-foot {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 6px;
+  border-top: 1px solid var(--look-rule);
+
+  > .toolbarButton.labeled {
+    flex: 1;
+    width: auto;
+    justify-content: center;
+    gap: 8px;
+    min-height: var(--control);
+    padding: 0 6px;
+    border: 0;
+    border-radius: var(--look-radius-control);
+    background: none;
+    font: 500 0.96em/1.3 var(--look-font);
+    color: var(--look-ink-soft);
+
+    &::before {
+      width: 16px;
+      height: 16px;
+      background: var(--picture-ink) !important;
+      mask: var(--picture) center / contain no-repeat;
+    }
+
+    &::after {
+      display: none;
+    }
+
+    > span {
+      flex: none;
+    }
+
+    > input {
+      display: none;
+    }
+
+    &:hover {
+      background: var(--look-control-hover) !important;
+      color: var(--look-ink) !important;
+    }
+  }
+}
+
+/* PDF.js shows one of four at a time: how many pages are chosen, what was just done, that it is working, or a warning. */
+#viewsManagerStatus {
+  flex: none;
+  border-top: 1px solid var(--look-rule);
+
+  > div {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px;
+  }
+
+  > div:not(#viewsManagerStatusAction) {
+    background: var(--look-chosen);
+  }
+
+  .viewsManagerStatusLabel {
+    flex: 1;
+    font-weight: 600;
+  }
+
+  > #viewsManagerStatusUndo > div {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  .viewsManagerButton:not(.viewsCloseButton) {
+    min-height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--look-rule-strong);
+    border-radius: var(--look-radius-control);
+    background: var(--look-control);
+    font: 600 0.93em/1.3 var(--look-font);
+    color: var(--look-ink);
+    cursor: pointer;
+  }
+
+  .viewsCloseButton {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--look-radius-control);
+    background: none;
+
+    &::before {
+      width: 16px;
+      height: 16px;
+    }
+  }
+}
+
+#viewsManagerStatus > #viewsManagerStatusAction {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+
+  > .newBadge,
+  #viewsManagerStatusActionButton {
+    display: none;
+  }
+
+  > #viewsManagerStatusActionLabelContainer {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  /* Takes the marks off all of them. */
+  #viewsManagerStatusActionDeselectButton {
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: var(--look-primary);
+    cursor: pointer;
+
+    &::before {
+      content: "";
+      width: 14px;
+      height: 14px;
+      background: #fff;
+      mask: url("icons/minus.svg") center / contain no-repeat;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--look-accent);
+      outline-offset: 2px;
+    }
+  }
+}
+
+#pdf-choose-hint {
+  margin: 0;
+  font-size: 0.93em;
+  color: var(--look-ink-soft);
+
+  #viewsManager[chosen] & {
+    display: none;
+  }
+}
+
+#viewsManagerStatusActionOptions.popupMenu {
+  position: static;
+  visibility: visible;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+
+  > button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 6px;
+    height: auto;
+    padding: 9px 4px 8px;
+    font: inherit;
+    border: 1px solid var(--look-rule);
+    border-radius: var(--look-radius-panel);
+    background: var(--look-control);
+    cursor: pointer;
+
+    &::before {
+      content: "";
+      width: 18px;
+      height: 18px;
+      background: var(--tone, var(--tone-blue));
+      mask: var(--picture) center / contain no-repeat;
+    }
+
+    > span {
+      display: block;
+      align-self: center;
+      width: auto;
+      min-width: 0;
+      padding: 0;
+      text-align: center;
+      font: 500 0.93em/1.25 var(--look-font);
+      color: var(--look-ink);
+    }
+
+    &:not(:disabled):hover {
+      border-color: var(--look-chosen-edge);
+      background: var(--look-chosen);
+
+      > span {
+        color: var(--look-ink);
+      }
+    }
+
+    &:not(:disabled):focus-visible {
+      outline: 2px solid var(--look-accent);
+      outline-offset: -2px;
+      border-color: transparent;
+      background: var(--look-control);
+    }
+
+    &:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+  }
+
+  /* As long as nothing is chosen there is nothing to do with it. */
+  #viewsManager:not([chosen]) & {
+    display: none;
+  }
+}
+
+#viewsManagerStatusActionCopy {
+  --picture: url("icons/copy.svg");
+}
+#viewsManagerStatusActionCut {
+  --picture: url("icons/scissors.svg");
+}
+#viewsManagerStatusActionDelete {
+  --picture: url("icons/trash-2.svg");
+  --tone: var(--tone-red);
+}
+#viewsManagerStatusActionExport {
+  --picture: url("icons/file-output.svg");
+  --tone: var(--tone-green);
+}
+
+/* One of the two at a time: the buttons, or what came of them. */
+#viewsManager:has(#viewsManagerStatus[hidden]) #pdf-choose,
+#viewsManager:not(:has(#outlinesViewMenu.selected, #thumbnailsViewMenu.selected)) #pdf-pages-foot,
+#viewsManager:is([choosing], [chosen], [done]) #pdf-pages-foot,
+#viewsManager:not([choosing], [chosen], [done]) #viewsManagerStatus {
+  display: none;
+}
+
+/* ---- Where there is no room beside the paper it lies over it. */
+@media (width < 720px) {
+  #viewsManager {
+    grid-area: 2 / 1 / auto / -1;
+    z-index: 3;
+    width: min(var(--sidebar-width), 100vw - 48px);
+    max-width: none;
+    justify-self: start;
+    border-inline-end-color: var(--look-rule-strong);
+    box-shadow: var(--look-float-shadow);
+  }
+}

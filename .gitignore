@@ -1,0 +1,8 @@
+engine/
+obj-*/
+generated/
+node_modules/
+dist/
+logs/
+*.log
+secrets/
