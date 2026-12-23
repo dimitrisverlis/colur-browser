@@ -76,8 +76,6 @@ function bareVideos(page) {
   }
 }
 
-const notText = page => [...page.querySelectorAll(NOT_TEXT), ...[...page.querySelectorAll(WISH)].map(withItsWords), ...invitations(page)]
-
 /** Formulas often stand on a page twice: drawn by a script, some only once somebody has scrolled there, and hidden beside
  * the drawing as what they are. The hidden one is better in here: it grows with the letters and has their colour. */
 function realFormulas(page) {
@@ -140,14 +138,26 @@ function prepared(page) {
   bareVideos(copy)
   realFormulas(copy)
   // Firefox takes some parts apart, so everything in them has the mark too.
-  for (const part of notText(copy)) for (const one of [part, ...part.querySelectorAll('*')]) one.setAttribute(MARK, '')
+  const mark = (parts, kind) => {
+    for (const part of parts) for (const one of [part, ...part.querySelectorAll('*')]) one.setAttribute(MARK, kind)
+  }
+  mark(invitations(copy), 'invites')
+  mark([...copy.querySelectorAll(NOT_TEXT), ...[...copy.querySelectorAll(WISH)].map(withItsWords)], 'never')
   return copy
 }
+
+/** So many letters make an article. With fewer of them beside the pictures and headlines, those are what the page is
+ * about, as in a collection of recipes, and stay. */
+const SHORTEST = 500
 
 /** Takes the marked parts out of what Firefox has chosen. */
 function dropMarked(article) {
   const { body } = new DOMParser().parseFromString(article.content, 'text/html')
-  for (const part of body.querySelectorAll(`[${MARK}]`)) part.remove()
+  for (const part of body.querySelectorAll(`[${MARK}="never"]`)) part.remove()
+  const invites = [...body.querySelectorAll(`[${MARK}]`)].filter(({ parentElement }) => !parentElement.closest(`[${MARK}]`))
+  const inThem = invites.reduce((sum, { textContent }) => sum + tidy(textContent).length, 0)
+  const rest = tidy(body.textContent).length - inThem
+  if (rest >= SHORTEST || rest > inThem) for (const part of invites) part.remove()
   article.content = body.innerHTML
   article.textContent = body.textContent
 }
@@ -242,22 +252,26 @@ const finder = Object.create(ReaderMode, {
 
 export const download = (address, attributes, type) => finder.downloadAndParseDocument(address, attributes, type)
 
-/* ---- The paragraph that somebody has reached, in a form that can be found again elsewhere */
+/* ---- The paragraph that somebody has reached, and how far from the top it stands. By its words it can be found again
+ * where everything has another size. */
 
 const BLOCKS = 'h2, h3, h4, p, li, blockquote, dd'
 
 export function placeOn(page) {
   const { scrollY, innerHeight } = page.defaultView
   if (scrollY < innerHeight / 2) return null
-  const reached = [...page.querySelectorAll(BLOCKS)].find(block => {
+  for (const block of page.querySelectorAll(BLOCKS)) {
     const { top, height } = block.getBoundingClientRect()
-    return top > 40 && height && block.textContent.trim().length > 40
-  })
-  return reached ? plain(reached.textContent).slice(0, 120) : null
+    if (top <= 40 || !height) continue
+    // A short line can be there more than once.
+    const words = plain(block.textContent).slice(0, 120)
+    if (words.length > 30) return { words, top }
+  }
+  return null
 }
 
 /** The same paragraph in the article. */
-export const findPlace = (content, place) => [...content.querySelectorAll(BLOCKS)].find(block => plain(block.textContent).startsWith(place))
+export const findPlace = (content, { words }) => [...content.querySelectorAll(BLOCKS)].find(block => plain(block.textContent).startsWith(words))
 
 /** The article of an open page, and where in it somebody is. */
 export async function articleOf(page) {

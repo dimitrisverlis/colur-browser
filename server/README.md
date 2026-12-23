@@ -37,7 +37,7 @@ Then open http://127.0.0.1:8787. The name can be anything, the password is yours
    WantedBy=multi-user.target
    ```
 
-   `/etc/browser-server` holds one line, `PASSWORD=…`, and only root may read it (`chmod 600`).
+   `/etc/browser-server` holds one line, `PASSWORD=…`, and only root may read it (`chmod 600`). Then `systemctl daemon-reload` and `systemctl enable --now browser-server`.
 4. Put a web server with HTTPS in front of it. With Caddy that is all:
 
    ```
@@ -55,10 +55,10 @@ Then open http://127.0.0.1:8787. The name can be anything, the password is yours
 
 ## Giving out a new version
 
-`node scripts/make-update.mjs https://<your address>/files/` makes two files in `obj-release/dist/update/`. Copy the large one first, then `update.xml`, both to `updates/` in the data folder. From that moment every browser fetches it within a day.
+`node scripts/make-update.mjs https://<your address>/files/` makes two files in `obj-release/dist/update/`. Copy the large one first, then `update.xml`, both to `updates/` in the data folder (make it once: `mkdir /var/lib/browser-server/updates`). From that moment every browser fetches it within a day.
 
 To take a version back, delete `update.xml`. Browsers that have it already keep it.
 
 ## Tests
 
-`node --test test/`
+`node --test` in this folder.

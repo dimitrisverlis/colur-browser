@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 /* «Μόνο το κείμενο»: an article on a quiet sheet of paper. The colours of the paper and the letters that somebody
  * chose stand on the page itself (reading-look.sys.mjs), and all other colours in here are made from those two. */
 
@@ -661,6 +665,7 @@ body > main {
     font: 600 0.82em/1.4 var(--look-font);
     font-size-adjust: none;
     text-decoration: none;
+    overflow-wrap: anywhere;
 
     > .icon {
       width: 1.35em;
@@ -902,6 +907,11 @@ body > main {
   :root:not([data-state="ready"]) & {
     display: none;
   }
+}
+
+/* A picture of all of the text (PictureChild) shows nothing else. */
+:root[pictured] :is(.strip, .end) {
+  display: none;
 }
 
 /* ---- What opens under the strip */
@@ -1272,6 +1282,9 @@ body > main {
   }
 
   > .line {
+    /* One endless word would make the list wider than its card, and cut off all other lines. */
+    overflow-wrap: anywhere;
+
     &[data-depth="1"] {
       padding-inline-start: 26px;
       font-weight: 400;

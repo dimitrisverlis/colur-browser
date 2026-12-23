@@ -28,6 +28,7 @@ const PAGES = {
   // A message lies over the end of the window, wherever the page stands.
   '/message': `<!doctype html><title>Page message</title><style>body{margin:0}#all>div{height:100px}aside{position:fixed;left:0;right:0;bottom:0;height:120px;background:rgb(1,2,3)}</style><div id="all"></div><aside></aside><script>${COLOUR}
     for (let n = 0; n < 40; n++) { const line = document.createElement('div'); line.style.background = 'rgb(' + colour(n) + ')'; all.append(line) }</script>`,
+  '/article': `<!doctype html><html lang="en"><title>Page article</title><article><h1>A morning at the sea</h1>${'<p>The boats leave early, because the wind rises before noon. Nobody is in a hurry, and the coffee is still hot when the last rope falls into the water.</p>'.repeat(14)}</article>`,
   // Its parts fade in when somebody comes near, and away again.
   '/fade': `<!doctype html><title>Page fade</title><style>body{margin:0}div{height:200px;opacity:0;transition:opacity 300ms}.in{opacity:1}</style><script>${COLOUR}
     for (let n = 0; n < 12; n++) { const part = document.createElement('div'); part.style.background = 'rgb(' + colour(n) + ')'; document.documentElement.append(part) }
@@ -160,6 +161,19 @@ test('a picture of the page', { timeout: 170_000 }, async t => {
     [4000, [39], [3880]],
     'message',
   )
+  await t.test('only the text of a page, without our strip above it and our buttons under it, and both are back afterwards', async () => {
+    await browser.goto(`about:reader?url=${encodeURIComponent(`${browser.web.url}article`)}`)
+    const ours = () => browser.page("const { height } = document.querySelector('.end').getBoundingClientRect(); return [document.documentElement.dataset.state, height > 0 && Math.round(height), document.documentElement.scrollHeight]")
+    let [state, height, tall] = await ours()
+    for (let n = 0; n < 40 && state !== 'ready'; n++) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      ;[state, height, tall] = await ours()
+    }
+    const [size, colours] = await browser.hands(`${HELP} await opened(); await press('[data-choice=whole]'); await finished(); const { size, point } = await newest(); return [size[1], new Set(Array.from({ length: size[0] / 4 }, (_, n) => String(point(n * 4, 24)))).size]`)
+    assert.ok(height > 30 && size <= tall - height, `${size} of ${tall}, and our buttons take ${height}`)
+    assert.equal(colours, 1)
+    assert.deepEqual(await ours(), ['ready', height, tall])
+  })
   await step(
     'a page in a window of its own',
     `await press('#page-shape'); await press(all('.shape-choice')[1]); await wait(400); await opened(); const page = box(gBrowser.selectedBrowser), over = box(layer()); await shoot(); await finished()
@@ -195,9 +209,11 @@ test('a private window keeps nothing without being asked', { timeout: 60_000 }, 
   const step = (name, code, wanted) => t.test(name, async () => assert.deepEqual(await browser.hands(HELP + code), wanted))
   await step('it is only copied', `await opened(); await shoot(); await finished(); return [said(), buttons(), await files()]`, ['Copied', ['Save', 'Copy', 'Delete'], []])
   await step(
-    'one press saves it, and only the private list knows',
-    `await wait(600); $('.picture-actions .tile').click(); await until(() => buttons().length === 4); return [said(), await files(), await listed('PRIVATE'), await listed('PUBLIC')]`,
-    ['Copied and saved', ['Page one.png'], ['Page one.png'], []],
+    'a double press saves it once and presses nothing else, and only the private list knows',
+    `const { DownloadsCommon } = ChromeUtils.importESModule('moz-src:///browser/components/downloads/DownloadsCommon.sys.mjs'); let shown = 0; DownloadsCommon.openDownload = () => shown++
+     await wait(600); const { right, top } = box($('.picture-actions .tile')), place = [right - 8, top + 20]; mouse('mousemove', place); for (const clickCount of [1, 2]) { mouse('mousedown', place, { clickCount }); mouse('mouseup', place, { clickCount }); await wait(140) }
+     await until(() => buttons().length === 4); return [said(), shown, await files(), await listed('PRIVATE'), await listed('PUBLIC')]`,
+    ['Copied and saved', 0, ['Page one.png'], ['Page one.png'], []],
   )
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 })

@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 /* What opens in front of a page to say or ask something. The browser window uses this file for the
  * card and for what lies behind it, and the card uses it for what stands inside. */
 

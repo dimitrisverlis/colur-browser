@@ -1,15 +1,25 @@
-// Fetches Firefox's source into engine/, at the version in engine.lock. Only for a new copy of this project; later
-// versions come with scripts/update-engine.mjs. It is about one gigabyte.
+// Fetches Firefox's source into engine/, at the version in engine.lock: in a new copy of this project (about one
+// gigabyte), and after a git pull that changed engine.lock. scripts/update-engine.mjs looks for a newer version.
+// If it is interrupted, run it again.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import path from 'node:path'
+import { takeBack } from './apply.mjs'
 import { engine, root } from './moz.mjs'
 
-if (existsSync(path.join(engine, 'mach'))) {
+const { repo, tag, commit } = JSON.parse(readFileSync(path.join(root, 'engine.lock'), 'utf8'))
+
+// Git moves HEAD only when a checkout is complete, so this also tells whether an earlier try was interrupted.
+let at = ''
+try {
+  if (existsSync(path.join(engine, '.git'))) at = execFileSync('git', ['-C', engine, 'rev-parse', '--verify', '--quiet', 'HEAD'], { encoding: 'utf8' }).trim()
+} catch {
+  // It was.
+}
+if (at === commit) {
   console.log('engine/ is there already.')
   process.exit()
 }
-const { repo, tag, commit } = JSON.parse(readFileSync(path.join(root, 'engine.lock'), 'utf8'))
 const git = (...args) => execFileSync('git', ['-C', engine, ...args], { stdio: 'inherit' })
 
 mkdirSync(engine, { recursive: true })
@@ -18,5 +28,7 @@ git('init', '--quiet')
 git('config', 'core.longpaths', 'true')
 git('config', 'core.autocrlf', 'false')
 git('fetch', '--depth', '1', '--progress', repo, `refs/tags/${tag}:refs/tags/${tag}`)
-git('checkout', '--detach', commit)
+if (at) takeBack()
+else rmSync(path.join(engine, '.git', 'index.lock'), { force: true })
+git('checkout', ...(at ? [] : ['--force']), '--detach', commit)
 console.log(`Firefox ${tag} is in engine/. Next: node scripts/build.mjs quick`)

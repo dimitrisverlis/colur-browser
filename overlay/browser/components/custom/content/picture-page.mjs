@@ -66,9 +66,9 @@ export class PicturedPage {
     return this.browser.browsingContext
   }
 
-  /** `moved` is called each time that something moves in the page, until the signal ends it. */
-  follow(moved, signal) {
-    followers.set(this.browser, moved)
+  /** `moved` is called each time that something moves in the page, and `gone` when it stops working, until the signal ends it. */
+  follow(follower, signal) {
+    followers.set(this.browser, follower)
     ask(this.#context, 'follow').catch(() => {})
     signal.addEventListener('abort', () => {
       followers.delete(this.browser)
@@ -146,7 +146,7 @@ export class PicturedPage {
     for (const context of contexts) {
       if (!(await ask(context, 'scroll', by).catch(() => false))) continue
       // Only the page itself says when it moves. For one inside it that is said here.
-      if (context !== this.#context) followers.get(this.browser)?.(this.view)
+      if (context !== this.#context) followers.get(this.browser)?.moved(this.view)
       return
     }
   }

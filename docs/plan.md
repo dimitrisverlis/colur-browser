@@ -26,7 +26,7 @@ WebView2 is out: it runs only on Windows and cannot load Firefox extensions.
 ### How it stays up to date
 
 1. Mozilla publishes a new Firefox with security fixes.
-2. Our script downloads it, adds our changes, builds it, runs the tests and says when it is ready.
+2. Our scripts download it and add our changes, build it and pack it. The tests are started by hand (`docs/firefox-updates.md`).
 3. Somebody releases it, and everyone's browser updates itself.
 
 If nobody does step 3 for months, the browser still works but is no longer safe. This is the one long-term promise the project needs.
@@ -133,7 +133,7 @@ Its colours, lines and motion, its windows, its card for a new version, and its 
 
 ## Risks
 
-- **Two-week updates** are the real long-term work. One script does fetch, patch, build and test; someone must still check and release.
+- **Two-week updates** are the real long-term work. Scripts do the fetching, patching and building; someone must still test, check and release.
 - **Google sign-in** should work as in Firefox, but Google wants browsers to [identify themselves honestly](https://developers.googleblog.com/en/guidance-to-developers-affected-by-our-effort-to-block-less-secure-browsers-and-applications/), so it is tested in Phase 0.
 - **Our own update certificate** is not documented by Mozilla for other browsers, so it is also proven in Phase 0.
 - **Crash logs on by default:** EU privacy rules are strict about switches that start on. Have the text checked before the public release.

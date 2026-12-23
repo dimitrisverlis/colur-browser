@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 /* The browser window itself: its glass, the one line around it, its own buttons, the room for the page,
  * and the whole screen. Nothing of Firefox's look is loaded here, so what holds a window together
  * stands in this file too. */

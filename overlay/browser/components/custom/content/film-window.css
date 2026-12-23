@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 /* The small window of a video (film-window.xhtml): only the film, with our line around it. When the mouse comes there
  * are the way back to the page, one round button with ten seconds to either side, and the same bar as on a film in a
  * page. Everything stands 16px from the edge, because up to there the window can be made larger and smaller. */

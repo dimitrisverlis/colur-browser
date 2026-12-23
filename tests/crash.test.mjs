@@ -110,5 +110,4 @@ test('when it falls over again and again it asks first', { timeout: 120_000, ski
   }
   assert.equal(there.length, 1)
   assert.equal(receiver.reports.length, 0)
-  if (process.env.PICTURE) execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', process.env.PICTURE, there[0].split(' ')[0]])
 })

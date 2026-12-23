@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 /* Subtitles in the small window of a video. The engine puts them into its page beside the film, says how large they
  * should be (--font-scale), and marks them while the bar of film-window.css lies where they would stand. */
 

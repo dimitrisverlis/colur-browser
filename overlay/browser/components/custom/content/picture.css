@@ -3,7 +3,7 @@
 
 #tabbrowser-tabbox {
   /* Nothing of ours lies between the page and whoever chooses a part of it. */
-  &[picture] :is(.glass-window, .page-window:not(:has(.picture-layer)), #toast, #aloud, findbar) {
+  &[picture] :is(.glass-window, .page-window:not(:has(.picture-layer)), #notifications-toolbar, #toast, #aloud, findbar) {
     visibility: hidden;
   }
 
@@ -74,6 +74,11 @@
 
   &[full] {
     outline-offset: -2px;
+  }
+
+  [glides] > & {
+    transition: 110ms ease-out;
+    transition-property: left, top, width, height;
   }
 
   [own] > & {
@@ -224,20 +229,37 @@
 }
 
 .own .picture-choice {
+  --drawing: 96px;
+
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 11px;
-  padding: 16px 6px 13px;
+  gap: 10px;
+  padding: 14px 4px 12px;
   border: 1px solid var(--look-rule);
   border-radius: var(--look-radius-panel);
   background: var(--look-control);
   font-weight: 600;
 
-  &:hover {
+  /* Blue is what will be in the picture, grey the rest of the page. */
+  > img {
+    width: min(var(--drawing), 100% - 14px);
+    height: auto;
+    -moz-context-properties: fill, stroke;
+    fill: var(--look-accent);
+    stroke: var(--look-ink-soft);
+  }
+
+  /* The mouse has lit a piece of the page itself. That is this choice too, and Enter takes it. */
+  &:hover,
+  [piece] &[data-choice="piece"] {
     border-color: var(--look-chosen-edge);
     background: var(--look-chosen);
     color: var(--look-chosen-ink);
+  }
+
+  [piece] &:focus-visible {
+    outline: none;
   }
 }
 
@@ -248,99 +270,6 @@
   margin: 12px 4px 0;
   font-size: 13px;
   color: var(--look-ink-soft);
-
-  :root[easy] & {
-    font-size: 15px;
-  }
-}
-
-/* ---- Three small drawings of a page. Blue is what the picture shows of it: all that is seen, one piece in a frame, or
- * a page that goes on below the window. */
-.picture-drawing {
-  --pen: color-mix(in oklab, var(--look-ink-soft) 46%, transparent);
-  --picture-sheet: light-dark(#fff, #1a222c);
-  --picture-wash: color-mix(in oklab, var(--look-accent) 17%, var(--picture-sheet));
-  --picture-lit-pen: color-mix(in oklab, var(--look-accent) 76%, var(--picture-sheet));
-
-  position: relative;
-  box-sizing: border-box;
-  width: 86px;
-  height: 56px;
-
-  &,
-  &::before,
-  &::after {
-    --line: linear-gradient(var(--pen), var(--pen));
-
-    box-sizing: border-box;
-    border-radius: 5px;
-    background-repeat: no-repeat;
-  }
-
-  &::before,
-  &::after {
-    content: "";
-    position: absolute;
-  }
-
-  :is([data-choice="seen"], [data-choice="piece"]) > & {
-    border: 1.5px solid var(--look-ink-soft);
-    background-color: var(--picture-sheet);
-    background-image: var(--line), var(--line), var(--line), var(--line), var(--line);
-    background-position: 8px 8px, 8px 19px, 45px 20px, 45px 28px, 45px 36px;
-    background-size: 32px 5px, 30px 24px, 29px 3px, 29px 3px, 18px 3px;
-  }
-
-  [data-choice="seen"] > & {
-    --pen: var(--picture-lit-pen);
-
-    border: 2px solid var(--look-accent);
-    background-color: var(--picture-wash);
-  }
-
-  [data-choice="piece"] > & {
-    &::before {
-      inset: 15px auto auto 4px;
-      width: 38px;
-      height: 32px;
-      border: 2px solid var(--look-accent);
-      border-radius: 1px;
-      background: var(--picture-wash);
-    }
-
-    /* The four corners that can be pulled. */
-    &::after {
-      --pen: var(--look-accent);
-
-      inset: 12.5px auto auto 1.5px;
-      width: 43px;
-      height: 37px;
-      border-radius: 0;
-      background-image: var(--line), var(--line), var(--line), var(--line);
-      background-position: 0 0, 100% 0, 0 100%, 100% 100%;
-      background-size: 7px 7px;
-    }
-  }
-
-  [data-choice="whole"] > & {
-    &::before {
-      inset: 0 0 22px;
-      border: 1.5px solid var(--look-ink-soft);
-      background: var(--picture-sheet);
-    }
-
-    &::after {
-      --pen: var(--picture-lit-pen);
-
-      inset: 5px 20px 0;
-      border: 2px solid var(--look-accent);
-      border-radius: 3px;
-      background-color: var(--picture-wash);
-      background-image: var(--line), var(--line), var(--line), var(--line), var(--line);
-      background-position: 5px 5px, 5px 12px, 5px 27px, 5px 33px, 5px 39px;
-      background-size: 16px 4px, 32px 11px, 32px 3px, 32px 3px, 20px 3px;
-    }
-  }
 }
 
 /* ---- While a whole page is read to its end */
@@ -439,21 +368,38 @@
     > div {
       flex: 1;
       min-width: 0;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: center;
       padding-top: 4px;
     }
 
     strong {
-      display: block;
       font-size: 15px;
       font-weight: 700;
     }
 
-    span:not(.glass-icon) {
-      display: block;
-      margin-top: 1px;
+    p {
+      grid-column: 1 / -1;
+      margin: 2px 0 0;
       font-size: 13px;
       color: var(--look-ink-soft);
     }
+  }
+}
+
+/* Whether all went well can be seen before anything is read. */
+.picture-sign {
+  color: var(--tone-green);
+
+  [half] & {
+    color: var(--tone-amber);
+  }
+
+  > .glass-icon {
+    width: 18px;
+    height: 18px;
+    margin-inline-end: 7px;
   }
 }
 
@@ -476,6 +422,33 @@
   &:focus-visible {
     outline: 2px solid var(--look-accent);
     outline-offset: 1px;
+  }
+
+  /* Only the beginning of a long page. */
+  > canvas[long] {
+    mask: linear-gradient(#000 70%, transparent);
+  }
+}
+
+/* What helps when a picture is not enough. */
+.picture-more {
+  &:empty {
+    display: none;
+  }
+
+  .own & .glass-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    width: 100%;
+    height: 38px;
+    margin: 0;
+    font-size: 14px;
+
+    > .glass-icon {
+      color: var(--look-accent);
+    }
   }
 }
 
@@ -505,45 +478,21 @@
   }
 }
 
-/* ---- A picture that shows only the beginning of a long page */
-.picture-view > canvas[long] {
-  mask: linear-gradient(#000 70%, transparent);
-}
-
-/* ---- Little room: a page in a small window, or a small window of the browser */
-@container picture (width < 470px) {
-  .picture-bar {
-    padding: 12px;
-  }
-
-  .own .picture-choice {
-    padding-inline: 2px;
-    font-size: 13px;
-  }
-}
-
-@container picture (height < 330px) {
-  .picture-hint {
-    display: none;
-  }
-
-  .picture-bar:not([busy]) {
-    bottom: 10px;
-  }
-}
-
-@container picture (height < 240px) {
-  .picture-drawing {
-    display: none;
-  }
-
-  .own .picture-choice {
-    padding-block: 12px;
-  }
-}
-
 /* ---- Easy mode */
 :root[easy] {
+  .own:is(.picture-layer, #picture-card) {
+    .glass-control {
+      width: 40px;
+      height: 40px;
+    }
+
+    .glass-button {
+      height: 44px;
+      padding-inline: 18px;
+      font-size: 17px;
+    }
+  }
+
   .picture-bar:not([busy]) {
     width: min(700px, 100% - 24px);
 
@@ -552,22 +501,14 @@
     }
   }
 
-  .picture-drawing {
-    scale: 1.15;
-  }
-
   .own .picture-choice {
-    gap: 15px;
-    padding-block: 21px 15px;
+    --drawing: 115px;
+
+    gap: 12px;
+    padding-block: 18px 14px;
   }
 
-  .own .picture-tools .glass-button {
-    height: 44px;
-    padding-inline: 18px;
-    font-size: 17px;
-  }
-
-  .picture-size {
+  :is(.picture-hint, .picture-size, #picture-keys) {
     font-size: 15px;
   }
 
@@ -586,7 +527,7 @@
         font-size: 18px;
       }
 
-      span:not(.glass-icon) {
+      p {
         font-size: 15px;
       }
     }
@@ -597,10 +538,50 @@
   }
 }
 
+/* ---- Little room: a page in a small window, or a small window of the browser */
+@container picture (width < 470px) {
+  .picture-bar {
+    padding: 12px;
+  }
+
+  .own .picture-choice {
+    padding-inline: 1px;
+    font-size: 13px;
+
+    :root[easy] & {
+      font-size: 15.5px;
+    }
+  }
+}
+
+@container picture (height < 330px) {
+  .picture-hint {
+    display: none;
+  }
+
+  .picture-bar:not([busy]) {
+    bottom: 10px;
+  }
+}
+
+@container picture (height < 240px) {
+  .own .picture-choice {
+    padding-block: 12px;
+
+    > img {
+      display: none;
+    }
+  }
+}
+
 @media (prefers-reduced-motion) {
   .picture-bar,
   .picture-layer::after,
   #picture-card {
     animation: none;
+  }
+
+  .picture-frame {
+    transition: none !important;
   }
 }

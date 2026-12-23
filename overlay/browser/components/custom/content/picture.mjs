@@ -19,9 +19,9 @@ const WORDS = {
     seen: 'Ό,τι φαίνεται',
     piece: 'Ένα κομμάτι',
     whole: 'Όλη η σελίδα',
-    hint: 'Ή πατήστε πάνω σε κάτι στη σελίδα. Για δικό σας πλαίσιο, σύρετε το ποντίκι.',
+    hint: 'Ή πατήστε πάνω σε μια εικόνα ή ένα κείμενο. Για δικό σας πλαίσιο, σύρετε το ποντίκι.',
     frame: 'Το πλαίσιο της φωτογραφίας',
-    frameKeys: 'Τα βέλη το μετακινούν. Με Shift και βέλη αλλάζει μέγεθος.',
+    frameKeys: 'Με τα βέλη μετακινείται, με Shift και βέλη αλλάζει μέγεθος.',
     back: 'Πίσω',
     take: 'Φωτογράφιση',
     going: 'Διαβάζουμε τη σελίδα ως το τέλος…',
@@ -31,7 +31,7 @@ const WORDS = {
     seen: 'What you see',
     piece: 'A part of it',
     whole: 'The whole page',
-    hint: 'Or press something on the page. Drag the mouse to draw a frame of your own.',
+    hint: 'Or press a picture or some text. Drag the mouse to draw a frame of your own.',
     frame: 'The frame of the picture',
     frameKeys: 'The arrows move it. Shift and the arrows change its size.',
     back: 'Back',
@@ -50,8 +50,8 @@ const FLOATING = '.picture-bar, .picture-tools'
 /** Between a frame and its buttons, and between those and the edge of the page. */
 const GAP = 9
 const EDGE = 4
-/** So far the mouse has to go before a press becomes a frame. */
-const DRAWN = 6
+/** So far the mouse has to go before somebody means it: a press becomes a frame, or the first piece is lit. */
+const MEANT = 6
 /** The page scrolls while a frame is pulled this close to its edge, and at most so fast. */
 const NEAR = 28
 const FASTEST = 60
@@ -61,6 +61,20 @@ const STEP = 10
 
 const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
 const space = () => document.getElementById('tabbrowser-tabbox')
+
+/** What opens the tool may still go on afterwards: a key that is held down, or the second half of a double press. */
+let isHeld = false
+let pressedAt = -Infinity
+for (const type of ['keydown', 'mousedown']) {
+  window.addEventListener(
+    type,
+    ({ repeat = false, timeStamp }) => {
+      isHeld = repeat
+      pressedAt = type === 'mousedown' ? timeStamp : -Infinity
+    },
+    true,
+  )
+}
 
 /* ---- Frames. All of them are in the pixels of the page. */
 
@@ -81,9 +95,21 @@ const move = (rect, by, page) => ({
   top: between(rect.top + by.y, page.top, page.top + page.height - rect.height),
 })
 
+/** Where the mouse is now, also when it is not over this window. */
+function mouseNow() {
+  const [x, y] = [{}, {}]
+  windowUtils.getLastOverWindowPointerLocationInCSSPixels(x, y)
+  return { x: x.value, y: y.value }
+}
+
+/** Whose picture it is. */
+const about = browser => ({ browser, name: gBrowser.getTabForBrowser(browser)?.label, address: uriOf(browser).spec })
+
 /* ---- */
 
 let tool = null
+/** When somebody last took a picture with the same keys that open the tool. */
+let againAt = -Infinity
 
 class PictureTool {
   /** What is lit now, or nothing. */
@@ -93,6 +119,10 @@ class PictureTool {
 
   #ended = new AbortController()
   #isBusy = false
+  /** When somebody pressed what opened the tool, if that was with the mouse. */
+  #opener = pressedAt
+  /** Where the mouse rested then. It lights nothing before somebody really moves it. */
+  #rests = mouseNow()
   /** A pull that is going on: { isDrawn, go, draw }. */
   #pull = null
   /** Where the mouse is, while it is over the page, and the next place that has to be looked at. */
@@ -110,7 +140,8 @@ class PictureTool {
     this.#build()
     this.#listen()
     space().setAttribute('picture', '')
-    this.choices[0].focus()
+    // Whoever came with the keys sees what Enter takes.
+    this.choices[0].focus({ focusVisible: this.#opener === -Infinity })
   }
 
   #build() {
@@ -118,7 +149,7 @@ class PictureTool {
       make(
         'button',
         { type: 'button', className: 'picture-choice', dataset: { choice: id }, on: { click: press, mouseenter: () => this.#show(id), mouseleave: () => this.#show(null) } },
-        make('span', { className: 'picture-drawing' }),
+        make('img', { src: import.meta.resolve(`./icons/picture-${id}.svg`), alt: '', decoding: 'sync' }),
         make('span', {}, words[id]),
       )
     this.choices = [
@@ -152,6 +183,8 @@ class PictureTool {
     const { layer, page } = this
     const { signal } = this.#ended
     const listen = (target, type, act, more) => target.addEventListener(type, act, { signal, ...more })
+    // The second half of a double press still belongs to what opened the tool.
+    for (const type of ['pointerdown', 'click']) listen(layer, type, event => event.timeStamp - this.#opener < TWICE && event.stopImmediatePropagation(), { capture: true })
     listen(layer, 'pointermove', event => this.#point(event))
     listen(layer, 'pointerleave', () => {
       this.#mouse = null
@@ -179,7 +212,7 @@ class PictureTool {
     }
     gBrowser.addProgressListener(another)
     signal.addEventListener('abort', () => gBrowser.removeProgressListener(another))
-    page.follow(view => this.#moved(view), signal)
+    page.follow({ moved: view => this.#moved(view), gone: () => this.close() }, signal)
   }
 
   close({ focus = true } = {}) {
@@ -204,16 +237,22 @@ class PictureTool {
     return { left: seen.left + seen.width * 0.2, top: seen.top + seen.height * 0.16, width: seen.width * 0.6, height: seen.height * 0.48 }
   }
 
+  /** Whether the mouse has lit something on the page itself. */
+  get #isPiece() {
+    return Boolean(this.lit) && !this.isOwn && !this.#shown && !this.#isBusy
+  }
+
   /** Lights what one of the choices would take. */
   #show(id) {
     if (this.#isBusy || this.isOwn) return
     this.#shown = id
-    this.light(id && this.#rectOf(id))
+    this.light(id && this.#rectOf(id), { glides: true })
   }
 
-  light(rect) {
+  /** The light can glide from one thing to the next. But it never lags behind the page or a hand. */
+  light(rect, { glides = false } = {}) {
     this.lit = rect
-    this.#lay()
+    this.#lay({ glides })
   }
 
   /** A frame that stays, to be pulled and moved until it is right. Whoever made it with the keyboard is told its keys. */
@@ -243,18 +282,20 @@ class PictureTool {
     page.view = view
     page.still?.remove()
     page.still = null
+    if (this.#shown) this.lit = this.#rectOf(this.#shown)
     this.#lay()
     if (this.#pull) this.#pull.draw()
-    else if (this.#shown) this.#show(this.#shown)
-    else if (this.#mouse && !this.isOwn) this.#look(this.#mouse)
+    else if (this.#mouse && !this.#shown && !this.isOwn) this.#look(this.#mouse)
   }
 
   /** Puts everything where it belongs. */
-  #lay() {
+  #lay({ glides = false } = {}) {
     const { layer, frame, tools, bar, lit, isOwn, page } = this
     const isPulled = Boolean(this.#pull?.isDrawn)
     layer.toggleAttribute('lit', Boolean(lit))
+    layer.toggleAttribute('piece', this.#isPiece)
     layer.toggleAttribute('own', isOwn)
+    layer.toggleAttribute('glides', glides)
     bar.hidden = isOwn || isPulled
     tools.hidden = !isOwn || isPulled
     frame.hidden = !lit
@@ -289,6 +330,8 @@ class PictureTool {
       return
     }
     const { target, clientX, clientY } = event
+    if (this.#rests && Math.hypot(clientX - this.#rests.x, clientY - this.#rests.y) < MEANT) return
+    this.#rests = null
     const isOverPage = !target.closest(FLOATING)
     this.#mouse = isOverPage ? { clientX, clientY } : null
     if (this.isOwn || this.#isBusy) return
@@ -307,7 +350,7 @@ class PictureTool {
       const now = this.#next
       this.#next = null
       const piece = await this.page.pieceAt(now)
-      if (tool === this && this.#mouse && !this.isOwn && !this.#isBusy) this.light(piece)
+      if (tool === this && this.#mouse && !this.isOwn && !this.#isBusy) this.light(piece, { glides: true })
     }
     this.#isLooking = false
   }
@@ -323,7 +366,7 @@ class PictureTool {
       go: next => {
         last = next
         if (!pull.isDrawn) {
-          if (Math.hypot(last.clientX - clientX, last.clientY - clientY) < DRAWN) return
+          if (Math.hypot(last.clientX - clientX, last.clientY - clientY) < MEANT) return
           pull.isDrawn = this.isOwn = true
           this.#scrollAtEdges(() => this.#pull === pull && last, event)
         }
@@ -384,26 +427,26 @@ class PictureTool {
   /* ---- The keyboard */
 
   #key(event) {
-    const { key, target, shiftKey } = event
-    const act =
-      key === 'Escape'
-        ? () => this.close()
-        : key === 'Tab'
-          ? () => this.#turn(shiftKey ? -1 : 1, [...this.layer.querySelectorAll('[tabindex="0"], button')])
-          : this.#isBusy
-            ? null
-            : target === this.frame
-              ? this.#keyOnFrame(event)
-              : this.isOwn
-                ? null
-                : this.#keyOnChoices(event)
+    const act = this.#meaningOf(event)
     if (!act) return
     event.preventDefault()
     event.stopPropagation()
     act()
   }
 
-  #keyOnFrame({ key, code, shiftKey, ctrlKey, metaKey }) {
+  /** What a key does here, or nothing if it means the same as everywhere. */
+  #meaningOf(event) {
+    const { key, target, shiftKey, ctrlKey, altKey } = event
+    if (key === 'Escape') return () => this.close()
+    // With these somebody goes to another page.
+    if (altKey || (ctrlKey && key === 'Tab')) return null
+    if (key === 'Tab') return () => this.#turn(shiftKey ? -1 : 1, [...this.layer.querySelectorAll('[tabindex="0"], button')])
+    if (this.#isBusy) return null
+    if (this.isOwn) return target === this.frame ? this.#meaningOnFrame(event) : null
+    return this.#meaningOnChoices(event)
+  }
+
+  #meaningOnFrame({ key, code, shiftKey, ctrlKey, metaKey }) {
     const isAccel = ctrlKey || metaKey
     // Whoever is used to copying and saving means the same as Enter.
     if (key === 'Enter' || (isAccel && /^Key[CS]$/.test(code))) return () => this.take('lit', { detail: 0 })
@@ -412,7 +455,8 @@ class PictureTool {
     return () => this.#nudge(x, y, shiftKey)
   }
 
-  #keyOnChoices({ key, target }) {
+  #meaningOnChoices({ key, target }) {
+    if (/^(Enter| )$/.test(key) && this.#isPiece) return () => this.take('lit', { detail: 0 })
     if (target.dataset.choice && /^Arrow(Left|Right)$/.test(key)) return () => this.#turn(ARROWS[key][0], this.choices)
     const most = this.layer.clientHeight * 0.9
     const dy = { ArrowUp: -LINE * 3, ArrowDown: LINE * 3, PageUp: -most, PageDown: most, Home: -1e7, End: 1e7 }[key]
@@ -440,17 +484,20 @@ class PictureTool {
   /* ---- The picture */
 
   /** The same keys once more take the frame, or simply what can be seen. */
-  again() {
-    this.take(this.isOwn ? 'lit' : 'seen', { detail: 0 })
+  async again() {
+    await this.take(this.isOwn ? 'lit' : 'seen', { detail: 0 })
+    againAt = performance.now()
   }
 
-  /** `what` is one of the choices, or a part of the page. The keyboard follows to the picture only if it was used. */
+  /** `what` is one of the choices, a part of the page, or what is lit. The keyboard follows to the picture only if it was
+   * used. */
   async take(what, { detail = 1 } = {}) {
     const rect = typeof what === 'object' ? what : what === 'lit' ? this.lit : this.#rectOf(what)
     if (this.#isBusy || !rect) return
     this.#isBusy = true
     this.light(rect)
-    const { browser } = this.page
+    // On the way to its end a page can take the name and the address of the next article.
+    const whose = about(this.page.browser)
     const { signal } = this.#ended
     let picture
     try {
@@ -464,7 +511,7 @@ class PictureTool {
     const { x, y } = this.layer.getBoundingClientRect()
     const from = common(this.page.toWindow(rect), { left: 0, top: 0, width: this.layer.clientWidth, height: this.layer.clientHeight })
     this.close()
-    showPicture({ ...picture, ...about(browser), hasKeyboard: detail === 0, from: from && { ...from, left: from.left + x, top: from.top + y } })
+    showPicture({ ...picture, ...whose, hasKeyboard: detail === 0, from: from && { ...from, left: from.left + x, top: from.top + y } })
   }
 
   async #draw(rect, isWhole, signal) {
@@ -490,9 +537,6 @@ class PictureTool {
   }
 }
 
-/** Whose picture it is. */
-const about = browser => ({ browser, name: gBrowser.getTabForBrowser(browser)?.label, address: uriOf(browser).spec })
-
 /** While a film fills the screen nobody wants to be asked: the picture is of this very moment. A line around the screen
  * says that it was taken, and the card waits until the film is small again. */
 async function takeAtOnce(page) {
@@ -507,8 +551,10 @@ async function takeAtOnce(page) {
 
 let isOpening = false
 
-/** Asks what the picture should show. The same keys once more take what can be seen. */
+/** Asks what the picture should show. The same keys once more take what can be seen. But whoever only holds them down, or
+ * presses them once too often, does not want one picture after the other. */
 export async function takePicture() {
+  if (isHeld || performance.now() - againAt < TWICE) return
   if (tool) tool.again()
   if (tool || isOpening) return
   isOpening = true

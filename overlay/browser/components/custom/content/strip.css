@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 /* The open pages. Firefox keeps the list and moves its entries about, but how they look and where they
  * stand is ours: at the side as the entries of our menu (rail.css), or here in a strip above the bar. */
 

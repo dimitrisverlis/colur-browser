@@ -17,7 +17,7 @@ const PATIENCE = 300
 const BIGGER_BY_WHEEL = 3
 const WHEEL_PAUSE = 150
 
-/** The paragraph where somebody stopped in each article, until the browser closes. */
+/** The paragraph where somebody stopped in each article, for when they open it again before the browser closes. */
 const places = new Map()
 
 export class AboutReader {
@@ -147,6 +147,8 @@ export class AboutReader {
       })
     }
     document.addEventListener('scroll', follow, { signal, passive: true })
+    // In the history the place comes back with the window after a restart.
+    document.addEventListener('scrollend', () => this.#article && window.history.replaceState(placeOn(document), ''), { signal })
     window.addEventListener('resize', follow, { signal })
     document.addEventListener('mousemove', ({ clientY }) => this.#root.toggleAttribute('pointed', clientY < 64), { signal })
     window.addEventListener('mouseout', ({ relatedTarget }) => relatedTarget || this.#root.removeAttribute('pointed'), { signal })
@@ -271,17 +273,22 @@ export class AboutReader {
   /** Where they are on the page that they come from, where they stopped in here, or the place that the address names.
    * This does not wait for the pictures: whoever reads already must not be carried away when the last one has come. */
   async #goToPlace({ url, place }) {
+    const window = this.#window
     const document = this.#document
     const { ref } = Services.io.newURI(url)
-    const reached = place ?? places.get(this.#window.location.href)
+    const reached = place ?? window.history.state ?? places.get(window.location.href)
     // Until the styles and the letters are there, everything still stands somewhere else.
     const styles = document.querySelector('link[rel="stylesheet"]')
     if (!styles.sheet) await new Promise(resolve => styles.addEventListener('load', resolve, { once: true }))
     await document.fonts.ready
-    const to = (reached && findPlace(this.#article.content, reached)) || (ref && document.getElementById(ref))
-    if (to) to.scrollIntoView({ behavior: 'instant' })
+    const paragraph = reached && findPlace(this.#article.content, reached)
+    if (paragraph) {
+      // As high as it stood before, so that the lines above it can still be read. Only the strip must not cover it.
+      const height = Math.min(Math.max(reached.top, 80), window.innerHeight - 80)
+      window.scrollBy({ top: paragraph.getBoundingClientRect().top - height, behavior: 'instant' })
+    } else if (ref) document.getElementById(ref)?.scrollIntoView({ behavior: 'instant' })
     // Nobody has read on yet, so the strip with the way back stays.
-    this.#lastTop = this.#window.scrollY
+    this.#lastTop = window.scrollY
     this.#follow()
   }
 

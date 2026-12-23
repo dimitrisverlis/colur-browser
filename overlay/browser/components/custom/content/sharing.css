@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 /* The small window that stays above all others while somebody shares their screen. It takes the place of
  * webRTC-indicator.css (jar.mn). The page itself is Firefox's, so its names are too. */
 

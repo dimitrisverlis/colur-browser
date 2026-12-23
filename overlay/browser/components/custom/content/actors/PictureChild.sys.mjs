@@ -19,6 +19,13 @@ const PATIENCE = 12_000
 const STOP = 450
 const LAST = 3000
 
+/** What takes longer than this to fade or slide in is a show of its own. So often more of it is looked for. */
+const ARRIVAL = 3000
+const MOST_LOOKS = 20
+
+/** A page that nobody can see is not drawn, and it would never be ready. */
+const LATEST_DRAWN = 400
+
 /** Many pages show a grey nothing until somebody comes near, and keep the real picture under one of these names. */
 const PROMISED = '[data-src], [data-srcset], [data-lazy-src], [data-lazy-srcset], [data-original]'
 const isAsleep = image => image.matches('.lazyload') || (image.matches(PROMISED) && /^(data:|$)/.test(image.currentSrc))
@@ -68,7 +75,8 @@ export class CustomPictureChild extends JSWindowActorChild {
   #moving = null
   /** Where that was before it had to move for its picture (`left`, `at`), and what is known about it since then: how much
    * `came` in above, how much of its top is covered (`above`), some words in it (`mark`), the pictures for which it waited in
-   * vain (`given`), and our `sheet`. */
+   * vain (`given`), whether it takes away what nobody sees (`isShy`), how often to look for more that fades in (`looks`), and
+   * our `sheet`. */
   #from = null
 
   receiveMessage({ name, data }) {
@@ -293,10 +301,18 @@ export class CustomPictureChild extends JSWindowActorChild {
     this.#moving.scrollTo({ left, top: at + this.#least, behavior: 'instant' })
   }
 
+  /** Gives the page time to notice that it stands elsewhere: it hears of it when it is drawn, and answers the next time. */
+  async #notice(ms) {
+    const { contentWindow: page } = this
+    const drawn = () => new Promise(resolve => page.requestAnimationFrame(resolve))
+    await Promise.race([drawn().then(drawn), rest(LATEST_DRAWN)])
+    await rest(ms)
+  }
+
   #remember() {
     const one = (this.#moving ??= this.#all)
     if (this.#from) return
-    this.#from = { left: one.scrollLeft, at: this.#at, came: 0, above: 0, mark: null, given: new Set(), sheet: null }
+    this.#from = { left: one.scrollLeft, at: this.#at, came: 0, above: 0, mark: null, given: new Set(), isShy: false, looks: MOST_LOOKS, sheet: null }
     if (one === this.#all) return
     // Some lists want to stand only at the beginning of a part. Others show their scroll bar only while they move, on top of
     // what is in them. Where it has a place of its own the words would move without it, and there it is not in the picture.
@@ -306,9 +322,9 @@ export class CustomPictureChild extends JSWindowActorChild {
     windowUtils.loadSheetUsingURIString(this.#from.sheet, windowUtils.AGENT_SHEET)
   }
 
-  /** Whether something is no longer there, or not drawn, because it cannot be seen now. */
+  /** Whether something is no longer there, not drawn, or has faded away, because it cannot be seen now. */
   #isGone(element) {
-    return element && (!element.isConnected || !element.checkVisibility({ contentVisibilityAuto: true }))
+    return element && (!element.isConnected || !element.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true }))
   }
 
   #inTheMiddle() {
@@ -325,6 +341,27 @@ export class CustomPictureChild extends JSWindowActorChild {
     if (this.#from) for (const image of waiting()) this.#from.given.add(image)
   }
 
+  /** What fades or slides in or out just now, because somebody came or went. */
+  #fading() {
+    return this.document.getAnimations().filter(({ playState, playbackRate, currentTime, effect }) => effect?.target && playState === 'running' && playbackRate > 0 && effect.getComputedTiming().endTime - currentTime <= ARRIVAL)
+  }
+
+  /** All of that is where it wants to be at once. Nobody sees it happen, because a still of the page lies over the page. What
+   * never stops moving is helped only once, and where new things come for ever, as when it snows, nobody looks so long again. */
+  async #arrive() {
+    const helped = new Set()
+    for (let look = 0; look < this.#from?.looks; look++) {
+      const fading = this.#fading().filter(({ effect }) => !helped.has(effect.target))
+      if (!fading.length) return
+      for (const one of fading) {
+        helped.add(one.effect.target)
+        one.finish()
+      }
+      await rest(50)
+    }
+    if (this.#from) this.#from.looks = 2
+  }
+
   #isSeen(image) {
     const { innerWidth, innerHeight } = this.contentWindow
     const { top, bottom, left, right } = image.getBoundingClientRect()
@@ -337,8 +374,9 @@ export class CustomPictureChild extends JSWindowActorChild {
     this.#remember()
     const here = this.#inTheMiddle()
     this.#go(top, left)
-    await rest(120)
-    return { ...this.#view(), isShy: Boolean(this.#isGone(here)), ...this.#atEnd() }
+    await this.#notice(90)
+    await this.#arrive()
+    return this.#found(Boolean(this.#isGone(here)))
   }
 
   /** Goes down to the end of the page once, as a person would, and stands at its top. Many pages fetch their pictures only
@@ -346,11 +384,13 @@ export class CustomPictureChild extends JSWindowActorChild {
   async #goThrough(most) {
     this.#moving = this.#all
     this.#remember()
+    this.#hideOurs(true)
     const { innerHeight } = this.contentWindow
     const all = this.#all
     const until = Date.now() + PATIENCE
     const farthest = Math.min(most, Math.max(all.scrollHeight * 3, innerHeight * 10))
     const met = []
+    const faded = new Set()
     const coming = new Set()
     let end = Infinity
     // Some pages never end: whoever comes to the bottom gets more. That is walked through once as well. What comes in even
@@ -358,9 +398,10 @@ export class CustomPictureChild extends JSWindowActorChild {
     for (let turn = 0, top = 0; turn < 2; turn++) {
       for (; this.#from && top < Math.min(all.scrollHeight, farthest) && Date.now() < until; top += innerHeight) {
         this.#go(top)
-        await rest(50)
+        await this.#notice(20)
         await this.#none(image => isAsleep(image) && this.#isSeen(image), STOP)
         met.push(this.#inTheMiddle())
+        for (const { effect } of this.#fading()) faded.add(effect.target)
         for (const image of this.document.images) if (!image.complete && this.#isSeen(image)) coming.add(image)
       }
       const known = new Set(this.document.images)
@@ -369,16 +410,29 @@ export class CustomPictureChild extends JSWindowActorChild {
       this.#go(0, 0)
       this.#from.given.clear()
       await this.#none(image => coming.has(image) && !image.complete, LAST)
-      // What slides in at the top of a page needs a moment to arrive.
+      // A bar at the top often comes back only then.
       await rest(250)
+      await this.#arrive()
       if (!this.#from) return null
       end = this.#moreAfter(tall, known)
       top = end
       if (end === Infinity) break
     }
-    const view = this.#view()
-    view.page.height = Math.min(view.page.height, end)
-    return { ...view, isShy: met.filter(one => this.#isGone(one)).length > met.length / 4, ...this.#atEnd() }
+    const isAway = one => this.#isGone(one) && one.getBoundingClientRect().top > innerHeight && !this.#isHeld(one)
+    const found = this.#found(met.filter(one => this.#isGone(one)).length > met.length / 4 || [...faded].some(isAway))
+    found.page.height = Math.min(found.page.height, end)
+    return found
+  }
+
+  /** The strip and the buttons around our «Μόνο το κείμενο» are no part of the text (reading.css). */
+  #hideOurs(isHidden) {
+    if (this.document.documentURI.startsWith('about:reader')) this.document.documentElement.toggleAttribute('pictured', isHidden)
+  }
+
+  /** All that has to be known to draw the page as it stands now. */
+  #found(isShy) {
+    if (this.#from) this.#from.isShy = isShy
+    return { ...this.#view(), isShy, ...this.#atEnd() }
   }
 
   /** Where that begins which came in near the end of the page after somebody had been there. `tall` and `known` are how long
@@ -403,8 +457,10 @@ export class CustomPictureChild extends JSWindowActorChild {
     for (let turn = 0; turn < 4 && this.#from; turn++) {
       this.#go(line + from.came - above)
       from.mark = this.#mark(above)
-      await rest(80)
+      // Such a page often looks where it stands only ten times in a second.
+      await this.#notice(from.isShy ? 120 : 50)
       await this.#none(image => (isAsleep(image) || !image.complete) && this.#isSeen(image), 2 * STOP)
+      await this.#arrive()
       const isElsewhere = this.#settle()
       covered = this.#covered()
       const need = line > 0 ? covered.above + shadow : 0
@@ -412,7 +468,10 @@ export class CustomPictureChild extends JSWindowActorChild {
       else if (!isElsewhere) break
     }
     from.mark = this.#mark(Math.max(above, covered.above))
-    const below = this.#isAtEnd || isOpen ? 0 : covered.below + shadow
+    const under = isOpen ? 0 : covered.below
+    // On a page, what comes in from below often begins to appear only when it has come a little higher.
+    const edge = this.#moving === this.#all ? (this.#space.height - above - under) / 5 : shadow
+    const below = this.#isAtEnd ? 0 : under + edge
     const { left, top, width, height } = this.#onScreen(this.#space)
     const scale = height / this.#space.height
     return {
@@ -441,13 +500,14 @@ export class CustomPictureChild extends JSWindowActorChild {
     const height = element => element.getBoundingClientRect().height
     const [element] = [8, 40, 80, 120]
       .map(y => this.document.elementFromPoint(left + width / 2, top + down + y))
-      .filter(found => found && this.#moving.contains(found) && !this.#isSticky(found))
+      .filter(found => found && this.#moving.contains(found) && !this.#isHeld(found))
       .sort((a, b) => height(a) - height(b))
     return { element, place: element && this.#placeOf(element), at: this.#at, total: this.#moving.scrollHeight }
   }
 
-  #isSticky(element) {
-    for (let node = element; node && node !== this.#moving; node = node.parentElement) if (this.contentWindow.getComputedStyle(node).position === 'sticky') return true
+  /** Whether it does not simply go along with the page. */
+  #isHeld(element, how = ['sticky', 'fixed']) {
+    for (let node = element; node && node !== this.#moving; node = node.parentElement) if (how.includes(this.contentWindow.getComputedStyle(node).position)) return true
     return false
   }
 
@@ -525,7 +585,7 @@ export class CustomPictureChild extends JSWindowActorChild {
     return {
       above: most(staying.map(({ box }) => box.bottom - top)),
       below: most(staying.map(({ box }) => bottom - box.top)),
-      beside: staying.filter(({ element, box }) => this.#isColumn(box) && this.#isSticky(element)).map(({ box }) => box),
+      beside: staying.filter(({ element, box }) => this.#isColumn(box) && this.#isHeld(element, ['sticky'])).map(({ box }) => box),
     }
   }
 
@@ -554,6 +614,7 @@ export class CustomPictureChild extends JSWindowActorChild {
     if (!from) return
     this.#settle()
     this.#from = null
+    this.#hideOurs(false)
     this.#go(from.at + from.came, from.left)
     if (from.sheet) {
       const { windowUtils } = this.contentWindow

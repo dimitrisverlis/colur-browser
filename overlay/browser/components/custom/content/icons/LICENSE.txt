@@ -1,4 +1,5 @@
-Icons: Lucide 1.0.0, https://lucide.dev
+Icons: Lucide 1.0.0, https://lucide.dev. Also the piece in browser/themes/shared/addons/extensions-panel-empty-illustration.svg,
+and the calendar and the clock in patches/fields.patch.
 
 ISC License
 

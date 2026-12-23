@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 /* Our menu at the side, with the open pages in the middle of it. It reaches the top of the window, and
  * the bar begins next to it. When the pages stand at the top there is no menu here at all. */
 

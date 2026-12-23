@@ -1,7 +1,7 @@
 /* The picture that was just taken, on a small card: it is copied and lies in the downloads already, and here is what
  * people mostly want next. After a while it goes where it can be found later. */
 
-import { copy, iconTile, make, pictureButton, stay } from './make.mjs'
+import { copy, icon, iconTile, make, pictureButton, stay } from './make.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 
@@ -17,21 +17,19 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const WORDS = {
   el: {
     working: 'Μια στιγμή…',
-    kept: 'Αντιγράφηκε και αποθηκεύτηκε',
-    keptHint: 'Πατήστε Ctrl V εκεί που τη θέλετε. Τη βρίσκετε και στις λήψεις.',
-    copied: 'Αντιγράφηκε',
-    privateHint: 'Πατήστε Ctrl V εκεί που τη θέλετε. Στο ιδιωτικό παράθυρο δεν αποθηκεύεται, εκτός αν το ζητήσετε.',
-    askHint: 'Πατήστε Ctrl V εκεί που τη θέλετε, ή αποθηκεύστε τη.',
-    notKept: 'Αντιγράφηκε, αλλά δεν αποθηκεύτηκε',
-    notKeptHint: 'Ίσως δεν υπάρχει χώρος, ή λείπει ο φάκελος των λήψεων.',
-    onlyKept: 'Αποθηκεύτηκε',
-    onlyKeptHint: 'Τη βρίσκετε στις λήψεις. Η αντιγραφή δεν έγινε, δοκιμάστε την ξανά.',
-    neither: 'Δεν αποθηκεύτηκε ακόμα',
-    neitherHint: 'Δοκιμάστε ξανά με ένα από τα κουμπιά.',
+    /** What became of the picture: what happened, and what can be done now. */
+    states: {
+      kept: ['Αντιγράφηκε και αποθηκεύτηκε', 'Πατήστε Ctrl V εκεί που τη θέλετε. Τη βρίσκετε και στις λήψεις.'],
+      private: ['Αντιγράφηκε', 'Πατήστε Ctrl V εκεί που τη θέλετε. Σε ιδιωτικό παράθυρο δεν αποθηκεύεται μόνη της.'],
+      asks: ['Αντιγράφηκε', 'Πατήστε Ctrl V εκεί που τη θέλετε, ή αποθηκεύστε τη.'],
+      notKept: ['Δεν αποθηκεύτηκε', 'Αντιγράφηκε, αλλά ίσως γέμισε ο δίσκος. Πατήστε «Αποθήκευση» και διαλέξτε άλλο μέρος.'],
+      onlyKept: ['Μόνο αποθηκεύτηκε', 'Τη βρίσκετε στις λήψεις. Η αντιγραφή δεν έγινε. Δοκιμάστε την ξανά.'],
+      neither: ['Δεν αντιγράφηκε', 'Δοκιμάστε ξανά, ή αποθηκεύστε τη.'],
+    },
     failed: 'Η φωτογραφία δεν βγήκε. Δοκιμάστε ξανά.',
     again: 'Αντιγράφηκε ξανά',
     cut: 'Η σελίδα είναι πολύ μεγάλη. Χώρεσε μόνο το πρώτο μέρος της.',
-    asPdf: 'Όλη σε PDF',
+    asPdf: 'Όλη η σελίδα σε PDF',
     copy: 'Αντιγραφή',
     open: 'Άνοιγμα',
     folder: 'Φάκελος',
@@ -42,21 +40,18 @@ const WORDS = {
   },
   en: {
     working: 'One moment…',
-    kept: 'Copied and saved',
-    keptHint: 'Press Ctrl V where you want it. It is in your downloads too.',
-    copied: 'Copied',
-    privateHint: 'Press Ctrl V where you want it. A private window does not save it unless you ask.',
-    askHint: 'Press Ctrl V where you want it, or save it.',
-    notKept: 'Copied, but not saved',
-    notKeptHint: 'There may be no room left, or the downloads folder is missing.',
-    onlyKept: 'Saved',
-    onlyKeptHint: 'It is in your downloads. Copying did not work, try it again.',
-    neither: 'Not saved yet',
-    neitherHint: 'Try again with one of the buttons.',
+    states: {
+      kept: ['Copied and saved', 'Press Ctrl V where you want it. It is in your downloads too.'],
+      private: ['Copied', 'Press Ctrl V where you want it. A private window does not save it by itself.'],
+      asks: ['Copied', 'Press Ctrl V where you want it, or save it.'],
+      notKept: ['Not saved', 'It was copied, but the disk may be full. Press Save and choose another place.'],
+      onlyKept: ['Only saved', 'It is in your downloads. Copying did not work. Try it again.'],
+      neither: ['Not copied', 'Try again, or save it.'],
+    },
     failed: 'The picture could not be taken. Try again.',
     again: 'Copied again',
     cut: 'The page is very long. Only its first part fitted.',
-    asPdf: 'All of it as PDF',
+    asPdf: 'The whole page as PDF',
     copy: 'Copy',
     open: 'Open',
     folder: 'Folder',
@@ -68,7 +63,12 @@ const WORDS = {
 }
 const words = WORDS[language]
 
+/** Here something is still missing. */
+const HALF = ['notKept', 'onlyKept', 'neither']
+
 const PNG = 'image/png'
+/** The longest name of a file, in letters. */
+const LONGEST_NAME = 80
 /** So long it stays by itself. Whoever points at it or uses the keyboard in it has all the time in the world. */
 const SHOWN = 16_000
 /** The highest that the picture is on the card, and how wide it can be while nobody sees the card yet. */
@@ -95,22 +95,27 @@ function copyPicture(data) {
   parcel.addDataFlavor('application/x-moz-nativeimage')
   parcel.setTransferData('application/x-moz-nativeimage', image)
   clipboard.setData(parcel, null, clipboard.kGlobalClipboard)
-  // It is valid as long as nobody copies anything else, in this program or in another one.
-  const copied = clipboard.getDataSnapshotSync([PNG], clipboard.kGlobalClipboard)
-  return () => copied.valid && copy('')
+  // It is valid as long as nobody copies anything else, in this program or in another one. When another program holds the
+  // clipboard right now, nobody can tell later, and then it stays there.
+  let copied = null
+  try {
+    copied = clipboard.getDataSnapshotSync([PNG], clipboard.kGlobalClipboard)
+  } catch {}
+  return () => copied?.valid && copy('')
 }
 
 /** After the page. A page that is a file itself has an ending already, and two of them only confuse. The signs that no
  * file may have in its name mostly stand between two parts of it. */
 function fileName(name = '') {
-  const words = name
+  const tidy = name
     .replace(/\.(pdf|png|jpe?g|gif|webp|avif|svg|html?|txt)$/i, '')
     .replace(/\s*[|/\\:]+\s*/g, ' - ')
     .replace(/\s+/g, ' ')
-    .slice(0, 80)
-    .replace(/^[ .]+|[ .]+$/g, '')
+  // A small picture in a name counts as two signs, and must not be cut in half. Nor should a word.
+  const letters = [...tidy]
+  const short = letters.length > LONGEST_NAME ? letters.slice(0, LONGEST_NAME).join('').replace(/ \S*$/, '') : tidy
   // With its ending, or everything after a dot in the name would be taken for one.
-  return lazy.DownloadPaths.sanitize(`${words || text.here}.png`)
+  return lazy.DownloadPaths.sanitize(`${short.replace(/^[ .]+|[ .]+$/g, '') || text.here}.png`)
 }
 
 /** Where the person wants it, or nothing when they change their mind. */
@@ -125,28 +130,29 @@ async function askWhere(name) {
   return answer === Ci.nsIFilePicker.returnCancel ? null : picker.file
 }
 
-/** In the downloads folder, named after the page. If the name is taken it gets a number. */
-async function newFile(name) {
-  const file = new lazy.FileUtils.File(await lazy.Downloads.getPreferredDownloadsDirectory())
-  file.append(fileName(name))
-  return lazy.DownloadPaths.createNiceUniqueFile(file)
-}
+/** A name that nobody else has. If it is taken it gets a number. */
+const freeFile = path => lazy.DownloadPaths.createNiceUniqueFile(new lazy.FileUtils.File(path))
+
+const inDownloads = async name => freeFile(PathUtils.join(await lazy.Downloads.getPreferredDownloadsDirectory(), fileName(name)))
 
 const listOf = () => lazy.Downloads.getList(isPrivate() ? lazy.Downloads.PRIVATE : lazy.Downloads.PUBLIC)
 
-/** Writes it, and puts it among the downloads, where people look for it. */
-async function write(data, file, address) {
+/** Writes it, and puts it among the downloads, where people look for it. If that goes wrong, a file that was chosen to be
+ * replaced is still what it was. */
+async function write(data, { path }, address) {
+  const draft = `${path}.part`
   try {
-    await IOUtils.write(file.path, new Uint8Array(data))
+    await IOUtils.write(path, new Uint8Array(data), { tmpPath: draft })
   } catch (error) {
-    // The name was taken already, and nobody needs a file with nothing in it.
-    await IOUtils.remove(file.path, { ignoreAbsent: true }).catch(() => {})
+    // Nobody needs half a picture, nor the empty file that only kept its name free.
+    const isEmpty = await IOUtils.stat(path).then(({ size }) => !size, () => false)
+    for (const left of isEmpty ? [draft, path] : [draft]) await IOUtils.remove(left, { ignoreAbsent: true }).catch(() => {})
     throw error
   }
   const download = await lazy.Downloads.createDownload({
     // It comes from no address. The one of its page is what the list shows.
     source: { url: `blob:${Services.uuid.generateUUID().toString().slice(1, -1)}`, originalUrl: address, isPrivate: isPrivate() },
-    target: file.path,
+    target: path,
     startTime: Date.now(),
     contentType: PNG,
     succeeded: true,
@@ -187,34 +193,42 @@ let card = null
 
 class PictureCard {
   #timer = null
+  #calm = null
+  #isSaving = false
   #gone = new AbortController()
   /** Its place among the downloads, once it is kept. */
   download = null
+  /** Whether it could not be kept where it should. */
+  hasFailed = false
   /** Takes it out of the clipboard, if it could be copied. */
   uncopy = null
 
-  constructor({ canvas, name, address, browser, isCut, canBePdf, from, hasKeyboard }) {
-    Object.assign(this, { canvas, name, address, browser, isCut, canBePdf })
+  /** `picture` is the canvas and what is known about it. One that was thrown away and is wanted back has its `data`, its
+   * `small` picture and the `path` of its file instead. */
+  constructor(picture) {
+    this.picture = picture
     // No button of the engine, because those cannot be dragged.
     this.view = make('div', { className: 'picture-view', on: { click: () => this.open(), keydown: event => /^( |Enter)$/.test(event.key) && this.open(), dragstart: event => this.#drag(event) } })
+    this.sign = make('span', { className: 'picture-sign' })
     this.title = make('strong', { id: 'picture-card-title' }, words.working)
-    this.hint = make('span')
+    this.hint = make('p')
+    this.more = make('div', { className: 'picture-more' })
     this.actions = make('div', { className: 'picture-actions' })
     this.element = make(
       'section',
       { id: 'picture-card', className: 'own', role: 'dialog', tabindex: '-1', 'aria-labelledby': 'picture-card-title' },
-      make('header', {}, make('div', { role: 'status' }, this.title, this.hint), pictureButton('x', text.close, () => this.close(), { on: stay })),
+      make('header', {}, make('div', { role: 'status' }, this.sign, this.title, this.hint), pictureButton('x', text.close, () => this.close(), { on: stay })),
       this.view,
+      this.more,
       this.actions,
     )
     document.getElementById('tabbrowser-tabbox').append(this.element)
-    this.small = smallOf(canvas, this.view.clientWidth || WIDEST)
+    this.small = picture.small ?? smallOf(picture.canvas, this.view.clientWidth || WIDEST)
     this.view.append(this.small)
-    this.element.toggleAttribute('new', true)
-    setTimeout(() => this.element.removeAttribute('new'), TWICE)
+    this.#changed()
     this.#listen()
-    if (hasKeyboard) this.element.focus()
-    this.#arrive(from)
+    if (picture.hasKeyboard) this.element.focus()
+    this.#arrive(picture.from)
     this.#begin().catch(error => {
       this.close()
       sayFailed(error)
@@ -240,19 +254,27 @@ class PictureCard {
     })
   }
 
+  /** There are other buttons now, and for a moment none of them can be pressed. */
+  #changed() {
+    clearTimeout(this.#calm)
+    this.element.toggleAttribute('new', true)
+    this.#calm = setTimeout(() => this.element.removeAttribute('new'), TWICE)
+  }
+
   /** It is copied at once. It is kept as well, unless the person wants to be asked first. */
   async #begin() {
-    const blob = await this.canvas.convertToBlob({ type: PNG })
-    this.data = await blob.arrayBuffer()
-    this.canvas = null
+    const { canvas, data, path } = this.picture
+    this.data = data ?? (await (await canvas.convertToBlob({ type: PNG })).arrayBuffer())
+    this.picture.canvas = null
     this.#copy()
-    if (isPrivate()) this.#say(words.copied, words.privateHint)
-    else if (wantsToChoose()) this.#say(words.copied, words.askHint)
-    else await this.save(() => newFile(this.name))
+    if (path) await this.save(() => freeFile(path))
+    else if (isPrivate() || wantsToChoose()) this.#show()
+    else await this.save()
   }
 
   /** Another program may hold the clipboard for a moment. */
   #copy() {
+    this.uncopy = null
     try {
       this.uncopy = copyPicture(this.data)
     } catch (error) {
@@ -260,53 +282,70 @@ class PictureCard {
     }
   }
 
-  async save(where = () => (wantsToChoose() ? askWhere(this.name) : newFile(this.name))) {
+  /** Where it could not be kept once it will not be kept the next time either. */
+  async save(where = this.hasFailed || wantsToChoose() ? askWhere : inDownloads) {
+    if (this.#isSaving) return
+    this.#isSaving = true
     try {
-      const file = await where()
+      const file = await where(this.picture.name)
       if (!file) return
-      this.download = await write(this.data, file, this.address)
-      if (this.uncopy) this.#say(words.kept, words.keptHint)
-      else this.#say(words.onlyKept, words.onlyKeptHint)
+      this.download = await write(this.data, file, this.picture.address)
     } catch (error) {
       console.error(error)
-      this.#say(words.notKept, words.notKeptHint)
+      this.hasFailed = true
+    } finally {
+      this.#isSaving = false
     }
+    this.#show()
+  }
+
+  get #state() {
+    if (this.download) return this.uncopy ? 'kept' : 'onlyKept'
+    if (!this.uncopy) return 'neither'
+    return this.hasFailed ? 'notKept' : isPrivate() ? 'private' : 'asks'
   }
 
   /** What became of it, and what can be done with it now. */
-  #say(title, hint) {
+  #show() {
     if (card !== this) return
+    const { isCut = false, canBePdf, browser } = this.picture
     const isKept = Boolean(this.download)
-    const isNowhere = !isKept && !this.uncopy
-    this.title.textContent = isNowhere ? words.neither : title
-    this.hint.textContent = isNowhere ? words.neitherHint : this.isCut ? words.cut : hint
+    const state = this.#state
+    const isHalf = HALF.includes(state)
+    const [title, hint] = words.states[state]
+    this.title.textContent = title
+    this.hint.textContent = isCut && !isHalf ? words.cut : hint
+    this.element.toggleAttribute('half', isHalf || isCut)
+    this.sign.replaceChildren(icon(isHalf || isCut ? 'triangle-alert' : 'circle-check'))
     if (isKept) {
       for (const [name, value] of Object.entries({ role: 'button', tabindex: '0', draggable: 'true', title: words.open, 'aria-label': words.open })) this.view.setAttribute(name, value)
     }
-    const tile = (picture, label, press, title) => make('button', { type: 'button', className: 'tile', title, on: { click: press, ...stay } }, iconTile(picture), make('span', {}, label))
     // The person may have left the page in the meantime, and then it would become a PDF of another one.
-    const isPdfBetter = this.isCut && this.canBePdf && gBrowser.selectedBrowser === this.browser
+    const isPdfBetter = isCut && canBePdf && gBrowser.selectedBrowser === browser
+    this.more.replaceChildren(...(isPdfBetter ? [make('button', { type: 'button', className: 'glass-button', on: { click: () => this.savePdf(), ...stay } }, icon('file-down'), words.asPdf)] : []))
+    const hadKeyboard = this.actions.contains(document.activeElement)
+    const tile = (picture, label, press, title) => make('button', { type: 'button', className: 'tile', title, on: { click: press, ...stay } }, iconTile(picture), make('span', {}, label))
     this.actions.replaceChildren(
       ...[
         !isKept && tile('download', words.save, () => this.save()),
         tile('copy', words.copy, () => this.copyAgain()),
-        isPdfBetter && tile('file-down', words.asPdf, () => this.savePdf()),
         isKept && tile('external-link', words.open, () => this.open()),
         isKept && tile('folder-open', words.folder, () => this.showInFolder(), text.folder),
         tile('trash-2', words.erase, () => this.erase()),
       ].filter(Boolean),
     )
+    if (hadKeyboard) this.actions.firstChild.focus()
+    this.#changed()
     this.#leaveLater()
   }
 
   /* ---- What can be done with it */
 
   copyAgain() {
-    this.uncopy = null
+    const before = this.#state
     this.#copy()
-    const { onlyKept, onlyKeptHint, neither, neitherHint } = words
+    if (this.#state !== before) this.#show()
     if (this.uncopy) this.title.textContent = words.again
-    else [this.title.textContent, this.hint.textContent] = this.download ? [onlyKept, onlyKeptHint] : [neither, neitherHint]
   }
 
   /** A PDF has as many pages as it needs. */
@@ -324,9 +363,9 @@ class PictureCard {
     lazy.DownloadsCommon.showDownloadedFile(new lazy.FileUtils.File(this.download.target.path))
   }
 
-  /** It is gone from everywhere, until somebody wants it back. */
+  /** It is gone from everywhere, until somebody wants it back. Then all of it comes back, the card too. */
   async erase() {
-    const { download, data, address } = this
+    const { picture, download, data, small } = this
     this.close()
     this.uncopy?.()
     const path = download?.target.path
@@ -334,13 +373,7 @@ class PictureCard {
       await (await listOf()).remove(download)
       await IOUtils.remove(path, { ignoreAbsent: true })
     }
-    say(words.erased, {
-      picture: 'trash-2',
-      async undo() {
-        if (path) await write(data, new lazy.FileUtils.File(path), address)
-        copyPicture(data)
-      },
-    })
+    say(words.erased, { picture: 'trash-2', undo: () => showPicture({ ...picture, from: null, data, small, path }) })
   }
 
   /** It can be pulled off the card into a letter, a page or a folder. */

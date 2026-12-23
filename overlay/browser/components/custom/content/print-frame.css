@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
 /* Around the window for printing and behind its sheets, in the place of Firefox's file for this. The browser window reads
  * it as soon as the first of these windows opens. It looks like our other windows over the page (windows.css), and lies
  * over one page like its messages (messages.css). */

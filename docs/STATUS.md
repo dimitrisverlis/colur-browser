@@ -36,7 +36,7 @@ Look at the originals after every new Firefox version.
 | New version | `updates.mjs` | `browser/components/customizableui/content/panelUI.js`, `toolkit/mozapps/update/UpdateListener.sys.mjs` |
 | Translating a page | `translate-page.mjs` | `browser/components/translations/content/fullPageTranslationsPanel.js` |
 | Taking a picture of a page | `picture*.mjs`, `picture.css`, `actors/Picture*.sys.mjs` | `browser/components/screenshots/` |
-| Pages that cannot be shown | `error*.mjs`, `error.html`, `meant.mjs`, `actors/Error*.sys.mjs` | `toolkit/content/aboutNetError.html`, `toolkit/components/httpsonlyerror/`, `browser/components/safebrowsing/content/blockedSite.xhtml`, `aboutRestricted` |
+| Pages that cannot be shown | `error*.mjs`, `error.html`, `meant.mjs`, `actors/Error*.sys.mjs` | `toolkit/content/aboutNetError.html`, `toolkit/components/httpsonlyerror/`, `browser/base/content/blockedSite.xhtml`, `aboutRestricted` |
 | After a page or the browser stopped | `crash*.mjs`, `recovery*`, `restore*`, `restart*`, `crashes.sys.mjs` | `aboutTabCrashed`, `aboutFrameCrashed`, `aboutSessionRestore`, `aboutWelcomeBack`, `aboutRestartRequired` |
 | Only the text of a page, and the voice | `reading*`, `player.mjs`, `voices.mjs`, `patches/reading.patch` | `toolkit/components/reader/`, `toolkit/components/narrate/` |
 | PDF files | `pdf*`, `actors/Pdf*.sys.mjs`, `patches/pdf.patch` | `toolkit/components/pdfjs/` |

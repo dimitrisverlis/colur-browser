@@ -30,18 +30,21 @@ A web browser built from Firefox ESR. Windows first, Mac and Linux later. The ap
 ## Working on it
 
 ```
-node scripts/fetch-engine.mjs             fetches Firefox's source, only in a new copy of this project
-node scripts/apply.mjs                    puts overlay/ and patches/ into engine/
-node scripts/build.mjs quick              builds the quick version
-node scripts/build.mjs release            builds everything (an hour the first time)
-node scripts/build.mjs release screens    only what is not compiled (a minute)
-node scripts/package.mjs                  packs the release build: program folder, zip, installer
-node scripts/patch.mjs <name> <file> …    saves what was changed by hand in engine/ as patches/<name>.patch
+npm install                               # only in a new copy of this project
+node scripts/fetch-engine.mjs             # Firefox's source: in a new copy, and after a pull that changed engine.lock
+node scripts/apply.mjs                    # puts overlay/ and patches/ into engine/
+node scripts/build.mjs quick              # builds the quick version
+node scripts/build.mjs release            # builds everything (an hour the first time)
+node scripts/build.mjs release screens    # only what is not compiled (a minute)
+node scripts/package.mjs                  # packs the release build: program folder, zip, installer
+node scripts/patch.mjs <name> <file> …    # saves what was changed by hand in engine/ as patches/<name>.patch
 BUILD=quick node --test tests/<name>.test.mjs
-PROGRAM=<path>/colur.exe BUILD=release node --test tests/<name>.test.mjs    the packed program, as people get it
+PROGRAM=<path>/colur.exe BUILD=release node --test tests/<name>.test.mjs    # the packed program, as people get it
 ```
 
-- The files of both builds are links into `engine/`. A changed style or script works after `apply`; a **new** file needs a build.
+The last two lines are for Git Bash. In PowerShell: `$env:BUILD="quick"; node --test tests/<name>.test.mjs`.
+
+- The files of both builds are links into `engine/`. A changed style or script works after `apply`; a **new** file needs a build. With Windows' developer mode off they are copies, and every change needs a build.
 - Never run `apply` while something builds or packs. A program from `obj-release/dist/bin` that is still open makes linking fail.
 - `patches/` with `{{words}}` in them are changed by hand; `patch.mjs` refuses them. Name all files of a patch again when you save it.
 - Test windows open on a Windows desktop that nobody sees (`tests/lib/hidden.ps1`), never on the owner's screen. The clipboard is shared with it, so a test that copies something runs with `visible: false`.
@@ -58,6 +61,7 @@ PROGRAM=<path>/colur.exe BUILD=release node --test tests/<name>.test.mjs    the 
 - **What opens at a field of a page** starts in `fields.mjs`. Firefox finds, fills in and talks to the page; its two lists get lines of ours (`suggestions.mjs`, `drop-down.mjs`). The calendar, the clock and the colours are pages of ours (`calendar.html`, `colours.html`) in panels whose size and place come from `picker-panels.mjs`. `FieldsChild` asks the page about its fields.
 - **The reader for PDF files** is PDF.js with its own elements in our order. `viewer.html` loads `pdf.css` and, before PDF.js itself, `pdf-words.js` and `pdf-page.js` as plain scripts, because a module of ours is refused there. A new version of PDF.js can bring new sentences and other elements: `tests/pdf.test.mjs` shows whether it still fits.
 - **The reading view** (`reading*.sys.mjs`) takes the place of Firefox's `AboutReader`; Firefox still finds the article.
+- **A picture of a page** (`picture*.mjs`) is ours from the keys to the file; the engine only draws it. `PictureChild` stands in every page and knows what moves, what stays at the edges, and what a page takes away when nobody sees it. `tests/picture.test.mjs` measures the files that come out, so run it after each change there.
 - **What the engine wants to say** comes as cards (`notes.mjs`), short messages (`toast.mjs`), questions (`questions.mjs`) or windows over the page (`messages.mjs`). A new kind needs words of ours in `notes.mjs`.
 - **Glass** inside the window only sees the page while a common parent is drawn as one picture (`windows.css`, the rule with `opacity: 0.999`). Lists and panels are windows of Windows, which blurs them itself (`list.css`).
 - Firefox's tabs, address field and side bar still work underneath. Some of its code reads the styles of its elements; comments in the style files say where.

@@ -33,7 +33,8 @@ const released = git('ls-remote', '--tags', lock.repo, `FIREFOX_${main}_*esr_REL
 const tag = asked ?? released.sort(compare).at(-1)
 
 if (tag === lock.tag) {
-  console.log(`${tag} is the newest one, and we have it.`)
+  const isHere = git('rev-parse', 'HEAD') === lock.commit
+  console.log(isHere ? `${tag} is the newest one, and we have it.` : 'engine/ is not at the version in engine.lock. Run: node scripts/fetch-engine.mjs')
   process.exit()
 }
 console.log(`From ${lock.tag} to ${tag}`)

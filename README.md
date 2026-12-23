@@ -14,21 +14,36 @@ What has really been tried is in [docs/STATUS.md](docs/STATUS.md).
 
 ## Starting from an empty folder
 
-You need Windows, Git, [Node 24](https://nodejs.org) and [MozillaBuild](https://wiki.mozilla.org/MozillaBuild) in `C:\mozilla-build`.
+You need Windows with its developer mode switched on, Git, [Node 24](https://nodejs.org), [MozillaBuild](https://wiki.mozilla.org/MozillaBuild) in `C:\mozilla-build`, and about 40 GB of free space. Put this project into a folder whose path has no spaces and at most 55 characters, for example `C:\colur-browser`. Firefox's build refuses any other.
 
 ```
 npm install
-node scripts/fetch-engine.mjs     Firefox's source, only once (about 1 GB)
-npm run build:quick               our interface on the program that Mozilla compiled
+node scripts/fetch-engine.mjs     # Firefox's source, only once (about 1 GB)
+npm run build:quick               # our interface on the program that Mozilla compiled
 ```
 
-The browser is then `obj-quick\dist\bin\firefox.exe`. Start it with `--new-instance --profile <an empty folder>`, so that it never touches the data of an installed Firefox.
+The browser is then `obj-quick\dist\bin\firefox.exe`. Start it from this folder, in PowerShell:
 
-The full version, which people get, also needs Visual Studio 2022 with the C++ tools and the Windows SDK, and Rust in the version named in `engine.lock`, installed under `~/.mozbuild/rustup`. The first build takes about an hour:
+```
+$env:MOZ_DEVELOPER_REPO_DIR = "$PWD\engine"   # without it, pages cannot read our files
+$env:MOZ_CRASHREPORTER_DISABLE = "1"          # this version would send crashes to Mozilla
+.\obj-quick\dist\bin\firefox.exe --new-instance --profile "$env:TEMP\try-browser"
+```
+
+The profile of its own keeps it away from the data of an installed Firefox.
+
+The full version, which people get, also needs Visual Studio 2022 with "Desktop development with C++" as it is offered (its ATL part is needed too), and Rust in the version named in `engine.lock`, in a place of its own. With [rustup](https://rustup.rs) installed, in PowerShell:
+
+```
+$env:RUSTUP_HOME = "$HOME\.mozbuild\rustup"
+rustup toolchain install 1.94.1-x86_64-pc-windows-msvc --profile minimal
+```
+
+The first build takes about an hour:
 
 ```
 npm run build:release
-npm run package                   program folder, zip and installer in obj-release/dist
+npm run package                   # program folder, zip and installer in obj-release/dist
 ```
 
 Updates are signed with a key that is not in this repository. Without it everything can be built, but no installed browser accepts the result as an update.
@@ -45,6 +60,10 @@ Updates are signed with a key that is not in this repository. Without it everyth
 
 ## Licences
 
-Firefox belongs to Mozilla and is under the [MPL 2.0](https://www.mozilla.org/MPL/2.0/). So are our changes to its files, in `patches/`. The letters are Fira Sans (SIL Open Font License) and the pictures are from Lucide (ISC); both texts lie beside them. For our own files no licence has been chosen yet.
+Firefox belongs to Mozilla and is under the [MPL 2.0](https://www.mozilla.org/MPL/2.0/). So are our changes to its files in `patches/`, and those files in `overlay/` that began as Mozilla's or hold parts of them: they say so at the top.
+
+The reader for PDF files (PDF.js) and Readability are under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and so are our changes to them in `patches/pdf.patch` and `patches/reading.patch`.
+
+The letters are Fira Sans (SIL Open Font License) and the pictures are from Lucide (ISC); both texts lie beside them. For all other files of ours no licence has been chosen yet.
 
 This is not a product of Mozilla.
