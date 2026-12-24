@@ -420,8 +420,12 @@ test('when a page cannot be shown', { timeout: 180_000 }, async t => {
 
   await t.test('in a private window they are dark', async () => {
     const handle = await browser.send('WebDriver:GetWindowHandle')
-    const other = await browser.send('WebDriver:NewWindow', { type: 'window', private: true })
-    await browser.send('WebDriver:SwitchToWindow', { handle: other.handle })
+    // The engine's own way to open one for a test only knows programs that are called Firefox.
+    const handles = async () => { const all = await browser.send('WebDriver:GetWindowHandles'); return all.value ?? all }
+    const before = await handles()
+    await browser.chrome('const other = OpenBrowserWindow({ private: true }); await new Promise(resolve => other.addEventListener("load", resolve, { once: true })); await other.delayedStartupPromise')
+    const [other] = (await handles()).filter(one => !before.includes(one))
+    await browser.send('WebDriver:SwitchToWindow', { handle: other })
     await fail('http://nowhere-to-go.test/')
     assert.equal(await page(`return getComputedStyle(document.body).colorScheme`), 'dark')
     await browser.send('WebDriver:CloseWindow')
