@@ -5,12 +5,17 @@
 
 #include <algorithm>
 #include <fstream>
+#include <set>
 #include <vector>
 
 #include "archive.h"
 #include "brand.h"
 
 namespace {
+
+/** Where the new files wait, and where the old ones wait until they are not needed any more. Nobody else gives a folder such a
+ * name, so what lies there may be deleted. */
+const wchar_t FRESH[] = L".setup-new", OLD[] = L".setup-old";
 
 bool Exists(const std::wstring& file) { return GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
@@ -42,18 +47,34 @@ std::vector<WIN32_FIND_DATAW> Inside(const std::wstring& folder) {
 bool IsFolder(const WIN32_FIND_DATAW& one) { return one.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY; }
 bool IsLink(const WIN32_FIND_DATAW& one) { return one.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT; }
 
-/** A program that looks for viruses can hold a new file for a moment. */
-template <typename Try>
-bool Patiently(Try attempt, int times = 20) {
-  for (int n = 0; n < times; n++) {
-    if (attempt()) return true;
-    Sleep(150);
-  }
-  return attempt();
+/** Whether it runs where this person sees it. After a change of users somebody else can still have the browser open. */
+bool IsHere(DWORD process) {
+  DWORD here = 0, there = 0;
+  return ProcessIdToSessionId(GetCurrentProcessId(), &here) && ProcessIdToSessionId(process, &there) && here == there;
 }
 
-/** Everything that runs out of this folder: the browser, and the processes that it has for its pages. */
+/** Everything that came with the browser, as its own list says ("precomplete", which also every update brings along). */
+std::vector<std::wstring> OwnFiles(const std::wstring& folder) {
+  std::vector<std::wstring> all;
+  std::ifstream list((folder + L"\\precomplete").c_str());
+  for (std::string line; std::getline(list, line);) {
+    const size_t from = line.find('"'), to = line.rfind('"');
+    if (line.rfind("remove ", 0) != 0 || from == to) continue;
+    std::wstring file(line.begin() + from + 1, line.begin() + to);
+    std::replace(file.begin(), file.end(), L'/', L'\\');
+    if (file.find(L"..") == std::wstring::npos && file.find(L':') == std::wstring::npos) all.push_back(file);
+  }
+  return all;
+}
+
+/** Everything that runs out of this folder and belongs to the browser. Another program can live in a folder below it. */
 std::vector<DWORD> RunningFrom(const std::wstring& folder) {
+  const std::vector<std::wstring> files = OwnFiles(folder);
+  const auto isOurs = [&](const std::wstring& name) {
+    const auto is = [&](const std::wstring& one) { return !_wcsicmp(one.c_str(), name.c_str()); };
+    // Without its list, after something went wrong, whatever lies right beside the browser counts.
+    return is(EXE) || is(L"uninstall\\helper.exe") || std::any_of(files.begin(), files.end(), is) || (files.empty() && name.find(L'\\') == std::wstring::npos);
+  };
   std::vector<DWORD> all;
   const HANDLE list = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
   PROCESSENTRY32W one{sizeof(one)};
@@ -62,7 +83,7 @@ std::vector<DWORD> RunningFrom(const std::wstring& folder) {
     if (!process) continue;
     wchar_t path[32768];
     DWORD size = ARRAYSIZE(path);
-    if (QueryFullProcessImageNameW(process, 0, path, &size) && !_wcsnicmp(path, (folder + L"\\").c_str(), folder.size() + 1)) all.push_back(one.th32ProcessID);
+    if (QueryFullProcessImageNameW(process, 0, path, &size) && !_wcsnicmp(path, (folder + L"\\").c_str(), folder.size() + 1) && isOurs(path + folder.size() + 1)) all.push_back(one.th32ProcessID);
     CloseHandle(process);
   }
   CloseHandle(list);
@@ -88,42 +109,65 @@ std::vector<HWND> WindowsOf(const std::vector<DWORD>& processes) {
   return search.found;
 }
 
-/** Everything that came with the browser, as its own list says ("precomplete", which also every update brings along). */
-std::vector<std::wstring> OwnFiles(const std::wstring& folder) {
-  std::vector<std::wstring> all;
-  std::ifstream list((folder + L"\\precomplete").c_str());
-  for (std::string line; std::getline(list, line);) {
-    const size_t from = line.find('"'), to = line.rfind('"');
-    if (line.rfind("remove ", 0) != 0 || from == to) continue;
-    std::wstring file(line.begin() + from + 1, line.begin() + to);
-    std::replace(file.begin(), file.end(), L'/', L'\\');
-    if (file.find(L"..") == std::wstring::npos && file.find(L':') == std::wstring::npos) all.push_back(file);
-  }
-  return all;
+/** Whether the browser lies in this folder, or what is left of it. Only then may anything be deleted there. */
+bool HoldsBrowser(const std::wstring& folder) {
+  return folder.size() > 3 && (Exists(folder + L"\\" EXE) || Exists(folder + L"\\precomplete") || Exists(folder + L"\\uninstall\\helper.exe"));
 }
 
-/** Removes folders that have nothing in them any more, from the inside out. */
-void RemoveEmpty(const std::wstring& folder) {
-  for (const auto& one : Inside(folder)) if (IsFolder(one) && !IsLink(one)) RemoveEmpty(folder + L"\\" + one.cFileName);
+/** Only what is ours goes. Whatever somebody else put into this folder stays there, empty folders too. */
+void RemoveProgram(const std::wstring& folder) {
+  if (!HoldsBrowser(folder)) return;
+  std::vector<std::wstring> files = OwnFiles(folder);
+  for (const auto* name : {L"uninstall\\helper.exe", L"uninstall\\uninstall.log", L"uninstall\\uninstall.update", L"uninstall\\shortcuts_log.ini", L"updates\\last-update.log", L"updates\\backup-update.log", L"removed-files", L"installation_telemetry.json", L"active-update.xml", L"updates.xml", L"update-settings.ini", L"defaults\\pref\\channel-prefs.js", EXE, L"precomplete"}) files.push_back(name);
+  // The updater makes these for itself.
+  for (const auto* name : {L"updated", L"tobedeleted", L"updates\\0"}) RemoveTree(folder + L"\\" + name);
+  std::set<std::wstring> folders;
+  for (const auto& file : files) {
+    const std::wstring path = folder + L"\\" + file;
+    Patiently([&] { return DeleteFileW(path.c_str()) || !Exists(path); }, 4);
+    for (std::wstring one = ParentOf(file); !one.empty(); one = ParentOf(one)) folders.insert(one);
+  }
+  // From the inside out. Windows only removes a folder in which there is nothing.
+  for (auto one = folders.rbegin(); one != folders.rend(); ++one) RemoveDirectoryW((folder + L"\\" + *one).c_str());
   RemoveDirectoryW(folder.c_str());
 }
 
-/** Only what is ours goes. Whatever somebody else put into this folder stays there. */
-void RemoveProgram(const std::wstring& folder) {
-  for (const auto& file : OwnFiles(folder)) Patiently([&] { return DeleteFileW((folder + L"\\" + file).c_str()) || !Exists(folder + L"\\" + file); }, 4);
-  for (const auto* name : {L"updates", L"updated", L"tobedeleted", L"uninstall"}) RemoveTree(folder + L"\\" + name);
-  for (const auto* name : {L"precomplete", L"removed-files", L"install.log", L"installation_telemetry.json", L"active-update.xml", L"updates.xml", L"update-settings.ini", L"defaults\\pref\\channel-prefs.js"}) DeleteFileW((folder + L"\\" + name).c_str());
-  RemoveEmpty(folder);
+/** What somebody else put into the old folder moves over to the new one. False when a part of it had to stay. */
+bool BringAlong(const std::wstring& from, const std::wstring& to) {
+  bool isAll = true;
+  for (const auto& one : Inside(from)) {
+    const std::wstring here = from + L"\\" + one.cFileName, there = to + L"\\" + one.cFileName;
+    if (IsFolder(one) && !IsLink(one) && Exists(there)) isAll = BringAlong(here, there) && isAll;
+    else if (!Exists(there)) isAll = Patiently([&] { return MoveFileExW(here.c_str(), there.c_str(), 0); }) && isAll;
+  }
+  return isAll;
 }
 
-/** What somebody else put into the old folder moves over to the new one. */
-void BringAlong(const std::wstring& from, const std::wstring& to) {
-  for (const auto& one : Inside(from)) {
-    const std::wstring there = to + L"\\" + one.cFileName;
-    if (IsFolder(one) && !IsLink(one) && Exists(there)) BringAlong(from + L"\\" + one.cFileName, there);
-    else if (!Exists(there)) MoveFileExW((from + L"\\" + one.cFileName).c_str(), there.c_str(), 0);
-  }
+/** The old files go. What somebody else had put among them moves over to the new ones. If another program holds a part of
+ * that, the old folder stays, and the next time tries again. */
+void PutAway(const std::wstring& old, const std::wstring& folder) {
+  RemoveProgram(old);
+  if (BringAlong(old, folder)) RemoveTree(old);
 }
+
+/** Two at the same time would take each other's files away. The second one waits for the first. */
+class Alone {
+ public:
+  Alone() : mutex_(CreateMutexExW(nullptr, L"Global\\" BRAND L"-setup-work", 0, SYNCHRONIZE | MUTEX_MODIFY_STATE)) {
+    const DWORD answer = mutex_ ? WaitForSingleObject(mutex_, 60'000) : WAIT_FAILED;
+    isAlone_ = answer == WAIT_OBJECT_0 || answer == WAIT_ABANDONED;
+  }
+  Alone(const Alone&) = delete;
+  ~Alone() {
+    if (isAlone_) ReleaseMutex(mutex_);
+    if (mutex_) CloseHandle(mutex_);
+  }
+  explicit operator bool() const { return isAlone_; }
+
+ private:
+  HANDLE mutex_;
+  bool isAlone_ = false;
+};
 
 Outcome Problem(const wchar_t* where, std::wstring& detail, DWORD code = GetLastError()) {
   detail = std::wstring(where) + L"-" + std::to_wstring(code);
@@ -158,6 +202,8 @@ bool CloseBrowser(const Place& place) {
   for (int n = 0; n < 80; n++) {
     const auto processes = RunningFrom(place.folder);
     if (processes.empty()) return true;
+    // Nobody can ask that other person from here, and nobody may take their pages away.
+    if (!std::all_of(processes.begin(), processes.end(), IsHere)) return false;
     const auto windows = WindowsOf(processes);
     if (n % 20 == 0 && !windows.empty()) {
       DWORD_PTR isReady = FALSE;
@@ -199,8 +245,7 @@ uint64_t RoomIn(const std::wstring& folder) {
 }
 
 std::wstring OwnFolder(const std::wstring& chosen) {
-  std::wstring folder = chosen;
-  while (!folder.empty() && folder.back() == L'\\') folder.pop_back();
+  const std::wstring folder = RealName(chosen);
   const bool isDrive = folder.size() == 2;
   if (!isDrive && (Exists(folder + L"\\" EXE) || Inside(folder).empty())) return folder;
   return folder + L"\\" BRAND;
@@ -216,6 +261,8 @@ bool IsAllowed(const std::wstring& folder) {
 }
 
 bool RemoveTree(const std::wstring& folder) {
+  // Pages can choose names so long that Windows only finds them written like this.
+  if (folder.size() > 3 && folder[1] == L':') return RemoveTree(L"\\\\?\\" + folder);
   const DWORD kind = GetFileAttributesW(folder.c_str());
   if (kind == INVALID_FILE_ATTRIBUTES) return true;
   if (!(kind & FILE_ATTRIBUTE_REPARSE_POINT)) {
@@ -229,19 +276,24 @@ bool RemoveTree(const std::wstring& folder) {
       Patiently([&] { return DeleteFileW(path.c_str()) || !Exists(path); }, 4);
     }
   }
+  if (kind & FILE_ATTRIBUTE_READONLY) SetFileAttributesW(folder.c_str(), FILE_ATTRIBUTE_NORMAL);
   return RemoveDirectoryW(folder.c_str());
 }
 
 Outcome Install(const Wanted& wanted, const Tell& tell, std::wstring& detail) {
   const auto& [place, hasIcon] = wanted;
-  const std::wstring fresh = place.folder + L".new", old = place.folder + L".old";
+  const std::wstring fresh = place.folder + FRESH, old = place.folder + OLD;
 
   Archive archive;
   if (!archive.Open()) return Outcome::Damaged;
   if (RoomIn(place.folder) < RoomNeeded()) return Outcome::NoRoom;
 
+  const Alone alone;
+  if (!alone) return Outcome::InUse;
+
   // An earlier try can have been interrupted at any moment, also between the two moves below.
-  if (!Exists(place.folder) && Exists(old + L"\\" EXE)) MoveFileExW(old.c_str(), place.folder.c_str(), 0);
+  if (!Exists(place.folder) && HoldsBrowser(old)) MoveFileExW(old.c_str(), place.folder.c_str(), 0);
+  else if (Exists(place.folder) && Exists(old)) PutAway(old, place.folder);
   RemoveTree(fresh);
   const int made = SHCreateDirectoryExW(nullptr, fresh.c_str(), nullptr);
   if (made != ERROR_SUCCESS) return Problem(L"folder", detail, made);
@@ -261,7 +313,6 @@ Outcome Install(const Wanted& wanted, const Tell& tell, std::wstring& detail) {
   tell(0.92, Step::Finish);
   const bool isUpdate = Exists(place.folder);
   if (isUpdate) {
-    RemoveTree(old);
     if (!Patiently([&] { return MoveFileExW(place.folder.c_str(), old.c_str(), 0); })) {
       const DWORD code = GetLastError();
       RemoveTree(fresh);
@@ -274,11 +325,7 @@ Outcome Install(const Wanted& wanted, const Tell& tell, std::wstring& detail) {
     RemoveTree(fresh);
     return Problem(L"new", detail, code);
   }
-  if (isUpdate) {
-    RemoveProgram(old);
-    BringAlong(old, place.folder);
-    RemoveTree(old);
-  }
+  if (Exists(old)) PutAway(old, place.folder);
 
   tell(0.96, Step::Finish);
   // The new files are in their place by now, so nobody may read that nothing has changed.
@@ -294,6 +341,13 @@ Outcome Install(const Wanted& wanted, const Tell& tell, std::wstring& detail) {
 
 Outcome Remove(const Place& place, const Tell& tell, std::wstring& detail) {
   tell(0.05, Step::Close);
+  // A wrong name on the line that started this must never cost anybody a file.
+  if (!HoldsBrowser(place.folder)) {
+    detail = L"nothing";
+    return Outcome::Failed;
+  }
+  const Alone alone;
+  if (!alone) return Outcome::InUse;
   if (!CloseBrowser(place)) return Outcome::InUse;
 
   tell(0.2, Step::Finish);
@@ -309,7 +363,8 @@ Outcome Remove(const Place& place, const Tell& tell, std::wstring& detail) {
   tell(0.75, Step::Finish);
   RemoveProgram(place.folder);
   // From a try that was interrupted once.
-  for (const auto* rest : {L".new", L".old"}) RemoveTree(place.folder + rest);
+  RemoveTree(place.folder + FRESH);
+  RemoveProgram(place.folder + OLD);
   TellWindows();
   tell(1, Step::Finish);
   return Outcome::Done;

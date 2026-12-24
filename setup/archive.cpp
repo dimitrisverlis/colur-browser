@@ -209,8 +209,11 @@ bool Archive::Unpack(const std::wstring& folder, const std::function<bool(double
         isStopped = true;
         return;
       }
-      if (SzAr_DecodeFolder(&list.db, n, reader.get(), list.dataPos, block.data(), size, &MEMORY) != SZ_OK) {
-        isBroken = isStopped = true;
+      if (const SRes result = SzAr_DecodeFolder(&list.db, n, reader.get(), list.dataPos, block.data(), size, &MEMORY); result != SZ_OK) {
+        // Too little memory says nothing about the file.
+        if (result == SZ_ERROR_MEM) problem = ERROR_NOT_ENOUGH_MEMORY;
+        else isBroken = true;
+        isStopped = true;
         return;
       }
       const UInt64 begin = list.UnpackPositions[list.FolderToFile[n]];

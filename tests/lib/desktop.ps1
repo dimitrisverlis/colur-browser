@@ -1,6 +1,7 @@
 # Eyes and hands for programs on the desktop that nobody sees (hidden.ps1). Prints JSON.
 # Usage: desktop.ps1 -Do list                                    every window and what stands in it
 #        desktop.ps1 -Do press -Kind <class> -Name "Install"     the button whose name begins like this
+#        desktop.ps1 -Do enter -Kind <class> -Name "Cancel"       goes there with the Tab key and presses Enter
 #        desktop.ps1 -Do close -Kind <class>
 #        desktop.ps1 -Do picture -Kind <class> -Out <file.png>
 param([string]$Do = 'list', [string]$Kind = '', [string]$Name = '', [string]$Out = '', [string]$Desktop = 'browser-tests')
@@ -24,6 +25,8 @@ public static class Hands {
   [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr wide, IntPtr low);
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out Rect rect);
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr to, uint how);
+  [StructLayout(LayoutKind.Sequential)] struct Focus { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public Rect rect; }
+  [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Focus info);
   static string KindOf(IntPtr window) { var name = new StringBuilder(256); GetClassName(window, name, 256); return name.ToString(); }
   static string TextOf(IntPtr window) { var text = new StringBuilder(2048); IntPtr same; SendMessageTimeout(window, 0xD, (IntPtr)2048, text, 2, 1000, out same); return text.ToString(); }
   static List<Seen> all = new List<Seen>();
@@ -56,6 +59,17 @@ public static class Hands {
       return true;
     }, IntPtr.Zero);
     if (what == "press") { if (button == IntPtr.Zero) throw new Exception("No button: " + name); PostMessage(button, 0xF5, IntPtr.Zero, IntPtr.Zero); }
+    if (what == "enter") {
+      if (button == IntPtr.Zero) throw new Exception("No button: " + name);
+      uint process, thread = GetWindowThreadProcessId(target, out process);
+      var info = new Focus(); info.size = Marshal.SizeOf(info);
+      for (int n = 0; GetGUIThreadInfo(thread, ref info) && info.focus != button; n++) {
+        if (n == 20) throw new Exception("The keyboard does not get to: " + name);
+        PostMessage(info.focus == IntPtr.Zero ? target : info.focus, 0x100, (IntPtr)9, IntPtr.Zero);
+        Thread.Sleep(80);
+      }
+      PostMessage(button, 0x100, (IntPtr)13, IntPtr.Zero);
+    }
     if (what == "close" && target != IntPtr.Zero) PostMessage(target, 0x10, IntPtr.Zero, IntPtr.Zero);
     if (what == "picture" && target != IntPtr.Zero) {
       Rect box; GetWindowRect(target, out box);

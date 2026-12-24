@@ -48,6 +48,11 @@ const press = async name => {
   await wait(450) // Nothing can be pressed in the first moment.
   hands('-Do', 'press', '-Kind', 'BrowserSetup', '-Name', name)
 }
+/** With the keyboard, as people do who cannot use a mouse. */
+const enter = async name => {
+  await wait(450)
+  hands('-Do', 'enter', '-Kind', 'BrowserSetup', '-Name', name)
+}
 /** The title of the browser's window is that of its page. */
 const browserWindow = () => hands('-Do', 'list', '-Kind', 'MozillaWindowClass')[0]
 
@@ -68,6 +73,9 @@ test('the installer', { skip: !process.env.INSTALL && 'It installs the browser f
   }
   const data = () => ['APPDATA', 'LOCALAPPDATA'].map(name => path.join(process.env[name], brand.dataFolder)).map(one => (existsSync(one) ? readdirSync(one).join() : ''))
   const dataBefore = data()
+  // What a person has put into the browser's folder belongs to them.
+  const mine = [path.join(folder, 'my letter.txt'), path.join(folder, 'uninstall', 'my note.txt')]
+  const mineIsThere = () => assert.deepEqual(mine.map(file => existsSync(file)), [true, true])
   t.after(() => rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }))
 
   await t.test('one press installs the browser and opens it', async () => {
@@ -110,6 +118,8 @@ test('the installer', { skip: !process.env.INSTALL && 'It installs the browser f
   })
 
   await t.test('once more while it is open: it closes, and opens again with its pages', async () => {
+    for (const file of mine) writeFileSync(file, 'mine')
+    mkdirSync(path.join(folder, 'My empty folder'))
     const web = await site({ '/': '<!doctype html><title>My open page</title><h1>Hello</h1>' })
     try {
       const open = run(program, web.url, brand.exe)
@@ -127,6 +137,7 @@ test('the installer', { skip: !process.env.INSTALL && 'It installs the browser f
       assert.notEqual(after.process, before)
       await until('the installer goes', () => !own(), 15_000)
       assert.deepEqual(readdirSync(path.dirname(folder)), [brand.name])
+      mineIsThere()
       hands('-Do', 'close', '-Kind', 'MozillaWindowClass')
       assert.equal(await ended, 0)
     } finally {
@@ -134,18 +145,29 @@ test('the installer', { skip: !process.env.INSTALL && 'It installs the browser f
     }
   })
 
+  await t.test('Enter on “Cancel” removes nothing', async () => {
+    const ended = run(path.join(folder, 'uninstall', 'helper.exe'), '/language en', brand.name)
+    await says(`Remove ${brand.name}?`)
+    await enter('Cancel')
+    await ended
+    assert.ok(existsSync(program))
+    assert.notEqual(registry(listed), '')
+  })
+
   await t.test('it goes away again and leaves nothing but what the person kept', async () => {
     const ended = run(path.join(folder, 'uninstall', 'helper.exe'), '/language en', brand.name)
     await says(`Remove ${brand.name}?`)
     await press('Delete my data too')
     await says('Delete my data too, on')
+    await wait(600) // The second half of a double press does not count.
     await press('Delete my data too')
     await says('Delete my data too, off')
     await press('Remove')
     await says('was removed')
     await press('Close')
     await ended
-    assert.equal(existsSync(folder), false)
+    mineIsThere()
+    assert.deepEqual(readdirSync(folder).sort(), ['My empty folder', 'my letter.txt', 'uninstall'])
     assert.equal(registry(listed), '')
     assert.ok(!registry('HKCU\\Software\\RegisteredApplications').includes(id))
     for (const key of [`HKCU\\Software\\Clients\\StartMenuInternet\\${brand.name}-${id}`, ...['HTML', 'PDF', 'URL'].map(kind => `HKCU\\Software\\Classes\\${brand.name}${kind}-${id}`), `HKCU\\Software\\Classes\\Applications\\${brand.exe}.exe`]) assert.equal(registry(key), '', key)

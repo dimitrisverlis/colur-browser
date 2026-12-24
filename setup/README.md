@@ -12,6 +12,9 @@ A small program of our own in the place of Firefox's two installers. `scripts/se
 - **One press, no questions.** The browser goes into the person's own folder (`%LOCALAPPDATA%\Programs`), so nobody needs an administrator. "For everyone on this computer" and another folder stand behind "Options".
 - **There is always one whole browser.** The new files are unpacked beside the old ones and take their place in one move. Whatever goes wrong before that changes nothing.
 - **An open browser is asked to close** with the words that Windows uses when it shuts down, and comes back with its pages.
+- **Only our own files are ever deleted**, the ones in the browser's own list (`precomplete`). What somebody else put into the folder stays, or moves along to the new version, also when an earlier try broke off halfway. Another program that runs from a folder below ours is left alone.
+- **Two installers at the same time** wait for each other.
+- Libraries are only loaded from Windows, never from beside a downloaded file.
 - **Removing** takes away the files that came with the browser and what Windows knows about it. Favourites, passwords and settings stay, unless the person says otherwise.
 - Nothing is sent anywhere.
 

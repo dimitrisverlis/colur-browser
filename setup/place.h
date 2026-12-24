@@ -14,11 +14,25 @@ struct Place {
   std::wstring Helper() const;
 };
 
+/** The same folder with the name under which Windows itself knows it: with the right capital letters and without links on the
+ * way to it. The browser works out its number from this name (GetInstallHash), and what runs is found by it. */
+std::wstring RealName(const std::wstring& folder);
+
+/** A program that looks for viruses, or the search of Windows, can hold a file for a moment. */
+template <typename Try>
+bool Patiently(Try attempt, int times = 20) {
+  for (int n = 0; n < times; n++) {
+    if (attempt()) return true;
+    Sleep(150);
+  }
+  return attempt();
+}
+
 /** Where it goes if nobody chooses anything else. */
 Place UsualPlace(bool isForAll);
 
-/** The one that is on this computer already. False when there is none. */
-bool FindInstalled(Place& place);
+/** The one that is on this computer already: any, only one for everybody, or only the one in this folder. False when there is none. */
+bool FindInstalled(Place& place, bool onlyForAll = false, const std::wstring& folder = L"");
 
 /** The version of the browser in a folder, such as "153.9.0", or nothing. */
 std::wstring VersionIn(const std::wstring& folder);
@@ -29,7 +43,7 @@ int CompareVersions(const std::wstring& one, const std::wstring& other);
 /** Tells Windows what this browser is, what it can open and how it is removed. Also after an update. */
 bool Register(const Place& place);
 
-/** Takes all of that back, but only what belongs to this place. */
+/** Takes all of that back, but only what belongs to this place. Also what the browser itself noted about this copy. */
 void Unregister(const Place& place);
 
 /** An icon in the start menu, and one on the desktop if wanted. */

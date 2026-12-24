@@ -18,7 +18,7 @@ Only things that were run and seen are marked as working. "Quick" is the build w
 | Reading aloud in Greek | quick | 2026-12-23: Microsoft Stefanos speaks to the end. Checked by its events, not by ear. |
 | Translating a page into Greek | quick, full | 2026-12-23: on this computer, one second for a short page |
 | Cookie questions | quick | 2026-12-23: 37 of the 40 known sites that asked got a "no". Not: e-food.gr (its button does nothing), e-shop.gr (asks again after loading), bbc.com (has no "no") |
-| Installing, installing again while it is open, and removing | packed | 2026-12-24: for one person, without an administrator, into a folder with Greek letters (`tests/setup.test.mjs`). Not tried: for everyone, and on a Windows without anything of ours |
+| Installing, installing again while it is open, and removing | packed | 2026-12-24: for one person, without an administrator, into a folder with Greek letters, keeping what a person put there (`tests/setup.test.mjs`). Broken off at each of its 68 steps, it never lost the browser or a file of the person. Not tried: for everyone, and on a Windows without anything of ours |
 | A crash report reaches a receiver on this computer | packed | 2026-12-23: only the fields of `OurReportFields.txt` arrive, no address, no folder, no memory file (`tests/crash.test.mjs`) |
 | Our signed update goes in, a stranger's is refused | packed | 2026-12-23: from our own server, fetched in parts by Windows (`tests/update.test.mjs`) |
 | It talks only with those that it needs | packed | 2026-12-23: nine names in the first minute, all of them explained in `tests/quiet.test.mjs` |

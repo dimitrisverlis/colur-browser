@@ -113,6 +113,33 @@ void LetReadersIn(const std::wstring& folder) {
   LocalFree(readers);
 }
 
+/** Values that begin with the way to this program, such as "C:\…\colur.exe|Launcher". */
+void RemoveNotes(const std::wstring& path, const std::wstring& program) {
+  HKEY key;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, path.c_str(), 0, KEY_READ | KEY_WRITE, &key) != ERROR_SUCCESS) return;
+  wchar_t name[16384];
+  for (DWORD n = 0, size = ARRAYSIZE(name); RegEnumValueW(key, n, name, &size, nullptr, nullptr, nullptr, nullptr) == ERROR_SUCCESS; size = ARRAYSIZE(name)) {
+    const bool isOurs = !_wcsnicmp(name, program.c_str(), program.size()) && (!name[program.size()] || name[program.size()] == L'|');
+    if (!isOurs || RegDeleteValueW(key, name) != ERROR_SUCCESS) n++;
+  }
+  RegCloseKey(key);
+}
+
+/** The browser keeps a few notes about each copy of itself outside of what a person owns (LauncherRegistryInfo.cpp,
+ * DllPrefetchExperimentRegistryInfo.cpp, PreXULSkeletonUI.cpp, InstallerPrefs.sys.mjs, commonupdatedir.cpp). */
+void ForgetCopy(const Place& place) {
+  const std::wstring notes = L"Software\\" VENDOR L"\\" BRAND, updates = Known(FOLDERID_ProgramData) + L"\\" UPDATES, id = IdOf(place);
+  for (const auto* part : {L"\\Launcher", L"\\DllPrefetchExperiment", L"\\PreXULSkeletonUISettings"}) {
+    RemoveNotes(notes + part, place.Program());
+    SHDeleteEmptyKeyW(HKEY_CURRENT_USER, (notes + part).c_str());
+  }
+  RemoveKey(HKEY_CURRENT_USER, notes + L"\\Installer\\" + id);
+  for (const auto& path : {notes + L"\\Installer", notes, std::wstring(L"Software\\" VENDOR)}) SHDeleteEmptyKeyW(HKEY_CURRENT_USER, path.c_str());
+  DeleteFileW((updates + L"\\updates\\" + id + L"\\parent.lock").c_str());
+  DeleteFileW((updates + L"\\UpdateLock-" + id).c_str());
+  for (const auto& path : {updates + L"\\updates\\" + id, updates + L"\\updates", updates}) RemoveDirectoryW(path.c_str());
+}
+
 /** One kind of thing that opens with this browser. */
 bool RegisterKind(const Place& place, const std::wstring& name, const wchar_t* about, int picture, bool isLink) {
   const HKEY root = RootOf(place);
@@ -170,6 +197,13 @@ bool MakeIcon(const std::wstring& file, const Place& place) {
   return SUCCEEDED(saved->Save(file.c_str(), TRUE));
 }
 
+/** Takes an icon off the taskbar as well, where the person may have put it. Windows leaves it there otherwise. */
+void Unpin(const std::wstring& file) {
+  ComPtr<IShellItem> item;
+  ComPtr<IStartMenuPinnedList> pinned;
+  if (SUCCEEDED(SHCreateItemFromParsingName(file.c_str(), nullptr, IID_PPV_ARGS(&item))) && SUCCEEDED(CoCreateInstance(CLSID_StartMenuPin, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&pinned)))) pinned->RemoveFromList(item.Get());
+}
+
 /** Whether an icon leads to this browser. Somebody may have another one with the same name. */
 bool LeadsHere(const std::wstring& file, const Place& place) {
   ComPtr<IShellLinkW> link;
@@ -183,19 +217,42 @@ const wchar_t ICON[] = L"\\" BRAND L".lnk";
 
 }  // namespace
 
+std::wstring RealName(const std::wstring& folder) {
+  wchar_t path[32768];
+  if (folder.empty() || !GetFullPathNameW(folder.c_str(), ARRAYSIZE(path), path, nullptr)) return folder;
+  std::wstring there = path, rest;
+  while (!there.empty() && there.back() == L'\\') there.pop_back();
+  // What is not there yet stands behind the part that is.
+  for (size_t at; !Exists(there + L"\\") && (at = there.find_last_of(L'\\')) != std::wstring::npos && at > 1;) {
+    rest = there.substr(at) + rest;
+    there.resize(at);
+  }
+  const HANDLE handle = CreateFileW((there + L"\\").c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+  if (handle == INVALID_HANDLE_VALUE) return there + rest;
+  const DWORD size = GetFinalPathNameByHandleW(handle, path, ARRAYSIZE(path), FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+  CloseHandle(handle);
+  if (size && size < ARRAYSIZE(path)) {
+    there = path;
+    if (!there.compare(0, 8, L"\\\\?\\UNC\\")) there.replace(0, 8, L"\\\\");
+    else if (!there.compare(0, 4, L"\\\\?\\")) there.erase(0, 4);
+    while (!there.empty() && there.back() == L'\\') there.pop_back();
+  }
+  return there + rest;
+}
+
 std::wstring Place::Program() const { return folder + L"\\" EXE; }
 std::wstring Place::Helper() const { return folder + L"\\uninstall\\helper.exe"; }
 
 Place UsualPlace(bool isForAll) {
   // Windows has a folder for the programs of one person. It may not be there yet.
   const std::wstring programs = isForAll ? Known(FOLDERID_ProgramFiles) : Known(FOLDERID_LocalAppData) + L"\\Programs";
-  return {programs + L"\\" BRAND, isForAll};
+  return {RealName(programs + L"\\" BRAND), isForAll};
 }
 
-bool FindInstalled(Place& place) {
+bool FindInstalled(Place& place, bool onlyForAll, const std::wstring& folder) {
   for (const bool isForAll : {false, true}) {
     const Place found{Read(isForAll ? HKEY_LOCAL_MACHINE : HKEY_CURRENT_USER, LISTED, L"InstallLocation"), isForAll};
-    if (found.folder.empty() || !Exists(found.Program())) continue;
+    if (found.folder.empty() || !Exists(found.Program()) || (onlyForAll && !isForAll) || (!folder.empty() && _wcsicmp(found.folder.c_str(), folder.c_str()))) continue;
     place = found;
     return true;
   }
@@ -298,6 +355,7 @@ void Unregister(const Place& place) {
       RemoveKey(root, messages);
     }
   }
+  ForgetCopy(place);
 }
 
 bool AddIcons(const Place& place, bool onDesktop) {
@@ -308,8 +366,19 @@ bool AddIcons(const Place& place, bool onDesktop) {
 void RemoveIcons(const Place& place) {
   for (const auto& folder : {FOLDERID_Programs, FOLDERID_CommonPrograms, FOLDERID_Desktop, FOLDERID_PublicDesktop}) {
     const std::wstring file = Known(folder) + ICON;
-    if (Exists(file) && LeadsHere(file, place)) DeleteFileW(file.c_str());
+    if (!Exists(file) || !LeadsHere(file, place)) continue;
+    Unpin(file);
+    Patiently([&] { return DeleteFileW(file.c_str()) || !Exists(file); });
   }
+  // What was put on the taskbar out of an open window has no icon elsewhere.
+  const std::wstring taskbar = Known(FOLDERID_UserPinned) + L"\\TaskBar\\";
+  WIN32_FIND_DATAW found;
+  const HANDLE search = FindFirstFileW((taskbar + L"*.lnk").c_str(), &found);
+  if (search == INVALID_HANDLE_VALUE) return;
+  do {
+    if (LeadsHere(taskbar + found.cFileName, place)) Unpin(taskbar + found.cFileName);
+  } while (FindNextFileW(search, &found));
+  FindClose(search);
 }
 
 void TellWindows() { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr); }

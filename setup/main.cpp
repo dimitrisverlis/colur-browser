@@ -55,7 +55,11 @@ Asked Read() {
     else if (is(L"/all")) asked.isForAll = true;
     else if (is(L"/noicon")) asked.hasIcon = false;
     else if (is(L"/data")) asked.hasData = true;
-    else if (is(L"/folder")) asked.folder = next(n);
+    else if (is(L"/folder")) {
+      // In "D:\Colur\" Windows takes the last two marks for one letter of the name, so the mark comes along.
+      const std::wstring said = next(n);
+      asked.folder = RealName(said.substr(0, said.find(L'"')));
+    }
     else if (is(L"/language")) Speak(next(n).c_str());
     else if (is(L"/tell")) asked.tell = reinterpret_cast<HWND>(static_cast<UINT_PTR>(_wcstoui64(next(n).c_str(), nullptr, 10)));
     else if (is(L"/pictures")) asked.pictures = next(n);
@@ -106,9 +110,9 @@ class Setup {
  public:
   explicit Setup(const Asked& asked) : asked_(asked), isRemoval_(asked.isRemoval) {
     wanted_.hasIcon = asked.hasIcon;
-    isInstalled_ = FindInstalled(wanted_.place);
+    isInstalled_ = FindInstalled(wanted_.place, false, isRemoval_ ? asked.folder : L"");
     if (isRemoval_) {
-      if (!asked.folder.empty() && _wcsicmp(asked.folder.c_str(), wanted_.place.folder.c_str())) wanted_.place = {asked.folder, false};
+      if (!isInstalled_) wanted_.place = {asked.folder, false};
       return;
     }
     if (isInstalled_) {
@@ -361,6 +365,11 @@ class Setup {
         return !isStopped_;
       };
       const Outcome outcome = needsRights ? WorkWithRights(to) : isRemoval_ ? Remove(wanted_.place, tell, detail) : Install(wanted_, tell, detail);
+      // The rights can come from another account, which does not reach what Windows knows for this person.
+      if (isRemoval_ && outcome == Outcome::Done && needsRights) {
+        RemoveIcons(wanted_.place);
+        Unregister(wanted_.place);
+      }
       // What a person kept belongs to them, so this never happens under the name of an administrator.
       if (isRemoval_ && outcome == Outcome::Done && asked_.hasData) RemoveData();
       detail_ = detail;
@@ -518,8 +527,18 @@ class Setup {
 
 /* ---- Without a window */
 
+/** Whoever gave the rights may have another account. Without this it does not see what the first person has open. */
+void SeeOthers() {
+  HANDLE token = nullptr;
+  TOKEN_PRIVILEGES wanted{1, {{{}, SE_PRIVILEGE_ENABLED}}};
+  if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &token)) return;
+  if (LookupPrivilegeValueW(nullptr, SE_DEBUG_NAME, &wanted.Privileges[0].Luid)) AdjustTokenPrivileges(token, FALSE, &wanted, 0, nullptr, nullptr);
+  CloseHandle(token);
+}
+
 /** The one with the rights: does the work and tells the window of the other one. */
 int Work(const Asked& asked) {
+  SeeOthers();
   const Tell tell = [&](double part, Step step) {
     if (asked.tell) PostMessageW(asked.tell, WM_FAR, static_cast<WPARAM>(std::lround(part * 1000)), static_cast<LPARAM>(step));
     return !asked.tell || !GetPropW(asked.tell, STOPPED);
@@ -533,9 +552,12 @@ int Work(const Asked& asked) {
 /** For whoever looks after many computers. */
 int Quietly(const Asked& asked) {
   Place place;
-  const bool isInstalled = FindInstalled(place);
-  if (!isInstalled) place = UsualPlace(asked.isForAll || IsAdministrator());
-  if (!asked.folder.empty()) place.folder = asked.isRemoval ? asked.folder : OwnFolder(asked.folder);
+  const bool isInstalled = FindInstalled(place, asked.isForAll, asked.isRemoval ? asked.folder : L"");
+  if (!isInstalled) {
+    place = UsualPlace(asked.isForAll || IsAdministrator());
+    // Whoever has it already gets the new one in the same place, as in the window. The old one would stay behind otherwise.
+    if (!asked.folder.empty()) place.folder = asked.isRemoval ? asked.folder : OwnFolder(asked.folder);
+  }
   std::wstring detail;
   const Tell tell = [](double, Step) { return true; };
   const Outcome outcome = asked.isRemoval ? Remove(place, tell, detail) : Install({place, !isInstalled && asked.hasIcon}, tell, detail);
@@ -587,7 +609,7 @@ int GoElsewhere(const Asked& asked) {
 int AfterUpdate() {
   const std::wstring folder = ParentOf(ParentOf(Self()));
   Place place;
-  if (!FindInstalled(place) || _wcsicmp(place.folder.c_str(), folder.c_str())) return 0;
+  if (!FindInstalled(place, false, RealName(folder))) return 0;
   const bool isRegistered = Register(place);
   TellWindows();
   return isRegistered ? 0 : 1;
@@ -599,6 +621,7 @@ int AfterUpdate() {
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
   // Beside a downloaded file there may lie anything. Nothing from there is loaded.
   SetDllDirectoryW(L"");
+  SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
   const Asked asked = Read();
   if (!IsWindows10OrGreater()) {
     MessageBoxW(nullptr, Language() == std::wstring(L"el") ? L"Χρειάζονται Windows 10 ή νεότερα." : L"Windows 10 or newer is needed.", BRAND, MB_ICONINFORMATION);
