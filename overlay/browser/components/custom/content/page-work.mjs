@@ -6,6 +6,7 @@ import { leavePage } from './leave-page.mjs'
 import { copy, iconTile, make } from './make.mjs'
 import { takePicture } from './picture.mjs'
 import { readAloud } from './player.mjs'
+import { canShare, openShare } from './share.mjs'
 import { hasEdge, openInEdge } from './system.mjs'
 import { text } from './texts.mjs'
 import { say } from './toast.mjs'
@@ -79,13 +80,15 @@ export const PAGE_WORK = [
       say(text.addressCopied)
     },
   },
+  { id: 'share', icon: 'share-2', can: () => canShare([gBrowser.selectedTab]), press: () => openShare([gBrowser.selectedTab]) },
   { id: 'edge', icon: 'external-link', can: () => isWeb() && hasEdge(), press: () => openInEdge(page()) },
   { id: 'leave', icon: 'log-out', can: () => !isHome(page()), press: () => leavePage() },
 ]
 
-/** The same work as large buttons with a picture and its name. */
+/** The same work as large buttons with a picture and its name. Of a page that can be shared the address alone is not among
+ * them, because the window for that copies it too. */
 export const workTiles = (after = () => {}) =>
-  PAGE_WORK.filter(({ id }) => id !== (isReading() ? 'reading' : 'whole')).map(({ id, icon: picture, can, press }) =>
+  PAGE_WORK.filter(({ id }) => ![isReading() ? 'reading' : 'whole', canShare([gBrowser.selectedTab]) ? 'address' : 'share'].includes(id)).map(({ id, icon: picture, can, press }) =>
     make(
       'button',
       {

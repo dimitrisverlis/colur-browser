@@ -95,11 +95,15 @@
 }
 
 .tab-preview-content-main {
+  display: flex;
+  flex-direction: column;
   gap: 0;
   padding: 0;
 }
 
+/* The words come first, because they are there at once. */
 .tab-preview-text-container {
+  order: -1;
   margin: 0;
   padding: 4px 6px;
 }
@@ -112,18 +116,71 @@
   margin-top: 1px;
   font-size: 12.5px;
   color: var(--look-ink-soft);
+
+  [ours] & {
+    display: none;
+  }
 }
 
 .tab-preview-pid-activeness {
   display: none;
 }
 
+/* How much memory it takes. There is room for the number before it is known, so that nothing jumps. */
+.tab-memory {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 18px;
+  margin-top: 7px;
+  font-size: 12.5px;
+
+  &[old] {
+    visibility: hidden;
+  }
+
+  > .glass-icon {
+    width: 15px;
+    height: 15px;
+    margin-top: 1px;
+    color: var(--look-accent);
+  }
+
+  b {
+    font-weight: 600;
+  }
+
+  small {
+    display: block;
+    font-size: 12px;
+    color: var(--look-ink-soft);
+  }
+
+  &[much] {
+    color: var(--tone-amber);
+
+    > .glass-icon {
+      color: inherit;
+    }
+  }
+}
+
+/* The picture of the page arrives a moment later. Its place is there from the beginning, so that nothing jumps. */
 .tab-preview-thumbnail-container {
+  aspect-ratio: 2;
   width: 100%;
   margin-top: 6px;
 
+  &.hide-thumbnail {
+    display: none;
+  }
+
   > canvas {
-    border-color: var(--look-rule);
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    border: 1px solid var(--look-rule);
     border-radius: var(--look-radius-panel);
   }
 }
@@ -138,7 +195,7 @@
     min-height: 42px;
   }
 
-  .tab-preview-uri {
+  :is(.tab-preview-uri, .tab-memory, .tab-memory small) {
     font-size: 14px;
   }
 }

@@ -1,0 +1,100 @@
+/* The window that gives a page to somebody else. */
+
+.share-body {
+  container-type: inline-size;
+  gap: 16px;
+  padding: 16px;
+  overflow: auto;
+  scrollbar-width: thin;
+
+  > * {
+    flex: none;
+  }
+}
+
+.share-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  img {
+    -moz-context-properties: fill;
+    fill: var(--look-ink-soft);
+  }
+
+  div {
+    min-width: 0;
+  }
+
+  strong,
+  small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    font-weight: 600;
+  }
+
+  small {
+    margin-top: 1px;
+    font-size: 12.5px;
+    color: var(--look-ink-soft);
+  }
+}
+
+.share-phone {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--glass-panel);
+
+  h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  p {
+    margin: 6px 0 0;
+    color: var(--look-ink-soft);
+  }
+
+  /* In a narrow window the words stand under the square. */
+  @container (width < 340px) {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+.share-code {
+  flex: none;
+  width: 172px;
+  height: 172px;
+  border-radius: var(--look-radius-panel);
+  background: #fff;
+  overflow: clip;
+
+  > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill: #0f172a;
+    shape-rendering: crispEdges;
+  }
+}
+
+:root[easy] {
+  .share-head small {
+    font-size: 15px;
+  }
+
+  .share-phone h3 {
+    font-size: 19px;
+  }
+}

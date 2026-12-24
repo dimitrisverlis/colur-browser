@@ -15,7 +15,7 @@
 :root {
   --look-edge: #4c74be;
   --glass: rgba(15, 22, 30, 0.62);
-  --glass-blur: blur(24px) saturate(1.4) brightness(0.42);
+  --glass-blur: blur(30px) saturate(1.4) brightness(0.42);
   --glass-edge: rgba(148, 163, 184, 0.34);
   --button: 36px;
   --picture: 20px;

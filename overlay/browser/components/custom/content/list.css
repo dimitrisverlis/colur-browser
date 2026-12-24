@@ -22,7 +22,7 @@ tooltip {
 
 @media (-moz-windows-mica-popups) {
   /* A web page may have colours of its own for what drops down from its fields. */
-  :root:not([solid]) :is(menupopup:not([customoptionstyling="true"]), panel, tooltip) {
+  :root:not([solid]) :is(menupopup:not([customoptionstyling="true"]), panel:not(.autoscroller), tooltip) {
     appearance: auto;
     -moz-default-appearance: menupopup;
 
@@ -53,6 +53,25 @@ menupopup {
   > menu::after {
     background-image: url("icons/chevron-right.svg");
     fill: var(--look-ink-soft);
+  }
+}
+
+/* The sign that stands on a page while the middle button of the mouse pulls it along. The pictures need their whole
+ * address, because a style sheet of the engine puts them in their place. */
+panel.autoscroller {
+  --autoscroll-background-image: url("chrome://custom/content/icons/move.svg");
+  --panel-background-color: var(--look-menu) no-repeat center / 20px var(--autoscroll-background-image);
+  --panel-border-radius: 100%;
+  --panel-box-shadow-margin: 4px;
+  -moz-context-properties: fill;
+  fill: var(--look-ink);
+
+  &[scrolldir="NS"] {
+    --autoscroll-background-image: url("chrome://custom/content/icons/move-vertical.svg");
+  }
+
+  &[scrolldir="EW"] {
+    --autoscroll-background-image: url("chrome://custom/content/icons/move-horizontal.svg");
   }
 }
 
@@ -330,6 +349,10 @@ menuseparator {
 
   tooltip {
     font-size: 16px;
+  }
+
+  .menu-accel {
+    font-size: 14px;
   }
 
   .click-part {

@@ -447,6 +447,12 @@
     width: 22px;
     height: 22px;
   }
+
+  /* A site without a picture of its own gets a globe, in the colour of the letters. */
+  > img {
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
 }
 
 /* ---- The foot */

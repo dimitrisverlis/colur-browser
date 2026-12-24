@@ -65,6 +65,8 @@ export function buildHints() {
   let address = ''
   let shown = ''
   const card = make('div', { className: 'link-card' })
+  // On the card of a page stands its site. The address of a page that is a part of the browser says nothing to anybody.
+  gBrowser.tabContainer.addEventListener('TabHoverStart', ({ target }) => document.getElementById('tab-preview-panel').toggleAttribute('ours', !isWeb(uriOf(target.linkedBrowser))))
   // Firefox writes a shortened address into its own label. Ours takes its place and has the whole one.
   Object.defineProperty(card, 'value', {
     get: () => shown,

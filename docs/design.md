@@ -5,7 +5,7 @@ What people see and why it is so. The colours and sizes live in `overlay/browser
 ## The idea
 
 1. **Nothing takes you away from your page.** Settings, downloads, history, passwords, extensions and questions open as windows over it, like the windows of Workflow Repair: title bar, drag, resize, put away, blue line around the one in use.
-2. **Open pages stand in a list with their full names,** at the side, or at the top for whoever prefers that. Windows that are put away stand in the same list, as in a taskbar.
+2. **Open pages stand in a list with their full names,** at the side, or at the top for whoever prefers that. Windows that are put away stand in the same list, as in a taskbar. While the mouse rests on a page, a card says how much memory it takes. A page can be put to sleep, which gives that memory back.
 3. **One box for everything** (Ctrl K, Ctrl L, a click on the page's name): addresses, searches, open pages, history, favourites, settings and commands.
 4. **Settings are plain sentences.** They change at once behind the window and can be taken back.
 5. **A page can be a window too,** over another page or beside it.
@@ -29,7 +29,8 @@ The engine is Firefox's, and we say so. The interface is ours: whoever knows Fir
 - **One blue** for what leads on, is chosen or has the keyboard. Chosen means a blue wash, a blue line and blue letters. A primary button is filled with `--look-primary`, and there is only one of them in a place.
 - **Tones** (`--tone-…`, `make.mjs`): blue leads somewhere, green brings something in, amber is dear or wants a look, violet is quiet or private, red takes away, plain is neutral. A picture stands on a small tile of its tone.
 - **Pictures:** Lucide, 24 by 24, line 1.75, in `content/icons/`. A new one uses `context-fill` like the others. No emoji.
-- **Glass:** whatever floats lets the page through, blurred and dimmed (`--glass-…`, `--look-float`, `--look-list`). Every word stays readable over a white and over a black page. `:root[solid]` has the same thing without glass.
+- **Files** show their own picture when they have one: the logo of a program, also of one for a Mac inside its disk image, the cover of a song, the photograph itself (up to 64 MB and 110 million points). All others have the drawing of their kind (`file-kinds.mjs`), and never the icon of whichever program would open them.
+- **Glass:** whatever floats lets the page through, blurred so little that shapes and colours can still be told, and dimmed so much that every word stays readable over a white and over a black page. There is one recipe for windows, menus, cards and messages (`--look-float`), and one for lists and panels, which Windows blurs itself (`--look-list`). Soft and blue letters are stronger on glass. A page of ours that stands in such a card has no ground of its own, or it would be a wall in front of the glass. `:root[solid]` has the same thing without glass. Two things are solid on purpose: the notice that a page fills the whole screen, because no page may imitate or hide it, and the address of a link at the bottom, which comes and goes with every move of the mouse.
 - **Buttons are pictures only** in the bar and in title bars, with their name as a hint. Names beside them are an option, and part of Easy mode.
 - **Motion** is short (120 to 160ms), only for what appears or moves, and gone with `prefers-reduced-motion`.
 
@@ -43,7 +44,7 @@ The engine is Firefox's, and we say so. The interface is ours: whoever knows Fir
 
 ## Easy mode
 
-`:root[easy]`: letters and buttons about a fifth larger, words beside the pictures, more air. Nothing is taken away and nothing moves to another place.
+`:root[easy]`: letters and buttons about a fifth larger, words beside the pictures, more air. Nothing moves to another place, and nothing is taken away except «Περισσότερα», the last line of a list, behind which stands what few people need.
 
 ## Before and after the browser itself
 

@@ -1,5 +1,6 @@
 /* What is inside the glass windows: downloads, history and bookmarks. */
 
+import { filePicture } from './file-picture.mjs'
 import { icon, make, pictureButton as action, siteOf as site, wordButton } from './make.mjs'
 import { language, text } from './texts.mjs'
 
@@ -36,7 +37,7 @@ const nothing = (picture, title, hint) =>
 /* ---- Downloads */
 
 function downloadRow(download) {
-  const image = make('img', { alt: '', width: 32, height: 32 })
+  const picture = filePicture()
   const title = make('span', { className: 'glass-title' })
   const note = make('span', { className: 'glass-note' })
   const bar = make('progress', { max: 100 })
@@ -44,7 +45,7 @@ function downloadRow(download) {
   const element = make(
     'li',
     { className: 'glass-row' },
-    image,
+    picture.element,
     make('div', { className: 'glass-text' }, title, bar, note),
     actions,
   )
@@ -66,8 +67,9 @@ function downloadRow(download) {
     if (state !== shown) {
       shown = state
       element.dataset.state = state
-      title.textContent = path ? PathUtils.filename(path) : site(download.source.url)
-      image.src = path ? `moz-icon://${path}?size=32${state === 'ready' ? '&state=normal' : ''}` : 'moz-icon://.unknown?size=32'
+      const name = path && PathUtils.filename(path)
+      title.textContent = name || site(download.source.url)
+      picture.show({ name: name ?? '', path, type: download.contentType, since: state === 'ready' ? new Date(download.endTime ?? download.startTime).getTime() : null })
       bar.hidden = state !== 'running'
       if (state === 'running') actions.replaceChildren(action('x', text.cancel, () => download.cancel()))
       else if (state === 'ready') {

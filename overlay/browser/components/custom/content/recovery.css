@@ -80,25 +80,6 @@ main > header {
   mask: var(--icon) center / contain no-repeat;
 }
 
-[data-tone] {
-  --tone: var(--tone-blue);
-}
-[data-tone="green"] {
-  --tone: var(--tone-green);
-}
-[data-tone="amber"] {
-  --tone: var(--tone-amber);
-}
-[data-tone="violet"] {
-  --tone: var(--tone-violet);
-}
-[data-tone="red"] {
-  --tone: var(--tone-red);
-}
-[data-tone="plain"] {
-  --tone: var(--tone-plain);
-}
-
 .icon-tile {
   flex: none;
   display: grid;

@@ -30,14 +30,14 @@ const TONES = {
   green: ['camera', 'check', 'circle-check', 'clipboard-paste', 'download', 'file-down', 'folder-open', 'puzzle', 'shield', 'shield-check'],
   amber: ['bell', 'bookmark', 'highlighter', 'hourglass', 'key-round', 'pin', 'star', 'sun', 'triangle-alert'],
   violet: ['book-open', 'eye', 'eye-off', 'lock', 'moon', 'palette', 'user-round'],
-  red: ['list-x', 'log-out', 'power', 'scissors', 'shield-alert', 'trash-2', 'x'],
+  red: ['copy-minus', 'list-x', 'log-out', 'power', 'scissors', 'shield-alert', 'trash-2', 'x'],
   plain: ['copy', 'ellipsis', 'info', 'pin-off', 'printer', 'settings', 'sliders-horizontal', 'text-select', 'undo-2', 'wrench'],
 }
 
 const toneOf = name => Object.keys(TONES).find(tone => TONES[tone].includes(name)) ?? 'blue'
 
 /** A picture on a small tile of its own colour. */
-export const iconTile = name => make('span', { className: 'icon-tile', dataset: { tone: toneOf(name) } }, icon(name))
+export const iconTile = (name, tone = toneOf(name)) => make('span', { className: 'icon-tile', dataset: { tone } }, icon(name))
 
 /** Gives a line of the engine's own lists such a picture. */
 export function pictureLine(line, name) {

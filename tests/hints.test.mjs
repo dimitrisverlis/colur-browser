@@ -14,7 +14,7 @@ const LINKS = {
   greek: 'https://xn--mxadglfwep7amk6b.xn--qxam/x',
 }
 const PAGE = `<!doctype html><title>Page news</title><style>body{padding:30px;font:20px Georgia}a{display:inline-block;margin:6px 0}</style><h1>News</h1>
-${Object.entries(LINKS).map(([id, address]) => `<a id="${id}" href="${address}">${id}</a>`).join('<br>')}<p id="tip" title="${'This explains something of the page. '.repeat(5)}">Words with an explanation</p>`
+${Object.entries(LINKS).map(([id, address]) => `<a id="${id}" href="${address}">${id}</a>`).join('<br>')}<p id="tip" title="${'This explains something of the page. '.repeat(5)}">Words with an explanation</p><p style="height:2000px">`
 
 const HELP = `
   const [spot] = args
@@ -49,10 +49,39 @@ for (const place of ['side', 'top']) {
     await t.test('an explanation of the page', async () => assert.equal(await browser.hands(`${HELP} await away(); await rest(inPage(spot), 1100); return tips().length`, await spotOf('#tip', 60)), 1))
     await step('the name of a button of ours', `await away(); await rest(middle($('#open-history')), 1100); return tips().map(one => one.textContent.trim() || one.label)`, [`History`])
     await step(
+      'the sign of the middle button, with which a page can be pulled along',
+      `await press(inPage([700, 300]), { button: 1 }); await wait(400); const sign = $('#autoscroller'), { backgroundImage, borderRadius } = getComputedStyle(sign.shadowRoot.querySelector('[part=content]'))
+       const seen = [sign.state, backgroundImage.includes('/custom/content/icons/move-vertical.svg'), borderRadius]; sign.hidePopup(); await wait(200); return seen`,
+      ['open', true, '100%'],
+    )
+    await step(
       'what a page looks like',
       `await away(); await rest(middle(tabs()[2]), 1600); const preview = $('#tab-preview-panel'); return [preview.state, preview.querySelector('.tab-preview-title').textContent, preview.querySelectorAll('canvas').length]`,
       ['open', 'Page three', 1],
     )
+    await step(
+      'how much memory it takes, and that a page asleep takes none',
+      `const memory = () => $('#tab-preview-panel .tab-memory').textContent
+       await away(); await rest(middle(tabs()[2]), 1200); const awake = /^Memory \\(RAM\\): \\d+([.,]\\d)? MB$/.test(memory())
+       await away(); await gBrowser.explicitUnloadTabs([tabs()[2]]); await rest(middle(tabs()[2]), 1200); return [awake, memory()]`,
+      [true, 'Asleep, takes no memory'],
+    )
     await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
   })
 }
+
+// Pages of one site often run in one program. Then its memory belongs to all of them, and the card says so.
+test('pages that share their memory', { timeout: 60_000 }, async t => {
+  const browser = await trial(t, { settings: { 'dom.ipc.processCount.webIsolated': 1 } })
+  const found = await browser.hands(`${HELP} await rest(middle(tabs()[1]), 1400); const said = $('#tab-preview-panel .tab-memory small')?.textContent
+    // From one page to the next. Nothing on the card may move meanwhile.
+    const heights = new Set(), preview = $('#tab-preview-panel'), watch = setInterval(() => heights.add(Math.round(preview.getBoundingClientRect().height)), 4)
+    await rest(middle(tabs()[2]), 700); clearInterval(watch)
+    // Away and back, before the number was there. After that it is still asked for only once each time.
+    let count = 0; const watcher = new MutationObserver(() => count++); watcher.observe(preview.querySelector('.tab-memory'), { childList: true })
+    for (let i = 0; i < 6; i++) { for (const name of ['TabHoverEnd', 'TabHoverStart']) tabs()[2].dispatchEvent(new CustomEvent(name, { bubbles: true })); await wait(3) }
+    await wait(5000); watcher.disconnect()
+    return [said, preview.querySelector('.tab-preview-title').textContent, heights.size, count <= 4]`)
+  assert.deepEqual(found, ['together with 2 other pages', 'Page three', 1, true])
+  assert.deepEqual(await complaints(browser), [])
+})

@@ -15,8 +15,14 @@ export const lineOf = ids =>
 
 export const xul = (tag, className = '') => Object.assign(document.createXULElement(tag), { className })
 
-/** `image` is for a page, which has a picture of its own. */
-export function entry(className, { icon, image, words, press, checked, disabled, keys }) {
+/** What stands small beside the name of a line. A screen reader reads out only the name, so it belongs to that too. */
+export function noteBeside(line, note) {
+  line.setAttribute('acceltext', note)
+  line.setAttribute('aria-label', `${line.getAttribute('label')}, ${note}`)
+}
+
+/** `image` is for a page, which has a picture of its own. `made` gets the line itself, for what is only known later. */
+export function entry(className, { icon, image, words, press, checked, disabled, keys, made }) {
   const item = xul('menuitem', `menuitem-iconic ${className}`)
   item.setAttribute('label', words)
   pictureLine(item, icon)
@@ -24,13 +30,14 @@ export function entry(className, { icon, image, words, press, checked, disabled,
     item.style.setProperty('--menuitem-icon', `url("${CSS.escape(image)}")`)
     item.dataset.tone = 'page'
   }
-  if (keys) item.setAttribute('acceltext', keys)
+  if (keys) noteBeside(item, keys)
   if (disabled) item.setAttribute('disabled', 'true')
   item.toggleAttribute('lit', Boolean(checked))
   item.addEventListener('command', event => {
     event.stopPropagation()
     press()
   })
+  made?.(item)
   return item
 }
 

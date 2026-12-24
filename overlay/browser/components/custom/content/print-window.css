@@ -4,8 +4,8 @@
  * windows and settings, whatever these say about the same parts. */
 
 :root {
-  --glass-bar: light-dark(rgba(226, 231, 241, 0.62), rgba(8, 13, 19, 0.6));
-  --glass-panel: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.04));
+  --glass-bar: light-dark(rgba(226, 231, 241, 0.42), rgba(8, 13, 19, 0.32));
+  --glass-panel: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.04));
 
   height: 100%;
   background: none;

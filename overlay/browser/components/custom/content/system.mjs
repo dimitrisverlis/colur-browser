@@ -63,6 +63,12 @@ export function addIcon() {
     .createShortcut(program, [], brand, program, 0, defaultAppUserModelId, 'Desktop', ICON)
 }
 
+/* ---- The list of Windows with the people and programs to whom something can be given. */
+
+export const canShareWithOthers = isWindows
+
+export const shareWithOthers = ({ address, title }) => Cc['@mozilla.org/windows-ui-utils;1'].getService(Ci.nsIWindowsUIUtils).shareUrl(address, title)
+
 /* ---- Edge comes with every Windows. It has the key for films that other browsers do not get. */
 
 function edge() {

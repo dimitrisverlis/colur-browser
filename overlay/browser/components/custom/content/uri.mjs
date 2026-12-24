@@ -9,5 +9,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 /** The page behind such an address. Every other address is already its own. */
 export const behindText = uri => (uri.spec.startsWith('about:reader?') && lazy.ReaderMode.getOriginalUrlObjectForDisplay(uri.spec)) || uri
 
-/** The address of the page that a browser shows, or whose text it shows. */
-export const uriOf = ({ currentURI }) => behindText(currentURI)
+/** The address of the page that a browser shows, or whose text it shows. Somebody may have signed in with a name and a password
+ * in the address. Those are never shown, copied or given away. */
+export const uriOf = ({ currentURI }) => Services.io.createExposableURI(behindText(currentURI))

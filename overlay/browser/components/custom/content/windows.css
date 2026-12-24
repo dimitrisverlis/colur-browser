@@ -1,20 +1,21 @@
 /* The glass windows over the page, drawn as in Workflow Repair: a darker title bar, one thin line under
- * it, and a blue line around the window in use. The page behind can be black or white in either theme,
- * so what shows through is dimmed enough to keep every word readable. */
+ * it, and a blue line around the window in use. The glass itself is that of everything that floats (tokens.css). */
 
 #tabbrowser-tabbox {
-  --glass-fill: light-dark(rgba(246, 248, 252, 0.74), rgba(15, 22, 30, 0.62));
-  --glass-bar: light-dark(rgba(226, 231, 241, 0.62), rgba(8, 13, 19, 0.6));
-  --glass-panel: light-dark(rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.04));
+  --glass-fill: var(--look-float);
+  --glass-bar: light-dark(rgba(226, 231, 241, 0.42), rgba(8, 13, 19, 0.32));
+  --glass-panel: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.04));
   /* The title bar of a page has no other glass under it. */
-  --glass-page-bar: light-dark(rgba(232, 237, 246, 0.86), rgba(11, 17, 24, 0.78));
-  --glass-blur: blur(24px) saturate(1.7);
+  --glass-page-bar: light-dark(rgba(232, 237, 246, 0.76), rgba(26, 33, 44, 0.55));
+  --glass-blur: var(--look-float-blur);
   /* The only shadow there is: a window that moves has to lie above the page, but only just. */
   --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.1), 0 10px 24px -14px rgba(15, 23, 42, 0.28);
+}
 
-  @media (prefers-color-scheme: dark) {
-    --glass-blur: blur(24px) saturate(1.4) brightness(0.34);
-  }
+/* Everything that is glass. */
+:root:not([solid]) :is(.glass-window, .glass-bar, .popup, #urlbar, #toast, #aloud, #update, #picture-card, .picture-bar, .picture-tools, notification-message, findbar) {
+  --look-ink-soft: var(--glass-ink-soft);
+  --look-chosen-ink: var(--glass-chosen-ink);
 }
 
 /* It has no place of its own in the order of what lies above what. Pages can be windows too, and the
@@ -105,26 +106,6 @@
   height: 16px;
   background-color: currentColor;
   mask: var(--icon) center / contain no-repeat;
-}
-
-/* What kind of work a picture stands for decides its colour (make.mjs). */
-[data-tone] {
-  --tone: var(--tone-blue);
-}
-[data-tone="green"] {
-  --tone: var(--tone-green);
-}
-[data-tone="amber"] {
-  --tone: var(--tone-amber);
-}
-[data-tone="violet"] {
-  --tone: var(--tone-violet);
-}
-[data-tone="red"] {
-  --tone: var(--tone-red);
-}
-[data-tone="plain"] {
-  --tone: var(--tone-plain);
 }
 
 .icon-tile {
@@ -319,7 +300,6 @@
   background: var(--look-control);
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--look-ink-soft);
 }
 
 .glass-row {
@@ -346,6 +326,41 @@
     flex: none;
     -moz-context-properties: fill;
     fill: var(--look-ink-soft);
+  }
+}
+
+/* What stands for a file: the drawing of its kind, or the picture that it has itself. */
+.file-picture {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+
+  > .icon-tile {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+
+    > .glass-icon {
+      width: 19px;
+      height: 19px;
+    }
+  }
+
+  > canvas {
+    width: 100%;
+    height: 100%;
+
+    /* Windows draws a logo for a screen of 32 pixels as well as it can. Larger it would be soft. */
+    &[data-kind="program"] {
+      width: 32px;
+      height: 32px;
+    }
+
+    &:not([data-kind="program"], [data-kind="disk"]) {
+      border-radius: 6px;
+    }
   }
 }
 

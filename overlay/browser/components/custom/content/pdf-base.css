@@ -9,6 +9,9 @@
   --tile: 28px;
   /* Pictures are masks. */
   --picture-ink: currentColor;
+  /* Nearly everything here is glass over white paper. */
+  --look-ink-soft: var(--glass-ink-soft);
+  --look-chosen-ink: var(--glass-chosen-ink);
 
   font: 400 14px/1.4 var(--look-font);
   color: var(--look-ink);

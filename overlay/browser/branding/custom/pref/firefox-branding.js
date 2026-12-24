@@ -130,6 +130,7 @@ pref("browser.shell.checkDefaultBrowser", false);
 pref("browser.startup.couldRestoreSession.count", -1);
 pref("browser.profiles.enabled", false);
 pref("browser.tabs.splitView.enabled", false);
+pref("browser.menu.share_url.allow", false);
 pref("browser.tabs.groups.enabled", false);
 pref("browser.tabs.dragDrop.createGroup.enabled", false);
 pref("browser.tabs.groups.smart.enabled", false);

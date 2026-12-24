@@ -63,7 +63,7 @@ function whoseParts(browser) {
   return [before && make('span', { dir: 'rtl' }, make('bdi', { dir: 'ltr' }, before)), make('b', {}, owned)].filter(Boolean)
 }
 
-const canBeKept = (browser = gBrowser.selectedBrowser) => /^(https?|file|ftp)$/.test(uriOf(browser).scheme)
+export const canBeKept = (browser = gBrowser.selectedBrowser) => /^(https?|file|ftp)$/.test(uriOf(browser).scheme)
 
 /** All the places where the page of this tab is kept. */
 async function placesOf(url) {
@@ -94,6 +94,19 @@ export async function keep({ url, title }, { only = false } = {}) {
 
 export async function keepPage({ linkedBrowser: browser, label: title } = gBrowser.selectedTab, how) {
   if (canBeKept(browser)) await keep({ url: uriOf(browser).spec, title }, how)
+}
+
+/** Several at once. Those that are there already stay as they are, also when this is taken back. */
+export async function keepPages(tabs) {
+  const { bookmarks } = lazy.PlacesUtils
+  const added = []
+  for (const { linkedBrowser: browser, label: title } of tabs.filter(tab => canBeKept(tab.linkedBrowser))) {
+    const url = uriOf(browser).spec
+    if ((await placesOf(url)).length) continue
+    added.push((await bookmarks.insert({ parentGuid: bookmarks.unfiledGuid, url, title })).guid)
+    takeIn(url)
+  }
+  say(text.pagesKept, added.length ? { undo: () => Promise.all(added.map(guid => bookmarks.remove(guid))) } : {})
 }
 
 /** What the page in front uses now, by the engine's names for it. */

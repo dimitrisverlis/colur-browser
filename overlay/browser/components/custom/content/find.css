@@ -214,7 +214,7 @@ findbar .own .find-options {
       margin-inline-end: 9px;
       font-size: 0.88em;
       font-weight: 600;
-      color: var(--look-accent);
+      color: var(--look-chosen-ink);
     }
 
     &:hover {

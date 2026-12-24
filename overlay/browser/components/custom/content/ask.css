@@ -4,6 +4,7 @@
 @import url("tokens.css");
 
 :root {
+  /* In a window of its own. Over a page it lies on glass (messages.css). */
   background: var(--look-menu);
   color: var(--look-ink);
   font: 400 15px/1.5 var(--look-font);
@@ -103,9 +104,21 @@ h2 {
   background: var(--look-control);
   color: var(--look-accent);
 
-  > :is(img, canvas) {
+  > canvas {
     width: 28px;
     height: 28px;
+  }
+
+  /* The drawing of a kind of file stands on its own colour, as in the list of downloads. */
+  &[data-tone] {
+    border: 0;
+    background: color-mix(in oklab, var(--tone) 15%, transparent);
+    color: var(--tone);
+
+    > .glass-icon {
+      width: 24px;
+      height: 24px;
+    }
   }
 }
 

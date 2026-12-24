@@ -33,6 +33,9 @@ Look at the originals after every new Firefox version.
 | Bars that say something about a page | `notes.mjs` | `toolkit/content/widgets/notificationbox.js` and its callers |
 | Questions of pages | `questions.mjs`, `questions.css` | `toolkit/modules/PopupNotifications.sys.mjs`, `browser/base/content/popup-notifications.inc.xhtml` |
 | Messages of pages | `messages.mjs`, `messages.css` | `toolkit/components/prompts/`, `toolkit/modules/SubDialog.sys.mjs` |
+| The card of a page in the list, and how much memory the page takes | `memory.mjs`, `hints.css` | `browser/components/tabbrowser/content/tab-hover-preview.mjs` |
+| Giving a page to somebody else | `share.*` | `browser/modules/SharingUtils.sys.mjs`, `browser/components/qrcode/` |
+| Pictures of downloaded files | `file-picture.mjs`, `file-kinds.mjs`, `inside/` | `browser/components/downloads/DownloadsViewUI.sys.mjs` |
 | Extensions | `addons*.mjs`, `extension-notices.sys.mjs`, `side-panel.mjs`, `side-page.css` | `browser/base/content/browser-addons.js`, `browser/components/extensions/ExtensionControlledPopup.sys.mjs`, `browser/base/content/webext-panels.*` |
 | New version | `updates.mjs`, `overlay/toolkit/mozapps/update/updater/progressui_win.cpp` | `browser/components/customizableui/content/panelUI.js`, `toolkit/mozapps/update/UpdateListener.sys.mjs`, `toolkit/mozapps/update/updater/progressui_win.cpp` |
 | Translating a page | `translate-page.mjs` | `browser/components/translations/content/fullPageTranslationsPanel.js` |
@@ -59,4 +62,5 @@ What still has Firefox's own styles is listed in `leftovers.css`: a few rare pan
 - An empty window that a page fills with words, without any colour, is dark in dark colours, so black words are hard to read. The engine has this fault too (bug 1860098).
 
 - The desktop shows our program with the name of the engine's version, 153.9.0. Our own version numbers come with the first release.
+- Giving a page away by email or with another app was not tried: both open on the screen of whoever works at this computer.
 - `docs/firefox-updates.md` was tried only as far as looking (`--look`), because no newer version is out.

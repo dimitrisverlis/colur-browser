@@ -68,14 +68,17 @@ test('reporting a problem', { timeout: 60_000 }, async t => {
       write(field('textarea'), 'With a picture')
       all('#report .report-picture button').at(-1).click()
       const canvas = await until(() => field('canvas'))
+      // Nothing lies on anything else, although there is not enough room for all of it now.
+      const places = [...$('#report .report-parts').children].map(box)
+      const isTidy = places.every(({ top }, i) => !i || top >= places[i - 1].bottom) && [...$('#report .report-parts').children].every(one => one.scrollHeight <= one.clientHeight + 1)
       canvas.scrollIntoView({ block: 'center' }); await wait(100)
       const r = box(canvas)
       await drag([r.left + 20, r.top + 20], [r.left + 120, r.top + 80])
       const [red, green, blue] = canvas.getContext('2d').getImageData(canvas.width * (60 / r.width), canvas.height * (50 / r.height), 1, 1).data
       const address = [...$('#report').querySelectorAll('[role="switch"]')].at(-1); address.click(); await wait(50)
       send().click(); await until(() => !$('#report'))
-      return { empty, covered: red + green + blue }`)
-    assert.deepEqual(seen, { empty: '', covered: 0 })
+      return { empty, isTidy, covered: red + green + blue }`)
+    assert.deepEqual(seen, { empty: '', isTidy: true, covered: 0 })
     const { report, picture } = desk.got[1]
     assert.equal(report.address, browser.web.url)
     assert.equal(picture.toString('latin1', 8, 12), 'WEBP')

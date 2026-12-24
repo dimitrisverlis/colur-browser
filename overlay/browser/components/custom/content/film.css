@@ -30,7 +30,7 @@
   }
 
   --film-glass: rgba(15, 22, 30, 0.62);
-  --film-blur: blur(24px) saturate(1.4) brightness(0.42);
+  --film-blur: blur(30px) saturate(1.4) brightness(0.42);
   --film-edge: rgba(148, 163, 184, 0.34);
   --film-chosen: color-mix(in oklab, #3679fe 28%, transparent);
   --film-rest: rgba(255, 255, 255, 0.2);

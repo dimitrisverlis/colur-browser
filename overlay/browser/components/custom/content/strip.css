@@ -110,6 +110,18 @@
   }
 }
 
+/* A page that somebody put to sleep. */
+.tabbrowser-tab[discarded][pending] {
+  .tab-icon-image {
+    opacity: 0.45;
+    filter: grayscale(1);
+  }
+
+  .tab-label-container {
+    opacity: 0.6;
+  }
+}
+
 .tab-throbber {
   border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
   border-top-color: var(--look-accent);

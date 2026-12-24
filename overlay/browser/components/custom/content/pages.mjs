@@ -204,6 +204,10 @@ export function shapeOf(tab) {
   return win ? (win.zone ?? 'window') : 'full'
 }
 
+/** Whether nobody would miss this page on the screen, if it were put to sleep. When it is the only one there, another one
+ * takes its place. Beside and under windows there would be a hole. */
+export const canSleep = tab => !pages.size || (tab !== behind && !pages.has(tab))
+
 export function setShape(tab, shape, rect) {
   let win = pages.get(tab)
   if (shape === 'full') return win?.fill()

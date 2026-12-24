@@ -167,6 +167,8 @@ export class Floating {
   /** It is gone, or it is no window any more. */
   leave() {
     this.#left.abort()
+    // Somebody may have been pulling it just now.
+    showLanding(null)
     all.delete(this)
     makeRoom()
   }

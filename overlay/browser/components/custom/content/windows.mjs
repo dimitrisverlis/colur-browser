@@ -74,6 +74,7 @@ class GlassWindow extends Floating {
     this.closed?.abort()
     this.closed = new AbortController()
     this.body.className = 'glass-body'
+    this.body.inert = false
     this.body.replaceChildren()
     fill(this)
   }

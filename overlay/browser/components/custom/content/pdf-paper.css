@@ -132,7 +132,7 @@
 
 .annotationEditorLayer :is(.freeTextEditor, .inkEditor, .stampEditor, .highlightEditor, .signatureEditor) .editToolbar,
 .textLayer .editToolbar {
-  --editor-toolbar-bg-color: var(--look-menu);
+  --editor-toolbar-bg-color: var(--look-float);
   --editor-toolbar-fg-color: var(--look-ink-soft);
   --editor-toolbar-border-color: var(--look-rule-strong);
   --editor-toolbar-hover-bg-color: var(--look-control-hover);
@@ -146,6 +146,7 @@
 
   color-scheme: light dark;
   border-radius: 10px;
+  backdrop-filter: var(--look-float-blur);
   user-select: none;
 
   .buttons {

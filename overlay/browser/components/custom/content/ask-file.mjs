@@ -2,6 +2,7 @@
  * engine (HelperAppDlg.sys.mjs) decides what is possible with such a file, and does what is chosen. */
 
 import { allow, begin, byId, describe, describeUsual, fit, isThere, offerOthers, prepare, showWays, start, waitFor, wayChosen } from './ask.mjs'
+import { drawingFor, kindOf } from './file-kinds.mjs'
 import { icon, make, siteOf } from './make.mjs'
 import { language } from './texts.mjs'
 
@@ -19,16 +20,27 @@ const WORDS = {
     inFolder: folder => `από τον φάκελο ${folder}`,
     kinds: {
       text: 'Έγγραφο',
+      pdf: 'Έγγραφο',
       table: 'Πίνακας',
       slides: 'Παρουσίαση',
       picture: 'Εικόνα',
       sound: 'Ήχος',
       film: 'Βίντεο',
+      subtitles: 'Υπότιτλοι',
       packed: 'Πακέτο με αρχεία',
       book: 'Βιβλίο',
+      program: 'Πρόγραμμα',
+      installer: 'Πρόγραμμα',
+      disk: 'Αντίγραφο δίσκου',
+      page: 'Σελίδα του διαδικτύου',
+      code: 'Αρχείο για προγραμματιστές',
+      letters: 'Γραμματοσειρά',
+      mail: 'Μήνυμα email',
+      date: 'Ημερολόγιο',
+      contact: 'Επαφή',
+      certificate: 'Ψηφιακό πιστοποιητικό',
       other: 'Αρχείο',
     },
-    program: 'Πρόγραμμα',
     warning: 'Αυτό το αρχείο είναι πρόγραμμα. Μόλις το ανοίξετε, μπορεί να αλλάξει πράγματα στον υπολογιστή σας. Κρατήστε το μόνο αν το ζητήσατε εσείς.',
     openWith: name => `Άνοιγμα με το ${name}`,
     usual: 'Έτσι ανοίγουν συνήθως τέτοια αρχεία',
@@ -56,16 +68,27 @@ const WORDS = {
     inFolder: folder => `from the folder ${folder}`,
     kinds: {
       text: 'Document',
+      pdf: 'Document',
       table: 'Spreadsheet',
       slides: 'Presentation',
       picture: 'Picture',
       sound: 'Sound',
       film: 'Video',
+      subtitles: 'Subtitles',
       packed: 'Package of files',
       book: 'Book',
+      program: 'Program',
+      installer: 'Program',
+      disk: 'Copy of a disk',
+      page: 'Web page',
+      code: 'File for programmers',
+      letters: 'Font',
+      mail: 'Email',
+      date: 'Calendar',
+      contact: 'Contact',
+      certificate: 'Digital certificate',
       other: 'File',
     },
-    program: 'Program',
     warning: 'This file is a program. Once you open it, it can change things on your computer. Keep it only if you asked for it yourself.',
     openWith: name => `Open with ${name}`,
     usual: 'This is how files like this usually open',
@@ -95,19 +118,6 @@ let engine
 
 /* ---- The file */
 
-/** What everybody has a word for, by the ending of the name. */
-const KINDS = {
-  text: 'doc docx odt rtf txt pages pdf',
-  table: 'xls xlsx ods csv numbers',
-  slides: 'ppt pptx odp key',
-  picture: 'jpg jpeg png gif webp heic svg bmp tif tiff',
-  sound: 'mp3 wav flac m4a ogg aac',
-  film: 'mp4 mkv avi mov webm wmv',
-  packed: 'zip rar 7z tar gz',
-  book: 'epub mobi',
-}
-const kindOf = ending => words.kinds[Object.keys(KINDS).find(kind => KINDS[kind].split(' ').includes(ending)) ?? 'other']
-
 function endingOf(name, info) {
   try {
     // The engine writes this behind some that could do harm.
@@ -131,16 +141,18 @@ function showFile(isProgram) {
   const { MIMEInfo: info, contentLength: bytes } = engine.mLauncher
   const name = byId('location').value
   const ending = endingOf(name, info)
-  const kind = isProgram ? words.program : kindOf(ending)
+  const known = kindOf(ending, info.MIMEType)
+  // Whatever can start by itself is a program to the engine, also when people would not call it so.
+  const kind = isProgram && known !== 'installer' ? 'program' : known
   const size = bytes >= 0 ? lazy.DownloadUtils.convertByteUnits(bytes).join(' ') : ''
   byId('name').textContent = name
-  byId('kind').textContent = [ending ? `${kind} (.${ending})` : kind, size].filter(Boolean).join('  ·  ')
+  byId('kind').textContent = [ending ? `${words.kinds[kind]} (.${ending})` : words.kinds[kind], size].filter(Boolean).join('  ·  ')
   byId('from').textContent = placeOf(engine.mLauncher)
   byId('from').title = engine.mSourcePath
 
-  const image = make('img', { src: `moz-icon://file.${encodeURIComponent(ending || 'bin')}?size=32&contentType=${info.MIMEType}`, alt: '' })
-  image.addEventListener('error', () => image.replaceWith(icon('file')))
-  byId('picture').append(image)
+  const drawing = drawingFor(kind)
+  byId('picture').dataset.tone = drawing.tone
+  byId('picture').append(icon(drawing.icon))
   byId('remember-title').textContent = ending ? words.always(ending) : words.alwaysPlain
 }
 

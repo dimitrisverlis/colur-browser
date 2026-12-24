@@ -56,6 +56,14 @@ for (const place of ['side', 'top']) {
     await step('the middle button closes it', `await press(entry('History'), { button: 1 }); return [names(), how('history'), $('#open-history').ariaPressed]`, [['Downloads'], 'closed', null])
     await step('the tool of a window in front closes it', `await press(entry('Downloads')); if (how('downloads') === 'away') await press(entry('Downloads')); await press('#open-downloads'); return [names(), how('downloads')]`, [[], 'closed'])
 
+    await step(
+      'a window that goes away while it is pulled leaves no shade behind',
+      `await press('#open-history'); const { left, top } = box($('#history .glass-bar')), space = box($('#glass-layer')), from = [left + 90, top + 20], to = [space.left + 2, space.top + 300]
+       mouse('mousemove', from); mouse('mousedown', from); for (let n = 1; n <= 8; n++) { mouse('mousemove', from.map((at, i) => at + ((to[i] - at) * n) / 8)); await wait(16) }
+       const shade = !$('.glass-snap').hidden; await key('KEY_Escape'); const after = $('.glass-snap').hidden; mouse('mouseup', to); await wait(200); return [shade, how('history'), after]`,
+      [true, 'closed', true],
+    )
+
     const mark = `const markOf = tab => getComputedStyle(tab.querySelector('.tab-content'), '::after').backgroundColor;`
     await step(
       'a page that is a window has a mark in the list, and a press puts it away',

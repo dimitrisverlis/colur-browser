@@ -15,6 +15,11 @@
   overflow: auto;
   scrollbar-width: thin;
 
+  /* When there is not enough room for all of them, the list moves. None of them gets smaller than what stands in it. */
+  > * {
+    flex: none;
+  }
+
   > .set-row {
     padding: 0;
     border: 0;

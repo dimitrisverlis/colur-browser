@@ -20,12 +20,15 @@ const KNOWN = {
   'edgedl.me.gvt1.com': 'the part for locked films',
   'redirector.gvt1.com': 'the part for locked films',
 }
+/** Google hands the part for locked films out under its main name too. Nothing else may be asked for there. */
+const isPart = ({ hostname, pathname }) => hostname === 'www.google.com' && pathname.startsWith('/dl/release2/chrome_component/')
 const SECONDS = 62
 
 test('it talks only with those that it needs', { timeout: 120_000 }, async t => {
   const asked = new Set()
   const door = http.createServer((request, response) => {
-    asked.add(new URL(request.url).hostname)
+    const address = new URL(request.url)
+    if (!isPart(address)) asked.add(address.hostname)
     response.writeHead(204).end()
   })
   door.on('connect', ({ url }, socket, head) => {

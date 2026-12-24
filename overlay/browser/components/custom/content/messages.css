@@ -144,7 +144,13 @@
 
 /* ---- Inside: large letters, and buttons as wide as the card */
 :root[subdialog]:not(#main-window) {
+  /* The card behind this is glass already. A ground of its own would be a wall in front of it. */
+  appearance: none;
+  background: none;
   font: 400 15px/1.5 var(--look-font);
+
+  --look-ink-soft: var(--glass-ink-soft);
+  --look-chosen-ink: var(--glass-chosen-ink);
 
   &[easy] {
     font-size: 18px;

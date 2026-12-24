@@ -19,6 +19,7 @@ import { leadToOurs } from './lead.mjs'
 import { buildLeftovers } from './leftovers.mjs'
 import { fillBookmarks, fillDownloads, fillHistory } from './lists.mjs'
 import { toggleMenu } from './menu.mjs'
+import { buildMemory } from './memory.mjs'
 import { buildMessages } from './messages.mjs'
 import { buildNotes } from './notes.mjs'
 import { buildPageBar } from './page-bar.mjs'
@@ -135,6 +136,7 @@ function build() {
   buildFields()
   buildFind()
   buildHints()
+  buildMemory()
   buildWholeScreen()
   buildFilmButton()
   buildRightClick({ openHere: () => openWindow(here) })

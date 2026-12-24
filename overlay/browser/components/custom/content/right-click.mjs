@@ -5,13 +5,15 @@
  * Firefox that does the work. They are there only when that line is, press it, and take its place. */
 
 import { nameOf } from './hints.mjs'
-import { deeper, entry, head, lineOf, part, xul } from './list.mjs'
+import { deeper, entry, head, lineOf, noteBeside, part, xul } from './list.mjs'
 import { copy, make, siteOf } from './make.mjs'
-import { keep, keepPage, whose } from './page-bar.mjs'
+import { inWords, isAsleep, memoryOf } from './memory.mjs'
+import { canBeKept, keep, keepPage, keepPages, whose } from './page-bar.mjs'
 import { PAGE_WORK } from './page-work.mjs'
-import { setShape, shapeOf } from './pages.mjs'
+import { canSleep, setShape, shapeOf } from './pages.mjs'
 import { readAloud } from './player.mjs'
 import { SHAPES } from './shapes.mjs'
+import { canShare, openShare } from './share.mjs'
 import { text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { translateWords } from './translation.mjs'
@@ -202,7 +204,7 @@ function pagePart({ inTabBrowser, browser }, { openHere }) {
       { from: 'context-bookmarkpage', icon: 'star', words: words.keep, press: () => keepPage(tab), checked: document.getElementById('page-star').ariaPressed === 'true' },
     ],
     lines: [
-      ...['aloud', 'reading', 'whole', 'translate', 'find', 'print', 'picture'].map(work),
+      ...['aloud', 'reading', 'whole', 'translate', 'find', 'print', 'picture', 'share'].map(work),
       { icon: 'sliders-horizontal', words: `${text.here}…`, press: openHere },
     ],
   })
@@ -231,12 +233,36 @@ function followPasswords(field, signal) {
 
 const pageLine = (id, icon, name, more = {}) => ({ from: id, icon, words: name, ...more })
 
+/** Firefox puts these pages to sleep. Nothing in the list would say that it happened, so a sentence does. A page may ask
+ * before somebody leaves it, and then all of them can stay awake. */
+async function sleep(tabs) {
+  const awake = tabs.filter(tab => !isAsleep(tab))
+  await gBrowser.explicitUnloadTabs(tabs)
+  const slept = awake.filter(isAsleep)
+  if (slept.length) say(slept.length === 1 ? text.memory.fellAsleep : text.memory.allAsleep, { picture: 'moon' })
+}
+
+/** Closes what is there more than once. The page in front may be among that, and then this one, which is the same, takes
+ * its place. A page that slept has no address for a moment when somebody turns to it, so the others are found before that. */
+function closeTwins(tab) {
+  const twins = gBrowser.getDuplicateTabsToClose(tab)
+  if (twins.includes(gBrowser.selectedTab)) gBrowser.selectedTab = tab
+  gBrowser.removeTabs(twins, { isUserTriggered: true })
+}
+
+/** Beside the line that puts a page to sleep: how much memory that gives back. What it shares with others stays. */
+async function tellWhatItFrees(line, tab) {
+  const found = await memoryOf(tab)
+  if (found && !found.sharing) noteBeside(line, words.frees(inWords(found.bytes)))
+}
+
 function tabParts() {
   const { contextTab: tab, contextTabs: tabs } = TabContextMenu
   const isOne = tabs.length === 1
   const browser = tab.linkedBrowser
   const makesSound = tab.soundPlaying || tab.muted
   const address = uriOf(browser).displaySpec
+  const isWeb = /^https?:/.test(address)
   return [
     part({
       id: 'page',
@@ -250,8 +276,9 @@ function tabParts() {
         pageLine(['context_pinTab', 'context_pinSelectedTabs'], 'pin', words.pin),
         pageLine(['context_unpinTab', 'context_unpinSelectedTabs'], 'pin-off', words.unpin),
         pageLine(['context_duplicateTab', 'context_duplicateTabs'], 'copy-plus', words.twice),
-        isOne && pageLine('context_bookmarkTab', 'star', text.keepPage, { press: () => keepPage(tab, { only: true }) }),
-        isOne && /^https?:/.test(address) && {
+        isOne && canBeKept(browser) && pageLine('context_bookmarkTab', 'star', text.keepPage, { press: () => keepPage(tab, { only: true }) }),
+        tabs.some(({ linkedBrowser }) => canBeKept(linkedBrowser)) && pageLine('context_bookmarkSelectedTabs', 'star', words.keepThese, { press: () => keepPages(tabs) }),
+        isOne && isWeb && {
           icon: 'link',
           words: text.work.address,
           press() {
@@ -259,17 +286,83 @@ function tabParts() {
             say(text.addressCopied)
           },
         },
+        canShare(tabs) && { icon: 'share-2', words: `${text.work.share}…`, press: () => openShare(tabs) },
+        gBrowser.visibleTabs.length > tabs.length && pageLine('context_openTabInWindow', 'app-window', words.toNewWindow, { press: () => gBrowser.replaceTabsWithWindow(tab) }),
+        tabs.every(canSleep) && pageLine('context_unloadTab', 'moon', isOne ? words.sleep : words.sleepThese, { keys: isOne ? words.frees() : words.freeThese, press: () => sleep(tabs), made: line => isOne && tellWhatItFrees(line, tab) }),
       ],
     }),
     part({
       id: 'close',
       lines: [
         pageLine('context_closeTab', 'x', isOne ? text.close : words.closeThese, { keys: isOne && tab.selected ? 'Ctrl W' : null }),
-        gBrowser.visibleTabs.length > tabs.length && { icon: 'list-x', words: words.closeOthers, press: () => gBrowser.removeAllTabsBut(tab, { isUserTriggered: true }) },
-        SessionStore.getLastClosedTabCount(window) > 0 && pageLine('context_undoCloseTab', 'undo-2', text.reopen, { keys: 'Ctrl Shift T' }),
+        gBrowser.visibleTabs.some(one => !one.pinned && !tabs.includes(one)) && { icon: 'list-x', words: words.closeOthers, press: () => gBrowser.removeAllTabsBut(tab, { isUserTriggered: true }) },
+        // Pages that have not arrived yet all have the same empty address, and are no twins.
+        isOne && isWeb && gBrowser.getDuplicateTabsToClose(tab).length > 0 && { icon: 'copy-minus', words: words.closeTwins, press: () => closeTwins(tab) },
+        // Firefox looks only now and then whether its own line can be pressed.
+        SessionStore.getLastClosedTabCount(window) > 0 && pageLine('context_undoCloseTab', 'undo-2', text.reopen, { keys: 'Ctrl Shift T', disabled: false }),
       ],
     }),
   ]
+}
+
+/** For these there are lines of ours, as soon as they make sense. */
+const HAVE_OURS = [
+  'context_bookmarkTab',
+  'context_bookmarkSelectedTabs',
+  'context_openTabInWindow',
+  'context_unloadTab',
+  'context_closeDuplicateTabs',
+  'context_closeOtherTabs',
+  'context_undoCloseTab',
+]
+
+/** What stays behind the last line. Firefox names it anew each time that the list opens, and speaks of «καρτέλες». */
+function nameTheRest() {
+  const { contextTab: tab } = TabContextMenu
+  const sound = tab.muted ? words.unmute : words.mute
+  const names = {
+    context_openANewTab: words.newAfter,
+    context_playTab: words.startSound,
+    context_playSelectedTabs: words.startSound,
+    context_toggleMuteTab: sound,
+    context_toggleMuteSelectedTabs: sound,
+    context_moveTabOptions: words.move,
+    context_moveToStart: words.toStart,
+    context_moveToEnd: words.toEnd,
+    context_reopenInContainer: words.separately,
+    context_selectAllTabs: words.selectAllPages,
+    context_closeTabOptions: words.closeSeveral,
+    context_closeTabsToTheStart: words.closeBefore,
+    context_closeTabsToTheEnd: words.closeAfter,
+    context_fullscreenAutohide: words.hideBars,
+    context_fullscreenExit: words.leaveWhole,
+  }
+  for (const [id, name] of Object.entries(names)) {
+    const line = document.getElementById(id)
+    // Another version of Firefox may not have it any more.
+    if (!line) continue
+    for (const old of ['data-lazy-l10n-id', 'data-l10n-id', 'data-l10n-args', 'accesskey']) line.removeAttribute(old)
+    line.setAttribute('label', name)
+    // What makes no sense for this page does not have to be read.
+    if (line.disabled) line.setAttribute('taken', '')
+  }
+  for (const id of HAVE_OURS) document.getElementById(id)?.setAttribute('taken', '')
+  // A list without lines would open as an empty one.
+  for (const id of ['context_moveTabOptions', 'context_closeTabOptions']) {
+    const line = document.getElementById(id)
+    if (line && ![...line.menupopup.children].some(isLeft)) line.setAttribute('taken', '')
+  }
+}
+
+/** A site can be open twice, each time with another account. Firefox adds a line that leads to its settings for that, which are
+ * not here, and calls the usual sign-in «New tab». */
+function nameSignIns() {
+  TabContextMenu.createReopenInContainerMenu = event => {
+    createUserContextMenu(event, { isContextMenu: true, showManageContainers: false, excludeUserContextId: TabContextMenu.contextTab.getAttribute('usercontextid') })
+    const usual = event.target.querySelector('[data-usercontextid="0"]')
+    usual?.removeAttribute('data-l10n-id')
+    usual?.setAttribute('label', words.usualSignIn)
+  }
 }
 
 /* ---- */
@@ -337,12 +430,24 @@ function takeOver(popup, parts) {
 }
 
 export function buildRightClick(open) {
-  takeOver(document.getElementById('contentAreaContextMenu'), signal => {
+  const inPage = document.getElementById('contentAreaContextMenu')
+  const inList = document.getElementById('tabContextMenu')
+  takeOver(inPage, signal => {
     const clicked = gContextMenu
     const field = fieldPart(clicked)
     followPasswords(field, signal)
     const pressed = [spellingPart(clicked), field, wordsPart(clicked), linkPart(clicked), picturePart(clicked), mediaPart(clicked)]
     return pressed.some(Boolean) ? pressed : [pagePart(clicked, open)]
   })
-  takeOver(document.getElementById('tabContextMenu'), tabParts)
+  nameSignIns()
+  takeOver(inList, () => {
+    nameTheRest()
+    return tabParts()
+  })
+  // A page can close itself, as those for signing in do, while somebody still reads its list. The lines would then be about
+  // another page, or about none.
+  gBrowser.tabContainer.addEventListener('TabClose', ({ target }) => {
+    if (TabContextMenu.contextTabs?.includes(target)) inList.hidePopup()
+    if (gContextMenu?.browser === target.linkedBrowser) inPage.hidePopup()
+  })
 }

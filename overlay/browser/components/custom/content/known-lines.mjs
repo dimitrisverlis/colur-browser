@@ -3,13 +3,16 @@
 import { pictureLine } from './make.mjs'
 
 const LINES = {
-  'undo-2': ['cmd_undo', 'context-undo', 'context-pdfjs-undo', 'spell-undo-add-to-dictionary', 'context_undoCloseTab'],
+  'undo-2': ['cmd_undo', 'context-undo', 'context-pdfjs-undo', 'spell-undo-add-to-dictionary'],
   'redo-2': ['cmd_redo', 'context-redo', 'context-pdfjs-redo'],
   scissors: ['cmd_cut', 'context-cut', 'context-pdfjs-cut', 'context-pdfjs-cut-page'],
   copy: ['cmd_copy', 'context-copy', 'context-copyimage-contents', 'context-pdfjs-copy', 'context-pdfjs-copy-page'],
   'clipboard-paste': ['cmd_paste', 'context-paste', 'context-paste-no-formatting', 'context-pdfjs-paste'],
   'trash-2': ['cmd_delete', 'context-delete', 'context-pdfjs-delete', 'context-pdfjs-delete-page'],
   'text-select': ['cmd_selectAll', 'context-selectall', 'context-pdfjs-select-all', 'context_selectAllTabs'],
+  'volume-x': ['context_toggleMuteTab', 'context_toggleMuteSelectedTabs'],
+  'arrow-up-to-line': ['context_moveToStart'],
+  'arrow-down-to-line': ['context_moveToEnd'],
   eye: ['textbox-contextmenu-reveal-password', 'context-reveal-password'],
   link: [
     'context-copylink',
@@ -41,13 +44,12 @@ const LINES = {
   'key-round': ['fill-login', 'manage-saved-logins'],
   'rotate-cw': ['context-reloadimage', 'context-reloadframe'],
   layers: ['context-openlinkinusercontext-menu', 'context_reopenInContainer'],
-  'app-window': ['context-openlink', 'context-openframe', 'context_openTabInWindow'],
+  'app-window': ['context-openlink', 'context-openframe'],
   plus: ['context-openframeintab', 'context_openANewTab'],
   'external-link': ['context-viewvideo', 'context-openlinkincurrent'],
-  moon: ['context_unloadTab'],
   'arrow-right': ['context_moveTabOptions'],
-  'list-x': ['context_closeTabOptions', 'context_closeDuplicateTabs'],
-  star: ['context_bookmarkSelectedTabs', 'context-bookmarkframe'],
+  'list-x': ['context_closeTabOptions', 'context_closeTabsToTheStart', 'context_closeTabsToTheEnd'],
+  star: ['context-bookmarkframe'],
   play: ['context_playTab', 'context_playSelectedTabs'],
 }
 
