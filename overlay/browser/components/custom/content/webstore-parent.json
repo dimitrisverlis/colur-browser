@@ -1,0 +1,10 @@
+{
+  "webstore": {
+    "url": "chrome://custom/content/webstore-parent.js",
+    "schema": "chrome://custom/content/webstore-schema.json",
+    "scopes": ["addon_parent", "content_parent", "devtools_parent"],
+    "events": ["uninstall"],
+    "manifest": ["webstore"],
+    "paths": [["webstore"]]
+  }
+}

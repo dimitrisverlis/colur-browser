@@ -7,15 +7,23 @@ export function buildSidePanel() {
   const box = document.getElementById('sidebar-box')
   const picture = make('img', { alt: '' })
   const title = make('h2')
-  box.prepend(make('header', { className: 'glass-bar own' }, picture, title, pictureButton('x', text.close, () => SidebarController.hide())))
+  const close = () => SidebarController.hide()
+  box.prepend(make('header', { className: 'glass-bar own', on: { keydown: ({ key }) => key === 'Escape' && close() } }, picture, title, pictureButton('x', text.close, close)))
 
   const name = id => {
-    const panel = SidebarController.sidebars.get(id)
-    if (!panel) return
+    const { extensionId, iconUrl } = SidebarController.sidebars.get(id) ?? {}
+    const policy = WebExtensionPolicy.getByID(extensionId)
+    if (!policy) return
+    const own = [iconUrl, policy.extension.getPreferredIcon(32)].find(address => !address.includes('/extensionGeneric.'))
     // An extension without a picture gets ours, in the colour of the words beside it.
-    picture.src = panel.iconUrl.includes('/extensionGeneric.') ? 'chrome://custom/content/icons/puzzle.svg' : panel.iconUrl
-    title.textContent = panel.label
+    picture.src = own ?? 'chrome://custom/content/icons/puzzle.svg'
+    // The title of the panel itself often only says "open". People know the extension by its name.
+    title.title = title.textContent = policy.name
   }
   box.addEventListener('sidebar-show', ({ detail }) => name(detail.viewId))
   window.addEventListener('SidebarItemChanged', () => name(SidebarController.currentID))
+  // Somebody has opened it with a press. If the keyboard was on what they have pressed, it goes along.
+  box.addEventListener('SidebarFocused', () => {
+    if (!document.activeElement?.matches('browser, input')) SidebarController.browser.contentDocument.getElementById('webext-panels-browser')?.focus()
+  })
 }

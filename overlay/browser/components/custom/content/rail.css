@@ -582,6 +582,14 @@
       font-weight: 600;
       color: var(--look-ink);
     }
+
+    :root[easy] & {
+      height: 52px;
+
+      h2 {
+        font-size: 17px;
+      }
+    }
   }
 }
 

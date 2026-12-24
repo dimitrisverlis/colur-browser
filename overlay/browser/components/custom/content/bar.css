@@ -254,8 +254,8 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
     }
   }
 
-  /* In easy mode everything is larger. The extensions are in the settings too. */
-  :root[easy] #unified-extensions-button {
+  /* In easy mode everything is larger. The list of the page has this too. */
+  :root[easy] #page-bar > #page-star {
     display: none;
   }
 }
@@ -466,6 +466,7 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
  * this too. */
 @container bar (width <= 520px) {
   #page-bar > #page-star,
+  :root[easy] #page-bar > #open-here,
   #forward-button[disabled] {
     display: none;
   }

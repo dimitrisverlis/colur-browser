@@ -3,6 +3,8 @@
 import { answerCookieQuestions } from './cookie-answers.sys.mjs'
 import { handleCrashes } from './crashes.sys.mjs'
 import { askAboutFiles } from './file-question.sys.mjs'
+import { WebstorePackage } from './webstore-package.sys.mjs'
+import { WebstoreWebsites } from './webstore-websites.sys.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, { TabStateFlusher: 'resource:///modules/sessionstore/TabStateFlusher.sys.mjs' })
@@ -90,6 +92,16 @@ export const Start = {
       },
       allFrames: true,
     })
+
+    // A test has a small store of its own on this computer.
+    const [, testHost] = /^http:\/\/([^:/]+)/.exec(WebstorePackage.forTests('page')) ?? []
+    ChromeUtils.registerWindowActor('CustomWebstore', {
+      parent: { esModuleURI: 'resource://custom/actors/WebstoreParent.sys.mjs' },
+      child: { esModuleURI: 'resource://custom/actors/WebstoreChild.sys.mjs', events: { DOMDocElementInserted: {}, pageshow: {} } },
+      matches: ['https://chromewebstore.google.com/*', ...(testHost ? [`http://${testHost}/*`] : [])],
+    })
+
+    WebstoreWebsites.watch()
   },
 
   /** Once the first window has had its time. */

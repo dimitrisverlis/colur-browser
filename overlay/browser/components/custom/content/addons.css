@@ -25,6 +25,11 @@
 .own .addon {
   grid-template-columns: 32px minmax(0, 1fr) auto;
 
+  > .icon-tile {
+    grid-row: span 2;
+    justify-self: center;
+  }
+
   > .glass-note {
     grid-column: 2;
   }
@@ -53,7 +58,7 @@
     }
 
     /* There is room for all of it now. */
-    > .glass-note {
+    > :is(.glass-title, .glass-note) {
       white-space: normal;
     }
   }
@@ -67,8 +72,53 @@
   color: var(--tone-green);
 }
 
-[data-off="true"] > .glass-row :is(img, .glass-title, .glass-note) {
+[data-off="true"] > .glass-row :is(img, .glass-title, .glass-note:not([data-tone])) {
   opacity: 0.55;
+}
+
+/* What it does on this page, and why it was stopped. That has to be read to its end. */
+#addons .glass-note,
+.addon > .glass-note[data-tone] {
+  white-space: normal;
+}
+.addon > .glass-note[data-tone] {
+  color: var(--tone);
+}
+
+/* The switch at the end of its row. */
+.own .set-switch {
+  flex: none;
+  display: grid;
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+/* In all groups the names begin at the same place, and the buttons end at the same. */
+:is(#addons .glass-list, .addon-lists) .icon-tile {
+  width: 32px;
+  height: 32px;
+}
+.addon-lists > .set-group > .set-panel > .set-row {
+  padding-inline: 14px 8px;
+
+  > .set-about {
+    gap: 12px;
+  }
+}
+
+/* In narrow settings a name takes two lines and does not lose its end. */
+@container (width < 640px) {
+  .addon-lists :is(.glass-title, .glass-note) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .addon-lists .addon-more {
+    padding-inline-start: 14px;
+  }
 }
 
 /* Everything about one of them. It begins where the names do. */
@@ -104,24 +154,95 @@
     }
   }
 
-  footer {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    margin-block-start: 14px;
+  > .addon-lacks > li > .glass-icon {
+    color: var(--tone-red);
+  }
 
+  > .set-panel + :is(h5, .set-panel),
+  > footer:not(:first-child),
+  > footer + .set-panel {
+    margin-block-start: 14px;
+  }
+
+  /* What may work on every site needs no list of single ones. */
+  &:has([data-sites="all"][aria-checked="true"]) [data-sites]:not([data-sites="all"]) {
+    display: none;
+  }
+
+  /* The buttons go under the version together, and each on a line of its own only where nothing else is possible. */
+  footer,
+  footer > .set-actions {
+    display: flex;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 4px;
+  }
+
+  footer {
     > .glass-note {
-      flex: 1;
+      flex: 1 0 auto;
+    }
+
+    .glass-button {
+      white-space: nowrap;
     }
   }
 }
 
-:root[easy] #addons {
-  width: min(500px, 100vw - 20px);
-  font-size: 16px;
+/* The single sites where one may work. */
+details[data-sites] {
+  > summary {
+    list-style: none;
+    cursor: pointer;
 
-  .glass-note {
-    font-size: 14px;
+    &:hover {
+      background: var(--look-control);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--look-accent);
+      outline-offset: -2px;
+    }
+
+    > .glass-icon {
+      margin-inline-end: 14px;
+      color: var(--look-ink-soft);
+      transition: rotate 140ms;
+    }
+  }
+
+  &[open] > summary > .glass-icon {
+    rotate: 180deg;
+  }
+
+  > div {
+    max-height: 320px;
+    overflow: auto;
+    scrollbar-width: thin;
+
+    > .set-row {
+      min-height: 40px;
+      padding-block: 6px;
+      border-top: 1px solid var(--look-rule-hair);
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+:root[easy] {
+  #addons {
+    width: min(500px, 100vw - 20px);
+    font-size: 16px;
+
+    .glass-note {
+      font-size: 14px;
+    }
+  }
+
+  #addons h3,
+  .addon-more h5 {
+    font-size: 15px;
   }
 }
 

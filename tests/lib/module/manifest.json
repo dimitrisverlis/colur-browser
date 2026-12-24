@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Module",
+  "version": "1",
+  "background": { "service_worker": "back/main.js", "type": "module" },
+  "devtools_page": "tools/tools.html",
+  "sandbox": { "pages": ["box.html"] },
+  "content_security_policy": { "extension_pages": "script-src 'self'; img-src 'self'" },
+  "permissions": ["browsingData", "favicon", "scripting"],
+  "optional_permissions": ["offscreen", "sidePanel"],
+  "host_permissions": ["http://127.0.0.1/*"]
+}

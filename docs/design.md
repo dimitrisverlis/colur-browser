@@ -39,6 +39,7 @@ The engine is Firefox's, and we say so. The interface is ours: whoever knows Fir
 - Greek and English, both complete. Greek uses the polite plural (εσείς) and plain, everyday words. Read it aloud: it must sound like a kind person, not like a program.
 - Say what happened, then what the person can do. Never blame them, never frighten them. No exclamation marks, no "oops", no jokes.
 - Our names for things: page or «σελίδα» (not tab), window «παράθυρο», private window «ιδιωτικό παράθυρο», address «διεύθυνση», favourites «αγαπημένα», history «ιστορικό», downloads «λήψεις», passwords «κωδικοί», extensions «πρόσθετα», settings «ρυθμίσεις», computer «υπολογιστής», internet «διαδίκτυο». The program calls itself «ο browser» / "the browser".
+- "Chrome" and "Chrome Web Store" only in plain words that say where something comes from, never as a picture and never in a name of ours.
 - Buttons say what they do: «Δοκιμή ξανά», «Πίσω», «Άνοιγμα όλων».
 - Numbers, dates and sizes follow the language of the browser.
 

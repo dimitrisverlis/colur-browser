@@ -4,9 +4,14 @@
 
 import { AddonManager } from 'resource://gre/modules/AddonManager.sys.mjs'
 import { ExtensionControlledPopup } from 'resource:///modules/ExtensionControlledPopup.sys.mjs'
+import { PERMISSION_L10N, PERMISSIONS_WITH_MESSAGE } from 'resource://gre/modules/ExtensionPermissionMessages.sys.mjs'
 import { ExtensionSettingsStore } from 'resource://gre/modules/ExtensionSettingsStore.sys.mjs'
 import { ExtensionsUI } from 'resource:///modules/ExtensionsUI.sys.mjs'
 import { setTimeout } from 'resource://gre/modules/Timer.sys.mjs'
+import { text } from './texts.mjs'
+import { lacksOf } from './webstore.sys.mjs'
+import './webstore-care.sys.mjs'
+import { WebstorePackage } from './webstore-package.sys.mjs'
 
 const tell = (window, name, detail) => window.dispatchEvent(new window.CustomEvent(name, { detail }))
 
@@ -19,6 +24,39 @@ async function started({ id }) {
 ExtensionsUI.showInstallNotification = async (browser, addon) => {
   await started(addon)
   tell(browser.documentGlobal.browsingContext.topChromeWindow, 'ExtensionAdded', { addon })
+}
+
+/* ---- What an extension may do, in words of ours. The engine puts these sentences into its questions, and the settings get
+ * them from it as well. */
+
+/** These come to the same for whoever reads it. */
+const SAME = { declarativeNetRequestFeedback: 'tabs', topSites: 'tabs', webNavigation: 'tabs' }
+
+function inOurWords({ id, args }) {
+  const [, name] = /^webext-perms-(?:host-)?description-(.+)/.exec(id) ?? []
+  const words = text.addon.may[SAME[name] ?? name]
+  return typeof words === 'function' ? words(args) : words
+}
+
+const { formatValuesSync } = PERMISSION_L10N
+PERMISSION_L10N.formatValuesSync = messages =>
+  messages.map(message => inOurWords(message.id ? message : { id: message }) ?? formatValuesSync.call(PERMISSION_L10N, [message])[0])
+// Only Chrome has this one (webstore-schema.json).
+PERMISSIONS_WITH_MESSAGE.add('favicon')
+
+const { _buildStrings: buildStrings } = ExtensionsUI
+ExtensionsUI._buildStrings = function (info) {
+  const { addon, type } = info
+  const strings = buildStrings.call(this, info)
+  strings.msgs = [...new Set(strings.msgs)]
+  if (!type && !strings.msgs.length) strings.text = `${text.addon.canNothing}.`
+  // The engine speaks of new settings here.
+  if (text.addon.wantsMore[type]) strings.header = text.addon.wantsMore[type]('<>')
+  if (type === 'update') strings.listIntro = text.addon.orStay
+  // One from the Chrome Web Store: the question says so, and what it cannot do here (questions.mjs). Whoever is asked about a
+  // new version knows it already.
+  if (WebstorePackage.isStoreId(addon.id) && !type) strings.webstore = { lacks: lacksOf(addon.id) }
+  return strings
 }
 
 // It would open Firefox's page about extensions first, and ask there.

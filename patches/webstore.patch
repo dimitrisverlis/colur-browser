@@ -1,0 +1,527 @@
+diff --git a/toolkit/components/extensions/Extension.sys.mjs b/toolkit/components/extensions/Extension.sys.mjs
+index c4344b8d87..a89794aa90 100644
+--- a/toolkit/components/extensions/Extension.sys.mjs
++++ b/toolkit/components/extensions/Extension.sys.mjs
+@@ -32,6 +32,8 @@ import { ExtensionUtils } from "resource://gre/modules/ExtensionUtils.sys.mjs";
+ import { Log } from "resource://gre/modules/Log.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
++  WebstoreManifest: "resource://custom/webstore-manifest.sys.mjs",
++  WebstorePackage: "resource://custom/webstore-package.sys.mjs",
+   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
+   AddonManagerPrivate: "resource://gre/modules/AddonManager.sys.mjs",
+   AddonSettings: "resource://gre/modules/addons/AddonSettings.sys.mjs",
+@@ -963,8 +965,11 @@ export class ExtensionData {
+     rootURI,
+     checkPrivileged,
+     temporarilyInstalled,
++    webstoreId = null,
+   }) {
+     let extension = new ExtensionData(rootURI);
++    // A package of the Chrome Web Store has its id from its proof.
++    extension.id = webstoreId;
+     // checkPrivileged depends on the extension type and id.
+     await extension.initializeAddonTypeAndID();
+     let { type, id } = extension;
+@@ -1125,6 +1130,11 @@ export class ExtensionData {
+     return results;
+   }
+ 
++  /** Whether it was made for Chrome and comes from the Chrome Web Store. */
++  get isFromWebstore() {
++    return lazy.WebstorePackage.isStoreId(this.id);
++  }
++
+   readJSON(path) {
+     return new Promise((resolve, reject) => {
+       let uri = this.rootURI.resolve(`./${path}`);
+@@ -1147,7 +1157,11 @@ export class ExtensionData {
+ 
+             text = stripCommentsFromJSON(text);
+ 
+-            resolve(JSON.parse(text));
++            let json = JSON.parse(text);
++            if (path == "manifest.json" && this.isFromWebstore) {
++              json = lazy.WebstoreManifest.understood(json);
++            }
++            resolve(json);
+           } catch (e) {
+             reject(e);
+           }
+@@ -1535,7 +1549,10 @@ export class ExtensionData {
+     // TODO(Bug 2022704): extend the host permissions migration logic also to
+     // extensions not managed by the enterprise policies.
+     let originsToRevoke = [];
+-    if (Services.policies?.isAddonRequiredByPolicy(id)) {
++    if (
++      lazy.WebstorePackage.isStoreId(id) ||
++      Services.policies?.isAddonRequiredByPolicy(id)
++    ) {
+       // Match the criteria used by ExtensionData restrictSchemes getter. The
+       // policy/extension for `id` is not registered at this point (old shut
+       // down, new not started yet), so we cannot look it up via
+@@ -1855,6 +1872,13 @@ export class ExtensionData {
+     }
+ 
+     manifest = normalized.value;
++    if (this.isFromWebstore) {
++      // What its maker wrote, for the functions that only Chrome has.
++      manifest.webstore = this.rawManifest.webstore;
++    } else {
++      // Nobody else gets those by writing this word.
++      delete manifest.webstore;
++    }
+ 
+     const isMV2 = this.manifestVersion < 3;
+ 
+@@ -2498,6 +2522,10 @@ export class ExtensionData {
+ 
+     let entries = await this._readDirectory("_locales", true);
+     for (let name of entries) {
++      if (this.isFromWebstore && !/^[a-z]{2,3}(_\w+)?$/.test(name)) {
++        // Chrome does not look into folders that are no language.
++        continue;
++      }
+       let locale = this.normalizeLocaleCode(name);
+       locales.set(locale, name);
+     }
+diff --git a/toolkit/components/extensions/ExtensionContent.sys.mjs b/toolkit/components/extensions/ExtensionContent.sys.mjs
+index 770d5eefe8..8939480576 100644
+--- a/toolkit/components/extensions/ExtensionContent.sys.mjs
++++ b/toolkit/components/extensions/ExtensionContent.sys.mjs
+@@ -6,6 +6,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
++  WebstoreScripts: "resource://custom/webstore-scripts.sys.mjs",
+   ExtensionDocumentId: "resource://gre/modules/ExtensionDocumentId.sys.mjs",
+   ExtensionProcessScript:
+     "resource://gre/modules/ExtensionProcessScript.sys.mjs",
+@@ -1130,6 +1131,9 @@ export class ContentScriptContextChild extends BaseContext {
+       () => this.chromeObj
+     );
+     lazy.Schemas.exportLazyGetter(this.sandbox, "chrome", () => this.chromeObj);
++    if (!this.isExtensionPage && extension.manifest.webstore) {
++      lazy.WebstoreScripts.script(this);
++    }
+ 
+     // Keep track if the userScript API script has been already executed in this context
+     // (e.g. because there are more then one UserScripts that match the related webpage
+@@ -1158,6 +1162,9 @@ export class ContentScriptContextChild extends BaseContext {
+       "chrome",
+       () => this.chromeObj
+     );
++    if (this.extension.manifest.webstore) {
++      lazy.WebstoreScripts.frame(this);
++    }
+   }
+ 
+   async logActivity(type, name, data) {
+diff --git a/toolkit/components/extensions/ExtensionDNRStore.sys.mjs b/toolkit/components/extensions/ExtensionDNRStore.sys.mjs
+index d169b1a870..ef3856dfb8 100644
+--- a/toolkit/components/extensions/ExtensionDNRStore.sys.mjs
++++ b/toolkit/components/extensions/ExtensionDNRStore.sys.mjs
+@@ -9,6 +9,7 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ import { ExtensionDNRLimits } from "./ExtensionDNRLimits.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
++  WebstoreManifest: "resource://custom/webstore-manifest.sys.mjs",
+   DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+   Extension: "resource://gre/modules/Extension.sys.mjs",
+   ExtensionDNR: "resource://gre/modules/ExtensionDNR.sys.mjs",
+@@ -1024,6 +1025,9 @@ class RulesetsStore {
+     const validatedRulesTimerId =
+       Glean.extensionsApisDnr.validateRulesTime.start();
+     try {
++      if (extension.manifest.webstore) {
++        rawRules = lazy.WebstoreManifest.mendRules(rawRules);
++      }
+       const ruleValidator = new lazy.ExtensionDNR.RuleValidator([]);
+       // Normalize rules read from JSON.
+       const validationContext = {
+diff --git a/toolkit/components/extensions/ExtensionPageChild.sys.mjs b/toolkit/components/extensions/ExtensionPageChild.sys.mjs
+index d25f3a59d9..e4ce6b480a 100644
+--- a/toolkit/components/extensions/ExtensionPageChild.sys.mjs
++++ b/toolkit/components/extensions/ExtensionPageChild.sys.mjs
+@@ -23,6 +23,7 @@ const lazy = XPCOMUtils.declareLazy({
+   ExtensionChildDevToolsUtils:
+     "resource://gre/modules/ExtensionChildDevToolsUtils.sys.mjs",
+   Schemas: "resource://gre/modules/Schemas.sys.mjs",
++  WebstoreScripts: "resource://custom/webstore-scripts.sys.mjs",
+ });
+ 
+ const { getInnerWindowID, promiseEvent } = ExtensionUtils;
+@@ -479,6 +480,9 @@ export var ExtensionPageChild = {
+     }
+ 
+     this.extensionContexts.set(windowId, context);
++    if (extension.manifest.webstore) {
++      lazy.WebstoreScripts.page(context);
++    }
+   },
+ 
+   /**
+diff --git a/toolkit/components/extensions/ExtensionParent.sys.mjs b/toolkit/components/extensions/ExtensionParent.sys.mjs
+index 35945fe54c..629b48b48f 100644
+--- a/toolkit/components/extensions/ExtensionParent.sys.mjs
++++ b/toolkit/components/extensions/ExtensionParent.sys.mjs
+@@ -28,6 +28,7 @@ const lazy = XPCOMUtils.declareLazy({
+   Schemas: "resource://gre/modules/Schemas.sys.mjs",
+   getErrorNameForTelemetry: "resource://gre/modules/ExtensionTelemetry.sys.mjs",
+   WebNavigationFrames: "resource://gre/modules/WebNavigationFrames.sys.mjs",
++  WebstoreWebsites: "resource://custom/webstore-websites.sys.mjs",
+   aomStartup: {
+     service: "@mozilla.org/addons/addon-manager-startup;1",
+     iid: Ci.amIAddonManagerStartup,
+@@ -86,6 +87,8 @@ let apiManager = new (class extends SchemaAPIManager {
+       }
+ 
+       let extension = new lazy.ExtensionData(resourceURI, isPrivileged);
++      // One from the Chrome Web Store is read in another way.
++      extension.id = id;
+       await extension.loadManifest();
+ 
+       return Promise.all(
+@@ -348,13 +351,14 @@ const ProxyMessenger = {
+ 
+     arg.extensionId = arg.extensionId || sender.extensionId;
+     let extension = GlobalManager.extensionMap.get(arg.extensionId);
+-    if (!extension) {
++    if (!extension || !lazy.WebstoreWebsites.listensTo(extension, sender)) {
+       return Promise.reject({ message: ERROR_NO_RECEIVERS });
+     }
++    // Now, because the page can be gone when the background is awake.
++    arg.sender = this.getSender(extension, sender);
+     // TODO bug 1852317: This should not be unconditional.
+     await extension.wakeupBackground?.();
+ 
+-    arg.sender = this.getSender(extension, sender);
+     arg.topBC = arg.tabId && this.getTopBrowsingContextId(arg.tabId);
+ 
+     if (arg.documentId) {
+diff --git a/toolkit/components/extensions/child/ext-identity.js b/toolkit/components/extensions/child/ext-identity.js
+index a070edc330..aaa2db4365 100644
+--- a/toolkit/components/extensions/child/ext-identity.js
++++ b/toolkit/components/extensions/child/ext-identity.js
+@@ -36,6 +36,15 @@ this.identity = class extends ExtensionAPI {
+     return {
+       identity: {
+         getRedirectURL: function (path = "") {
++          if (extension.manifest.webstore) {
++            // The services on the web know only the address that Chrome uses.
++            // The engine stops there, before anything is loaded.
++            let url = new URL(
++              `https://${extension.id.slice(0, 32)}.chromiumapp.org/`
++            );
++            url.pathname = path;
++            return url.href;
++          }
+           let hash = computeHash(extension.id);
+           let url = new URL(`https://${hash}.${redirectDomain}/`);
+           url.pathname = path;
+diff --git a/toolkit/mozapps/extensions/AddonManager.sys.mjs b/toolkit/mozapps/extensions/AddonManager.sys.mjs
+index 4c3cdf2e0e..56584a53cb 100644
+--- a/toolkit/mozapps/extensions/AddonManager.sys.mjs
++++ b/toolkit/mozapps/extensions/AddonManager.sys.mjs
+@@ -93,6 +93,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
+   TelemetryUtils: "resource://gre/modules/TelemetryUtils.sys.mjs",
++  WebstoreCare: "resource://custom/webstore-care.sys.mjs",
++  WebstorePackage: "resource://custom/webstore-package.sys.mjs",
+   isGatedPermissionType:
+     "resource://gre/modules/addons/siteperms-addon-utils.sys.mjs",
+   isKnownPublicSuffix:
+@@ -1298,6 +1300,10 @@ var AddonManagerInternal = {
+   },
+ 
+   updatePromptHandler(info) {
++    if (lazy.WebstorePackage.isStoreId(info.addon.id)) {
++      return lazy.WebstoreCare.askForMore(info);
++    }
++
+     let oldPerms = info.existingAddon.userPermissions;
+     if (!oldPerms) {
+       // Updating from a legacy add-on, just let it proceed
+@@ -1399,6 +1405,15 @@ var AddonManagerInternal = {
+             continue;
+           }
+ 
++          // Whoever wants no new versions of one from the Chrome Web Store does
++          // not want the store to hear of it either.
++          if (
++            lazy.WebstorePackage.isStoreId(addon.id) &&
++            !AddonManager.shouldAutoUpdate(addon)
++          ) {
++            continue;
++          }
++
+           updates.push(
+             new Promise(resolve => {
+               addon.findUpdates(
+@@ -4321,6 +4336,8 @@ export var AddonManager = {
+   SIGNEDSTATE_SYSTEM: 3,
+   // Add-on is signed with a "Mozilla Extensions" certificate
+   SIGNEDSTATE_PRIVILEGED: 4,
++  // Add-on is signed by its maker and by the Chrome Web Store, not by Mozilla
++  SIGNEDSTATE_WEBSTORE: 5,
+ 
+   get __AddonManagerInternal__() {
+     return AppConstants.DEBUG ? AddonManagerInternal : undefined;
+diff --git a/toolkit/mozapps/extensions/internal/AddonRepository.sys.mjs b/toolkit/mozapps/extensions/internal/AddonRepository.sys.mjs
+index 6542bcfe59..6cf6319984 100644
+--- a/toolkit/mozapps/extensions/internal/AddonRepository.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/AddonRepository.sys.mjs
+@@ -8,6 +8,7 @@ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+   AddonManager: "resource://gre/modules/AddonManager.sys.mjs",
++  WebstorePackage: "resource://custom/webstore-package.sys.mjs",
+   AddonManagerPrivate: "resource://gre/modules/AddonManager.sys.mjs",
+   AsyncShutdown: "resource://gre/modules/AsyncShutdown.sys.mjs",
+   DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+@@ -134,6 +135,12 @@ async function getAddonsToCache(aIds) {
+       continue;
+     }
+ 
++    // Mozilla's site does not know extensions of the Chrome Web Store, and need
++    // not hear of them.
++    if (lazy.WebstorePackage.isStoreId(aIds[i])) {
++      continue;
++    }
++
+     enabledIds.push(aIds[i]);
+   }
+ 
+diff --git a/toolkit/mozapps/extensions/internal/AddonUpdateChecker.sys.mjs b/toolkit/mozapps/extensions/internal/AddonUpdateChecker.sys.mjs
+index 5b7b10a764..dde6ffd4c8 100644
+--- a/toolkit/mozapps/extensions/internal/AddonUpdateChecker.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/AddonUpdateChecker.sys.mjs
+@@ -19,6 +19,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   Blocklist: "resource://gre/modules/Blocklist.sys.mjs",
+   CertUtils: "resource://gre/modules/CertUtils.sys.mjs",
+   ServiceRequest: "resource://gre/modules/ServiceRequest.sys.mjs",
++  WebstorePackage: "resource://custom/webstore-package.sys.mjs",
+ });
+ 
+ import { Log } from "resource://gre/modules/Log.sys.mjs";
+@@ -270,6 +271,11 @@ function UpdateParser(aId, aUrl, aObserver) {
+     // Prevent the request from writing to cache.
+     this.request.channel.loadFlags |= Ci.nsIRequest.INHIBIT_CACHING;
+     this.request.overrideMimeType("text/plain");
++    if (lazy.WebstorePackage.isStoreId(aId)) {
++      // The store need not know the browser or the languages of a person.
++      this.request.setRequestHeader("User-Agent", "Mozilla/5.0");
++      this.request.setRequestHeader("Accept-Language", "en");
++    }
+     this.request.timeout = TIMEOUT;
+     this.request.addEventListener("load", () => this.onLoad());
+     this.request.addEventListener("error", () => this.onError());
+@@ -327,8 +333,15 @@ UpdateParser.prototype = {
+ 
+     let results;
+     try {
+-      let json = JSON.parse(request.responseText);
+-      results = parseJSONManifest(this.id, request, json);
++      if (lazy.WebstorePackage.isStoreId(this.id)) {
++        results = lazy.WebstorePackage.readUpdates(
++          this.id,
++          request.responseText
++        );
++      } else {
++        let json = JSON.parse(request.responseText);
++        results = parseJSONManifest(this.id, request, json);
++      }
+     } catch (e) {
+       logger.warn(
+         `onUpdateCheckComplete failed to parse update manifest for ${this.id}`,
+diff --git a/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs b/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs
+index e0c5b732f0..262646b405 100644
+--- a/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/XPIDatabase.sys.mjs
+@@ -28,6 +28,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   ObjectUtils: "resource://gre/modules/ObjectUtils.sys.mjs",
+   PermissionsUtils: "resource://gre/modules/PermissionsUtils.sys.mjs",
+   QuarantinedDomains: "resource://gre/modules/ExtensionPermissions.sys.mjs",
++  WebstorePackage: "resource://custom/webstore-package.sys.mjs",
+   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+ });
+ 
+@@ -624,6 +625,10 @@ export class AddonInternal {
+   }
+ 
+   async findBlocklistEntry() {
++    // Mozilla's list does not know these. The Chrome Web Store marks bad ones.
++    if (lazy.WebstorePackage.isStoreId(this.id)) {
++      return lazy.WebstorePackage.blockedBy(this.id);
++    }
+     return lazy.Blocklist.getAddonBlocklistEntry(this.wrapper);
+   }
+ 
+diff --git a/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs b/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs
+index 2099c2d484..b5df23e4c0 100644
+--- a/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs
++++ b/toolkit/mozapps/extensions/internal/XPIInstall.sys.mjs
+@@ -35,6 +35,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   CertUtils: "resource://gre/modules/CertUtils.sys.mjs",
+   ExtensionData: "resource://gre/modules/Extension.sys.mjs",
+   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
++  WebstorePackage: "resource://custom/webstore-package.sys.mjs",
+   ProductAddonChecker:
+     "resource://gre/modules/addons/ProductAddonChecker.sys.mjs",
+   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
+@@ -205,7 +206,9 @@ let XPIPackage;
+ class Package {
+   static get(file) {
+     if (file.isFile()) {
+-      return new XPIPackage(file);
++      return lazy.WebstorePackage.isPackage(file)
++        ? new WebstoreXPIPackage(file)
++        : new XPIPackage(file);
+     }
+     return new DirPackage(file);
+   }
+@@ -373,6 +376,31 @@ XPIPackage = class XPIPackage extends Package {
+   }
+ };
+ 
++/**
++ * A package of the Chrome Web Store. The proof of its maker and of the store
++ * takes the place of Mozilla's signature.
++ */
++const WebstoreXPIPackage = class WebstoreXPIPackage extends XPIPackage {
++  prove() {
++    this._proof ??= lazy.WebstorePackage.prove(this.filePath);
++    return this._proof;
++  }
++
++  /** Never NOT_REQUIRED, and never one of Mozilla's own states. */
++  async verifySignedState(addonId, addonType) {
++    let signedState = AddonManager.SIGNEDSTATE_BROKEN;
++    try {
++      let id = await this.prove();
++      if (addonType == "extension" && (!addonId || addonId == id)) {
++        signedState = AddonManager.SIGNEDSTATE_WEBSTORE;
++      }
++    } catch (e) {
++      logger.warn(`${this.filePath} is not from the Chrome Web Store`, e);
++    }
++    return { signedState, cert: null, signedTypes: [] };
++  }
++};
++
+ /**
+  * Return an object that implements enough of the Package interface
+  * to allow loadManifest() to work for a built-in addon (ie, one loaded
+@@ -450,12 +478,22 @@ function waitForAllPromises(promises) {
+  * @throws if the install manifest in the stream is corrupt or could not
+  *         be read
+  */
+-async function loadManifestFromWebManifest(aPackage, aLocation) {
++async function loadManifestFromWebManifest(aPackage, aLocation, aOldAddon) {
+   let verifiedSignedState;
+   const temporarilyInstalled = aLocation.isTemporary;
++  // The id of a package of the Chrome Web Store comes from its proof, and never
++  // from what the package says about itself. One that is here already and whose
++  // file has changed keeps its id. It is not signed any more, so it is turned off.
++  const webstoreId = await aPackage.prove?.().catch(e => {
++    if (!aOldAddon) {
++      throw e;
++    }
++    return aOldAddon.id;
++  });
+   let extension = await lazy.ExtensionData.constructAsync({
+     rootURI: XPIExports.XPIInternal.maybeResolveURI(aPackage.rootURI),
+     temporarilyInstalled,
++    webstoreId,
+     async checkPrivileged(type, id) {
+       verifiedSignedState = await aPackage.verifySignedState(
+         id,
+@@ -489,7 +527,9 @@ async function loadManifestFromWebManifest(aPackage, aLocation) {
+   // Internally, we use the `applications` key but it is because we assign the value
+   // of `browser_specific_settings` to `applications` in `ExtensionData.parseManifest()`.
+   // Yet, as of MV3, only `browser_specific_settings` is accepted in manifest.json files.
+-  let bss = manifest.applications?.gecko || {};
++  let bss = webstoreId
++    ? { id: webstoreId }
++    : manifest.applications?.gecko || {};
+ 
+   // A * is illegal in strict_min_version
+   if (bss.strict_min_version?.split(".").some(part => part == "*")) {
+@@ -687,7 +727,8 @@ var loadManifest = async function (aPackage, aLocation, aOldAddon) {
+   if (await aPackage.hasResource("manifest.json")) {
+     ({ addon, verifiedSignedState } = await loadManifestFromWebManifest(
+       aPackage,
+-      aLocation
++      aLocation,
++      aOldAddon
+     ));
+   } else {
+     // TODO bug 1674799: Remove this unused branch.
+@@ -735,9 +776,20 @@ var loadManifest = async function (aPackage, aLocation, aOldAddon) {
+     }
+   }
+ 
++  // Nobody else may use an id of the Chrome Web Store, also not with Mozilla's
++  // signature, and its packages do not come in by every way.
++  if (lazy.WebstorePackage.isStoreId(addon.id)) {
++    lazy.WebstorePackage.admit(addon, aPackage, aLocation, aOldAddon);
++  }
++
+   addon.propagateDisabledState(aOldAddon);
+   if (!aLocation.isSystem && !aLocation.isBuiltin) {
+-    if (addon.type === "extension" && !aLocation.isTemporary) {
++    // Only Mozilla's signature makes its recommendation true.
++    if (
++      addon.type === "extension" &&
++      !aLocation.isTemporary &&
++      addon.signedState !== AddonManager.SIGNEDSTATE_WEBSTORE
++    ) {
+       addon.recommendationState = await readRecommendationStates(
+         aPackage,
+         addon.id
+@@ -1601,6 +1653,8 @@ class AddonInstall {
+     let pkg;
+     try {
+       pkg = Package.get(file);
++      // Whether somebody has asked for it in the Chrome Web Store.
++      pkg.isWanted = this.installTelemetryInfo?.source == "webstore";
+     } catch (e) {
+       return Promise.reject([AddonManager.ERROR_CORRUPT_FILE, e]);
+     }
+@@ -1614,7 +1668,7 @@ class AddonInstall {
+         // errors.
+         this.name = this.name ?? this.addon.name;
+       } catch (e) {
+-        return Promise.reject([AddonManager.ERROR_CORRUPT_FILE, e]);
++        return Promise.reject([e.why ?? AddonManager.ERROR_CORRUPT_FILE, e]);
+       }
+ 
+       if (!this.addon.id) {
+@@ -2625,6 +2679,7 @@ var DownloadAddonInstall = class extends AddonInstall {
+         loadingPrincipal: this.loadingPrincipal,
+       });
+       this.channel.notificationCallbacks = this;
++      lazy.WebstorePackage.keepQuiet(this.existingAddon?.id, this.channel);
+       if (this.sendCookies) {
+         if (this.channel instanceof Ci.nsIHttpChannelInternal) {
+           this.channel.forceAllowThirdPartyCookie = true;
+@@ -2668,6 +2723,7 @@ var DownloadAddonInstall = class extends AddonInstall {
+    * @see nsIChannelEventSink
+    */
+   asyncOnChannelRedirect(aOldChannel, aNewChannel, aFlags, aCallback) {
++    lazy.WebstorePackage.keepQuiet(this.existingAddon?.id, aNewChannel);
+     if (
+       !this.hash &&
+       aOldChannel.originalURI.schemeIs("https") &&
+@@ -3179,7 +3235,9 @@ export var UpdateChecker = function (
+   let updateURL =
+     Services.policies?.getExtensionSettings(aAddon.id)?.update_url?.href ||
+     aAddon.updateURL;
+-  if (!updateURL) {
++  if (lazy.WebstorePackage.isStoreId(aAddon.id)) {
++    updateURL = lazy.WebstorePackage.updateAddress(aAddon.id);
++  } else if (!updateURL) {
+     if (
+       aReason == AddonManager.UPDATE_WHEN_PERIODIC_UPDATE &&
+       Services.prefs.getPrefType(PREF_EM_UPDATE_BACKGROUND_URL) ==

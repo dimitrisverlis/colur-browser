@@ -55,10 +55,15 @@
     list-style-image: url("icons/monitor.svg");
   }
 
-  /* An extension shows its own picture, as large as the others. */
+  /* An extension shows its own picture, as large as the others. For one without a picture the engine names its own. */
   &[src] {
     padding: 0;
     background: none;
+  }
+  &[src$="/extensionGeneric.svg"] {
+    content: url("icons/puzzle.svg");
+    padding: 11px;
+    background: var(--look-chosen);
   }
 }
 
@@ -68,6 +73,12 @@
   font-weight: 600;
   line-height: 1.35;
   color: var(--look-ink);
+}
+
+/* The name of an extension or of a site. The engine would break it inside a word. */
+#notification-popup .popup-notification-description > b {
+  word-break: normal;
+  overflow-wrap: anywhere;
 }
 
 #notification-popup .popup-notification-hint-text {
@@ -92,9 +103,16 @@
 
 /* ---- An extension wants to come in: what it asks for, one thing on each line */
 #notification-popup .addon-webext-perm-notification-content {
-  margin-top: 14px;
+  /* However much it asks for, the buttons under it stay in reach. */
+  max-height: max(200px, 100vh - 240px);
+  margin: 14px -4px 0;
+  /* Room for the line around whatever has the keyboard. */
+  padding-inline: 4px;
+  overflow: auto;
+  scrollbar-width: thin;
 
-  > h2 {
+  > h2,
+  > .webstore-about > h2 {
     margin: 0 0 4px;
     font-size: 13px;
     font-weight: 600;
@@ -102,6 +120,32 @@
 
     &:empty {
       display: none;
+    }
+  }
+
+  /* What the engine or we have to say before the lists. */
+  > :is(.addon-webext-perm-text, .webstore-about) {
+    margin: 0 0 14px;
+    line-height: 1.4;
+    color: var(--look-ink-soft);
+  }
+
+  > .webstore-about {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    > * {
+      margin: 0;
+    }
+
+    > h2 {
+      margin-block-start: 8px;
+    }
+
+    > ul,
+    > strong {
+      color: var(--look-ink);
     }
   }
 
@@ -121,10 +165,14 @@
     overflow-wrap: anywhere;
   }
 
-  > .webext-perm-granted {
+  > :is(.webext-perm-granted, .webext-perm-lacking) {
     display: grid;
-    grid-template-columns: 16px 1fr;
+    grid-template-columns: 16px minmax(0, 1fr);
     gap: 6px 10px;
+
+    > label {
+      margin: 0;
+    }
 
     &::before {
       content: "";
@@ -132,6 +180,11 @@
       background: var(--look-accent);
       mask: url("icons/check.svg") center / 16px no-repeat;
     }
+  }
+
+  > .webext-perm-lacking::before {
+    background: var(--tone-red);
+    mask-image: url("icons/x.svg");
   }
 
   > .webext-perm-optional {
@@ -187,18 +240,16 @@
   padding: 16px 18px 18px;
 
   > moz-button:not([hidden]) {
+    /* The engine would put so much more between them. */
+    --space-small: 0px;
+
     display: flex;
     width: auto;
-    margin: 0 !important;
 
     &::part(button) {
       flex: 1;
       width: 100%;
     }
-  }
-
-  > .popup-notification-primary-button {
-    order: 1;
   }
 }
 
@@ -210,5 +261,11 @@
 
   .popup-notification-description {
     font-size: 19px;
+  }
+
+  .addon-webext-perm-notification-content > h2,
+  .webstore-about > h2,
+  .webext-perm-domains-list {
+    font-size: 15px;
   }
 }

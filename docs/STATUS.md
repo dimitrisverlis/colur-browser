@@ -15,6 +15,8 @@ Only things that were run and seen are marked as working. "Quick" is the build w
 | Locked films, PlayReady | packed | 2026-12-24: Microsoft's own test film plays in 4K with keys that only the graphics card may open (SL3000), on a desktop that nobody sees (`tests/locked-films.test.mjs`). Mozilla's list allows this lock on Netflix and Canal+ only |
 | Netflix | not tested | needs an account. 2026-12-24: for a trailer its page took Google's lock, although Microsoft's was there. Netflix gives Firefox 1080p at most, and 4K on a computer only to Edge, Chrome and its own app. The browser offers Edge there |
 | Extensions from addons.mozilla.org | quick | 2026-12-23: uBlock Origin, Bitwarden, Dark Reader, Privacy Badger, SponsorBlock, Worldwide Radio, LanguageTool |
+| Extensions from the Chrome Web Store | packed | 2026-12-24: in the real store, in Greek. Google Translate came in with our button, translated a word, and was still there after a restart. For GoFullPage the version for Firefox was offered, and it came from Mozilla. The question about Claude says what it cannot do here |
+| How many of them start | quick | 2026-12-24: all 113 popular ones that were tried come in, 93 to 99 of them start without an error of their own, without the internet and without signing in. It does not say that everything in them works. Seen at work: uBlock Origin Lite, Dark Reader, Video Speed Controller, GoFullPage, Momentum, Google Translate. What does not work stands in [webstore.md](webstore.md) |
 | Reading aloud in Greek | quick | 2026-12-23: Microsoft Stefanos speaks to the end. Checked by its events, not by ear. |
 | Translating a page into Greek | quick, full | 2026-12-23: on this computer, one second for a short page |
 | Cookie questions | quick | 2026-12-23: 37 of the 40 known sites that asked got a "no". Not: e-food.gr (its button does nothing), e-shop.gr (asks again after loading), bbc.com (has no "no") |
@@ -37,7 +39,7 @@ Look at the originals after every new Firefox version.
 | The card of a page in the list, and how much memory the page takes | `memory.mjs`, `hints.css` | `browser/components/tabbrowser/content/tab-hover-preview.mjs` |
 | Giving a page to somebody else | `share.*` | `browser/modules/SharingUtils.sys.mjs`, `browser/components/qrcode/` |
 | Pictures of downloaded files | `file-picture.mjs`, `file-kinds.mjs`, `inside/` | `browser/components/downloads/DownloadsViewUI.sys.mjs` |
-| Extensions | `addons*.mjs`, `extension-notices.sys.mjs`, `side-panel.mjs`, `side-page.css` | `browser/base/content/browser-addons.js`, `browser/components/extensions/ExtensionControlledPopup.sys.mjs`, `browser/base/content/webext-panels.*` |
+| Extensions | `addons*.mjs`, `webstore*`, `extension-notices.sys.mjs`, `side-panel.mjs`, `side-page.css` | `browser/base/content/browser-addons.js`, `browser/components/extensions/ExtensionControlledPopup.sys.mjs`, `browser/base/content/webext-panels.*` |
 | New version | `updates.mjs`, `overlay/toolkit/mozapps/update/updater/progressui_win.cpp` | `browser/components/customizableui/content/panelUI.js`, `toolkit/mozapps/update/UpdateListener.sys.mjs`, `toolkit/mozapps/update/updater/progressui_win.cpp` |
 | Translating a page | `translate-page.mjs` | `browser/components/translations/content/fullPageTranslationsPanel.js` |
 | Taking a picture of a page | `picture*.mjs`, `picture.css`, `actors/Picture*.sys.mjs` | `browser/components/screenshots/` |
@@ -65,4 +67,5 @@ What still has Firefox's own styles is listed in `leftovers.css`: a few rare pan
 - The desktop shows our program with the name of the engine's version, 153.9.0. Our own version numbers come with the first release.
 - Giving a page away by email or with another app was not tried: both open on the screen of whoever works at this computer.
 - Files that show only the drawing of their kind: disk images from before the middle of 2002 and those that hold a CD, programs for a Mac whose logo stands only in `Assets.car`, programs on a shared folder of another computer, and pictures that the engine cannot draw (HEIC, TIFF, PSD).
+- Extensions from the Chrome Web Store: nobody has signed in to one, and none has got a new version from Google's real store. Both were tried only with a small store of our own.
 - `docs/firefox-updates.md` was tried only as far as looking (`--look`), because no newer version is out.

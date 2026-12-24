@@ -7,7 +7,7 @@ What it does differently:
 - **Pages as windows.** Any page can lie over another one or share the screen with it. Downloads, history, favourites and settings are windows too, so nobody leaves the page they are on.
 - **Easy mode** for older people: larger letters and buttons, with words on them, and a way out of pages that do not let go.
 - **It says "no" to cookies by itself**, blocks adverts after one press, reads pages aloud and translates them on the computer itself.
-- **Firefox's extensions** work, from Mozilla's site.
+- **Firefox's extensions** work, from Mozilla's site. Many of those for Chrome work too, directly [from the Chrome Web Store](docs/webstore.md).
 - **Crash reports** go out only if the person agreed. They never say which pages somebody saw.
 
 What has really been tried is in [docs/STATUS.md](docs/STATUS.md).
@@ -55,6 +55,7 @@ Updates are signed with a key that is not in this repository. Without it everyth
 | [CLAUDE.md](CLAUDE.md) | the rules, where everything is, and what is not obvious |
 | [docs/design.md](docs/design.md) | what people see, and why |
 | [docs/plan.md](docs/plan.md) | the plan |
+| [docs/webstore.md](docs/webstore.md) | extensions from the Chrome Web Store: how, and what is not allowed |
 | [docs/firefox-updates.md](docs/firefox-updates.md) | bringing in a new Firefox, every two weeks |
 | [server/README.md](server/README.md) | the server for updates, crash reports and messages |
 

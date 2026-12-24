@@ -1,0 +1,35 @@
+diff --git a/toolkit/components/extensions/NativeManifests.sys.mjs b/toolkit/components/extensions/NativeManifests.sys.mjs
+index 48d7d50cde..d4aaaf9778 100644
+--- a/toolkit/components/extensions/NativeManifests.sys.mjs
++++ b/toolkit/components/extensions/NativeManifests.sys.mjs
+@@ -7,6 +7,7 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
+   Schemas: "resource://gre/modules/Schemas.sys.mjs",
++  WebstorePrograms: "resource://custom/webstore-programs.sys.mjs",
+   WindowsRegistry: "resource://gre/modules/WindowsRegistry.sys.mjs",
+ });
+ 
+@@ -202,6 +203,8 @@ export var NativeManifests = {
+    *                   no valid manifest can be found for this type and name.
+    */
+   lookupManifest(type, name, context) {
+-    return this.init().then(() => this._lookup(type, name, context));
++    return this.init()
++      .then(() => this._lookup(type, name, context))
++      .then(found => found ?? lazy.WebstorePrograms.find(type, name, context));
+   },
+ };
+diff --git a/toolkit/components/extensions/NativeMessaging.sys.mjs b/toolkit/components/extensions/NativeMessaging.sys.mjs
+index 0b7c2f33a8..022204c4f0 100644
+--- a/toolkit/components/extensions/NativeMessaging.sys.mjs
++++ b/toolkit/components/extensions/NativeMessaging.sys.mjs
+@@ -111,7 +111,7 @@ export class NativeApp extends EventEmitter {
+ 
+         let subprocessOpts = {
+           command: command,
+-          arguments: [hostInfo.path, context.extension.id],
++          arguments: hostInfo.arguments ?? [hostInfo.path, context.extension.id],
+           workdir: PathUtils.parent(command),
+           stderr: "pipe",
+           disclaim: true,

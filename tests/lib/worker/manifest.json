@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "version": "1.2",
+  "default_locale": "en",
+  "minimum_chrome_version": "120",
+  "background": { "service_worker": "back/worker.js" },
+  "action": { "default_title": "Worker" },
+  "side_panel": { "default_path": "panel.html" },
+  "options_page": "page.html",
+  "commands": { "panel": { "suggested_key": { "default": "Alt+Shift+U" }, "description": "Open the panel" } },
+  "content_scripts": [
+    { "matches": ["http://127.0.0.1:*/*"], "js": ["answer.js", "script.js"], "css": ["script.css"], "run_at": "document_start" },
+    { "matches": ["http://127.0.0.1:*/*"], "js": ["main.js"], "run_at": "document_start", "world": "MAIN" }
+  ],
+  "web_accessible_resources": [{ "matches": ["http://127.0.0.1:*/*"], "resources": ["pictures/*", "inside.html"] }],
+  "declarative_net_request": { "rule_resources": [{ "id": "list", "enabled": true, "path": "rules.json" }] },
+  "permissions": [
+    "alarms", "contextMenus", "debugger", "declarativeContent", "declarativeNetRequest", "desktopCapture", "fontSettings",
+    "identity", "management", "nativeMessaging", "notifications", "offscreen", "power", "proxy", "scripting", "sidePanel",
+    "storage", "system.display", "system.storage", "tabCapture", "tabs", "tts", "webRequest"
+  ],
+  "optional_permissions": ["pageCapture", "history", "bookmarks"],
+  "host_permissions": ["http://127.0.0.1:*/*"]
+}

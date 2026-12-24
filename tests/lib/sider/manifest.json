@@ -2,6 +2,7 @@
   "manifest_version": 2,
   "name": "Sider",
   "version": "1",
+  "permissions": ["https://*.one.example/*", "http://one.example/*", "https://two.example/*"],
   "sidebar_action": { "default_title": "Sider", "default_panel": "panel.html", "open_at_install": false },
   "commands": {
     "shout": { "suggested_key": { "default": "Ctrl+Shift+Y" }, "description": "Say it loud" },

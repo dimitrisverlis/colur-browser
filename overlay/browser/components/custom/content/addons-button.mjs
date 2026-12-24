@@ -4,43 +4,53 @@ import {
   add,
   allAddons,
   allowPrivately,
+  doubtAbout,
   followAddons,
   hasButton,
   isPinned,
   openAddonList,
   openOptions,
   pictureOf,
+  PLACES,
+  problemOf,
   removeAddon,
   setPinned,
   stateOf,
-  STORE,
   SUGGESTIONS,
   workOf,
   worksHere,
 } from './addons.mjs'
-import { iconTile, make, pictureButton, wordButton } from './make.mjs'
+import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
 import { closePopup, togglePopup } from './popup.mjs'
 import { text } from './texts.mjs'
 import { say } from './toast.mjs'
+import { pressStore, sayWhyNot } from './webstore-page.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: 'resource://gre/modules/AddonManager.sys.mjs',
   ExtensionsUI: 'resource:///modules/ExtensionsUI.sys.mjs',
+  isAwaited: 'resource://custom/webstore.sys.mjs',
+  nameIn: 'resource://custom/webstore.sys.mjs',
+  reasonOf: 'resource://custom/webstore.sys.mjs',
+  whereIs: 'resource://custom/webstore.sys.mjs',
 })
 
 const picture = addon => make('img', { src: pictureOf(addon), alt: '', width: 32, height: 32 })
 const title = words => make('span', { className: 'glass-title' }, words)
 const note = words => make('span', { className: 'glass-note' }, words)
 
-/** Something with one button that says what it does. */
-const offer = (image, name, words, button) => make('li', { className: 'glass-row' }, image, make('div', { className: 'glass-text' }, title(name), note(words)), button)
+/** Something with one button that says what it does. Whoever only hears the buttons also hears for what. */
+function offer(image, name, words, button) {
+  button.ariaLabel = `${button.textContent}: ${name}`
+  return make('li', { className: 'glass-row' }, image, make('div', { className: 'glass-text' }, title(name), note(words)), button)
+}
 
 const group = rows => (rows.length ? make('ul', { className: 'glass-list' }, ...rows) : null)
 
-const closing = press => () => {
+const closing = press => event => {
   closePopup()
-  press()
+  press(event)
 }
 
 function pinButton(addon) {
@@ -92,13 +102,37 @@ export function suggestionRow(suggestion) {
   return offer(iconTile(suggestion.icon), name, words, button)
 }
 
+/** Those that the browser has stopped, or that the store has something against, and why. */
+const stopped = addons => addons.filter(({ isActive }) => !isActive).map(addon => ({ addon, words: problemOf(addon) ?? doubtAbout(addon) })).filter(({ words }) => words)
+
 /** Extensions that wait for an answer: a new version needs more than before, or another program brought one. */
 const waiting = () => [
   ...[...lazy.ExtensionsUI.updates].map(update => ({ addon: update.addon, words: text.addon.needsMore, press: () => lazy.ExtensionsUI.showUpdate(gBrowser, update) })),
   ...[...lazy.ExtensionsUI.sideloaded].map(addon => ({ addon, words: text.addon.wasBrought, press: () => lazy.ExtensionsUI.showSideloaded(gBrowser, addon) })),
 ]
 
-function contents(addons, openSettings) {
+/** The extension that the page of the Chrome Web Store in front is about. The button on that page does the same, as long as
+ * it can be found there. */
+async function offeredHere() {
+  const { selectedBrowser: browser, selectedTab } = gBrowser
+  const extension = lazy.nameIn(browser.currentURI.spec)
+  const place = extension && (await lazy.whereIs(extension))
+  if (!extension || place === 'here' || place === 'covered') return null
+  // What the page says about itself ends with the name of the store.
+  const name = selectedTab.label.replace(/ [-–] [^-–]*$/, '')
+  const isComing = place === 'coming'
+  const button = wordButton(isComing ? text.addon.coming : text.addon.add, closing(({ detail }) => pressStore(extension, browser, !detail)), { className: 'glass-button primary', disabled: isComing })
+  return offer(iconTile('puzzle'), name, text.webstore.listed, button)
+}
+
+/** Where there are more of them, as lines that look like the others. */
+const placeRow = ([id, address]) => {
+  const [name, words] = text.webstore.places[id]
+  const open = closing(() => openTrustedLinkIn(address, 'tab'))
+  return make('li', { className: 'glass-row' }, make('button', { type: 'button', className: 'glass-page addon', on: { click: open } }, iconTile('search'), title(name), note(words), icon('external-link')))
+}
+
+function contents(addons, offered, openSettings) {
   const active = addons.filter(({ isActive }) => isActive)
   const here = active.filter(worksHere)
   const notHere = active.filter(addon => !worksHere(addon))
@@ -107,25 +141,42 @@ function contents(addons, openSettings) {
   const suggestions = active.length < 3 ? SUGGESTIONS.filter(({ id }) => !known.has(id)).slice(0, active.length ? 2 : 4) : []
   return [
     make('header', { className: 'popup-head' }, iconTile('puzzle'), make('h2', {}, text.addons), pictureButton('settings', text.addon.all, closing(() => openSettings('addons')))),
-    group(waiting().map(({ addon, words, press }) => offer(picture(addon), addon.name, words, wordButton(text.addon.look, closing(press), { className: 'glass-button primary' })))),
+    group([offered].filter(Boolean)),
+    group([
+      ...stopped(addons).map(({ addon, words }) => offer(picture(addon), addon.name, words, wordButton(text.addon.look, closing(() => openSettings('addons', addon.id))))),
+      ...waiting().map(({ addon, words, press }) => offer(picture(addon), addon.name, words, wordButton(text.addon.look, closing(press), { className: 'glass-button primary' }))),
+    ]),
     group(here.map(addonRow)),
     group(notHere.map(addon => offer(picture(addon), addon.name, text.addon.notPrivately, wordButton(text.addon.allow, () => allowPrivately(addon, true))))),
     suggestions.length ? make('h3', {}, active.length ? text.addon.alsoGood : text.addon.begin) : null,
     group(suggestions.map(suggestionRow)),
-    make('button', { type: 'button', className: 'menu-line', on: { click: closing(() => openTrustedLinkIn(STORE, 'tab')) } }, iconTile('search'), make('span', {}, text.addon.find)),
+    make('h3', {}, text.addon.find),
+    group(Object.entries(PLACES).map(placeRow)),
   ].filter(Boolean)
 }
 
 export function buildAddonsButton({ openSettings }) {
   const { button } = gUnifiedExtensions
+  // The engine has another name for it, and writes that again whenever the dot comes or goes.
+  const nameIt = () => {
+    button.removeAttribute('data-l10n-id')
+    button.label = button.tooltipText = text.addons
+  }
+  const { updateAttention } = gUnifiedExtensions
+  gUnifiedExtensions.updateAttention = function () {
+    updateAttention.call(this)
+    nameIt()
+  }
+  nameIt()
+
   const toggle = async () => {
-    const addons = await allAddons()
+    const [addons, offered] = await Promise.all([allAddons(), offeredHere()])
     togglePopup(button, {
       id: 'addons',
       label: text.addons,
       fill(signal) {
         const all = make('div', { className: 'popup-parts' })
-        const show = now => all.replaceChildren(...contents(now, openSettings))
+        const show = now => all.replaceChildren(...contents(now, offered, openSettings))
         show(addons)
         followAddons(show, signal)
         return [all]
@@ -175,6 +226,17 @@ export function buildAddonsButton({ openSettings }) {
     // It is said only once, so it waits for an answer.
     say(`${name}: ${text.addon.changed[what]}`, { picture: 'puzzle', button: [text.addon.turnOff, turnOff], stays: true })
   })
+
+  // One did not come in. The engine has a panel of its own for this.
+  const { observe } = gXPInstallObserver
+  gXPInstallObserver.observe = async function (subject, topic) {
+    if (topic !== 'addon-install-failed') return observe.call(this, subject, topic)
+    const { browser, installs } = subject.wrappedJSObject
+    if (!gBrowser.browsers.includes(browser)) return undefined
+    this._removeProgressNotification(browser)
+    if (!lazy.isAwaited(installs[0])) sayWhyNot(lazy.reasonOf(installs[0]))
+    return undefined
+  }
 
   delayedStartupPromise.then(() => {
     ChromeUtils.importESModule('resource://custom/extension-notices.sys.mjs')

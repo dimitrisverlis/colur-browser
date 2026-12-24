@@ -602,6 +602,14 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     overflow-wrap: anywhere;
+
+    @media (width < 600px) {
+      -webkit-line-clamp: 6;
+    }
+  }
+
+  > .glass-button {
+    flex: none;
   }
 
   &[hidden] {

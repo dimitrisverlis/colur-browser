@@ -3,6 +3,7 @@
  * are cards under the bar of the page. The engine puts them up and takes them away as before; it only meets
  * an element of ours where it expects its own. */
 
+import { removeAddon } from './addons.mjs'
 import { iconTile, make, pictureButton, siteOf, wordButton } from './make.mjs'
 import { leavePage } from './leave-page.mjs'
 import { openSettings } from './settings.mjs'
@@ -68,6 +69,23 @@ const NOTES = {
   'decoder-doctor-notification': () => ({ picture: 'video', words: words.cannotPlay, buttons: elsewhere() }),
   'offer-translation': () => ({ picture: 'languages' }),
   'locked-video': ({ engine }) => ({ picture: 'lock', words: engine.label, buttons: elsewhere() }),
+  'webstore-twin': ({ engine: { label, buttons } }) => ({
+    picture: 'puzzle',
+    words: text.webstore.twin(label),
+    buttons: [
+      [text.webstore.takeTwin, () => buttons[0].callback()],
+      [text.webstore.takeThis, () => buttons[1].callback()],
+    ],
+  }),
+  'webstore-stopped': ({ engine: { label: addon } }) => {
+    const isHarmful = addon.blocklistState === Ci.nsIBlocklistService.STATE_BLOCKED
+    const { again, doubtful, harmful } = text.webstore.stopped
+    return {
+      picture: 'shield-alert',
+      words: (isHarmful ? harmful : doubtful)(addon.name),
+      buttons: [[text.addon.remove, () => removeAddon(addon)], ...(isHarmful ? [] : [[again, () => addon.enable()]])],
+    }
+  },
   'storage-pressure-notification': () => ({ picture: 'hard-drive', words: words.full, buttons: [] }),
   'places-locked': () => ({ picture: 'triangle-alert', words: words.lists, buttons: [] }),
   'search-engine-removal': ({ engine }) => searchChanged(engine),
@@ -126,6 +144,7 @@ class Note extends HTMLElement {
 
   /** What the engine wants to say, in its own words. */
   engine = { label: '', buttons: [] }
+  #shown
   #turn = 0
   #pause = 0
   #ready = 0
@@ -138,6 +157,7 @@ class Note extends HTMLElement {
     this.words = make('span', { className: 'note-words' })
     this.buttonContainer = make('span', { className: 'note-buttons' })
     this.append(this.words, this.buttonContainer, pictureButton('x', text.close, () => this.dismiss()))
+    this.addEventListener('keydown', ({ key }) => key === 'Escape' && this.dismiss())
     window.addEventListener('focus', this)
   }
 
@@ -165,8 +185,18 @@ class Note extends HTMLElement {
     this.show()
   }
 
+  /** For somebody who has called it with the keyboard. */
+  async takeKeyboard() {
+    await this.#shown
+    this.buttonContainer.firstChild.focus({ focusVisible: true })
+  }
+
   /** What it says can change while it is there, and some of it has to be looked up first. */
-  async show() {
+  show() {
+    this.#shown = this.#fill()
+  }
+
+  async #fill() {
     const name = this.getAttribute('value')
     if (!name || !this.words) return
     const turn = ++this.#turn
@@ -204,6 +234,8 @@ class Note extends HTMLElement {
   }
 
   close() {
+    // Whoever has used the keyboard here goes on in the page.
+    if (this.contains(document.activeElement)) gBrowser.selectedBrowser.focus()
     this.closest('.notificationbox-stack')?._notificationBox.removeNotification(this)
   }
 

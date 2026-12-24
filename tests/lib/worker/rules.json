@@ -1,0 +1,8 @@
+[
+  { "id": 1, "action": { "type": "block" }, "condition": { "urlFilter": "/listed/1", "resourceTypes": ["image", "webtransport"] } },
+  { "id": 2, "action": { "type": "block" }, "condition": { "urlFilter": "/listed/2", "domains": ["127.0.0.1"], "resourceTypes": ["image"] } },
+  { "id": 3, "action": { "type": "block" }, "condition": { "urlFilter": "/listed/3", "excludedDomains": ["127.0.0.1"], "resourceTypes": ["image"] } },
+  { "id": 4, "action": { "type": "block" }, "condition": { "urlFilter": "/listed/4", "excludedResourceTypes": ["webbundle"], "requestDomains": ["127.0.0.1", "::1"] } },
+  { "id": 5, "action": { "type": "block" }, "condition": { "urlFilter": "/listed/5", "responseHeaders": [{ "header": "x-wanted" }] } },
+  { "id": 6, "action": { "type": "block" }, "condition": { "urlFilter": "/listed/6", "resourceTypes": ["webbundle"] } }
+]

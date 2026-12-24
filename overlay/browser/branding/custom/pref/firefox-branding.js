@@ -187,3 +187,6 @@ pref("browser.ml.linkPreview.enabled", false);
 pref("pdfjs.enableNewAltTextWhenAddingImage", false);
 // No descriptions of pictures by a model from Mozilla. It knows only English, so people would find it only there.
 pref("pdfjs.enableAltText", false);
+
+// No extension may touch the pages of the Chrome Web Store, or it could bring in others by itself. The rest of the list is Mozilla's.
+pref("extensions.webextensions.restrictedDomains", "accounts-static.cdn.mozilla.net,accounts.firefox.com,addons.cdn.mozilla.net,addons.mozilla.org,api.accounts.firefox.com,chromewebstore.google.com,content.cdn.mozilla.net,discovery.addons.mozilla.org,oauth.accounts.firefox.com,profile.accounts.firefox.com,support.mozilla.org,sync.services.mozilla.com");

@@ -43,9 +43,10 @@ export async function launch({
   env = {},
   args = [],
   prepare = () => {},
+  // That of an earlier start goes on where it was.
+  profile = mkdtempSync(path.join(os.tmpdir(), 'browser-test-')),
 } = {}) {
   if (!existsSync(program)) throw new Error(`Not built yet: ${program}`)
-  const profile = mkdtempSync(path.join(os.tmpdir(), 'browser-test-'))
   const port = await freePort()
   writeFileSync(
     path.join(profile, 'user.js'),

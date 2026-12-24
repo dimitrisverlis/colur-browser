@@ -13,19 +13,28 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ExtensionParent: 'resource://gre/modules/ExtensionParent.sys.mjs',
   ExtensionPermissions: 'resource://gre/modules/ExtensionPermissions.sys.mjs',
   ExtensionsUI: 'resource:///modules/ExtensionsUI.sys.mjs',
+  lacksOf: 'resource://custom/webstore.sys.mjs',
+  learnLacks: 'resource://custom/webstore.sys.mjs',
   OriginControls: 'resource://gre/modules/ExtensionPermissions.sys.mjs',
+  pageOf: 'resource://custom/webstore.sys.mjs',
 })
 
-export const STORE = 'https://addons.mozilla.org/firefox/'
+const STORE = 'https://addons.mozilla.org/firefox/'
+/** Where people find more of them. Those at Mozilla are made for this engine, so they come first. */
+export const PLACES = { mozilla: STORE, chrome: 'https://chromewebstore.google.com/category/extensions' }
 const PUZZLE = import.meta.resolve('./icons/puzzle.svg')
 const CHANGES = ['onEnabled', 'onDisabled', 'onInstalled', 'onUninstalling', 'onUninstalled', 'onOperationCancelled']
 
+/** It was removed, but can still come back as it was. */
+export const isLeaving = ({ pendingOperations }) => Boolean(pendingOperations & lazy.AddonManager.PENDING_UNINSTALL)
+
 /** What the person has added, by name. Parts of the browser that are built like extensions are not among it. */
 export async function allAddons() {
-  const leaving = lazy.AddonManager.PENDING_UNINSTALL
-  return (await lazy.AddonManager.getAddonsByTypes(['extension']))
-    .filter(({ hidden, isSystem, isBuiltin, pendingOperations }) => !hidden && !isSystem && !isBuiltin && !(pendingOperations & leaving))
+  const all = (await lazy.AddonManager.getAddonsByTypes(['extension']))
+    .filter(addon => !addon.hidden && !addon.isSystem && !addon.isBuiltin && !isLeaving(addon))
     .sort((a, b) => a.name.localeCompare(b.name))
+  await Promise.all(all.map(lazy.learnLacks))
+  return all
 }
 
 /** Calls `show` with all of them whenever one comes, goes or changes, for as long as the signal allows. */
@@ -60,12 +69,22 @@ export async function allowPrivately(addon, yes) {
 
 /* ---- On the page in front */
 
-/** What it does there, as the name of a sentence in texts.mjs. */
-export function stateOf(addon) {
+/** Whether it reaches the page. */
+function reachOf(addon) {
   const { quarantined, noAccess, hasAccess, temporaryAccess } = lazy.OriginControls.getState(policyOf(addon), gBrowser.selectedTab)
   if (quarantined) return 'stopped'
   if (noAccess) return 'away'
   return hasAccess || temporaryAccess ? 'works' : 'waits'
+}
+
+/** What it does there, as the name of a sentence in texts.mjs. Somebody could rely on what one from the Chrome Web Store
+ * cannot do here. So that is said instead of any word that it works. */
+export function stateOf(addon) {
+  const reach = reachOf(addon)
+  const lacks = lazy.lacksOf(addon.id)
+  if (!lacks.length || reach === 'stopped') return reach
+  if (lacks.includes('proxy')) return 'proxy'
+  return reach === 'away' ? reach : 'less'
 }
 
 /** What a press on it does now, if anything, and what it writes on its button, often a number. */
@@ -81,7 +100,7 @@ export function workOf(addon) {
   if (onPage?.action.isShownForTab(tab)) return { press: () => onPage.triggerAction(window) }
   const panel = buttonOf(policy, 'sidebar')
   if (panel) return { press: () => panel.triggerAction(window) }
-  if (stateOf(addon) !== 'waits') return {}
+  if (reachOf(addon) !== 'waits') return {}
   return {
     press() {
       policy.extension.tabManager.addActiveTabPermission(tab)
@@ -109,6 +128,16 @@ export function setPinned(addon, yes) {
 
 /* ---- */
 
+/** Why it cannot be switched on, if it cannot. */
+export function problemOf(addon) {
+  if (addon.blocklistState === Ci.nsIBlocklistService.STATE_BLOCKED) return text.addon.blocked
+  if (!addon.isCorrectlySigned) return lazy.pageOf(addon) ? text.webstore.changed : text.addon.notChecked
+  return addon.isCompatible ? null : text.addon.unfit
+}
+
+/** What the store has against it. The person may still turn it on. */
+export const doubtAbout = addon => (addon.blocklistState === Ci.nsIBlocklistService.STATE_SOFTBLOCKED && lazy.pageOf(addon) ? text.webstore.doubtful : null)
+
 /** Its own settings, in a window over the page. */
 export function openOptions({ optionsURL }) {
   const open = gBrowser.tabs.find(({ linkedBrowser }) => linkedBrowser.currentURI.spec === optionsURL)
@@ -119,7 +148,13 @@ export function openOptions({ optionsURL }) {
 /** Takes it away. What it has stored goes together with the message. Until then it can come back as it was. */
 export async function removeAddon(addon) {
   await addon.uninstall(true)
-  say(`${text.addon.removed}: ${addon.name}`, { picture: 'trash-2', undo: () => addon.cancelUninstall(), gone: () => addon.uninstall() })
+  say(`${text.addon.removed}: ${addon.name}`, { picture: 'trash-2', undo: () => isLeaving(addon) && addon.cancelUninstall(), gone: () => isLeaving(addon) && addon.uninstall() })
+}
+
+/** Whoever adds it again meanwhile gets it back as it was. */
+export function bringBack(addon) {
+  addon.cancelUninstall()
+  say(`${text.addon.added}: ${addon.name}`, { picture: 'puzzle' })
 }
 
 /** On which pages it may work, for those that leave this to the person. */

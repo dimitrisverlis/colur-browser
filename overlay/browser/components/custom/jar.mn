@@ -35,4 +35,6 @@ browser.jar:
 # The calendar with the clock, and the colours, at the fields of a page.
 % override chrome://global/content/datetimepicker.xhtml chrome://custom/content/calendar.html
 % override chrome://global/content/colorpicker.html chrome://custom/content/colours.html
+# What the functions of Chrome need from the browser itself (webstore-parent.js).
+% category webextension-modules custom chrome://custom/content/webstore-parent.json
     content/custom/ (content/**)

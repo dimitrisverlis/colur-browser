@@ -1,0 +1,21 @@
+diff --git a/toolkit/components/utils/SimpleServices.sys.mjs b/toolkit/components/utils/SimpleServices.sys.mjs
+index b70ba8a1f8..fd03097e01 100644
+--- a/toolkit/components/utils/SimpleServices.sys.mjs
++++ b/toolkit/components/utils/SimpleServices.sys.mjs
+@@ -16,6 +16,7 @@ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
++  WebstoreAddresses: "resource://custom/webstore-addresses.sys.mjs",
+ });
+ 
+ XPCOMUtils.defineLazyServiceGetter(
+@@ -79,7 +80,7 @@ AddonLocalizationConverter.prototype = {
+   },
+ 
+   convertToStream(aAddon, aString) {
+-    aString = aAddon.localize(aString);
++    aString = lazy.WebstoreAddresses.inStyle(aAddon, aAddon.localize(aString));
+     let bytes = new TextEncoder().encode(aString).buffer;
+     return new ArrayBufferInputStream(bytes, 0, bytes.byteLength);
+   },

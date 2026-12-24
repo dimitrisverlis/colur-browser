@@ -26,7 +26,7 @@ test('extensions', { timeout: 90_000 }, async t => {
   await t.test('without any, there is something good to begin with', async () => {
     const seen = await run(`await openPopup(); const names = all('#addons .glass-title').map(one => one.textContent), head = $('#addons h3').textContent; await key('VK_ESCAPE'); await wait(200); return { names, head, closed: !popup() }`)
     assert.deepEqual(seen, {
-      names: ['No adverts', 'Videos without sponsors', 'Radio from all over the world', 'Your passwords on your phone too'],
+      names: ['No adverts', 'Videos without sponsors', 'Radio from all over the world', 'Your passwords on your phone too', 'Mozilla', 'Chrome Web Store'],
       head: 'Free, and checked by Mozilla',
       closed: true,
     })
@@ -87,7 +87,7 @@ test('extensions', { timeout: 90_000 }, async t => {
       switches[0].click(); await wait(500)
       const after = (await browser_permissions()).join()
       $('.glass-close').click()
-      return { access: /Access your data for all websites/.test(text), version: text.includes('1.2'), switches: switches.length, before, after }
+      return { access: text.includes('See and change everything on every page'), version: text.includes('1.2'), switches: switches.length, before, after }
       async function browser_permissions() { const { ExtensionPermissions } = ChromeUtils.importESModule('resource://gre/modules/ExtensionPermissions.sys.mjs'); return (await ExtensionPermissions.get('helper@custom.invalid')).permissions.filter(name => name === 'bookmarks') }`)
     assert.deepEqual(seen, { access: true, version: true, switches: 2, before: '', after: 'bookmarks' })
   })
@@ -115,6 +115,17 @@ test('extensions', { timeout: 90_000 }, async t => {
       await openPopup(); await press(row('Sider').querySelector('.addon')); await wait(500)
       return { open, title, second, closed: !SidebarController.isOpen }`)
     assert.deepEqual(seen, { open: true, title: 'Sider', second: 'none', closed: true })
+  })
+
+  await t.test('the sites that one always has stand there by name, once each, and nothing says it twice', async () => {
+    const seen = await run(`
+      await BrowserAddonUI.openAddonsMgr('addons://shortcuts/' + encodeURIComponent('sider@custom.invalid'))
+      const more = await until(() => $('[data-addon="sider@custom.invalid"] footer')?.parentElement), sites = more.querySelector('details')
+      const read = selector => [...sites.querySelectorAll(selector)].map(one => one.textContent)
+      const seen = { can: more.querySelector('h5').textContent, sentences: more.querySelectorAll('ul').length, title: read('strong'), names: read('div.set-row'), switches: read('[role="switch"]') }
+      $('#settings .glass-close').click()
+      return seen`)
+    assert.deepEqual(seen, { can: 'What it can do', sentences: 0, title: ['See and change everything on these sites'], names: ['one.example', 'two.example'], switches: [] })
   })
 
   await t.test('its keys can be changed, but not to keys that do something already', async () => {

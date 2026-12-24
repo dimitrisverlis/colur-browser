@@ -19,13 +19,15 @@ function finish() {
 
 function hide() {
   clearTimeout(timer)
+  // Whoever has used the keyboard here goes on in the page.
+  if (box.contains(document.activeElement)) gBrowser.selectedBrowser.focus()
   box.hidden = true
   finish()
 }
 
 /** `undo` takes the step back, and `gone` is called once that is no longer possible. `button` is for a message
- * that offers something else: [label, press]. A message that `stays` waits for the next one, for work that takes
- * its time. Gives back what ends this very message. */
+ * that offers something else: [label, press]. A message that `stays` waits for the next one or until somebody closes it, for
+ * work that takes its time and for what went wrong. Gives back what ends this very message. */
 export function say(words, { undo, gone, button, picture = 'circle-check', stays = false } = {}) {
   if (!box) {
     box = make('div', { id: 'toast', className: 'own', role: 'status', hidden: true })
@@ -37,6 +39,7 @@ export function say(words, { undo, gone, button, picture = 'circle-check', stays
         if (!isBusy) timer = setTimeout(hide, SHOWN / 2)
       })
     }
+    box.addEventListener('keydown', ({ key }) => key === 'Escape' && hide())
     document.getElementById('tabbrowser-tabbox').append(box)
     window.addEventListener('unload', finish)
   }

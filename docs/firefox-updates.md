@@ -15,6 +15,8 @@ Mozilla publishes a new Firefox about every two weeks, nearly always with securi
 
 `docs/STATUS.md` lists the pages and parts of Firefox that we replaced. After a new version, see whether their originals changed.
 
+Extensions from the Chrome Web Store lean on inner parts of the engine and on a number that has to be raised now and then: see the end of `docs/webstore.md`.
+
 ## Once a year
 
 The long-support line ends about a year after it began, and the next one takes over (after 153 comes 166 or later). Then much more changes at once: name the first release of the new line in `update-engine.mjs <tag> --look`, and plan several days for it.

@@ -1,0 +1,11 @@
+[
+  {
+    "namespace": "manifest",
+    "types": [
+      {
+        "$extend": "OptionalPermission",
+        "choices": [{ "type": "string", "enum": ["favicon"] }]
+      }
+    ]
+  }
+]

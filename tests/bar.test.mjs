@@ -46,15 +46,18 @@ test('whose page this is', { timeout: 90_000 }, async t => {
     assert.deepEqual(seen, { words: 'example.com', whole: true, inside: true })
   })
 
-  await t.test('in a narrow window nothing lies on anything else', async () => {
+  await t.test('in a narrow window nothing lies on anything else, and the extensions are always there', async () => {
     const seen = await run(`
       const wrong = []
-      for (const width of [480, 640]) {
+      for (const [width, easy] of [[480, false], [640, false], [480, true], [640, true], [1050, true]]) {
+        Services.prefs.setBoolPref('custom.easy', easy)
         window.resizeTo(width, 860); await wait(500)
+        if (!$('#unified-extensions-button').checkVisibility()) wrong.push(width + ': no extensions')
         const parts = [...$('#page-bar').children, ...$('#nav-bar-customization-target').children].filter(one => one.id !== 'urlbar-container' && one.checkVisibility() && box(one).width).sort((a, b) => box(a).left - box(b).left)
         parts.forEach((one, at) => { const next = parts[at + 1]; if (next && box(one).right > box(next).left + 0.5) wrong.push(width + ': ' + one.id + ' over ' + next.id) })
         for (const one of $('#page-name').children) if (box(one).width && box(one).right > box($('#page-name')).right + 0.5) wrong.push(width + ': ' + one.className + ' reaches out of the name')
       }
+      Services.prefs.clearUserPref('custom.easy')
       window.resizeTo(1320, 860); await wait(300)
       return wrong`)
     assert.deepEqual(seen, [])
