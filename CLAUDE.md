@@ -48,6 +48,7 @@ PROGRAM=<path>/colur.exe BUILD=release node --test tests/<name>.test.mjs    # th
 The last two lines are for Git Bash. In PowerShell: `$env:BUILD="quick"; node --test tests/<name>.test.mjs`.
 
 - The files of both builds are links into `engine/`. A changed style or script works after `apply`; a **new** file needs a build. With Windows' developer mode off they are copies, and every change needs a build.
+- The last step of a full release build needs about 18 GB of memory for itself. With many test browsers open it ends with "out of memory".
 - Never run `apply` while something builds or packs. A program from `obj-release/dist/bin` that is still open makes linking fail.
 - `patches/` with `{{words}}` in them are changed by hand; `patch.mjs` refuses them. Name all files of a patch again when you save it.
 - Test windows open on a Windows desktop that nobody sees (`tests/lib/hidden.ps1`), never on the owner's screen. The clipboard is shared with it, so a test that copies something runs with `visible: false`.
