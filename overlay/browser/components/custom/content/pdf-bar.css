@@ -111,13 +111,9 @@
   }
 }
 
-/* There is more in the file than its pages. */
+/* A dot without a word, for a file that has chapters too. */
 .pdfSidebarNotification::after {
-  inset: auto 50% 3px auto;
-  translate: 50% 0;
-  width: 5px;
-  height: 5px;
-  background: var(--look-accent);
+  content: none;
 }
 
 /* What people open a PDF for: these say so in words. */
@@ -337,6 +333,7 @@
 #toolbarViewer[data-without~="name"] #pdf-name,
 #toolbarViewer[data-without~="arrows"] :is(#previous, #next),
 #toolbarViewer[data-without~="page-word"] #pdf-page > label,
+#toolbarViewer[data-without~="percent"] #scaleSelectContainer,
 #toolbarViewer[data-without~="size"] #pdf-size,
 #toolbarViewer[data-without~="find"] #pdf-find,
 #toolbarViewer[data-without~="count"] #numPages,
@@ -355,15 +352,30 @@
   }
 }
 
-#toolbarViewer[data-without~="size"] {
+/* Then a line keeps the two apart. */
+#toolbarViewer[data-without~="percent"] #zoomInButton {
+  border-inline-start: 1px solid var(--look-rule);
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+#toolbarViewer[data-without~="arrows"] {
   gap: 8px;
+
+  > #toolbarViewerMiddle {
+    gap: 8px;
+  }
 }
 
 /* Before there is a page to show, and when there will never be one. */
 #toolbarViewer:is([waiting], [broken]) #toolbarViewerMiddle,
-#toolbarViewer[broken] :is(#viewsManagerToggleButton, #toolbarViewerRight > *),
+#toolbarViewer[broken] #toolbarViewerRight > *,
 .toolbar:has([broken]) #loadingBar {
   visibility: hidden;
+}
+
+#toolbarViewer[broken] #viewsManagerToggleButton {
+  display: none;
 }
 
 #toolbarViewer[waiting] :is(#viewsManagerToggleButton, #pdf-find, #printButton, #secondaryToolbarToggleButton) {
@@ -374,7 +386,7 @@
 /* ---- A thin line that grows while the file comes in */
 #loadingBar {
   position: absolute;
-  inset: auto 0 -1px !important;
+  inset: auto 0 -1px;
   height: 2px;
   border: 0;
   background: none;
@@ -500,7 +512,7 @@
 
 .pdf-pairs {
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: repeat(auto-fit, minmax(10em, 1fr));
   gap: 2px;
 
   > .toolbarButton.labeled {
@@ -595,18 +607,13 @@
 #pdf-size-line {
   display: flex;
   align-items: center;
+  gap: 4px;
+  height: var(--control);
   padding-inline-start: 4px;
 
-  > span {
+  > span:first-child {
     flex: 1;
     font-weight: 500;
-  }
-
-  > output {
-    min-width: 4em;
-    text-align: center;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
   }
 
   > .toolbarButton {
@@ -615,12 +622,13 @@
   }
 }
 
-#secondaryToolbar:not([data-without~="size"]) section:first-child,
+/* The sizes go before the search does. */
+#secondaryToolbar:not([data-without~="percent"]) section:first-child,
 #secondaryToolbar:not([data-without~="find"]) #pdf-find-line {
   display: none;
 }
 
-#secondaryToolbar:not([data-without~="size"]) section:nth-child(2) {
+#secondaryToolbar:not([data-without~="percent"]) section:nth-child(2) {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
@@ -705,9 +713,6 @@
 }
 #viewBookmark {
   --picture: url("icons/link.svg");
-}
-#imageAltTextSettings {
-  --picture: url("icons/image.svg");
 }
 #documentProperties {
   --picture: url("icons/info.svg");

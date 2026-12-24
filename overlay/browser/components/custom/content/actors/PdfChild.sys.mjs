@@ -1,5 +1,5 @@
 /* What the reader for PDF files cannot do on its own: open the card that finds a word, which belongs to the window and is the
- * same on every page, and hear that a file was really saved. */
+ * same on every page, and hear whether a file was really saved. */
 
 export class CustomPdfChild extends JSWindowActorChild {
   handleEvent({ type }) {
@@ -7,7 +7,8 @@ export class CustomPdfChild extends JSWindowActorChild {
     if (this.document.nodePrincipal.originNoSuffix === 'resource://pdf.js') this.sendAsyncMessage(type)
   }
 
-  receiveMessage({ name }) {
-    this.document.dispatchEvent(new this.contentWindow.CustomEvent(name))
+  receiveMessage({ name, data: detail }) {
+    const { document, contentWindow } = this
+    document.dispatchEvent(new contentWindow.CustomEvent(name, Cu.cloneInto({ detail }, contentWindow)))
   }
 }

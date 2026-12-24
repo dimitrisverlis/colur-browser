@@ -189,6 +189,7 @@ export const TEXTS = {
     messages: {
       says: 'λέει',
       asks: 'ρωτάει',
+      file: 'Το αρχείο',
       signIn: 'Σύνδεση στο',
       enter: 'Σύνδεση',
       unsafe: 'Η σύνδεση δεν είναι ασφαλής. Ό,τι γράψετε εδώ μπορεί να το δουν και άλλοι.',
@@ -753,6 +754,7 @@ export const TEXTS = {
     messages: {
       says: 'says',
       asks: 'asks',
+      file: 'The file',
       signIn: 'Sign in to',
       enter: 'Sign in',
       unsafe: 'The connection is not safe. Others may see what you type here.',

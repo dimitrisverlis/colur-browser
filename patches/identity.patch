@@ -63,3 +63,16 @@ index cb6b3c899b..79ec195516 100644
  
  static bool IsWindowsLogonConnected() {
    WCHAR userName[UNLEN + 1];
+diff --git a/toolkit/crashreporter/crash_helper_server/src/logging/env.rs b/toolkit/crashreporter/crash_helper_server/src/logging/env.rs
+index 05cdddea6d..11ae3d7a3b 100644
+--- a/toolkit/crashreporter/crash_helper_server/src/logging/env.rs
++++ b/toolkit/crashreporter/crash_helper_server/src/logging/env.rs
+@@ -45,7 +45,7 @@ fn guess_user_app_data_dir() -> Option<PathBuf> {
+         } else if #[cfg(target_os = "macos")] {
+             Some(home_dir.join("Library").join("Application Support").join(config::MOZ_APP_BASENAME))
+         } else if #[cfg(target_os = "windows")] {
+-            Some(home_dir.join("AppData").join("Roaming").join(config::MOZ_APP_VENDOR).join(config::MOZ_APP_BASENAME))
++            Some(home_dir.join("AppData").join("Roaming").join("{{dataFolder}}"))
+         } else {
+             None
+         }

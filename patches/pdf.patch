@@ -1,8 +1,16 @@
 diff --git a/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs b/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
-index 4d76863c12..4cc60449e4 100644
+index 4d76863c12..b86ea27869 100644
 --- a/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
 +++ b/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
-@@ -775,8 +775,15 @@ class RangedChromeActions extends ChromeActions {
+@@ -12,6 +12,7 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
++// Changed for this browser, see patches/pdf.patch.
+ 
+ const PDFJS_EVENT_ID = "pdf.js.message";
+ const PDF_VIEWER_ORIGIN = "resource://pdf.js";
+@@ -775,8 +776,15 @@ class RangedChromeActions extends ChromeActions {
            chunk ? [chunk.buffer] : undefined
          );
        };
@@ -21,10 +29,18 @@ index 4d76863c12..4cc60449e4 100644
              {
                pdfjsLoadAction: "progressiveDone",
 diff --git a/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs b/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs
-index a4cb73ec13..8f65a9d5af 100644
+index a4cb73ec13..bd7fceb85c 100644
 --- a/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs
 +++ b/toolkit/components/pdfjs/content/PdfjsParent.sys.mjs
-@@ -570,13 +570,14 @@ export class PdfjsParent extends JSWindowActorParent {
+@@ -12,6 +12,7 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
++// Changed for this browser, see patches/pdf.patch.
+ 
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ import { PdfJsTelemetry } from "resource://pdf.js/PdfJsTelemetry.sys.mjs";
+@@ -570,13 +571,14 @@ export class PdfjsParent extends JSWindowActorParent {
  
    _saveURL(aMsg) {
      const { blobUrl, originalUrl, filename } = aMsg.data;
@@ -40,20 +56,40 @@ index a4cb73ec13..8f65a9d5af 100644
        null /* aReferrerInfo */,
        null /* aCookieJarSettings*/,
        null /* aSourceDocument */,
-@@ -588,7 +589,7 @@ export class PdfjsParent extends JSWindowActorParent {
+@@ -588,7 +590,11 @@ export class PdfjsParent extends JSWindowActorParent {
          if (blobUrl.startsWith("blob:")) {
            URL.revokeObjectURL(blobUrl);
          }
 -        Services.obs.notifyObservers(null, "pdfjs:saveComplete");
-+        Services.obs.notifyObservers(browsingContext, "pdfjs:saveComplete");
++        Services.obs.notifyObservers(
++          browsingContext,
++          "pdfjs:saveComplete",
++          blobUrl
++        );
        }
      );
    }
 diff --git a/toolkit/components/pdfjs/content/web/viewer.html b/toolkit/components/pdfjs/content/web/viewer.html
-index 73b84f344e..6dfcc9806a 100644
+index 73b84f344e..e545a19996 100644
 --- a/toolkit/components/pdfjs/content/web/viewer.html
 +++ b/toolkit/components/pdfjs/content/web/viewer.html
-@@ -35,9 +35,11 @@ See https://github.com/adobe-type-tools/cmap-resources
+@@ -20,13 +20,14 @@ Adobe CMap resources are covered by their own copyright but the same license:
+ 
+ See https://github.com/adobe-type-tools/cmap-resources
+ -->
++<!-- Changed for this browser, see patches/pdf.patch. -->
+ <html dir="ltr" mozdisallowselectionprint>
+   <head>
+     <meta charset="utf-8" />
+     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+     <title>PDF.js viewer</title>
+ 
+-  <link rel="icon" type="image/svg+xml" href="chrome://global/skin/icons/pdf.svg" />
++  <link rel="icon" type="image/svg+xml" href="chrome://branding/content/document_pdf.svg" />
+   <meta
+       http-equiv="Content-Security-Policy"
+       content="default-src 'none'; script-src resource: 'wasm-unsafe-eval'; worker-src resource:; style-src resource:; img-src resource: blob: data:; font-src resource:; connect-src resource:; base-uri 'none'; form-action 'none';"
+@@ -35,9 +36,13 @@ See https://github.com/adobe-type-tools/cmap-resources
  <!-- This snippet is used in the Firefox extension (included from viewer.html) -->
  <script src="resource://pdf.js/build/pdf.mjs" type="module"></script>
  
@@ -62,6 +98,8 @@ index 73b84f344e..6dfcc9806a 100644
    <link rel="localization" href="toolkit/pdfviewer/viewer.ftl"/>
  
 +  <script src="resource://custom/pdf-words.js" defer></script>
++  <script src="resource://custom/pdf-reader.js" defer></script>
++  <script src="resource://custom/pdf-mend.js" defer></script>
 +  <script src="resource://custom/pdf-page.js" defer></script>
    <script src="resource://pdf.js/web/viewer.mjs" type="module"></script>
    </head>

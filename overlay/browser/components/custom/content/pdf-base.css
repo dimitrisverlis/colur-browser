@@ -7,7 +7,7 @@
   --picture-size: 18px;
   /* The small coloured ground of a picture in a list. */
   --tile: 28px;
-  /* Pictures are masks. Systems with strong contrast paint a mask only in one of their own colours. */
+  /* Pictures are masks. */
   --picture-ink: currentColor;
 
   font: 400 14px/1.4 var(--look-font);
@@ -23,14 +23,41 @@
     font-size: 16px;
   }
 
+  /* Systems with strong contrast paint a mask only in one of their own colours. */
   @media (forced-colors: active) {
     --picture-ink: ButtonText;
+    --look-accent: Highlight;
+    --look-ink: ButtonText;
+    --look-ink-soft: ButtonText;
+    --tone-blue: ButtonText;
+    --tone-violet: ButtonText;
+    --tone-amber: ButtonText;
+    --tone-green: ButtonText;
+    --tone-red: ButtonText;
+    --tone-plain: ButtonText;
   }
 
   /* For whoever wants no glass (`solid` in tokens.css, which only the window can set). */
   @media -moz-pref("custom.glass", false) or (prefers-reduced-transparency) or (prefers-contrast) {
     --look-float: light-dark(#f8fafd, #111928);
     --look-float-blur: none;
+  }
+}
+
+/* What PDF.js forces with !important. */
+@layer first {
+  .dialogButton {
+    margin: 0 !important;
+    border: 1px solid var(--look-rule-strong) !important;
+
+    &#passwordSubmit {
+      border-color: var(--look-primary) !important;
+    }
+  }
+
+  .editDescription.altText::before {
+    width: 18px !important;
+    height: 18px !important;
   }
 }
 
@@ -109,6 +136,40 @@ body {
         background: HighlightText;
       }
     }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* ---- What unfolds: technical details that hardly anybody needs */
+summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  list-style: none;
+  border-radius: var(--look-radius-control);
+  font-weight: 600;
+  color: var(--look-ink-soft);
+  cursor: pointer;
+
+  &::before {
+    content: "";
+    width: 16px;
+    height: 16px;
+    background: var(--picture-ink);
+    mask: url("icons/chevron-right.svg") center / contain no-repeat;
+  }
+
+  [open] > &::before {
+    rotate: 90deg;
+  }
+
+  &:hover {
+    color: var(--look-ink);
   }
 
   &:focus-visible {

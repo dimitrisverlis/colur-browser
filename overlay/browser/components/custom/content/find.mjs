@@ -19,6 +19,9 @@ async function placesOf(browser) {
   return answers.flatMap((places, i) => (places ?? []).map((around, index) => ({ around, index, part: parts[i] }))).slice(0, MOST)
 }
 
+/** The reader for PDF files has a bar of its own. The card lies under it. */
+const makeRoom = bar => bar.toggleAttribute('low', bar.browser.contentPrincipal?.originNoSuffix === 'resource://pdf.js')
+
 function dress(bar) {
   const part = name => bar.getElement(name)
   const name = (element, attribute, label) => {
@@ -98,8 +101,7 @@ function dress(bar) {
   }
   after('_updateFindUI', () => {
     name(bar._findField, 'placeholder', words.hint)
-    // The reader for PDF files has a bar of its own. The card opens under it.
-    bar.toggleAttribute('low', browser.contentPrincipal?.originNoSuffix === 'resource://pdf.js')
+    makeRoom(bar)
   })
   after('_updateStatusUI', () => {
     const { _findStatusDesc: status } = bar
@@ -121,4 +123,13 @@ function dress(bar) {
   )
 }
 
-export const buildFind = () => gBrowser.tabContainer.addEventListener('TabFindInitialized', ({ target }) => dress(target._findBar))
+export function buildFind() {
+  gBrowser.tabContainer.addEventListener('TabFindInitialized', ({ target }) => dress(target._findBar))
+  // The card stays open when its page leads to another one.
+  gBrowser.addProgressListener({
+    onLocationChange() {
+      const bar = gBrowser.getCachedFindBar()
+      if (bar) makeRoom(bar)
+    },
+  })
+}

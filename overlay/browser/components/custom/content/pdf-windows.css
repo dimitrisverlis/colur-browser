@@ -76,8 +76,7 @@ dialog.dialog .mainContainer textarea {
 }
 
 dialog .buttonRow,
-dialog.dialog .mainContainer .dialogButtonsGroup,
-dialog.altText #altTextContainer #buttons {
+dialog.dialog .mainContainer .dialogButtonsGroup {
   align-self: stretch;
   display: grid;
   grid-auto-flow: column;
@@ -93,9 +92,9 @@ dialog.dialog .mainContainer button:is(.primaryButton, .secondaryButton) {
   min-width: 0;
   height: auto;
   min-height: 44px;
-  margin: 0 !important;
+  margin: 0;
   padding: 0 12px;
-  border: 1px solid var(--look-rule-strong) !important;
+  border: 1px solid var(--look-rule-strong);
   border-radius: var(--look-radius-control);
   background: var(--look-control);
   font: 600 1em/1.3 var(--look-font);
@@ -122,7 +121,7 @@ dialog.dialog .mainContainer button:is(.primaryButton, .secondaryButton) {
   }
 
   &:is(#passwordSubmit, .primaryButton) {
-    border-color: var(--look-primary) !important;
+    border-color: var(--look-primary);
     background: var(--look-primary);
     color: #fff;
 
@@ -175,6 +174,11 @@ dialog.dialog .mainContainer {
 
   #passwordText {
     font-size: 1.07em;
+
+    &[data-said="password-invalid"] {
+      font-weight: 500;
+      color: var(--tone-red);
+    }
   }
 }
 
@@ -192,7 +196,7 @@ dialog.dialog .mainContainer {
 
   .row {
     display: grid;
-    grid-template-columns: 9em minmax(0, 1fr);
+    grid-template-columns: 8.5rem minmax(0, 1fr);
     gap: 14px;
     padding: 8px 2px;
     border-bottom: 1px solid var(--look-rule-hair);
@@ -219,8 +223,8 @@ dialog.dialog .mainContainer {
   > details {
     margin-top: 12px;
 
-    > .row {
-      font-size: 0.93em;
+    > summary {
+      margin-bottom: 4px;
     }
   }
 }
@@ -253,7 +257,7 @@ dialog.dialog .mainContainer {
         min-height: 40px;
         height: auto;
         padding: 0 8px;
-        border: 1px solid var(--look-rule-strong) !important;
+        border: 1px solid var(--look-rule-strong);
         border-radius: var(--look-radius-control);
         background: var(--look-control);
         font: 600 0.96em/1.3 var(--look-font);
@@ -277,7 +281,7 @@ dialog.dialog .mainContainer {
 
         &[aria-selected="true"],
         &[aria-selected="true"]:hover {
-          border-color: var(--look-chosen-edge) !important;
+          border-color: var(--look-chosen-edge);
           background: var(--look-chosen);
           font-weight: 600;
           color: var(--look-chosen-ink);
@@ -295,7 +299,7 @@ dialog.dialog .mainContainer {
   /* The paper on which it is made is white like the one it goes to. */
   #addSignatureActionContainer > [role="tabpanel"] {
     box-sizing: border-box;
-    height: 190px;
+    height: clamp(90px, 28vh, 190px);
     border: 1px solid var(--look-rule-strong);
     border-radius: var(--look-radius-panel);
     background: #fff;
@@ -396,57 +400,59 @@ dialog.dialog .mainContainer {
     }
   }
 
+  /* PDF.js gives every signature a name. Nobody has to think about it now: it can be changed later, on the page. */
+  #addSignatureDescriptionContainer {
+    display: none;
+  }
+
   #addSignatureControls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     gap: 14px;
 
     #horizontalContainer {
-      gap: 10px;
+      display: contents;
+    }
 
-      > #addSignatureDescriptionContainer {
-        gap: 6px;
+    #clearSignatureButton {
+      --picture: url("icons/rotate-ccw.svg");
 
-        > label {
-          font-size: 0.93em;
-          font-weight: 600;
-          color: var(--look-ink-soft);
-          opacity: 1;
-        }
+      grid-area: 1 / 2;
+      font: inherit;
+      height: auto;
+      min-height: 36px;
+      padding: 0 12px;
+      border: 1px solid var(--look-rule-strong);
+      border-radius: var(--look-radius-control);
+      background: var(--look-control);
+      filter: none;
+      cursor: pointer;
+
+      &:hover {
+        background: var(--look-control-hover);
       }
 
-      > #clearSignatureButton {
-        --picture: url("icons/rotate-ccw.svg");
+      &:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
 
-        font: inherit;
-        height: 44px;
-        padding: 0 14px;
-        border: 1px solid var(--look-rule-strong);
-        border-radius: var(--look-radius-control);
-        background: var(--look-control);
-        filter: none;
+      > span {
+        flex-direction: row-reverse;
+        gap: 8px;
+        font: 600 0.93em/1.3 var(--look-font);
+        color: var(--look-ink);
 
-        &:hover {
-          background: var(--look-control-hover);
-        }
-
-        &:disabled {
-          opacity: 0.45;
-        }
-
-        > span {
-          flex-direction: row-reverse;
-          gap: 8px;
-          font: 600 0.96em/1.3 var(--look-font) !important;
-          color: var(--look-ink);
-
-          &::after {
-            background: var(--look-ink) !important;
-            mask: var(--picture) center / contain no-repeat;
-          }
+        &::after {
+          background: var(--look-ink);
+          mask: var(--picture) center / contain no-repeat;
         }
       }
     }
 
     #addSignatureSaveContainer {
+      grid-area: 1 / 1;
       align-items: center;
       gap: 4px 10px;
 
@@ -462,7 +468,7 @@ dialog.dialog .mainContainer {
   }
 
   .dialogButtonsGroup {
-    margin-top: 4px !important;
+    margin-top: 4px;
   }
 }
 
@@ -480,8 +486,8 @@ dialog.dialog .mainContainer {
   font-size: inherit;
 
   > input {
-    height: 44px !important;
-    padding-inline-end: 40px !important;
+    height: 44px;
+    padding-inline-end: 40px;
   }
 
   > .clearInputButton {
@@ -596,20 +602,9 @@ dialog.newAltText {
           }
         }
 
-        :is(#newAltTextDescription, #newAltTextDisclaimer) {
+        #newAltTextDescription {
           font-size: 0.93em;
           color: var(--look-ink-soft);
-        }
-
-        #newAltTextDisclaimer {
-          &::before {
-            background: var(--tone-amber);
-            mask: url("icons/triangle-alert.svg") center / contain no-repeat;
-          }
-
-          a {
-            display: none;
-          }
         }
       }
 
@@ -639,61 +634,6 @@ dialog.newAltText {
   }
 }
 
-#altTextSettingsDialog {
-  padding: 22px;
-
-  #altTextSettingsContainer {
-    width: auto;
-    gap: 18px;
-
-    .description {
-      font-size: 0.93em;
-      color: var(--look-ink-soft);
-
-      > a {
-        display: none;
-      }
-    }
-
-    :is(#automaticAltText, #altTextEditor) {
-      gap: 10px;
-
-      > span {
-        font-size: 0.93em;
-        font-weight: 600;
-        color: var(--look-ink-soft);
-      }
-    }
-
-    :is(#createModelDescription, #showAltTextDialogDescription) {
-      padding-inline-start: 0;
-    }
-
-    .toggler {
-      flex-direction: row-reverse;
-      justify-content: space-between;
-      gap: 16px;
-
-      > label {
-        font-weight: 600;
-      }
-    }
-
-    .dialogSeparator {
-      margin: 0;
-      border-color: var(--look-rule);
-    }
-
-    > #buttons {
-      margin-top: 4px;
-    }
-  }
-}
-
-dialog.altText #altTextContainer {
-  width: 100%;
-}
-
 /* ---- What went wrong in one of them */
 dialog .messageBar {
   box-sizing: border-box;
@@ -713,21 +653,21 @@ dialog .messageBar {
     &::before {
       width: 18px;
       height: 18px;
-      margin-block: 6px !important;
+      margin-block: 6px;
       background: var(--tone-amber);
       mask: url("icons/triangle-alert.svg") center / contain no-repeat;
     }
 
     > div {
-      gap: 0 !important;
+      gap: 0;
 
       > .title {
-        font-size: 1em !important;
-        font-weight: 600 !important;
+        font-size: 1em;
+        font-weight: 600;
       }
 
       > .description {
-        font-size: 0.93em !important;
+        font-size: 0.93em;
       }
     }
   }
@@ -743,7 +683,7 @@ dialog .messageBar {
     background: none;
 
     &::before {
-      background: var(--look-ink-soft) !important;
+      background: var(--look-ink-soft);
       mask: var(--picture) center / contain no-repeat;
     }
 

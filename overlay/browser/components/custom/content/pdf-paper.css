@@ -9,12 +9,14 @@
     padding-block-end: 2px;
   }
 
-  > .page,
-  > .spread .page,
-  .dummyPage + .page {
-    /* PDF.js leaves nine pixels around each page. */
-    outline: 1px solid light-dark(rgba(100, 116, 139, 0.34), rgba(148, 163, 184, 0.3));
-    outline-offset: -9px;
+  /* It lies on top, because what is drawn on the paper can be a hair wider than the paper. */
+  .page::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: -1px;
+    border: 1px solid light-dark(rgba(100, 116, 139, 0.34), rgba(148, 163, 184, 0.3));
+    pointer-events: none;
   }
 
   .page.loadingIcon::after {
@@ -42,8 +44,8 @@
 .pdfPresentationMode > .pdfViewer {
   padding: 0;
 
-  .page {
-    outline: none;
+  .page::before {
+    display: none;
   }
 }
 
@@ -101,15 +103,6 @@
   :is(.linkAnnotation, .buttonWidgetAnnotation.pushButton) > a:focus-visible {
     outline: 2px solid #0057f5;
   }
-
-  .popup {
-    padding: 10px 12px;
-    border: 1px solid rgba(15, 23, 42, 0.2);
-    border-radius: var(--look-radius-panel);
-    outline: 0;
-    box-shadow: var(--look-float-shadow);
-    font: 400 1rem/1.4 var(--look-font);
-  }
 }
 
 /* ---- What somebody added: its frame, its corners, and the small bar under it */
@@ -159,7 +152,7 @@
     gap: 2px;
 
     > :not(.divider) {
-      border-radius: var(--look-radius-control) !important;
+      border-radius: var(--look-radius-control);
 
       &:focus-visible {
         outline-offset: -2px;
@@ -220,8 +213,8 @@
       font: 600 0.93rem/1.3 var(--look-font);
 
       &::before {
-        width: 18px !important;
-        height: 18px !important;
+        width: 18px;
+        height: 18px;
         margin: 0;
       }
 
@@ -255,7 +248,7 @@
       background: none;
 
       &::-moz-color-swatch {
-        border: 1px solid rgba(15, 23, 42, 0.24);
+        border: 1px solid var(--look-ink-soft);
       }
     }
 
@@ -265,7 +258,7 @@
       .swatch {
         width: 18px;
         height: 18px;
-        border: 1px solid rgba(15, 23, 42, 0.24) !important;
+        border: 1px solid var(--look-ink-soft);
       }
 
       &::after {
@@ -329,20 +322,9 @@
   display: none;
 }
 
+/* A reminder that the picture has no description. It would look like a part of the picture, and the bar under it says so. */
 .annotationEditorLayer .stampEditor .noAltTextBadge {
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--look-rule-strong);
-  border-radius: 7px;
-  background: var(--look-menu);
-  color-scheme: light dark;
-
-  &::before {
-    width: 18px;
-    height: 18px;
-    background: var(--tone-amber);
-    mask: url("icons/image.svg") center / contain no-repeat;
-  }
+  display: none;
 }
 
 /* ---- Notes */
@@ -391,6 +373,8 @@
 
   /* It has the colour of what it belongs to, so its letters are dark in both themes. */
   &[style*="background-color"] {
+    --look-ink-soft: var(--look-ink);
+
     color-scheme: light;
   }
 
@@ -416,8 +400,8 @@
       &::before {
         width: 16px;
         height: 16px;
-        background: var(--picture-ink) !important;
-        mask: var(--picture) center / contain no-repeat !important;
+        background: var(--picture-ink);
+        mask: var(--picture) center / contain no-repeat;
       }
 
       &:hover {
@@ -496,7 +480,7 @@
   flex: none;
   width: 16px;
   height: 16px;
-  background: var(--look-accent);
+  background: var(--tone, var(--look-accent));
   mask: var(--picture, url("icons/circle-check.svg")) center / contain no-repeat;
 }
 
@@ -541,7 +525,7 @@
     color: var(--look-ink-soft);
 
     &::before {
-      background: var(--picture-ink) !important;
+      background: var(--picture-ink);
       mask: var(--picture) center / contain no-repeat;
     }
 
@@ -634,6 +618,7 @@
 
   > .pdf-button {
     min-height: 44px;
+    padding-block: 6px;
     font-size: 1em;
   }
 }
@@ -652,22 +637,12 @@
 [data-picture="file-pen-line"] {
   --picture: url("icons/file-pen-line.svg");
 }
-
-details > summary {
-  width: fit-content;
-  border-radius: var(--look-radius-control);
-  font-weight: 600;
-  color: var(--look-ink-soft);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--look-ink);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--look-accent);
-    outline-offset: 2px;
-  }
+[data-picture="printer"] {
+  --picture: url("icons/printer.svg");
+}
+[data-picture="triangle-alert"] {
+  --picture: url("icons/triangle-alert.svg");
+  --tone: var(--tone-amber);
 }
 
 #pdf-message code {

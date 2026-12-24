@@ -27,6 +27,8 @@ function speaker({ promptType, promptPrincipal: from, inPermitUnload, authOrigin
   if (inPermitUnload) return { picture: icon('log-out'), title: words.leaveTitle }
   const says = ASKS.includes(promptType) ? words.asks : words.says
   if (from?.addonPolicy) return { picture: icon('puzzle'), title: `${from.addonPolicy.name} ${says}` }
+  // A PDF file can have a script inside. The reader only passes on what it says.
+  if (from?.originNoSuffix === 'resource://pdf.js') return { picture: icon('file-text'), title: `${words.file} ${says}` }
   const site = from?.isContentPrincipal ? siteOf(from.URI.displaySpec) : ''
   if (!site) return null
   const isPage = site === siteOf(tab?.linkedBrowser.currentURI.displaySpec)

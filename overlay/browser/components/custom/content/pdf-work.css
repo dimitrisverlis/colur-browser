@@ -192,7 +192,7 @@
 /* ---- What can be chosen for a tool */
 #editorModeButtons .editorParamsToolbar {
   position: static;
-  inset: auto !important;
+  inset: auto;
   width: auto;
   min-width: 0;
   padding: 0 14px 14px 58px;
@@ -232,14 +232,13 @@
   .editorParamsColor {
     width: 44px;
     height: 28px;
-    padding: 0;
+    padding: 3px;
     border: 1px solid var(--look-rule-strong);
     border-radius: var(--look-radius-control);
     background: none;
     cursor: pointer;
 
     &::-moz-color-swatch {
-      margin: 3px;
       border: 0;
       border-radius: 3px;
     }
@@ -362,9 +361,9 @@
   width: 44px;
   height: 24px;
   padding: 0;
-  border: 0 !important;
+  border: 0;
   border-radius: 12px;
-  background: light-dark(#94a3b8, #475569) !important;
+  background: light-dark(#94a3b8, #475569);
   cursor: pointer;
   transition: background-color 140ms;
 
@@ -375,13 +374,13 @@
     height: 20px;
     margin: 0;
     border-radius: 50%;
-    background: #fff !important;
+    background: #fff;
     translate: none;
     transition: translate 140ms;
   }
 
   &[aria-pressed="true"] {
-    background: var(--look-primary) !important;
+    background: var(--look-primary);
 
     &::before {
       translate: 20px 0;
@@ -465,7 +464,7 @@
 #editorModeButtons #editorCommentsSidebar {
   position: static;
   display: block;
-  width: auto !important;
+  width: auto;
   min-width: 0;
   max-width: none;
   padding: 0;
@@ -514,7 +513,7 @@
         color: var(--look-ink-soft);
 
         &::after {
-          display: none !important;
+          display: none;
         }
       }
 
@@ -527,12 +526,14 @@
         }
 
         .richText span {
-          color: inherit !important;
+          color: inherit;
         }
       }
 
       /* PDF.js gives a note the colour of what it belongs to. Dark letters on it stay readable in both themes. */
       &[style*="background-color"] {
+        --look-ink-soft: var(--look-ink);
+
         color-scheme: light;
         border-color: rgba(15, 23, 42, 0.2);
       }

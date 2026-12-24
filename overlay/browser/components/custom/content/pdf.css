@@ -1,9 +1,10 @@
 /* The reader for PDF files in our look. The styles of PDF.js lie in a layer of their own, so every rule of ours is
- * stronger, however simple it is. What they know about text, fields and paper stays as it is.
+ * stronger, however simple it is. What they know about text, fields and paper stays as it is. The layer before that one
+ * is for the few things that PDF.js forces with !important: only from there they can be taken back (pdf-base.css).
  *
  * Ours are for the screen only. On paper there is nothing but the file. */
 
-@layer engine;
+@layer first, engine;
 
 @import url("resource://pdf.js/web/viewer.css") layer(engine);
 @import url("tokens.css");

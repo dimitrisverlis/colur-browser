@@ -21,10 +21,18 @@ index 3d70b963f3..e25877b432 100644
            ).catch(console.error);
  
 diff --git a/toolkit/components/reader/readability/Readability.js b/toolkit/components/reader/readability/Readability.js
-index ad32a65c6b..3e5f3a6d6d 100644
+index ad32a65c6b..bc3bcbae65 100644
 --- a/toolkit/components/reader/readability/Readability.js
 +++ b/toolkit/components/reader/readability/Readability.js
-@@ -155,7 +155,8 @@ Readability.prototype = {
+@@ -13,6 +13,7 @@
+  * See the License for the specific language governing permissions and
+  * limitations under the License.
+  */
++// Changed for this browser, see patches/reading.patch.
+ 
+ /*
+  * This code is heavily based on Arc90's readability.js (1.7.1) script
+@@ -155,7 +156,8 @@ Readability.prototype = {
      shareElements: /(\b|_)(share|sharedaddy)(\b|_)/i,
      nextLink: /(next|weiter|continue|>([^\|]|$)|»([^\|]|$))/i,
      prevLink: /(prev|earl|old|new|<|«)/i,
