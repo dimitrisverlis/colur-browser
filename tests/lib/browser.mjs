@@ -115,7 +115,8 @@ export async function launch({
     profile,
     exited,
     async close() {
-      await browser.quit()
+      // A test may have closed it like a person does.
+      if (child.exitCode === null) await browser.quit()
       const timer = setTimeout(stop, 15_000)
       await exited
       clearTimeout(timer)

@@ -7,6 +7,7 @@ import { otherKeyboard, plain } from './words.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
+  newestKept: 'resource://custom/kept.sys.mjs',
   NewTabUtils: 'resource://gre/modules/NewTabUtils.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
   SearchService: 'moz-src:///toolkit/components/search/SearchService.sys.mjs',
@@ -52,22 +53,22 @@ export const setOrder = addresses => setList(ORDER, addresses.map(markOf))
 
 /** Up to `count` places: the newest favourites, then the sites visited most, then well known ones. */
 export async function usualPlaces(count) {
-  const { bookmarks, history } = lazy.PlacesUtils
   const without = new Set(listOf(WITHOUT))
   const enough = count + without.size
   const [kept, often] = await Promise.all([
-    bookmarks.getRecent(enough),
+    // Whoever still goes often to one that came from another browser finds it among the sites visited most.
+    lazy.newestKept(enough),
     lazy.NewTabUtils.activityStreamLinks.getTopSites({
       numItems: enough,
       includeFavicon: false,
       // One visit may have been a mistake. A place is where somebody goes again and again.
-      topsiteFrecency: history.pageFrecencyThreshold(30, 3, false),
+      topsiteFrecency: lazy.PlacesUtils.history.pageFrecencyThreshold(30, 3, false),
     }),
   ])
   const seen = new Set()
-  const keptSites = new Set(kept.map(({ url }) => siteOf(url)))
+  const keptSites = new Set(kept.map(({ address }) => siteOf(address)))
   const places = [
-    ...kept.map(({ url, title }) => ({ address: String(url), name: title || siteOf(url) })),
+    ...kept.map(({ address, title }) => ({ address, name: title || siteOf(address) })),
     ...often.filter(({ url }) => !keptSites.has(siteOf(url))).map(({ url }) => ({ address: url, name: siteOf(url) })),
     ...FIRST_PLACES.map(place => ({ ...place, name: place.name[language] })),
   ]

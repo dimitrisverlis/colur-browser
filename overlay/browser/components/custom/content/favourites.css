@@ -1,0 +1,241 @@
+/* The favourites: the window with their folders, and the bar under the address. */
+
+/* ---- The way down to the folder that is open, and a new folder at its end */
+.kept-way {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block: -4px;
+
+  &[hidden] {
+    display: none;
+  }
+
+  > div {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+
+    > .glass-icon {
+      width: 14px;
+      height: 14px;
+      color: var(--look-ink-soft);
+    }
+  }
+}
+
+.own .kept-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 5px 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--look-ink-soft);
+
+  > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  > .glass-icon {
+    width: 15px;
+    height: 15px;
+  }
+
+  &:hover {
+    background: var(--look-control);
+    color: var(--look-ink);
+  }
+
+  &[aria-current] {
+    font-weight: 600;
+    color: var(--look-ink);
+  }
+
+  :root[easy] & {
+    padding: 8px 11px;
+    font-size: 16px;
+  }
+}
+
+/* A folder has the picture of a folder where a page has its own. */
+.own .kept-main > .glass-icon {
+  grid-row: span 2;
+  width: 20px;
+  height: 20px;
+  color: var(--tone-amber);
+}
+
+.own .kept-main[hidden] {
+  display: none;
+}
+
+.kept-name {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  margin: 6px 0 6px 40px;
+  padding: 0 10px;
+  border: 1px solid var(--look-accent);
+  border-radius: var(--look-radius-control);
+  background: var(--look-surface);
+  color: var(--look-ink);
+  font: inherit;
+  font-weight: 600;
+  outline: none;
+}
+
+.glass-empty > .glass-button {
+  margin: 16px 0 0;
+}
+
+/* There are more than are shown. */
+.kept-rest {
+  padding: 12px 10px;
+  color: var(--look-ink-soft);
+}
+
+/* Where something would land that is being dragged: in a folder, or on the line between two. */
+.own [drop="into"] {
+  outline: 2px solid var(--look-accent);
+  outline-offset: -2px;
+  background: var(--look-chosen);
+}
+
+.glass-row[drop="before"] {
+  box-shadow: inset 0 2px var(--look-accent);
+}
+
+.glass-row[drop="after"] {
+  box-shadow: inset 0 -2px var(--look-accent);
+}
+
+/* Folders inside of others stand a little further in. */
+.click-line[style*="--depth"] {
+  padding-inline-start: calc(12px + 18px * var(--depth));
+}
+
+/* ---- The bar. Its room is part of the window from the beginning, so that nothing moves when it is filled. */
+:root {
+  --look-favourites-height: 0px;
+
+  &[favourites]:not([chromehidden~="toolbar"]) {
+    --look-favourites-height: 38px;
+
+    &[easy] {
+      --look-favourites-height: 48px;
+    }
+  }
+}
+
+#favourites-bar {
+  display: none;
+
+  /* On the whole screen the bars are pushed out of sight by as much as they were high. One that came afterwards would stand
+     over the page. */
+  :root[favourites]:not([chromehidden~="toolbar"], [alone]) & {
+    display: flex;
+  }
+
+  position: relative;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  height: var(--look-favourites-height);
+  padding: 0 8px;
+  border-bottom: 1px solid var(--look-rule);
+  background: var(--look-bar);
+  font: 400 13px/1.4 var(--look-font);
+  color: var(--look-ink);
+  -moz-window-dragging: drag;
+
+  :root[easy] & {
+    font-size: 15px;
+  }
+
+  button {
+    -moz-window-dragging: no-drag;
+  }
+
+  #favourites-rest {
+    width: 28px;
+    height: 28px;
+
+    &[hidden] {
+      display: none;
+    }
+
+    :root[easy] & {
+      width: 36px;
+      height: 36px;
+    }
+  }
+}
+
+.bar-items {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.own .bar-item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 180px;
+  height: 28px;
+  padding: 0 9px;
+  font-weight: 500;
+
+  &[hidden] {
+    display: none;
+  }
+
+  > img {
+    flex: none;
+    -moz-context-properties: fill;
+    fill: var(--look-ink-soft);
+  }
+
+  > .glass-icon {
+    color: var(--tone-amber);
+  }
+
+  > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &[drop="before"] {
+    box-shadow: inset 2px 0 var(--look-accent);
+  }
+
+  &[drop="after"] {
+    box-shadow: inset -2px 0 var(--look-accent);
+  }
+
+  :root[easy] & {
+    max-width: 230px;
+    height: 36px;
+  }
+}
+
+.bar-empty {
+  padding: 0 9px;
+  color: var(--look-ink-soft);
+}

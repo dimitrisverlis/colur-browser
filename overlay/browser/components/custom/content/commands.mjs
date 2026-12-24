@@ -3,6 +3,7 @@
 
 import { openGuide } from './guide.mjs'
 import { goHome } from './home.mjs'
+import { movingWords, openMoving } from './moving.mjs'
 import { PAGE_WORK } from './page-work.mjs'
 import { setShape, shapeOf } from './pages.mjs'
 import { canReport, openReport } from './report.mjs'
@@ -52,6 +53,7 @@ export function commandsFor({ windows, openWindow, openSettings }) {
     named('newWindow', 'app-window', text.newWindow, newWindow),
     named('privateWindow', 'eye-off', text.privateWindow, privateWindow),
     named('reopen', 'undo-2', text.reopen, () => reopen(), lastClosed),
+    named('moving', 'folder-open', movingWords.title, openMoving),
     named('guide', 'compass', text.guide.title, openGuide),
     named('report', 'message-square-warning', text.report.title, () => openReport(), canReport),
     named('exit', 'power', text.exit, leave),

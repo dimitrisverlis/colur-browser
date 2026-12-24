@@ -11,6 +11,12 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const { prefs } = Services
 
 export class CustomErrorChild extends JSWindowActorChild {
+  #isGone = false
+
+  didDestroy() {
+    this.#isGone = true
+  }
+
   async handleEvent({ type, detail }) {
     // In a private window everything of ours is dark, and not only after a white moment.
     if (type === 'DOMDocElementInserted') return this.document.documentElement.toggleAttribute('private', this.browsingContext.usePrivateBrowsing)
@@ -21,9 +27,10 @@ export class CustomErrorChild extends JSWindowActorChild {
   }
 
   #answer(id, answer) {
+    // Whoever asked may have left in the meantime. After that the engine does not even let anybody look.
+    if (this.#isGone || !this.contentWindow) return
     const { document, contentWindow } = this
-    // Whoever asked may have left in the meantime.
-    if (contentWindow) document.dispatchEvent(new contentWindow.CustomEvent('error:hear', { detail: JSON.stringify({ id, answer }) }))
+    document.dispatchEvent(new contentWindow.CustomEvent('error:hear', { detail: JSON.stringify({ id, answer }) }))
   }
 
   #facts() {

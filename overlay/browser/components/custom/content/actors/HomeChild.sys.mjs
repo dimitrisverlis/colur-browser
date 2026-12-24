@@ -8,6 +8,8 @@ export class CustomHomeChild extends JSWindowActorChild {
 
   receiveMessage({ data }) {
     const { document, contentWindow } = this
+    // The page may have been left in the meantime.
+    if (!contentWindow) return
     document.dispatchEvent(new contentWindow.CustomEvent('home:hear', { detail: JSON.stringify(data) }))
   }
 }

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { complaints, trial } from './lib/window.mjs'
 
-/** These need the internet, another program or a restart. */
-const ELSEWHERE = ['adverts', 'downloadFolder', 'language', 'forget', 'engine']
+/** These need the internet, another program or a restart, or only open something. */
+const ELSEWHERE = ['adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'engine']
 
 const HELP = `
   const until = async test => { for (let n = 0; n < 60; n++) { const value = await test(); if (value) return value; await wait(50) } return false }

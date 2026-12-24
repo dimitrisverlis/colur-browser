@@ -16,6 +16,27 @@ window.addEventListener('unload', () => {
   for (const { closed } of windows.values()) closed.abort('unload')
 })
 
+// A page can cover a window that came by itself, and let go just under a press: with a small window of its own, with the list of a
+// drop-down, or by filling the whole screen. So whenever ours can be seen again, it waits once more.
+for (const type of ['activate', 'MozDOMFullscreen:Exited', 'popuphidden']) {
+  window.addEventListener(type, ({ target }) => {
+    // The small name beside the mouse covers nothing.
+    if (target.localName === 'tooltip') return
+    for (const win of windows.values()) if (win.isUnasked) win.pause()
+  })
+}
+
+/** Calls `show` with whatever is told to all windows under this name, for as long as this one is there. */
+export function hearAll(name, show) {
+  const hear = ({ wrappedJSObject: what }) => show(what)
+  Services.obs.addObserver(hear, name)
+  window.addEventListener('unload', () => Services.obs.removeObserver(hear, name), { once: true })
+}
+
+/** Work can go on when the whole browser window in which somebody asked for it has been closed. What came of it is then told to
+ * all windows under a name, and only the one that was used last shows it. */
+export const hearLate = (name, show) => hearAll(name, what => Services.wm.getMostRecentWindow('navigator:browser') === window && show(what))
+
 /** The button that opens a window has the id of the window behind `open-`. It is lit while the window is open. */
 const buttonOf = id => document.getElementById(`open-${id}`)
 
@@ -56,6 +77,8 @@ class GlassWindow extends Floating {
       if (this.isInFront && isLost) this.takeKeyboard()
     }).observe(body, { childList: true, subtree: true, attributeFilter: ['disabled', 'hidden'] })
     frame.addEventListener('pointerdown', () => body.inert && this.pause())
+    // Whoever has pressed something in it knows that it is there.
+    body.addEventListener('click', () => (this.isUnasked = false), { capture: true })
     bar.addEventListener('dblclick', event => {
       if (!event.target.closest('button')) this.toggleFull()
     })
@@ -75,6 +98,7 @@ class GlassWindow extends Floating {
     this.closed = new AbortController()
     this.body.className = 'glass-body'
     this.body.inert = false
+    this.isUnasked = false
     this.body.replaceChildren()
     fill(this)
   }
@@ -93,7 +117,10 @@ class GlassWindow extends Floating {
   /** For a window that opens by itself. A page can bring that about and lure somebody to press just where a button of
    * ours appears. So for a moment nothing in it can be pressed, and a press that comes too early makes it wait anew. */
   pause() {
+    this.isUnasked = true
     clearTimeout(this.#waiting)
+    // The engine would take the keyboard away from whatever has it in there, and give it to nobody.
+    if (this.body.contains(document.activeElement)) this.frame.focus()
     this.body.inert = true
     this.#waiting = setTimeout(() => (this.body.inert = false), Services.prefs.getIntPref('security.dialog_enable_delay'))
   }
@@ -151,6 +178,11 @@ export function toggleWindow(options) {
   if (win?.isInFront && !win.away) win.close()
   else openWindow(options)
 }
+
+export const closeWindow = id => windows.get(id)?.close()
+
+/** The window in which this part lies. */
+export const windowOf = part => windows.get(part.closest('.glass-window')?.id)
 
 /** Opens a window, or brings it to the front when it is open already, then filled `anew` if it holds
  * something else each time. Without focus it does not take the keyboard away from whoever is typing. */

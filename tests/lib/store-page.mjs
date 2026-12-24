@@ -71,6 +71,20 @@ const STYLE = `
 const UNSIGNED = zip({ 'manifest.json': '{ "manifest_version": 2, "name": "Unsigned", "version": "1", "browser_specific_settings": { "gecko": { "id": "unsigned@custom.invalid" } } }' })
 const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5" fill="#0d9488"/></svg>'
 
+/** Stands where the internet would be and says no at once, so that nothing leaves this computer. */
+export async function noInternet(t) {
+  const asked = []
+  const no = (request, socket) => {
+    asked.push(request.url)
+    socket.end('HTTP/1.1 502 No\r\n\r\n')
+  }
+  const server = http.createServer((request, response) => no(request, response.socket)).on('connect', no)
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  const { port } = server.address()
+  return { asked, settings: { 'network.proxy.type': 1, 'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': port, 'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': port } }
+}
+
 /** `items` is { id: { name, kind, bare, answer } }. A bare page has no button to add it. An answer is a package, a status, or a
  * function that gets the response. */
 export async function storePage(items) {

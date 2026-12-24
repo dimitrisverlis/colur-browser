@@ -57,11 +57,49 @@ export async function lacksIcon() {
 
 export function addIcon() {
   const program = Services.dirsvc.get('XREExeF', Ci.nsIFile)
-  const { defaultAppUserModelId } = Cc['@mozilla.org/windows-taskbar;1'].getService(Ci.nsIWinTaskbar)
+  const { defaultGroupId } = Cc['@mozilla.org/windows-taskbar;1'].getService(Ci.nsIWinTaskbar)
   return Cc['@mozilla.org/browser/shell-service;1']
     .getService(Ci.nsIWindowsShellService)
-    .createShortcut(program, [], brand, program, 0, defaultAppUserModelId, 'Desktop', ICON)
+    .createShortcut(program, [], brand, program, 0, defaultGroupId, 'Desktop', ICON)
 }
+
+/* ---- Other browsers on this computer */
+
+/** Where Windows knows this program to be: for this person, or for everybody. */
+function programNamed(name) {
+  if (!isWindows) return null
+  const key = Cc['@mozilla.org/windows-registry-key;1'].createInstance(Ci.nsIWindowsRegKey)
+  for (const root of [key.ROOT_KEY_CURRENT_USER, key.ROOT_KEY_LOCAL_MACHINE]) {
+    try {
+      key.open(root, `SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${name}`, key.ACCESS_READ)
+      const program = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile)
+      program.initWithPath(key.readStringValue('').replaceAll('"', ''))
+      if (program.exists()) return program
+    } catch {
+      // Not there.
+    } finally {
+      key.close()
+    }
+  }
+  return null
+}
+
+function start(program, words) {
+  const process = Cc['@mozilla.org/process/util;1'].createInstance(Ci.nsIProcess)
+  process.init(program)
+  process.runwAsync(words, words.length)
+}
+
+const PROGRAMS = { chrome: 'chrome.exe', edge: 'msedge.exe', brave: 'brave.exe', firefox: 'firefox.exe', opera: 'opera.exe', vivaldi: 'vivaldi.exe' }
+
+const otherProgram = ({ browser }) => (Object.hasOwn(PROGRAMS, browser.id) ? programNamed(PROGRAMS[browser.id]) : null)
+
+export const canOpenOther = person => Boolean(otherProgram(person))
+
+/** Opens another browser with the pages of this person (old-browser.sys.mjs). Firefox also goes to a page of its own, like
+ * `about:logins`. All the others refuse that from outside. */
+export const openOther = (person, address) =>
+  start(otherProgram(person), person.browser.id === 'firefox' ? ['-profile', person.folder, '-new-tab', address] : [`--profile-directory=${PathUtils.filename(person.folder)}`])
 
 /* ---- The list of Windows with the people and programs to whom something can be given. */
 
@@ -71,26 +109,10 @@ export const shareWithOthers = ({ address, title }) => Cc['@mozilla.org/windows-
 
 /* ---- Edge comes with every Windows. It has the key for films that other browsers do not get. */
 
-function edge() {
-  if (!isWindows) return null
-  const key = Cc['@mozilla.org/windows-registry-key;1'].createInstance(Ci.nsIWindowsRegKey)
-  try {
-    key.open(key.ROOT_KEY_LOCAL_MACHINE, 'SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe', key.ACCESS_READ)
-    const program = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile)
-    program.initWithPath(key.readStringValue(''))
-    return program.exists() ? program : null
-  } catch {
-    return null
-  } finally {
-    key.close()
-  }
-}
+const edge = () => programNamed(PROGRAMS.edge)
 
 export const hasEdge = () => Boolean(edge())
 
 export function openInEdge({ currentURI: { spec } }) {
-  const process = Cc['@mozilla.org/process/util;1'].createInstance(Ci.nsIProcess)
-  process.init(edge())
-  const words = lazy.PrivateBrowsingUtils.isWindowPrivate(window) ? ['--inprivate', spec] : [spec]
-  process.runwAsync(words, words.length)
+  start(edge(), lazy.PrivateBrowsingUtils.isWindowPrivate(window) ? ['--inprivate', spec] : [spec])
 }

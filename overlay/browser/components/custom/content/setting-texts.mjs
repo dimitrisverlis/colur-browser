@@ -42,6 +42,11 @@ export const SETTING_TEXTS = {
       hint: 'Κάθε κουμπί δείχνει και το όνομά του.',
       words: 'ονόματα κείμενο εικονίδια πίσω εμπρός',
     },
+    favouritesBar: {
+      title: 'Γραμμή αγαπημένων',
+      hint: 'Κάτω από τη διεύθυνση, με όσες σελίδες θέλετε πάντα μπροστά σας.',
+      words: 'μπάρα σελιδοδείκτες bookmarks bar toolbar favorites',
+    },
     glass: {
       title: 'Διαφάνεια',
       hint: 'Η σελίδα φαίνεται πίσω από τα παράθυρα. Κλείστε τη διαφάνεια αν ο υπολογιστής σας είναι αργός.',
@@ -111,6 +116,12 @@ export const SETTING_TEXTS = {
       title: 'Συμπλήρωση κωδικών',
       hint: 'Όσοι κωδικοί έχουν αποθηκευτεί γράφονται μόνοι τους.',
       words: 'password αυτόματα',
+    },
+    savedDetails: {
+      title: 'Διευθύνσεις και κάρτες',
+      hint: 'Όσες θυμάται ο browser για να συμπληρώνει τις φόρμες.',
+      actions: { addresses: 'Διευθύνσεις', cards: 'Κάρτες' },
+      words: 'διεύθυνση τηλέφωνο πιστωτική φόρμα αυτόματη συμπλήρωση',
     },
     downloadFolder: {
       title: 'Φάκελος λήψεων',
@@ -221,6 +232,11 @@ export const SETTING_TEXTS = {
       hint: 'Every button also shows its name.',
       words: 'labels text icons back forward',
     },
+    favouritesBar: {
+      title: 'Favourites bar',
+      hint: 'Under the address, with the pages that you always want at hand.',
+      words: 'bookmarks bar toolbar favorites links',
+    },
     glass: {
       title: 'Transparency',
       hint: 'You can see the page behind the windows. Turn it off if your computer is slow.',
@@ -280,6 +296,12 @@ export const SETTING_TEXTS = {
       words: 'login',
     },
     fillPasswords: { title: 'Fill in passwords', hint: 'Saved passwords are typed for you.', words: 'autofill login' },
+    savedDetails: {
+      title: 'Addresses and cards',
+      hint: 'Those that the browser remembers to fill in forms.',
+      actions: { addresses: 'Addresses', cards: 'Cards' },
+      words: 'address telephone credit card form autofill',
+    },
     downloadFolder: { title: 'Downloads folder', words: 'save files' },
     askWhere: { title: 'Ask for every file', hint: 'You choose where to save it each time.', words: 'downloads folder' },
     askNotifications: {

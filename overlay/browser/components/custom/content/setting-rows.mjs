@@ -126,36 +126,85 @@ export function stepsRow(parts, steps, set, name = String) {
   }
 }
 
+/** What is pressed often makes way for something else in the same place. So in this part a key that is held down presses only
+ * once, and the second half of a double click presses nothing. */
+export function pressOnce(part, signal) {
+  const first = { capture: true, signal }
+  part.addEventListener('keydown', event => event.repeat && event.key === 'Enter' && event.preventDefault(), first)
+  part.addEventListener('click', event => event.detail > 1 && event.stopImmediatePropagation(), first)
+  return part
+}
+
+/** Whoever presses Enter again and again, as in every installer, has not read what comes next. So for a moment after it was
+ * drawn a button that begins something large hears only the mouse. */
+const LOOKING = 1000
+export function onceRead(press) {
+  const since = performance.now()
+  return event => (event.detail || performance.now() - since > LOOKING ? press(event) : undefined)
+}
+
 /** How long a question has to stand there before somebody can say yes to it. */
 const READING = 600
 
-/** A button that asks once more, in the same place, before it does what cannot be undone. */
-export function sureButton(label, question, work, { danger = true } = {}) {
-  const place = make('span', { className: 'set-actions' })
+/** A button that asks once more, in the same place, before it does what cannot be undone. When the question alone does not say
+ * enough, `tell` gives a part that does and perhaps a better question: [part, question]. Until there is an answer that part takes
+ * the place of `line`. */
+export function sureButton(label, question, work, { danger = true, line, tell } = {}) {
+  const place = pressOnce(make('span', { className: 'set-actions' }))
   const first = wordButton(label, ask)
-  const usual = () => place.replaceChildren(first)
+  let isAsking = false
+  let told = null
+  const usual = () => {
+    told?.replaceWith(line)
+    told = null
+    isAsking = false
+    place.replaceChildren(first)
+  }
   const no = wordButton(text.no, () => {
     usual()
     first.focus()
   })
-  function ask() {
+  async function ask() {
+    if (isAsking) return
+    isAsking = true
+    let words = question
+    if (tell) {
+      try {
+        ;[told, words = question] = await tell()
+      } catch (error) {
+        console.error(error)
+        place.replaceChildren(icon('triangle-alert'), text.failed)
+        setTimeout(usual, 2500)
+        return
+      }
+      line.replaceWith(told)
+    }
     const yes = wordButton(
-      question,
+      words,
       async () => {
         yes.disabled = true
-        await work()
-        place.replaceChildren(icon('circle-check'), text.done)
+        no.disabled = true
+        let end = [icon('circle-check'), text.done]
+        try {
+          await work()
+        } catch (error) {
+          console.error(error)
+          end = [icon('triangle-alert'), text.failed]
+        }
+        place.replaceChildren(...end)
         setTimeout(usual, 2500)
       },
       { className: danger ? 'glass-button danger' : 'glass-button primary', disabled: true },
     )
     // It lies where the first button was, so the second half of a double click would land on it.
     setTimeout(() => (yes.disabled = false), READING)
+    no.disabled = false
+    for (const button of told ? [no, yes] : []) button.ariaDescribedByElements = [told]
+    // Whoever has gone on to something else meanwhile stays there.
+    const isHere = !tell || place.closest('.glass-window')?.matches(':focus-within')
     place.replaceChildren(no, yes)
-    no.focus()
+    if (isHere) no.focus()
   }
-  // A key that is held down presses again and again.
-  place.addEventListener('keydown', event => event.repeat && event.preventDefault())
   usual()
   return place
 }

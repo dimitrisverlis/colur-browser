@@ -26,11 +26,11 @@
       }
 
       #browser {
-        margin-block-start: calc(-1 * var(--look-bar-height));
+        margin-block-start: calc(-1 * (var(--look-bar-height) + var(--look-favourites-height)));
       }
 
       :is(#tabbrowser-tabbox, #sidebar-box, #sidebar-splitter) {
-        margin-block-start: var(--look-bar-height);
+        margin-block-start: calc(var(--look-bar-height) + var(--look-favourites-height));
       }
     }
   }

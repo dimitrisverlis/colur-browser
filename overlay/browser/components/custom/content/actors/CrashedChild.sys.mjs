@@ -20,6 +20,8 @@ export class CustomCrashedChild extends JSWindowActorChild {
 
   receiveMessage({ name, data }) {
     const { document, contentWindow } = this
+    // The page may have been left in the meantime.
+    if (!contentWindow) return
     document.dispatchEvent(new contentWindow.CustomEvent('crashed:hear', { detail: JSON.stringify({ name, data }) }))
   }
 }

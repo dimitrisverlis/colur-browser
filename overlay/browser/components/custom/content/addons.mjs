@@ -13,6 +13,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   ExtensionParent: 'resource://gre/modules/ExtensionParent.sys.mjs',
   ExtensionPermissions: 'resource://gre/modules/ExtensionPermissions.sys.mjs',
   ExtensionsUI: 'resource:///modules/ExtensionsUI.sys.mjs',
+  endRemoval: 'resource://custom/extension-notices.sys.mjs',
   lacksOf: 'resource://custom/webstore.sys.mjs',
   learnLacks: 'resource://custom/webstore.sys.mjs',
   OriginControls: 'resource://gre/modules/ExtensionPermissions.sys.mjs',
@@ -148,7 +149,7 @@ export function openOptions({ optionsURL }) {
 /** Takes it away. What it has stored goes together with the message. Until then it can come back as it was. */
 export async function removeAddon(addon) {
   await addon.uninstall(true)
-  say(`${text.addon.removed}: ${addon.name}`, { picture: 'trash-2', undo: () => isLeaving(addon) && addon.cancelUninstall(), gone: () => isLeaving(addon) && addon.uninstall() })
+  say(`${text.addon.removed}: ${addon.name}`, { picture: 'trash-2', undo: () => isLeaving(addon) && addon.cancelUninstall(), gone: () => lazy.endRemoval(addon.id).catch(console.error) })
 }
 
 /** Whoever adds it again meanwhile gets it back as it was. */

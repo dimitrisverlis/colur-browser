@@ -1,4 +1,4 @@
-/* What is inside the glass windows: downloads, history and bookmarks. */
+/* What is inside the glass windows for downloads and history. The favourites have their own file (favourites.mjs). */
 
 import { filePicture } from './file-picture.mjs'
 import { icon, make, pictureButton as action, siteOf as site, wordButton } from './make.mjs'
@@ -16,8 +16,6 @@ ChromeUtils.defineESModuleGetters(lazy, {
 })
 
 const MOST = 300
-/** Favourites have no other list than this one, so all of them have to stand here, unless there are very many. */
-const MOST_KEPT = 3000
 const hour = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' })
 const longDay = new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long' })
 const dayStart = (date, back = 0) => new Date(date.getFullYear(), date.getMonth(), date.getDate() - back).getTime()
@@ -138,20 +136,17 @@ export async function fillDownloads({ body, closed }) {
   closed.signal.addEventListener('abort', () => downloads.removeView(view))
 }
 
-/* ---- History and bookmarks */
+/* ---- History */
 
 /** `isCut` when there are more of them than these. */
-function findPages(words, bookmarks) {
+function findPages(words) {
   const { history } = lazy.PlacesUtils
   const query = history.getNewQuery()
   const options = history.getNewQueryOptions()
   query.searchTerms = words
-  options.maxResults = bookmarks ? MOST_KEPT : MOST
+  options.maxResults = MOST
   options.excludeQueries = true
-  if (bookmarks) {
-    options.queryType = options.QUERY_TYPE_BOOKMARKS
-    options.sortingMode = options.SORT_BY_DATEADDED_DESCENDING
-  } else options.sortingMode = options.SORT_BY_DATE_DESCENDING
+  options.sortingMode = options.SORT_BY_DATE_DESCENDING
 
   const { root } = history.executeQuery(query, options)
   root.containerOpen = true
@@ -178,29 +173,26 @@ function pageRow({ uri, title, when }, win, remove) {
       { type: 'button', className: 'glass-page', title: uri, on: { click: open, auxclick: open } },
       make('img', { src: `page-icon:${uri}`, alt: '', width: 20, height: 20, loading: 'lazy' }),
       make('span', { className: 'glass-title' }, title),
-      make('span', { className: 'glass-note' }, facts(site(uri), remove && hour.format(when))),
+      make('span', { className: 'glass-note' }, facts(site(uri), hour.format(when))),
     ),
-    remove ? action('x', text.remove, remove) : null,
+    action('x', text.remove, remove),
   )
 }
 
-function fillPages(win, { bookmarks, placeholder, picture, empty, emptyHint }) {
+export function fillHistory(win) {
   const list = make('ul', { className: 'glass-list' })
-  const search = make('input', { type: 'text', placeholder, 'aria-label': placeholder, autofocus: true })
+  const search = make('input', { type: 'text', placeholder: text.searchHistory, 'aria-label': text.searchHistory, autofocus: true })
   const show = () => {
     const words = search.value.trim()
-    const { pages, isCut } = findPages(words, bookmarks)
+    const { pages, isCut } = findPages(words)
     let day
     list.replaceChildren(
       ...pages.flatMap(page => {
-        const remove = bookmarks
-          ? null
-          : async () => {
-              await lazy.PlacesUtils.history.remove(page.uri)
-              show()
-            }
-        const row = pageRow(page, win, remove)
-        const name = bookmarks ? undefined : dayName(page.when)
+        const row = pageRow(page, win, async () => {
+          await lazy.PlacesUtils.history.remove(page.uri)
+          show()
+        })
+        const name = dayName(page.when)
         if (name === day) return [row]
         day = name
         return [make('li', { className: 'glass-day' }, name), row]
@@ -209,7 +201,7 @@ function fillPages(win, { bookmarks, placeholder, picture, empty, emptyHint }) {
     if (isCut && !words) list.append(make('li', { className: 'glass-day' }, text.older))
     if (!pages.length) {
       list.append(
-        words ? nothing('search', text.nothingFound, text.nothingFoundHint) : nothing(picture, empty, emptyHint),
+        words ? nothing('search', text.nothingFound, text.nothingFoundHint) : nothing('history', text.noHistory, text.noHistoryHint),
       )
     }
   }
@@ -217,21 +209,3 @@ function fillPages(win, { bookmarks, placeholder, picture, empty, emptyHint }) {
   win.body.append(make('label', { className: 'glass-search' }, icon('search'), search), list)
   show()
 }
-
-export const fillHistory = win =>
-  fillPages(win, {
-    bookmarks: false,
-    placeholder: text.searchHistory,
-    picture: 'history',
-    empty: text.noHistory,
-    emptyHint: text.noHistoryHint,
-  })
-
-export const fillBookmarks = win =>
-  fillPages(win, {
-    bookmarks: true,
-    placeholder: text.searchBookmarks,
-    picture: 'star',
-    empty: text.noBookmarks,
-    emptyHint: text.noBookmarksHint,
-  })

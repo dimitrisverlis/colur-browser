@@ -7,7 +7,11 @@ import { WebstorePackage } from './webstore-package.sys.mjs'
 import { WebstoreWebsites } from './webstore-websites.sys.mjs'
 
 const lazy = {}
-ChromeUtils.defineESModuleGetters(lazy, { TabStateFlusher: 'resource:///modules/sessionstore/TabStateFlusher.sys.mjs' })
+ChromeUtils.defineESModuleGetters(lazy, {
+  COPIES: 'resource://custom/chrome-files.sys.mjs',
+  forgetTraces: 'resource://custom/moving-in.sys.mjs',
+  TabStateFlusher: 'resource:///modules/sessionstore/TabStateFlusher.sys.mjs',
+})
 
 const GREEK = /^el\b/
 
@@ -39,6 +43,14 @@ function askAboutMail() {
   if (mail.preferredApplicationHandler) return
   mail.alwaysAskBeforeHandling = true
   Cc['@mozilla.org/uriloader/handler-service;1'].getService(Ci.nsIHandlerService).store(mail)
+}
+
+/** What came from another browser is remembered so that it can be taken back (moving-in.sys.mjs). Whoever clears the
+ * history does not want to find its times there either. And if the browser ended while it was reading there, a copy of
+ * those files is still here. */
+function tidyAfterMoving() {
+  PlacesObservers.addListener(['history-cleared'], () => lazy.forgetTraces().catch(console.error))
+  IOUtils.remove(lazy.COPIES, { recursive: true, ignoreAbsent: true }).catch(console.error)
 }
 
 export const Start = {
@@ -107,5 +119,6 @@ export const Start = {
   /** Once the first window has had its time. */
   later() {
     askAboutMail()
+    tidyAfterMoving()
   },
 }

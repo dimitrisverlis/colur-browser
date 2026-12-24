@@ -84,7 +84,8 @@ test('the right button of the mouse on a page of the list', { timeout: 150_000 }
   await step(
     'of two equal pages the one in front goes, also when the other one sleeps',
     `for (const name of ['three', 'two', 'two']) gBrowser.addTrustedTab(base + name); await loaded(); await gBrowser.explicitUnloadTabs([tabs()[2]]); gBrowser.selectedTab = tabs()[3]; await right(tabs()[2]); await pick('Close duplicate pages'); await loaded()
-     return [gBrowser.selectedTab.label, tabs().map(tab => tab.label), said()]`,
+     // On a busy computer the message of the step before may still stand there.
+     await until(() => said()?.startsWith('Closed')); return [gBrowser.selectedTab.label, tabs().map(tab => tab.label), said()]`,
     ['Page two', ['Page one', 'Page three', 'Page two'], 'Closed: Page two'],
   )
   await step(

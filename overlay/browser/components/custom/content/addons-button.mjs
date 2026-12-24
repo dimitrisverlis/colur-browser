@@ -233,8 +233,10 @@ export function buildAddonsButton({ openSettings }) {
     if (topic !== 'addon-install-failed') return observe.call(this, subject, topic)
     const { browser, installs } = subject.wrappedJSObject
     if (!gBrowser.browsers.includes(browser)) return undefined
+    // Whoever waits for it says so themselves. With the panel goes the engine's knowledge of that.
+    const isAwaited = lazy.isAwaited(installs[0])
     this._removeProgressNotification(browser)
-    if (!lazy.isAwaited(installs[0])) sayWhyNot(lazy.reasonOf(installs[0]))
+    if (!isAwaited) sayWhyNot(lazy.reasonOf(installs[0]))
     return undefined
   }
 

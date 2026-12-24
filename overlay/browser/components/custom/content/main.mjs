@@ -5,6 +5,8 @@ import { buildAddonsButton } from './addons-button.mjs'
 import { buildBackList } from './back-list.mjs'
 import { buildBox, openBox, restBox } from './box.mjs'
 import { commandsFor, reopenFrom } from './commands.mjs'
+import { buildFavouritesBar } from './favourites-bar.mjs'
+import { fillFavourites } from './favourites.mjs'
 import { buildFields } from './fields.mjs'
 import { buildFilmButton } from './film-button.mjs'
 import { buildFind } from './find.mjs'
@@ -17,7 +19,7 @@ import { buildHome } from './home.mjs'
 import { buildKnownLines } from './known-lines.mjs'
 import { leadToOurs } from './lead.mjs'
 import { buildLeftovers } from './leftovers.mjs'
-import { fillBookmarks, fillDownloads, fillHistory } from './lists.mjs'
+import { fillDownloads, fillHistory } from './lists.mjs'
 import { toggleMenu } from './menu.mjs'
 import { buildMemory } from './memory.mjs'
 import { buildMessages } from './messages.mjs'
@@ -42,7 +44,7 @@ import { openWindow, toggleWindow } from './windows.mjs'
 
 const downloads = { id: 'downloads', title: text.downloads, icon: 'download', fill: fillDownloads }
 const history = { id: 'history', title: text.history, icon: 'history', fill: fillHistory }
-const bookmarks = { id: 'bookmarks', title: text.bookmarks, icon: 'star', fill: fillBookmarks }
+const bookmarks = { id: 'bookmarks', title: text.bookmarks, icon: 'star', fill: fillFavourites }
 
 /* ---- What the person chose, written on the window itself, where the styles can read it */
 
@@ -51,6 +53,7 @@ const opaque = matchMedia('(prefers-reduced-transparency), (prefers-contrast)')
 const MARKS = {
   easy: () => prefs.getBoolPref('custom.easy', false),
   names: () => prefs.getBoolPref('custom.easy', false) || prefs.getBoolPref('custom.toolbar.names', false),
+  favourites: () => prefs.getBoolPref('custom.favourites.bar', false),
   solid: () => opaque.matches || !prefs.getBoolPref('custom.glass', true),
 }
 
@@ -120,6 +123,7 @@ function build() {
   buildBox({ commands: commandsFor({ windows: tools, openWindow, openSettings }) })
   buildPages()
   buildPageBar({ openAddress: () => openBox(), openHere: () => toggleWindow(here) })
+  buildFavouritesBar({ openAll: () => openWindow(bookmarks) })
   buildReading()
   buildRail({
     openMenu: event => toggleMenu(event.currentTarget, { newPage, settings: openSettings }),

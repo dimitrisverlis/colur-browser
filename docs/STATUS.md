@@ -21,6 +21,10 @@ Only things that were run and seen are marked as working. "Quick" is the build w
 | Translating a page into Greek | quick, full | 2026-12-23: on this computer, one second for a short page |
 | Cookie questions | quick | 2026-12-23: 37 of the 40 known sites that asked got a "no". Not: e-food.gr (its button does nothing), e-shop.gr (asks again after loading), bbc.com (has no "no") |
 | Installing, installing again while it is open, and removing | packed | 2026-12-24: for one person, without an administrator, into a folder with Greek letters, keeping what a person put there (`tests/setup.test.mjs`). Broken off at each of its 68 steps, it never lost the browser or a file of the person. Not tried: for everyone, and on a Windows without anything of ours |
+| Moving in from Chrome and its relatives | quick | 2026-12-24: favourites with folders, both sets as one, history with every visit, small pictures, settings (size of letters, downloads, search, how it starts, sizes of pages), addresses, and the extensions one by one, out of a small store of our own. A second time brings only what is new, what was changed or deleted here stays so, and all of it can be taken back (`tests/moving*.test.mjs`). 3,000 favourites and 30,000 visits took 5 to 8 seconds, and 3 to 7 to take them back, depending on what else the computer did. All of this with a folder that the test makes. The files of a real Chrome 158, started with an empty folder of its own, were read as well. Nobody's own Chrome has been tried |
+| Moving in from Firefox | quick | 2026-12-24: favourites, history and small pictures, from files that our own engine had made. Not tried with a newer Firefox. Its cookies and open pages do not come yet, its passwords only from the file that it writes |
+| Passwords from Google's page, without a file | quick | 2026-12-24: with a page of ours that hands its file over as Google's script does. Google's own page: not tested, needs somebody with an account there |
+| Passwords and favourites from the file that Chrome writes | quick | 2026-12-24: found by itself in Documents, taken in, and deleted when the person says so. Passwords also from the tables of other programs, with whatever stands between the columns (`tests/moving-files.test.mjs`). How those look comes from what their makers and other importers have published, not from files of theirs. The names of Chrome's buttons come from its public translations, not from looking |
 | A crash report reaches a receiver on this computer | packed | 2026-12-23: only the fields of `OurReportFields.txt` arrive, no address, no folder, no memory file (`tests/crash.test.mjs`) |
 | Our signed update goes in, a stranger's is refused | packed | 2026-12-23: from our own server, fetched in parts by Windows (`tests/update.test.mjs`) |
 | Logos of programs inside macOS disk images | packed | 2026-12-24: the right one for all 46 real images that hold a program with a logo, from 2002 to today, each read in about a tenth of a second or less. Twelve of them were tried in the browser, the others with the same code outside of it (`tests/disk-image.test.mjs` makes small ones of its own) |
@@ -33,6 +37,8 @@ Look at the originals after every new Firefox version.
 | Part | Ours | Original |
 |---|---|---|
 | The window: tabs, bar, address field, menus | `main.mjs` and what it imports | `browser/base/content/browser.xhtml`, `browser/themes/` |
+| Favourites: the window with folders, and the bar under the address | `favourites*`, `kept.sys.mjs` | `browser/components/places/content/` (the Library, the toolbar, the panels) |
+| Bringing things from another browser | `moving*`, `old-*.sys.mjs`, `chrome-files.sys.mjs`, `firefox-files.sys.mjs`, `favourites-file.sys.mjs`, `password-file.sys.mjs`, `google-passwords.mjs`, `actors/Passwords*.sys.mjs` | `browser/components/migration/` |
 | Bars that say something about a page | `notes.mjs` | `toolkit/content/widgets/notificationbox.js` and its callers |
 | Questions of pages | `questions.mjs`, `questions.css` | `toolkit/modules/PopupNotifications.sys.mjs`, `browser/base/content/popup-notifications.inc.xhtml` |
 | Messages of pages | `messages.mjs`, `messages.css` | `toolkit/components/prompts/`, `toolkit/modules/SubDialog.sys.mjs` |
@@ -56,10 +62,15 @@ Look at the originals after every new Firefox version.
 | Installing, removing, and what Windows knows about the browser | `setup/`, `system.mjs`, `patches/installer.patch` | `browser/installer/windows/nsis/`, `toolkit/mozapps/installer/windows/nsis/`, `browser/components/shell/` |
 | After the whole browser fell over | `report.mjs`, `patches/crash-privacy.patch` | `toolkit/crashreporter/client/app/` |
 
-What still has Firefox's own styles is listed in `leftovers.css`: a few rare panels (signing in with an account of another site, filling in addresses).
+What still has Firefox's own styles is listed in `leftovers.css`: a few rare panels (signing in with an account of another site, keeping an address that was typed). The one for addresses now also comes up in Greece, since they can be kept here.
 
 ## Known gaps
 
+- Chrome is taking its open file with favourites away. On 2026-12-24 one in a hundred with version 160 had none any more, and half of those with test versions. There the window leads to Chrome's own «Export bookmarks». Look before each release how far it has come: `https://clientservices.googleapis.com/chrome-variations/seed?osname=win&channel=stable&milestone=160`, the entry `EncryptBookmarks`.
+- Of each browser only one person can come. Two would get mixed up, because there is no room for several people here yet.
+- Sign-ins, passkeys and cards do not come from Chrome. It locks them, and that lock is not ours to open.
+- After very much was taken back (30,000 visits) the engine needs up to 14 seconds to close, when that happens right away.
+- A favourite whose address was changed in the other browser is still known by its first one. When it then comes by another way too, from a file or after somebody has signed in there, it can stand here twice, or come back once although it was deleted here.
 - Google's lock opens films only for programs that one of Google's partners has signed, on most big sites. Ours is not signed. If it ever is, the engine passes the signatures on only with `MOZILLA_OFFICIAL` (`dom/media/gmp/ChromiumCDMAdapter.cpp`), which our build does not set.
 - A film with the lock in the graphics card does not start when its first seconds are not locked, as on Netflix with advertising (bug 2071106). Firefox 158 has the repair, the long-support version does not get it.
 - An empty window that a page fills with words, without any colour, is dark in dark colours, so black words are hard to read. The engine has this fault too (bug 1860098).

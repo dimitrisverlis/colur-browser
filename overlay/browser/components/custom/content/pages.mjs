@@ -235,9 +235,12 @@ function addButton(tab) {
   tab.querySelector('.tab-close-button').before(button)
 }
 
-/** A page that is dragged out of the list becomes a window where it is dropped. */
+/** A page that is dragged out of the list becomes a window where it is dropped. Over the window with the favourites it is
+ * kept there instead (favourites.mjs). */
 function takeDropped(space) {
-  const tabOf = ({ dataTransfer }) => {
+  const isOverKept = part => Boolean(part?.closest?.('#bookmarks .glass-body'))
+  const tabOf = ({ dataTransfer, target }) => {
+    if (isOverKept(target)) return null
     const tab = dataTransfer.mozTypesAt(0)[0] === DRAGGED && dataTransfer.mozGetDataAt(DRAGGED, 0)
     return tab && tab.ownerDocument === document && tab.matches('.tabbrowser-tab') ? tab : null
   }
@@ -272,7 +275,7 @@ function takeDropped(space) {
     setShape(tab, zone ?? 'window', zone ? null : rect)
   })
   space.addEventListener('dragleave', event => {
-    if (!space.contains(event.relatedTarget) && document.getElementById('glass-layer')) showLanding(null)
+    if ((!space.contains(event.relatedTarget) || isOverKept(event.relatedTarget)) && document.getElementById('glass-layer')) showLanding(null)
   })
 }
 

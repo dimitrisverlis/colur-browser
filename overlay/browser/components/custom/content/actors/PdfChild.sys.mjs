@@ -9,6 +9,8 @@ export class CustomPdfChild extends JSWindowActorChild {
 
   receiveMessage({ name, data: detail }) {
     const { document, contentWindow } = this
+    // The page may have been left in the meantime.
+    if (!contentWindow) return
     document.dispatchEvent(new contentWindow.CustomEvent(name, Cu.cloneInto({ detail }, contentWindow)))
   }
 }

@@ -2,13 +2,11 @@
 // not work out, and what the list and the settings show. The store is a small one on this computer (lib/store-page.mjs).
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
-import http from 'node:http'
 import path from 'node:path'
 import { test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
 import { crx, maker, nameOfExtension, nameOfStore, skip, store as storeKeys, zip } from './lib/crx.mjs'
-import { site } from './lib/site.mjs'
-import { storePage } from './lib/store-page.mjs'
+import { noInternet, storePage } from './lib/store-page.mjs'
 import { complaints, trial } from './lib/window.mjs'
 
 /** What our button says while the extension is not here, on its way, and here, and when another one does its work. */
@@ -88,20 +86,6 @@ const late = slow.answer
 slow.answer = response => setTimeout(() => response.end(late), 700)
 
 const ALL = [painter, plain, theme, app, strange, forged, twin, small, gone, busy, swapped, bare, cut, slow, vpn, laterVpn, crowded, modest, traveller]
-
-/** Stands where the internet would be and says no at once, so that nothing leaves this computer. */
-async function noInternet(t) {
-  const asked = []
-  const no = (request, socket) => {
-    asked.push(request.url)
-    socket.end('HTTP/1.1 502 No\r\n\r\n')
-  }
-  const server = http.createServer((request, response) => no(request, response.socket)).on('connect', no)
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  t.after(() => server.close())
-  const { port } = server.address()
-  return { asked, settings: { 'network.proxy.type': 1, 'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': port, 'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': port } }
-}
 
 const HELP = `
   const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs')
@@ -514,11 +498,7 @@ test('when it does not work out', { skip, timeout: 120_000 }, async t => {
 })
 
 test('once it is here', { skip, timeout: 120_000 }, async t => {
-  // What Mozilla would say about two of its extensions.
-  const icons = { 32: 'https://mozilla.invalid/32.png', 64: 'https://mozilla.invalid/64.png' }
-  const mozilla = await site({ '/names': { type: 'application/json', body: JSON.stringify({ results: [{ guid: 'uBlock0@raymondhill.net', name: 'Another name', type: 'extension', icons, previews: [], ratings: {} }] }) } })
-  t.after(() => mozilla.close())
-  const browser = await begin(t, { ...LIMIT, 'extensions.getAddons.get.url': `${mozilla.url}names?guid=%IDS%` })
+  const browser = await begin(t, LIMIT)
   const { go, internet, pressIn, run, says, store } = browser
   await go(painter)
   await pressIn(ADD)
@@ -658,19 +638,15 @@ test('once it is here', { skip, timeout: 120_000 }, async t => {
     const seen = await run(`
       const { offersFor } = ChromeUtils.importESModule('resource://custom/webstore.sys.mjs')
       const offers = await offersFor(args)
-      const facts = offers.map(({ add, ...more }) => ({ ...more, add: typeof add }))
-      Services.prefs.setStringPref('extensions.getAddons.get.url', 'http://127.0.0.1:1/%IDS%')
-      const [without] = await offersFor([args[1]])
-      return { facts, without: [without.name, without.image] }`, painter.id, twin.id, plain.id, 'something else')
-    assert.deepEqual(seen, {
-      facts: [
-        { id: painter.id, from: 'chrome', here: true, name: null, image: null, add: 'function' },
-        { id: twin.id, from: 'firefox', here: false, name: 'uBlock Origin', image: icons[64], add: 'function' },
-        { id: plain.id, from: 'chrome', here: false, name: null, image: null, add: 'function' },
-        { id: 'something else', from: null, here: false, name: null, image: null, add: 'function' },
-      ],
-      without: ['uBlock Origin', null],
-    })
+      return offers.map(({ add, ...more }) => ({ ...more, add: typeof add }))`, painter.id, twin.id, small.id, plain.id, 'something else')
+    assert.deepEqual(seen, [
+      { id: painter.id, from: 'chrome', here: true, covered: false, name: null, twin: null, isOther: false, add: 'function' },
+      { id: twin.id, from: 'firefox', here: false, covered: false, name: 'uBlock Origin', twin: 'uBlock0@raymondhill.net', isOther: false, add: 'function' },
+      { id: small.id, from: 'firefox', here: false, covered: false, name: 'uBlock Origin', twin: 'uBlock0@raymondhill.net', isOther: true, add: 'function' },
+      { id: plain.id, from: 'chrome', here: false, covered: false, name: null, twin: null, isOther: false, add: 'function' },
+      { id: 'something else', from: null, here: false, covered: false, name: null, twin: null, isOther: false, add: 'function' },
+    ])
+    // Neither the store nor Mozilla hears which extensions somebody had.
     assert.deepEqual([store.asked(), internet.asked.filter(address => /google|addons/.test(address))], [[], []])
   })
 

@@ -11,12 +11,14 @@
 @import url("window.css");
 @import url("windows.css");
 @import url("bar.css");
+@import url("favourites.css");
 @import url("strip.css");
 @import url("rail.css");
 @import url("pages.css");
 @import url("box.css");
 @import url("settings.css");
 @import url("guide.css");
+@import url("moving.css");
 @import url("menu.css");
 @import url("list.css");
 @import url("fields.css");

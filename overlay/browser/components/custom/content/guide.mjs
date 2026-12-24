@@ -1,10 +1,10 @@
 /* The setup guide: one question at a time, in a window over the browser itself, so that every answer
  * shows at once behind it. Whoever closes it early loses nothing and finds it again in the settings. */
 
-import { otherBrowsers } from './bring.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { isHome } from './home.mjs'
 import { icon, iconTile, make, wordButton } from './make.mjs'
+import { hasOthers, movingParts } from './moving.mjs'
 import { SETTINGS } from './setting-list.mjs'
 import { about, choiceRow, settingRow, switchRow, watch } from './setting-rows.mjs'
 import { addIcon, chooseBrowser, isOnePress, lacksIcon, opensLinks } from './system.mjs'
@@ -18,7 +18,6 @@ const DONE = 'custom.guide.done'
 const ASKED = 'custom.crashes.asked'
 
 const words = text.guide
-const number = new Intl.NumberFormat(language)
 const panel = (...rows) => make('div', { className: 'set-panel' }, ...rows)
 const rows = (ids, signal) => ids.map(id => panel(settingRow(SETTINGS[id], signal)))
 
@@ -45,7 +44,8 @@ async function speak(value) {
 }
 
 /* ---- The questions. `fill` gives what stands under the question and may say what happens when the
- * person goes on. A question that has nothing to ask on this computer is left out. */
+ * person goes on. A question that has nothing to ask on this computer is left out. First comes what makes the rest
+ * readable: the language and the size of the letters. */
 
 const STEPS = [
   {
@@ -58,7 +58,6 @@ const STEPS = [
       return { parts: [row.element] }
     },
   },
-  { id: 'look', icon: 'palette', fill: ({ signal }) => ({ parts: rows(['colours', 'pagesPlace'], signal) }) },
   {
     id: 'easy',
     icon: 'user-round',
@@ -72,7 +71,17 @@ const STEPS = [
       return { parts: [panel(row.element), ...rows(['textSize'], signal)] }
     },
   },
-  { id: 'bring', icon: 'folder-open', ready: ({ others }) => others.then(list => list.length), fill: ({ others }) => ({ parts: [bringList(others)] }) },
+  {
+    id: 'moving',
+    icon: 'folder-open',
+    ready: ({ others }) => others,
+    async fill({ signal, header, next }) {
+      const { element, ready } = movingParts(signal, { header, next })
+      await ready
+      return { parts: [element] }
+    },
+  },
+  { id: 'look', icon: 'palette', fill: ({ signal }) => ({ parts: rows(['colours', 'pagesPlace'], signal) }) },
   { id: 'start', icon: 'house', fill: ({ signal }) => ({ parts: rows(['startWith', 'searchEngine'], signal) }) },
   {
     id: 'adverts',
@@ -149,37 +158,6 @@ function answer(answers, name, picture, title, hint) {
   return element
 }
 
-/** The other browsers, each with a button that says what came over once it is done. */
-function bringList(others) {
-  const list = make('div', { className: 'set-panel' })
-  const row = ({ name, person, image, bring }) => {
-    const end = make('span', { className: 'set-actions' })
-    const note = make('span', { className: 'set-hint' }, person)
-    const press = async ({ target }) => {
-      target.disabled = true
-      target.textContent = text.wait
-      try {
-        const { favourites, visited } = await bring()
-        end.replaceChildren(icon('circle-check'), text.done)
-        note.textContent = words.brought(number.format(favourites), number.format(visited))
-      } catch (error) {
-        console.error(error)
-        end.replaceChildren(wordButton(words.again, press))
-        note.textContent = words.notBrought(name)
-      }
-    }
-    end.append(wordButton(words.bring, press, { className: 'glass-button primary' }))
-    return make(
-      'div',
-      { className: 'set-row' },
-      make('span', { className: 'set-about' }, make('img', { src: image, alt: '', width: 28, height: 28 }), make('span', { className: 'set-words' }, make('strong', {}, name), note)),
-      end,
-    )
-  }
-  others.then(found => list.append(...found.map(row)))
-  return list
-}
-
 /* ---- The window around the questions */
 
 async function firstAnswers(isFirst) {
@@ -192,7 +170,7 @@ async function fillGuide(win) {
   const { signal } = win.closed
   const isFirst = !prefs.getBoolPref(DONE, false)
   const facts = {
-    others: otherBrowsers().catch(() => []),
+    others: hasOthers().catch(() => false),
     computer: Promise.all([lacksIcon(), opensLinks()]).then(([lacks, links]) => ({ lacks, links })),
   }
   let now = 0
@@ -206,6 +184,11 @@ async function fillGuide(win) {
   const count = make('span', { className: 'guide-count' })
   const back = wordButton(words.back, () => go(now - 1), { className: 'glass-button guide-button' })
   const on = wordButton(words.next, next, { className: 'glass-button primary guide-button', autofocus: true })
+  /** What the button for going on is called now. It is the main one, unless the question itself has one. */
+  const callOn = (label, isMain = true) => {
+    on.textContent = label
+    on.classList.toggle('primary', isMain)
+  }
   // A key that is held down would answer everything without anybody having read it.
   on.addEventListener('keydown', event => event.repeat && event.preventDefault())
   win.body.classList.add('guide-body')
@@ -232,24 +215,30 @@ async function fillGuide(win) {
     const { id, icon: picture, fill } = steps[(now = to)]
     const { title, hint } = words.steps[id]
     const { signal: mine } = shown
-    const content = await fill({ ...facts, signal: mine })
+    const header = make(
+      'header',
+      {},
+      picture ? iconTile(picture) : make('img', { src: 'chrome://branding/content/icon128.png', alt: '', width: 76, height: 76 }),
+      make('div', {}, make('h3', {}, title), make('p', {}, hint)),
+    )
+    let named = null
+    const callNext = (label, isMain) => {
+      if (mine.aborted) return
+      named = [words[label], isMain]
+      if (page.dataset.step === id) callOn(...named)
+    }
+    const content = await fill({ ...facts, signal: mine, header: () => header, next: callNext })
     if (mine.aborted) return
     leave = content.leave
     page.dataset.step = id
-    page.replaceChildren(
-      make(
-        'header',
-        {},
-        picture ? iconTile(picture) : make('img', { src: 'chrome://branding/content/icon128.png', alt: '', width: 76, height: 76 }),
-        make('div', {}, make('h3', {}, title), make('p', {}, hint)),
-      ),
-      ...content.parts.filter(Boolean),
-    )
+    page.replaceChildren(header, ...content.parts.filter(Boolean))
     page.scrollTop = 0
     ;[...line.children].forEach((mark, at) => mark.toggleAttribute('done', at <= now))
     count.textContent = words.of(now + 1, steps.length)
     back.hidden = now === 0
-    on.textContent = now === steps.length - 1 ? words.start : words.next
+    callOn(...(named ?? [now === steps.length - 1 ? words.start : words.next]))
+    // A question with a main button of its own has the keyboard there, so that Enter does the main thing.
+    if (win.isInFront && page.querySelector('[autofocus]')) win.takeKeyboard()
   }
 
   async function next({ detail }) {

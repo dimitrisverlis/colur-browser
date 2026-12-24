@@ -336,8 +336,13 @@ test('filling in a PDF file', { timeout: 180_000 }, async t => {
     assert.deepEqual(kept, [['Second'], ['Third'], ['Please write your name.', 'Highlight', 'Maria', 'Popup', 'Ship', 'Ship', 'Stamp', 'Widget']])
   })
   await t.test('what was written is still there when pages of another file come in between', async () => {
+    // They come behind the small page that is marked. Whether that is still the one that was moved last depends on how busy the
+    // computer is, so somebody goes to the first one now.
+    await page(`app.page = 2; app.page = 1`)
     await page(`const files = new DataTransfer(); files.items.add(new File([Uint8Array.from(atob(args[0]), one => one.charCodeAt())], 'x.pdf', { type: 'application/pdf' })); const picker = $('#viewsManagerAddFilePicker'); picker.files = files.files; picker.dispatchEvent(new Event('change'))`, FILES.guide.toString('base64'))
-    assert.deepEqual(await page(`await until(() => app.pdfViewer.pagesCount === 15); app.page = 15; await until(() => $('input[name="Name"]')); return [app.pdfViewer.pagesCount, $('input[name="Name"]').value, app._hasChanges()]`), [15, 'Maria', true])
+    assert.deepEqual(await page(`await until(() => app.pdfViewer.pagesCount === 15)
+      // The reader shows the first of the new pages by itself, also a moment after they are there.
+      await until(() => ((app.page = 15), $('input[name="Name"]'))); return [app.pdfViewer.pagesCount, $('input[name="Name"]').value, app._hasChanges()]`), [15, 'Maria', true])
   })
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await reader.complaints(), []))
 })

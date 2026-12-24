@@ -43,6 +43,22 @@ The engine is Firefox's, and we say so. The interface is ours: whoever knows Fir
 - Buttons say what they do: «Δοκιμή ξανά», «Πίσω», «Άνοιγμα όλων».
 - Numbers, dates and sizes follow the language of the browser.
 
+## Whoever comes from another browser
+
+One question, with the person ready who was there last. Everything else stands behind one line: other people, other browsers, a file. Only their list of names is read for this. Nothing else of theirs is opened before somebody presses «Φέρτε τα», and the file with their passwords never is.
+
+What came stands there in numbers, with one button that takes it back, for thirty days after the last time. Before that it says how much will go, because that is everything from there and not only what came the last time. Passwords can be taken back only as long as the window that brought them is open. What somebody deleted here does not come again, and one press brings it for whoever wants it after all. What the person changed since stays, and so does what they had here before. Whatever did not come is said, and why, also when the window is opened again later. Only how many favourites open nothing here is said once. What somebody deletes in the other browser is not deleted here, and the window says so. A list that could not be read is never called empty. Before a file is deleted it says what else is in it. Passwords, settings, addresses and extensions come only with a press of their own, and nothing is written into the other browser. Nobody on the internet is asked about the extensions that somebody had there before that press. So the list says where each of them would come from, and does not promise that it is still offered there.
+
+Two people never get mixed up: of each browser one account comes, and if somebody else is signed in there later, we ask before anything of theirs is even looked at.
+
+Small programs among the favourites of a file come only with a yes of their own, because any page can save such a file.
+
+For Google nothing here is called «sync», because it is not.
+
+## Favourites
+
+A folder opens in place, with the way back above it. The favourites bar is off until somebody wants it, or had one before; the one that came along goes again with what lay on it. An open page can be pulled out of its list onto the bar or into a folder, and stays open. Every change has its «Αναίρεση», also a new name, another order and a new folder.
+
 ## Easy mode
 
 `:root[easy]`: letters and buttons about a fifth larger, words beside the pictures, more air. Nothing moves to another place, and nothing is taken away except «Περισσότερα», the last line of a list, behind which stands what few people need.

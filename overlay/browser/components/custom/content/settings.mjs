@@ -3,6 +3,7 @@
 import { inTheMiddle } from './geometry.mjs'
 import { openGuide } from './guide.mjs'
 import { icon, iconTile, make, wordButton } from './make.mjs'
+import { movingWords, openMoving } from './moving.mjs'
 import { canReport, openReport } from './report.mjs'
 import { fillAddons } from './setting-addons.mjs'
 import { fillFiles, fillPasswords, fillSites } from './setting-lists.mjs'
@@ -94,7 +95,10 @@ function fillSettings(win) {
 
   const contents = {
     overview: () => overview(shown, go),
-    passwords: () => [group(null, ...rowsOf('passwords')), fillPasswords(shown.signal)],
+    passwords: () => [
+      group(null, ...rowsOf('passwords'), make('div', { className: 'set-row' }, about('folder-open', movingWords.bringPasswords), wordButton(text.open, openMoving))),
+      fillPasswords(shown.signal),
+    ],
     sites: () => [group(null, ...rowsOf('sites')), fillSites(shown.signal)],
     downloads: () => [group(null, ...rowsOf('downloads')), fillFiles()],
     addons: first => [fillAddons(shown.signal, first)],
@@ -104,6 +108,7 @@ function fillSettings(win) {
         null,
         canReport() ? make('div', { className: 'set-row' }, about('message-square-warning', text.report.row, text.report.rowHint), wordButton(text.open, () => openReport())) : null,
         ...rowsOf('help'),
+        make('div', { className: 'set-row' }, about('folder-open', movingWords.title, movingWords.about), wordButton(text.open, openMoving)),
         make('div', { className: 'set-row' }, about('compass', text.guide.title, text.guide.about), wordButton(text.open, openGuide)),
       ),
     ],

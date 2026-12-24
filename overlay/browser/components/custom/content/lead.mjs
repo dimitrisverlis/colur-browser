@@ -1,8 +1,10 @@
 /* Firefox's own shortcuts, commands, calls and pages lead to our windows. */
 
 import { openBox } from './box.mjs'
+import { toggleBar } from './favourites-bar.mjs'
 import { becomeHome, goHome, isHome } from './home.mjs'
-import { keepPage } from './page-bar.mjs'
+import { openMoving } from './moving.mjs'
+import { keep, keepPage, keepPages } from './page-bar.mjs'
 import { takePicture } from './picture.mjs'
 import { openSettings } from './settings.mjs'
 import { text } from './texts.mjs'
@@ -53,9 +55,10 @@ function leadPages(windows) {
 export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
   const showHistory = () => toggleWindow(history)
   const showBookmarks = () => toggleWindow(bookmarks)
+  const openPart = part => (part === 'general-migrate' ? openMoving() : openSettings(SETTINGS_PARTS[part]))
   leadPages({
-    preferences: part => openSettings(SETTINGS_PARTS[part]),
-    settings: part => openSettings(SETTINGS_PARTS[part]),
+    preferences: openPart,
+    settings: openPart,
     addons: () => openSettings('addons'),
     logins: () => openSettings('passwords'),
     loginsimportreport: () => openSettings('passwords'),
@@ -81,7 +84,9 @@ export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
     'Browser:ShowAllHistory': showHistory,
     'History:SearchHistory': showHistory,
     viewBookmarksSidebarKb: showBookmarks,
-    viewBookmarksToolbarKb: showBookmarks,
+    viewBookmarksToolbarKb: toggleBar,
+    cmd_file_importFromAnotherBrowser: openMoving,
+    cmd_help_importFromAnotherBrowser: openMoving,
     'Browser:ShowAllBookmarks': showBookmarks,
     'Browser:SearchBookmarks': showBookmarks,
   }
@@ -99,8 +104,9 @@ export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
   const tell = type => say(type === 'start' ? text.downloadStarted : text.downloadEnded, { picture: 'download', button: [downloads.title, () => openWindow(downloads)] })
 
   // Firefox opens its own panel when a download starts. Ours opens instead, without taking the keyboard. While something
-  // is being asked over the page it would only lie in the way.
-  const isAsked = () => [...document.querySelectorAll('.dialogOverlay[topmost]')].some(one => one.checkVisibility({ visibilityProperty: true }))
+  // is being asked over the page it would only lie in the way, and also over a window that waits for this very file
+  // (moving-file.mjs).
+  const isAsked = () => [...document.querySelectorAll('.dialogOverlay[topmost], .glass-window .moving-waits')].some(one => one.checkVisibility({ visibilityProperty: true }))
   DownloadsPanel.showPanel = byPerson => {
     if (byPerson !== true && isAsked()) return tell('start')
     const win = openWindow(downloads, { focus: byPerson === true })
@@ -113,6 +119,15 @@ export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
   }
 
   window.openPreferences = () => openSettings()
+
+  // Two of its keys and lines still led to its own window for a new favourite: all open pages (Ctrl Shift D), and a part of a
+  // page. Pinned pages are open all the time, so they are only meant when there are no others.
+  const openPages = () => {
+    const others = gBrowser.visibleTabs.filter(({ pinned }) => !pinned)
+    return others.length ? others : gBrowser.visibleTabs
+  }
+  PlacesCommandHook.bookmarkTabs = (tabs = openPages()) => keepPages(tabs)
+  PlacesCommandHook.bookmarkLink = (url, title) => keep({ url: String(url), title }, { only: true })
 
   // The large window of Firefox for favourites, history and downloads.
   PlacesCommandHook.showPlacesOrganizer = where => openWindow(/History/i.test(where) ? history : /Downloads/i.test(where) ? downloads : bookmarks)

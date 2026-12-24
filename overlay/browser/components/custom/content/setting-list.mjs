@@ -118,6 +118,7 @@ export const SETTINGS = {
   },
   easy: { section: 'look', icon: 'user-round', ...onOff('custom.easy') },
   names: { section: 'look', icon: 'scan-text', ...onOff('custom.toolbar.names') },
+  favouritesBar: { section: 'look', icon: 'star', ...onOff('custom.favourites.bar') },
   glass: { section: 'look', icon: 'app-window', ...onOff('custom.glass') },
   motion: {
     section: 'look',
@@ -194,6 +195,16 @@ export const SETTINGS = {
 
   savePasswords: { section: 'passwords', icon: 'key-round', ...onOff('signon.rememberSignons') },
   fillPasswords: { section: 'passwords', icon: 'keyboard', ...onOff('signon.autofillForms') },
+  savedDetails: {
+    section: 'passwords',
+    icon: 'map-pin',
+    kind: 'actions',
+    // The windows for them stand at these names of the engine (saved-details.mjs).
+    actions: {
+      addresses: () => openPreferences('privacy-address-autofill'),
+      cards: () => openPreferences('privacy-payment-methods-autofill'),
+    },
+  },
 
   downloadFolder: {
     section: 'downloads',

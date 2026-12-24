@@ -204,7 +204,7 @@ export function buildRail({ tools, openMenu, search, newPage, openSettings }) {
     place.addEventListener(
       'contextmenu',
       event => {
-        if (!event.target.closest('.tabbrowser-tab, .window-entry, .unified-extensions-item, #urlbar')) openList(event, listOfRoom({ newPage, openSettings }))
+        if (!event.target.closest('.tabbrowser-tab, .window-entry, .unified-extensions-item, #urlbar, #favourites-bar')) openList(event, listOfRoom({ newPage, openSettings }))
       },
       true,
     )

@@ -28,6 +28,7 @@ Everything is in `overlay/browser/components/custom/content/`, except for a few 
 | `webstore-programs.sys.mjs` | programs on the computer that only told Chrome where they are |
 | `webstore-addresses.sys.mjs` | the word `chrome-extension://` in its styles and pictures |
 | `webstore-care.sys.mjs` | one that the store calls bad is turned off, and the person hears why |
+| `old-extensions.sys.mjs`, `moving-extensions.mjs` | those that somebody had in Chrome, each with a button of its own. Neither store hears of them before it is pressed |
 
 The background script is written as a worker. Here it runs in a page that nobody sees, which has `window` and `document`; a few extensions do not get along with that.
 
@@ -43,7 +44,7 @@ Once a day the engine asks the store for new versions. It sends only the names, 
 
 ## With a new Firefox
 
-- `tests/webstore*.test.mjs` need the quick build and say what has changed.
+- `tests/webstore*.test.mjs` and `tests/moving-extensions.test.mjs` need the quick build and say what has changed.
 - Raise `CHROME` in `webstore-package.sys.mjs` to a version of Chrome that is out. The store offers nothing that needs a newer one than we name, and says nothing about it.
 - Look whether Mozilla has brought some of this itself: background workers (bug 1573659), messages from websites (1319168), pages in a sandbox (1685123, in Firefox 154). Then ours can go.
 - Look through the list of twins now and then: `https://services.addons.mozilla.org/api/v5/addons/browser-mappings/?browser=chrome` has Mozilla's own pairs.

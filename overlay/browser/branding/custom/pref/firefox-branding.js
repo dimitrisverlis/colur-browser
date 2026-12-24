@@ -166,9 +166,12 @@ pref("dom.forms.html_color_picker.enabled", true);
 pref("ui.-moz-autofill-background", "#e1eaff");
 pref("ui.-moz-autofill-background.dark", "#1b3159");
 // The list under a field offers neither Mozilla's service for e-mail addresses, nor to bring passwords from other
-// browsers, because there is no window of ours yet to which that would lead.
+// browsers: to know whether there are any, the engine would look into their files with passwords, and nobody asked for
+// that. Our own window for it (moving.mjs) stands in the guide and in the settings.
 pref("signon.firefoxRelay.feature", "disabled");
 pref("signon.showAutoCompleteImport", "");
+// Addresses are filled into forms in every country. Mozilla has turned that on for fourteen of them.
+pref("extensions.formautofill.addresses.supported", "on");
 
 // Searching a page marks every place at once.
 pref("findbar.highlightAll", true);

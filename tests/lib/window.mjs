@@ -46,6 +46,8 @@ const HANDS = `
     list().activateItem(line)
     await wait(300)
   }
+  // On the desktop that nobody sees Windows does not always bring the next window to the front when one has closed.
+  if (!Services.focus.activeWindow) { window.focus(); await wait(50) }
 `
 
 const page = name => `<!doctype html><title>Page ${name}</title><h1>Hello</h1><p>Some words to find on this page ${name}.</p>`
@@ -81,8 +83,9 @@ export async function trial(t, { settings = {}, pages = {}, args = [], ...option
 // A page that is left before its letters have arrived stops loading them (NS_BINDING_ABORTED). Nothing is wrong then.
 const LEFT_EARLY = 'status=2152398850'
 
-/** What our own code complained about. Nothing is what it should be. */
+/** What our own code complained about. Nothing is what it should be. For extensions out of Chrome's store the engine writes down
+ * every refusal that is meant to be so, with the names of our modules in it (webstore-*). */
 export const complaints = async browser => {
-  const all = await browser.chrome(`return Services.console.getMessageArray().map(one => one.message ?? String(one)).filter(one => /\\/custom\\/content\\//.test(one)).map(one => one.slice(0, 400))`)
+  const all = await browser.chrome(`return Services.console.getMessageArray().map(one => one.message ?? String(one)).filter(one => /\\/custom\\/content\\/|resource:\\/\\/custom\\/(?!webstore-)/.test(one)).map(one => one.slice(0, 400))`)
   return all.filter(one => !one.includes(LEFT_EARLY))
 }

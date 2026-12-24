@@ -15,6 +15,7 @@ import { uriOf } from './uri.mjs'
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
+  takeOut: 'resource://custom/kept.sys.mjs',
 })
 
 /** For pages without a picture of their own. Asking the browser for one here would also stop the window
@@ -64,6 +65,8 @@ function whoseParts(browser) {
 }
 
 export const canBeKept = (browser = gBrowser.selectedBrowser) => /^(https?|file|ftp)$/.test(uriOf(browser).scheme)
+/** A page that was opened by a link has no address before it answers. */
+export const isOnItsWay = tab => tab.hasAttribute('busy') && uriOf(tab.linkedBrowser).spec === 'about:blank'
 
 /** All the places where the page of this tab is kept. */
 async function placesOf(url) {
@@ -88,8 +91,8 @@ export async function keep({ url, title }, { only = false } = {}) {
     say(text.pageKept)
     return
   }
-  for (const { guid } of kept) await bookmarks.remove(guid)
-  say(text.pageNotKept, { undo: () => Promise.all(kept.map(({ parentGuid, title: name }) => bookmarks.insert({ parentGuid, url, title: name }))) })
+  const undo = await lazy.takeOut(kept.map(({ guid }) => guid))
+  say(text.pageNotKept, { undo })
 }
 
 export async function keepPage({ linkedBrowser: browser, label: title } = gBrowser.selectedTab, how) {
@@ -100,7 +103,13 @@ export async function keepPage({ linkedBrowser: browser, label: title } = gBrows
 export async function keepPages(tabs) {
   const { bookmarks } = lazy.PlacesUtils
   const added = []
-  for (const { linkedBrowser: browser, label: title } of tabs.filter(tab => canBeKept(tab.linkedBrowser))) {
+  const pages = tabs.filter(tab => canBeKept(tab.linkedBrowser))
+  if (!pages.length) {
+    const late = tabs.filter(isOnItsWay).length
+    say(late ? text.pagesNotYet(late, tabs.length) : text.pagesRefused(tabs.length, tabs.length), { picture: 'info' })
+    return
+  }
+  for (const { linkedBrowser: browser, label: title } of pages) {
     const url = uriOf(browser).spec
     if ((await placesOf(url)).length) continue
     added.push((await bookmarks.insert({ parentGuid: bookmarks.unfiledGuid, url, title })).guid)

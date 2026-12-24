@@ -26,6 +26,12 @@ ExtensionsUI.showInstallNotification = async (browser, addon) => {
   tell(browser.documentGlobal.browsingContext.topChromeWindow, 'ExtensionAdded', { addon })
 }
 
+/** Takes one away for good that somebody has removed a moment ago. If it has come in again meanwhile, it stays. */
+export async function endRemoval(id) {
+  const addon = await AddonManager.getAddonByID(id)
+  if (addon?.pendingOperations & AddonManager.PENDING_UNINSTALL) await addon.uninstall()
+}
+
 /* ---- What an extension may do, in words of ours. The engine puts these sentences into its questions, and the settings get
  * them from it as well. */
 

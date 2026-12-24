@@ -100,6 +100,10 @@ export function openList(event, parts, more = () => {}) {
   more(list)
   list.addEventListener('popuphidden', ({ target }) => target === list && list.remove())
   document.getElementById('mainPopupSet').append(list)
-  if (event.type === 'click') list.openPopup(event.currentTarget, 'after_end', 0, 4, true, false, event)
-  else list.openPopupAtScreen(event.screenX, event.screenY, true, event)
+  if (event.type === 'click') {
+    // The press that closes it would open it again when it is on the same button.
+    list.setAttribute('consumeoutsideclicks', 'false')
+    // Only a list at the mouse is one of the right button. In such a one the engine also takes that button for a press on a line.
+    list.openPopup(event.currentTarget, 'after_end', 0, 4, false, false, event)
+  } else list.openPopupAtScreen(event.screenX, event.screenY, true, event)
 }

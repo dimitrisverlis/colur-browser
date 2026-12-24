@@ -1,0 +1,339 @@
+/* Moving in from another browser: the window for it, the same as a question of the guide, and what to press over there. */
+
+.moving-body {
+  display: block;
+  padding: 22px 24px 24px;
+  overflow: auto;
+  scrollbar-width: thin;
+
+  > header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-block-end: 18px;
+
+    .icon-tile {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+
+      > .glass-icon {
+        width: 23px;
+        height: 23px;
+      }
+    }
+
+    h3 {
+      margin: 0;
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+
+    p {
+      margin: 4px 0 0;
+      color: var(--look-ink-soft);
+    }
+  }
+}
+
+.moving {
+  position: relative;
+  display: grid;
+  gap: 14px;
+
+  .set-group {
+    margin: 2px 0 0;
+
+    > .set-hint {
+      margin: 8px 0 0 2px;
+    }
+  }
+
+  /* What can be pressed goes under the words when it leaves them little room. */
+  div.set-row {
+    flex-wrap: wrap;
+    justify-content: end;
+
+    > .set-about {
+      flex: 1 1 250px;
+    }
+  }
+
+  .set-actions {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    justify-content: end;
+  }
+
+  .set-words {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  button.set-row:disabled {
+    cursor: default;
+
+    > .set-about {
+      opacity: 0.6;
+    }
+  }
+
+  button.set-row > .glass-icon {
+    color: var(--look-ink-soft);
+  }
+}
+
+/* Each part has its own turn to be drawn (moving.mjs), but its panels stand among all the others. */
+.moving-part {
+  display: contents;
+}
+
+/* What came is also said to whoever does not see it. */
+.moving-heard {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
+}
+
+/* Why some of them cannot come yet. */
+.moving-why {
+  margin: 0;
+  padding: 10px 16px 12px;
+}
+
+/* Somebody, as the first letter of the name, with the picture of the browser where that name was given. */
+.moving-face {
+  --face: var(--look-accent);
+
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  border: 1px solid color-mix(in oklab, var(--face) 45%, transparent);
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--face) 20%, transparent);
+  font-size: 17px;
+  font-weight: 600;
+
+  > img {
+    position: absolute;
+    inset: auto -5px -4px auto;
+    box-sizing: border-box;
+    width: 19px;
+    height: 19px;
+    padding: 1px;
+    border-radius: 50%;
+    background: var(--look-surface);
+  }
+}
+
+.moving-what {
+  color: var(--look-ink-soft);
+}
+
+.own .moving-go {
+  height: 40px;
+  padding: 0 24px;
+  font-size: 15px;
+}
+
+.moving-sites {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  .own & .glass-button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    margin: 0;
+    font-weight: 500;
+  }
+
+  /* A page without a picture of its own has a drawn one, which takes this colour. */
+  img {
+    -moz-context-properties: fill;
+    fill: var(--look-ink-soft);
+  }
+}
+
+.moving-problem {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in oklab, var(--tone-red) 45%, transparent);
+  border-radius: var(--look-radius-panel);
+  color: var(--tone-red);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+/* What was different in the other browser, line by line. */
+.moving-lines {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 14px 16px;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+
+    > span:last-child {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      color: var(--look-ink-soft);
+    }
+
+    strong {
+      margin-inline-start: 8px;
+      font-weight: 600;
+      color: var(--look-ink);
+    }
+  }
+}
+
+/* What to know before Google's page opens, and what stands there when that page does not go on. */
+.moving-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 0 0 0 20px;
+}
+
+.moving-body > .moving-go,
+.moving > .moving-go {
+  justify-self: start;
+}
+
+.moving-trouble {
+  padding: 16px 18px 18px;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--glass-panel);
+
+  p {
+    margin: 4px 0 14px;
+    color: var(--look-ink-soft);
+  }
+
+  .own & .glass-button {
+    margin: 0;
+  }
+}
+
+/* ---- One press after the other, for the other browser */
+.moving-steps {
+  counter-reset: step;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    counter-increment: step;
+    display: flex;
+    gap: 14px;
+    padding: 13px 16px 14px 14px;
+    border: 1px solid var(--look-rule);
+    border-radius: var(--look-radius-panel);
+    background: var(--glass-panel);
+
+    &::before {
+      content: counter(step);
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--look-chosen);
+      color: var(--look-chosen-ink);
+      font-weight: 700;
+    }
+
+    > div {
+      flex: 1;
+      min-width: 0;
+      padding-block-start: 3px;
+    }
+
+    &[done]::before {
+      content: "✓";
+      background: color-mix(in oklab, var(--tone-green) 16%, transparent);
+      color: var(--tone-green);
+    }
+  }
+
+  strong:empty {
+    display: none;
+  }
+
+  p {
+    margin: 0;
+
+    &.set-hint {
+      margin-block-start: 3px;
+    }
+  }
+
+  .own & .glass-button {
+    margin-block-start: 10px;
+  }
+
+  .own & .glass-control {
+    display: inline-grid;
+    width: 26px;
+    height: 26px;
+    margin-inline-start: 4px;
+    vertical-align: middle;
+  }
+
+  b {
+    font-weight: 600;
+  }
+
+  code,
+  kbd {
+    padding: 1px 6px;
+    border: 1px solid var(--look-rule);
+    border-radius: 4px;
+    background: var(--look-control);
+    font: 500 13px/1.5 var(--look-font);
+    color: var(--look-ink);
+  }
+
+  code {
+    user-select: text;
+    overflow-wrap: anywhere;
+  }
+}
+
+:root[easy] {
+  .moving-face {
+    width: 46px;
+    height: 46px;
+    font-size: 19px;
+  }
+
+  .own .glass-button.moving-go {
+    height: 48px;
+    font-size: 17px;
+  }
+
+  .moving-steps :is(code, kbd) {
+    font-size: 15px;
+  }
+}

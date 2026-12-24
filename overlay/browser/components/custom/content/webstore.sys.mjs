@@ -11,7 +11,6 @@ import { twinOf } from './webstore-twins.sys.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
-  AddonRepository: 'resource://gre/modules/addons/AddonRepository.sys.mjs',
   ExtensionDNRLimits: 'resource://gre/modules/ExtensionDNRLimits.sys.mjs',
   ExtensionParent: 'resource://gre/modules/ExtensionParent.sys.mjs',
   NetUtil: 'resource://gre/modules/NetUtil.sys.mjs',
@@ -101,8 +100,10 @@ export const lacksOf = id => lacks.get(id) ?? []
 
 /** Looks at one that is here. The engine keeps the answer for as long as this version stays. */
 export async function learnLacks({ id }) {
-  const { extension } = WebExtensionPolicy.getByID(id) ?? {}
-  const manifest = extension?.manifest.webstore
+  const policy = WebExtensionPolicy.getByID(id)
+  // One that is just starting, such as a new version, gets another policy as soon as its manifest is known.
+  const { extension } = (await policy?.readyPromise) ?? policy ?? {}
+  const manifest = extension?.manifest?.webstore
   if (!manifest) return
   const read = file => fetch(extension.baseURL + file).then(answer => answer.json()).catch(() => [])
   lacks.set(id, await lazy.ExtensionParent.StartupCache.get(extension, ['webstore', 'lacks'], () => lacksIn(manifest, read)))
@@ -243,32 +244,26 @@ export const addTwin = (name, browser) =>
 
 /* ---- For whoever comes from Chrome and had extensions there */
 
-/** Nobody waits longer than this for pictures. */
-const PATIENCE = 4000
-
-/** Pictures of what Mozilla offers, by the ids there. Everything works without them too. */
-async function picturesOf(ids) {
-  if (!ids.size) return {}
-  const late = new Promise(resolve => setTimeout(resolve, PATIENCE, []))
-  const found = await Promise.race([lazy.AddonRepository.getAddonsByIDs([...ids]).catch(() => []), late])
-  return Object.fromEntries(found.map(({ id, icons }) => [id, icons[64] ?? icons[32]]))
-}
-
-/** What we can offer for these 32-letter names: { id, from: 'firefox' | 'chrome' | null, here, name, image, add(browser) }.
- * Name and image are known only for what Mozilla offers. No package is fetched before add() is called. That gives true when
- * the extension was added and false when the person said no. When it fails, `reason` names a sentence in texts.mjs. */
+/** What we can offer for these 32-letter names: { id, from: 'firefox' | 'chrome' | null, here, covered, name, twin, isOther,
+ * add(browser) }. The name is known only for what Mozilla offers. There `twin` is its id, and `isOther` says that it is another
+ * extension which does the same work; `covered` says that this one is here already. Neither Google nor Mozilla is asked for any of
+ * it, because then they would know which extensions somebody had. So whether the store still has one shows only in add(), and no
+ * package is fetched before that. It gives true when the extension was added and false when the person said no. When it fails,
+ * `reason` names a sentence in texts.mjs. */
 export async function offersFor(names) {
-  const pictures = await picturesOf(new Set(names.map(name => twinOf(name)?.id).filter(Boolean)))
   return Promise.all(
     names.map(async id => {
       const known = WebstorePackage.NAME.test(id)
       const twin = twinOf(id)
+      const place = known ? await whereIs(id) : 'away'
       return {
         id,
         from: twin ? 'firefox' : known ? 'chrome' : null,
-        here: known && ['here', 'covered'].includes(await whereIs(id)),
+        here: place === 'here',
+        covered: place === 'covered',
         name: twin?.name ?? null,
-        image: pictures[twin?.id] ?? null,
+        twin: twin?.id ?? null,
+        isOther: Boolean(twin?.isOther),
         add: browser => (twin ? addTwin(id, browser) : addFromStore(id, browser)),
       }
     }),

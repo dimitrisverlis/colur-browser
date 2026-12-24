@@ -39,6 +39,8 @@ export function goHome() {
 /* ---- The field on the page is only drawn. The box lies down exactly over it. */
 
 const fields = new WeakMap()
+/** What the window can say to each home page that is open. */
+const tellers = new WeakMap()
 
 /** Where that field lies in the window, while the home page is the page in use. */
 export function homeField(browser = gBrowser.selectedBrowser) {
@@ -79,7 +81,10 @@ function nameUnnamed() {
 export function buildHome({ ask, moved }) {
   nameUnnamed()
   const answers = {
-    ready: async (browser, _, tell) => tell(await contents()),
+    async ready(browser, _, tell) {
+      tellers.set(browser, tell)
+      tell(await contents())
+    },
     field(browser, field) {
       fields.set(browser, field)
       if (browser === gBrowser.selectedBrowser) moved()
@@ -102,4 +107,21 @@ export function buildHome({ ask, moved }) {
   homes.set(window, (browser, name, data, tell) => {
     if (isHome(browser) && Object.hasOwn(answers, name)) answers[name](browser, data, tell)
   })
+
+  // After somebody has moved in (moving-in.sys.mjs), a home page that is open already shows their places too, and then the
+  // small pictures of them.
+  const renew = async (_subject, _topic, what) => {
+    const open = gBrowser.tabs.map(({ linkedBrowser }) => linkedBrowser).filter(browser => tellers.has(browser) && isHome(browser))
+    if (!what || !open.length) return
+    const now = await contents()
+    for (const browser of open) {
+      try {
+        tellers.get(browser)(now)
+      } catch {
+        // This page is asleep. It asks by itself when it wakes up.
+      }
+    }
+  }
+  Services.obs.addObserver(renew, 'custom-moved-in')
+  window.addEventListener('unload', () => Services.obs.removeObserver(renew, 'custom-moved-in'))
 }
