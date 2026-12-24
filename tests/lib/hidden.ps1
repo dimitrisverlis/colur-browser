@@ -8,7 +8,10 @@ using System; using System.Diagnostics; using System.IO; using System.Runtime.In
 public static class Hidden {
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Start { public int cb; public string reserved, desktop, title; public int x, y, w, h, cx, cy, fill, flags; public short show, more; public IntPtr more2, input, output, error; }
   [StructLayout(LayoutKind.Sequential)] struct Made { public IntPtr process, thread; public int processId, threadId; }
-  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr security);
+  [StructLayout(LayoutKind.Sequential)] struct Rights { public int size; public IntPtr who; public bool inherit; }
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, uint access, ref Rights rights);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenDesktop(string name, int flags, bool inherit, uint access);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool GetUserObjectSecurity(IntPtr what, ref int which, IntPtr into, int size, out int needed);
   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateProcess(string program, StringBuilder line, IntPtr a, IntPtr b, bool inherit, uint flags, IntPtr environment, string folder, ref Start start, out Made made);
   [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
   [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out int code);
@@ -35,8 +38,19 @@ public static class Hidden {
       return false;
     } finally { Marshal.FreeHGlobal(list); }
   }
+  // The same people and programs as on the desktop that everybody sees. Otherwise the part of Windows that opens locked
+  // films may not come here: it runs in a box of its own.
+  static IntPtr RightsOfTheUsualDesktop() {
+    const int WHO = 4; int which = WHO, size;
+    IntPtr usual = OpenDesktop("Default", 0, false, 0x20000);
+    if (usual == IntPtr.Zero) return IntPtr.Zero;
+    GetUserObjectSecurity(usual, ref which, IntPtr.Zero, 0, out size);
+    IntPtr rights = Marshal.AllocHGlobal(size);
+    return GetUserObjectSecurity(usual, ref which, rights, size, out size) ? rights : IntPtr.Zero;
+  }
   public static int Run(string program, string line, string desktop, string also) {
-    if (CreateDesktop(desktop, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero) == IntPtr.Zero) throw new Exception("No desktop: " + Marshal.GetLastWin32Error());
+    var rights = new Rights { who = RightsOfTheUsualDesktop() }; rights.size = Marshal.SizeOf(rights);
+    if (CreateDesktop(desktop, IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, ref rights) == IntPtr.Zero) throw new Exception("No desktop: " + Marshal.GetLastWin32Error());
     var start = new Start { desktop = desktop }; start.cb = Marshal.SizeOf(start);
     Made made;
     if (!CreateProcess(null, new StringBuilder("\"" + program + "\" " + line), IntPtr.Zero, IntPtr.Zero, false, SUSPENDED, IntPtr.Zero, null, ref start, out made)) throw new Exception("Not started: " + Marshal.GetLastWin32Error());

@@ -12,8 +12,8 @@ Only things that were run and seen are marked as working. "Quick" is the build w
 | gov.gr | quick | 2026-12-23: the page works and the sign-in page opens. Nobody signed in. |
 | YouTube | quick | 2026-12-23: 264 frames shown, 2 lost, while a build was using the computer |
 | Locked films, Widevine | full | 2026-12-23: a test film plays |
-| Locked films, PlayReady | partly | 2026-12-23: one test film plays, a second one fails (InvalidStateError), not looked into |
-| Netflix | not tested | needs an account. The browser offers Edge there |
+| Locked films, PlayReady | packed | 2026-12-24: Microsoft's own test film plays in 4K with keys that only the graphics card may open (SL3000), on a desktop that nobody sees (`tests/locked-films.test.mjs`). Mozilla's list allows this lock on Netflix and Canal+ only |
+| Netflix | not tested | needs an account. 2026-12-24: for a trailer its page took Google's lock, although Microsoft's was there. Netflix gives Firefox 1080p at most, and 4K on a computer only to Edge, Chrome and its own app. The browser offers Edge there |
 | Extensions from addons.mozilla.org | quick | 2026-12-23: uBlock Origin, Bitwarden, Dark Reader, Privacy Badger, SponsorBlock, Worldwide Radio, LanguageTool |
 | Reading aloud in Greek | quick | 2026-12-23: Microsoft Stefanos speaks to the end. Checked by its events, not by ear. |
 | Translating a page into Greek | quick, full | 2026-12-23: on this computer, one second for a short page |
@@ -54,6 +54,8 @@ What still has Firefox's own styles is listed in `leftovers.css`: a few rare pan
 
 ## Known gaps
 
+- Google's lock opens films only for programs that one of Google's partners has signed, on most big sites. Ours is not signed. If it ever is, the engine passes the signatures on only with `MOZILLA_OFFICIAL` (`dom/media/gmp/ChromiumCDMAdapter.cpp`), which our build does not set.
+- A film with the lock in the graphics card does not start when its first seconds are not locked, as on Netflix with advertising (bug 2071106). Firefox 158 has the repair, the long-support version does not get it.
 - An empty window that a page fills with words, without any colour, is dark in dark colours, so black words are hard to read. The engine has this fault too (bug 1860098).
 
 - The desktop shows our program with the name of the engine's version, 153.9.0. Our own version numbers come with the first release.
