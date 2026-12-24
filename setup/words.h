@@ -21,11 +21,11 @@ struct Words {
   const wchar_t *ready, *opening;
 
   // What can go wrong: a title, and what the person can do
-  const wchar_t *damaged[2], *noRoom[2], *inUse[2], *noRight[2], *noRightOther[2], *failed[2], *notRemoved[2];
+  const wchar_t *damaged[2], *noRoom[2], *noRoomHere[2], *inUse[2], *noRight[2], *noRightOther[2], *noRightAll[2], *failed[2], *unfinished[2], *notRemoved[2];
   const wchar_t *retry, *onlyMe, *leave, *code;
 
   // Taking it away
-  const wchar_t *askRemove, *staysHere, *goesToo, *alsoData, *alsoDataNote, *remove, *no, *removing, *removed, *stayed, *gone;
+  const wchar_t *askRemove, *staysHere, *goesToo, *closesNow, *alsoData, *alsoDataNote, *remove, *no, *removing, *takingAway, *removed, *stayed, *gone;
 
   // Buttons of the window
   const wchar_t *minimise, *yes, *notSo;

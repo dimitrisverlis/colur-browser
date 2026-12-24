@@ -281,7 +281,11 @@ Outcome Install(const Wanted& wanted, const Tell& tell, std::wstring& detail) {
   }
 
   tell(0.96, Step::Finish);
-  if (!Register(place)) return Problem(L"windows", detail);
+  // The new files are in their place by now, so nobody may read that nothing has changed.
+  if (!Register(place)) {
+    detail = L"windows";
+    return Outcome::Unfinished;
+  }
   AddIcons(place, hasIcon);
   TellWindows();
   tell(1, Step::Finish);

@@ -30,6 +30,8 @@ using Microsoft::WRL::ComPtr;
 namespace {
 
 constexpr UINT WM_FAR = WM_APP + 1, WM_ENDED = WM_APP + 2, WM_VISIBLE_NOW = WM_APP + 3;
+/** Written on the window when the person has pressed the cross. The one with the rights looks there. */
+constexpr wchar_t STOPPED[] = L"stopped";
 
 /* ---- What was asked for on the line that started this program */
 
@@ -70,10 +72,13 @@ std::wstring Self() {
   return path;
 }
 
-HANDLE Start(const std::wstring& program, const std::wstring& line, bool asAdministrator = false) {
+/** With `asker`, a window of ours, it gets the rights of an administrator. Windows asks the person first, in front of that
+ * window. Without one its question may only blink in the taskbar. */
+HANDLE Start(const std::wstring& program, const std::wstring& line, HWND asker = nullptr) {
   SHELLEXECUTEINFOW how{sizeof(how)};
   how.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
-  how.lpVerb = asAdministrator ? L"runas" : L"open";
+  how.hwnd = asker;
+  how.lpVerb = asker ? L"runas" : L"open";
   how.lpFile = program.c_str();
   how.lpParameters = line.c_str();
   how.nShow = SW_SHOWNORMAL;
@@ -167,13 +172,13 @@ class Setup {
     scene.lines = {second, third};
     // The answers come first for the keyboard, and the way back last.
     scene.buttons.push_back({ICON, Kind::Switch, RectF(left, first, right, second), w.desktop, L"", Picture::Desktop, wanted_.hasIcon});
-    scene.buttons.push_back({FOR_ALL, Kind::Switch, RectF(left, second, right, third), w.forAll, w.forAllNote, Picture::Everyone, wanted_.place.isForAll});
+    scene.buttons.push_back({FOR_ALL, Kind::Switch, RectF(left, second, right, third), w.forAll, IsAdministrator() ? L"" : w.forAllNote, Picture::Everyone, wanted_.place.isForAll});
     const Letters name{14.5f, 500}, path{13};
     const float words = inside - 52 - 118;
     scene.marks.push_back({Picture::Folder, left + 27, third + 38});
     scene.texts.push_back({w.folder, RectF(left + 52, third + 17, left + 52 + words, third + 38), name});
     scene.texts.push_back({window_.Shorten(wanted_.place.folder, path, words), RectF(left + 52, third + 38, left + 52 + words, third + 58), path, Colour::Soft});
-    scene.buttons.push_back({CHOOSE, Kind::Plain, RectF(right - 104, third + 21, right - 16, third + 55), w.change});
+    scene.buttons.push_back({CHOOSE, Kind::Plain, RectF(right - 104, third + 21, right - 16, third + 55), w.change, std::wstring(w.folder) + L": " + wanted_.place.folder});
     const std::wstring room = w.room(RoomNeeded(), RoomIn(wanted_.place.folder));
     scene.texts.push_back({room, RectF(left + 2, end + 12, right, end + 12 + window_.HeightOf(room, path, inside)), path, Colour::Soft});
     scene.buttons.push_back({START, Kind::Primary, MAIN, w.install});
@@ -187,13 +192,22 @@ class Setup {
     Scene scene;
     const auto& w = words();
     scene.logo = LOGO;
-    Write(scene, isRemoval_ ? w.removing : isInstalled_ ? w.updating : w.installing, 200, TITLE);
+    const bool isUpdate = isInstalled_ && CompareVersions(VersionIn(wanted_.place.folder), VERSION);
+    Write(scene, isRemoval_ ? w.removing : isUpdate ? w.updating : w.installing, 200, TITLE);
     scene.bar = RectF(MAIN.left, 420, MAIN.right, 426);
     Write(scene, step, 438, SMALL, Colour::Soft);
     if (isRemoval_) return scene;
     scene.tipBox = RectF(64, 268, WIDE - 64, 340);
     const Picture pictures[] = {Picture::Film, Picture::Cookie, Picture::Voice, Picture::Search};
     for (int n = 0; n < 4; n++) scene.tips.push_back({pictures[n], w.tips[n]});
+    return scene;
+  }
+
+  /** Until the browser's own window is there. */
+  Scene OpeningScene() {
+    Scene scene;
+    scene.logo = LOGO;
+    Write(scene, words().opening, 200, TITLE);
     return scene;
   }
 
@@ -219,18 +233,22 @@ class Setup {
     const auto& w = words();
     const bool canBeOnlyMine = wanted_.place.isForAll && !isRemoval_ && !isInstalled_;
     const auto& said = outcome == Outcome::Damaged ? w.damaged
-                       : outcome == Outcome::NoRoom ? w.noRoom
+                       : outcome == Outcome::NoRoom ? (isInstalled_ ? w.noRoomHere : w.noRoom)
                        : outcome == Outcome::InUse ? w.inUse
                        : outcome == Outcome::NoRight && canBeOnlyMine ? w.noRight
                        : outcome == Outcome::NoRight && !isRemoval_ && !isInstalled_ ? w.noRightOther
+                       : outcome == Outcome::NoRight && wanted_.place.isForAll ? w.noRightAll
+                       : outcome == Outcome::Unfinished ? w.unfinished
                        : isRemoval_ ? w.notRemoved
                                     : w.failed;
     const float end = Write(scene, said[1], Write(scene, said[0], 200, TITLE, Colour::Ink, 380) + 10, NOTE, Colour::Soft, 360);
-    if (!detail_.empty() && outcome == Outcome::Failed) Write(scene, w.code + detail_, end + 14, TINY, Colour::Soft);
-    const int main = outcome == Outcome::Damaged ? LEAVE : outcome == Outcome::NoRight && canBeOnlyMine ? ONLY_ME : RETRY;
-    scene.buttons.push_back({main, Kind::Primary, MAIN, main == LEAVE ? w.leave : main == ONLY_ME ? w.onlyMe : w.retry});
-    const bool hasOptions = !isRemoval_ && !isInstalled_ && (outcome == Outcome::NoRoom || (outcome == Outcome::NoRight && !canBeOnlyMine));
-    if (hasOptions) scene.buttons.push_back({OPTIONS, Kind::Quiet, SECOND, w.options});
+    if (outcome == Outcome::NoRoom) Write(scene, w.room(RoomNeeded(), RoomIn(wanted_.place.folder)), end + 14, SMALL, Colour::Soft, 400);
+    if (!detail_.empty() && (outcome == Outcome::Failed || outcome == Outcome::Unfinished)) Write(scene, w.code + detail_, end + 14, TINY, Colour::Soft);
+    // In the same folder it would only fail again, so there the blue button leads to another one.
+    const bool isFolder = outcome == Outcome::NoRight && !canBeOnlyMine && !isRemoval_ && !isInstalled_;
+    const int main = outcome == Outcome::Damaged ? LEAVE : isFolder ? OPTIONS : outcome == Outcome::NoRight && canBeOnlyMine ? ONLY_ME : RETRY;
+    scene.buttons.push_back({main, Kind::Primary, MAIN, main == LEAVE ? w.leave : main == OPTIONS ? w.options : main == ONLY_ME ? w.onlyMe : w.retry});
+    if (outcome == Outcome::NoRoom && !isRemoval_ && !isInstalled_) scene.buttons.push_back({OPTIONS, Kind::Quiet, SECOND, w.options});
     else if (main != LEAVE) scene.buttons.push_back({LEAVE, Kind::Quiet, SECOND, w.leave});
     scene.enter = main;
     return scene;
@@ -238,16 +256,20 @@ class Setup {
 
   Scene AskScene() {
     Scene scene;
-    scene.logo = {MIDDLE - 40, 64, MIDDLE + 40, 144};
+    // Whoever has it open is told that it closes. Everything stands a little higher then.
+    const bool isOpen = IsOpen(wanted_.place);
+    scene.logo = isOpen ? RectF(MIDDLE - 36, 44, MIDDLE + 36, 116) : RectF(MIDDLE - 40, 64, MIDDLE + 40, 144);
     const auto& w = words();
-    const float top = Write(scene, w.askRemove, 164, TITLE, Colour::Ink, 400) + 10;
+    const float top = Write(scene, w.askRemove, isOpen ? 134 : 164, TITLE, Colour::Ink, 400) + 10;
     Write(scene, asked_.hasData ? w.goesToo : w.staysHere, top, NOTE, Colour::Soft, 370);
     // The switch stays where it is, whichever of the two sentences stands above it.
-    const float end = top + std::max(window_.HeightOf(w.staysHere, NOTE, 370), window_.HeightOf(w.goesToo, NOTE, 370));
+    float end = top + std::max(window_.HeightOf(w.staysHere, NOTE, 370), window_.HeightOf(w.goesToo, NOTE, 370));
+    if (isOpen) end = Write(scene, w.closesNow, end + 8, SMALL, Colour::Accent, 370);
     scene.panel = RectF(36, end + 22, WIDE - 36, end + 22 + 76);
+    // From above to below, also for the keyboard and for screen readers.
+    scene.buttons.push_back({DATA, Kind::Switch, scene.panel, w.alsoData, w.alsoDataNote, Picture::Delete, asked_.hasData});
     scene.buttons.push_back({REMOVE, asked_.hasData ? Kind::Danger : Kind::Primary, MAIN, w.remove});
     scene.buttons.push_back({LEAVE, Kind::Quiet, SECOND, w.no});
-    scene.buttons.push_back({DATA, Kind::Switch, scene.panel, w.alsoData, w.alsoDataNote, Picture::Delete, asked_.hasData});
     scene.enter = REMOVE;
     return scene;
   }
@@ -277,7 +299,9 @@ class Setup {
         Choose();
         break;
       case ONLY_ME:
-        wanted_.place = UsualPlace(false);
+        // The folder that was chosen stays, if one's own rights are enough for it.
+        if (IsAllowed(wanted_.place.folder)) wanted_.place.isForAll = false;
+        else wanted_.place = UsualPlace(false);
         Begin();
         break;
       case START:
@@ -290,11 +314,11 @@ class Setup {
         window_.Change(AskScene());
         break;
       case OPEN:
+        window_.Show(OpeningScene());
         OpenBrowser();
-        window_.Close();
         break;
       case LEAVE:
-        window_.Close();
+        Leave();
         break;
     }
   }
@@ -322,8 +346,10 @@ class Setup {
   void Begin() {
     if (worker_.joinable()) worker_.join();
     isStopped_ = false;
+    RemovePropW(window_.Handle(), STOPPED);
     isWorking_ = true;
-    wasOpen_ = !isRemoval_ && isInstalled_ && IsOpen(wanted_.place);
+    // Also after a first try that closed it and then did not work.
+    wasOpen_ = wasOpen_ || ((isRemoval_ || isInstalled_) && IsOpen(wanted_.place));
     const bool needsRights = wanted_.place.isForAll && !IsAdministrator();
     step_ = needsRights ? Asking : static_cast<int>(isRemoval_ ? Step::Finish : Step::Unpack);
     window_.Show(WorkScene(NameOf(step_)));
@@ -346,18 +372,18 @@ class Setup {
   /** The same program once more, this time with the rights. Windows asks the person first. */
   Outcome WorkWithRights(HWND to) {
     const std::wstring line = std::wstring(L"/work ") + (isRemoval_ ? L"/remove " : L"") + (wanted_.place.isForAll ? L"/all " : L"") + (wanted_.hasIcon ? L"" : L"/noicon ") + L"/language " + Language() + L" /tell " + std::to_wstring(reinterpret_cast<UINT_PTR>(to)) + L" /folder \"" + wanted_.place.folder + L"\"";
-    const HANDLE helper = Start(Self(), line, true);
+    const HANDLE helper = Start(Self(), line, to);
     if (!helper) return Outcome::NoRight;
     WaitForSingleObject(helper, INFINITE);
     DWORD code = static_cast<DWORD>(Outcome::Failed);
     GetExitCodeProcess(helper, &code);
     CloseHandle(helper);
-    return code <= static_cast<DWORD>(Outcome::Failed) ? static_cast<Outcome>(code) : Outcome::Failed;
+    return code <= static_cast<DWORD>(Outcome::Unfinished) ? static_cast<Outcome>(code) : Outcome::Failed;
   }
 
   const wchar_t* NameOf(int step) const {
     const auto& w = words();
-    return step == Asking ? w.asksWindows : step == static_cast<int>(Step::Unpack) ? w.unpack : step == static_cast<int>(Step::Close) ? w.close : w.finish;
+    return step == Asking ? w.asksWindows : step == static_cast<int>(Step::Unpack) ? w.unpack : step == static_cast<int>(Step::Close) ? w.close : isRemoval_ ? w.takingAway : w.finish;
   }
 
   void Hear(UINT message, WPARAM wide, LPARAM low) {
@@ -388,8 +414,15 @@ class Setup {
   /** The cross. While files are copied it stops that, and nothing has changed on the computer. The short moment in which the
    * new files take the place of the old ones is not interrupted. */
   void Leave() {
-    if (!isWorking_) window_.Close();
-    else if (!isRemoval_ && step_ == static_cast<int>(Step::Unpack)) isStopped_ = true;
+    if (!isWorking_) {
+      // It was promised that the browser opens again. That is also true when the update did not work.
+      if (!isRemoval_ && wasOpen_ && !IsOpen(wanted_.place)) CloseHandle(Start(wanted_.place.Program(), L"-os-restarted"));
+      window_.Close();
+    }
+    else if (!isRemoval_ && step_ == static_cast<int>(Step::Unpack)) {
+      isStopped_ = true;
+      SetPropW(window_.Handle(), STOPPED, reinterpret_cast<HANDLE>(1));
+    }
   }
 
   /** Opens it and stays until its window is there, so nobody looks at an empty screen. */
@@ -397,9 +430,10 @@ class Setup {
     AllowSetForegroundWindow(ASFW_ANY);
     const HANDLE process = Start(wanted_.place.Program(), wasOpen_ ? L"-os-restarted" : L"");
     if (process) CloseHandle(process);
+    wasOpen_ = false;
     if (worker_.joinable()) worker_.join();
     worker_ = std::thread([this, to = window_.Handle(), program = wanted_.place.Program()] {
-      for (int n = 0; n < 200 && !isStopped_ && !HasWindow(program); n++) Sleep(100);
+      for (int n = 0; n < 600 && !isStopped_ && !HasWindow(program); n++) Sleep(100);
       Sleep(350);
       PostMessageW(to, WM_VISIBLE_NOW, 0, 0);
     });
@@ -441,6 +475,15 @@ class Setup {
         wanted_.place = UsualPlace(false);
         save(L"1-first", FirstScene());
         save(L"2-options", OptionsScene());
+        save(L"3-asking", WorkScene(NameOf(Asking)), 0.02);
+        isInstalled_ = true;
+        save(L"1-first-older", FirstScene());
+        save(L"3-closing", WorkScene(words().close), 0.87);
+        save(L"5-trouble-no-room-update", TroubleScene(Outcome::NoRoom));
+        wanted_.place.isForAll = true;
+        save(L"5-trouble-no-right-update", TroubleScene(Outcome::NoRight));
+        wanted_.place.isForAll = isInstalled_ = false;
+        save(L"5-trouble-no-right-folder", TroubleScene(Outcome::NoRight));
         save(L"3-work", WorkScene(words().unpack), 0.42);
         save(L"4-ready", EndScene());
         detail_ = L"new-1450";
@@ -450,6 +493,8 @@ class Setup {
         }
         isRemoval_ = true;
         save(L"6-ask", AskScene());
+        save(L"9-stayed", EndScene());
+        save(L"9-not-removed", TroubleScene(Outcome::Failed));
         asked_.hasData = true;
         save(L"7-ask-data", AskScene());
         save(L"8-removing", WorkScene(words().finish), 0.7);
@@ -477,7 +522,7 @@ class Setup {
 int Work(const Asked& asked) {
   const Tell tell = [&](double part, Step step) {
     if (asked.tell) PostMessageW(asked.tell, WM_FAR, static_cast<WPARAM>(std::lround(part * 1000)), static_cast<LPARAM>(step));
-    return true;
+    return !asked.tell || !GetPropW(asked.tell, STOPPED);
   };
   std::wstring detail;
   const Place place{asked.folder, asked.isForAll};

@@ -22,7 +22,7 @@ namespace {
 
 constexpr UINT_PTR TICK = 1;
 constexpr int MINIMISE = -1, CLOSE = -2;
-constexpr double APPEAR = 0.24, LEAVE = 0.11, MORPH = 0.3, TIP = 4.2, WARM = 0.12;
+constexpr double APPEAR = 0.24, LEAVE = 0.11, MORPH = 0.3, TIP = 5.5, WARM = 0.12;
 constexpr float RISE = 9, CONTROL = 6, PANEL = 8;
 
 double Now() {
@@ -70,6 +70,13 @@ bool IsWindowsDark() {
   DWORD isLight = 1, size = sizeof(isLight);
   RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &isLight, &size);
   return !isLight;
+}
+
+/** Whoever has asked Windows for larger letters gets everything larger here, as in the browser. */
+float LetterScale() {
+  DWORD percent = 100, size = sizeof(percent);
+  RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Accessibility", L"TextScaleFactor", RRF_RT_REG_DWORD, nullptr, &percent, &size);
+  return std::clamp<DWORD>(percent, 100, 225) / 100.f;
 }
 
 struct Packed {
@@ -145,7 +152,7 @@ struct Window::Pen {
 
 bool Window::Prepare() {
   if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, draws_.GetAddressOf()))) return false;
-  if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory5), reinterpret_cast<IUnknown**>(writes_.GetAddressOf())))) return false;
+  if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(writes_.GetAddressOf())))) return false;
   if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&reads_)))) return false;
   LoadLetters();
   Dress();
@@ -155,29 +162,31 @@ bool Window::Prepare() {
 /** Fira Sans comes in two files for each weight, one with Latin and one with Greek letters. Without them Windows writes with
  * its own letters. */
 bool Window::LoadLetters() {
-  if (FAILED(writes_->CreateInMemoryFontFileLoader(&loader_)) || FAILED(writes_->RegisterFontFileLoader(loader_.Get()))) return false;
+  // The first versions of Windows 10 cannot take letters out of a program. They have their own.
+  ComPtr<IDWriteFactory5> writes;
+  if (FAILED(writes_.As(&writes)) || FAILED(writes->CreateInMemoryFontFileLoader(&loader_)) || FAILED(writes->RegisterFontFileLoader(loader_.Get()))) return false;
   const auto collect = [&](int first, ComPtr<IDWriteFontCollection1>& into) {
     ComPtr<IDWriteFontSetBuilder1> builder;
     ComPtr<IDWriteFontSet> set;
-    if (FAILED(writes_->CreateFontSetBuilder(&builder))) return false;
+    if (FAILED(writes->CreateFontSetBuilder(&builder))) return false;
     for (int n = 0; n < 3; n++) {
       const Packed packed = ReadPacked(first + n);
       ComPtr<IDWriteFontFileStream> stream;
       UINT64 size = 0;
       const void* part = nullptr;
       void* context = nullptr;
-      if (!packed.data || FAILED(writes_->UnpackFontFile(DWRITE_CONTAINER_TYPE_WOFF2, packed.data, packed.size, &stream)) || FAILED(stream->GetFileSize(&size)) || FAILED(stream->ReadFileFragment(&part, 0, size, &context))) return false;
+      if (!packed.data || FAILED(writes->UnpackFontFile(DWRITE_CONTAINER_TYPE_WOFF2, packed.data, packed.size, &stream)) || FAILED(stream->GetFileSize(&size)) || FAILED(stream->ReadFileFragment(&part, 0, size, &context))) return false;
       ComPtr<IDWriteFontFile> file;
       // Without an owner the loader keeps a copy of its own.
-      const HRESULT made = loader_->CreateInMemoryFontFileReference(writes_.Get(), part, static_cast<UINT32>(size), nullptr, &file);
+      const HRESULT made = loader_->CreateInMemoryFontFileReference(writes.Get(), part, static_cast<UINT32>(size), nullptr, &file);
       stream->ReleaseFileFragment(context);
       if (FAILED(made) || FAILED(builder->AddFontFile(file.Get()))) return false;
     }
-    return SUCCEEDED(builder->CreateFontSet(&set)) && SUCCEEDED(writes_->CreateFontCollectionFromFontSet(set.Get(), &into));
+    return SUCCEEDED(builder->CreateFontSet(&set)) && SUCCEEDED(writes->CreateFontCollectionFromFontSet(set.Get(), &into));
   };
   ComPtr<IDWriteFontFallbackBuilder> builder;
   ComPtr<IDWriteFontFallback> system;
-  if (!collect(200, latin_) || !collect(203, greek_) || FAILED(writes_->CreateFontFallbackBuilder(&builder)) || FAILED(writes_->GetSystemFontFallback(&system))) {
+  if (!collect(200, latin_) || !collect(203, greek_) || FAILED(writes->CreateFontFallbackBuilder(&builder)) || FAILED(writes->GetSystemFontFallback(&system))) {
     latin_ = nullptr;
     return false;
   }
@@ -331,6 +340,8 @@ void Window::DrawBar(Pen& pen, const Scene& scene, double now) {
   const float round = Between(CONTROL, (scene.bar.bottom - scene.bar.top) / 2, part);
   const D2D1_COLOR_F track = isPlain_ ? look.control : look.controlHover;
   pen.Fill(box, round, from ? Between(from->kind == Kind::Danger ? look.danger : look.primary, track, part) : track);
+  // In strong contrast the track has the colour of the window, so a line shows how long it is.
+  if (isPlain_ && part >= 1) pen.Line(Inset(box, -3), round + 3, look.rule);
   const float width = (box.right - box.left) * static_cast<float>(shownProgress_);
   if (part > 0.6f && width > 1) {
     const auto shape = RoundedRect(box, round, round);
@@ -357,6 +368,14 @@ void Window::DrawScene(Pen& pen, const Scene& scene, double now, bool isLeaving)
     pen.target->SetTransform(D2D1::Matrix3x2F::Translation(0, isLeaving ? 0 : RISE * (1 - alpha)));
   }
 
+  // What has no place in the next scene goes away together with the words, and not at once.
+  if (isLeaving) {
+    if (scene.sign == Picture::None && !IsEmpty(scene.logo) && (scene_.sign != Picture::None || IsEmpty(scene_.logo))) {
+      if (const auto logo = PictureOf(pen.target, Picture::Logo, scene.logo.right - scene.logo.left, {})) pen.target->DrawBitmap(logo.Get(), scene.logo);
+    }
+    if (!IsEmpty(scene.bar) && IsEmpty(scene_.bar)) DrawBar(pen, scene, now);
+  }
+
   if (scene.sign != Picture::None) {
     const D2D1_COLOR_F tone = scene.sign == Picture::Check ? look.good : look.warn;
     pen.Fill(scene.logo, 18, Clearer(tone, isPlain_ ? 0 : 0.14f));
@@ -366,7 +385,7 @@ void Window::DrawScene(Pen& pen, const Scene& scene, double now, bool isLeaving)
   if (!IsEmpty(scene.panel)) {
     pen.Fill(scene.panel, PANEL, look.surface);
     pen.Line(scene.panel, PANEL, look.rule);
-    for (const float line : scene.lines) pen.target->DrawLine(Point2F(scene.panel.left + 1, line), Point2F(scene.panel.right - 1, line), pen.With(Clearer(look.rule, 0.6f)), 1);
+    for (const float line : scene.lines) pen.target->DrawLine(Point2F(scene.panel.left + 1, line + 0.5f), Point2F(scene.panel.right - 1, line + 0.5f), pen.With(Clearer(look.rule, 0.6f)), 1);
   }
   for (const auto& text : scene.texts) pen.Write(text.words, text.box, text.letters, pen.Of(text.colour), text.isCentred);
   for (const auto& mark : scene.marks) pen.Show(mark.picture, mark.x, mark.y, 20, look.soft);
@@ -374,7 +393,8 @@ void Window::DrawScene(Pen& pen, const Scene& scene, double now, bool isLeaving)
   for (const auto& button : scene.buttons) if (!isLeaving || IsEmpty(scene_.bar) || (button.kind != Kind::Primary && button.kind != Kind::Danger)) DrawButton(pen, button, now);
 
   if (!scene.tips.empty()) {
-    const double turn = std::max(0.0, now - shownAt_) / TIP;
+    // The one that was read last is also the one that goes away.
+    const double turn = std::max(0.0, isLeaving ? shownAt_ - beforeAt_ : now - shownAt_) / TIP;
     const auto& tip = scene.tips[static_cast<size_t>(turn) % scene.tips.size()];
     const double inside = (turn - std::floor(turn)) * TIP;
     const float seen = isStill_ ? 1 : std::min(Ease(inside / 0.35), scene.tips.size() > 1 ? Ease((TIP - inside) / 0.25) : 1.f);
@@ -409,7 +429,7 @@ void Window::Draw(ID2D1RenderTarget* target, double now) {
   // The logo does not go away and come back. It moves to its new place.
   if (scene_.sign == Picture::None && !IsEmpty(scene_.logo)) {
     const bool wasThere = isTurning && before_.sign == Picture::None && !IsEmpty(before_.logo);
-    const float part = isTurning ? Ease((now - shownAt_) / APPEAR) : 1;
+    const float part = isTurning ? Ease((now - shownAt_ - (wasThere ? 0 : LEAVE * 0.6)) / APPEAR) : 1;
     const D2D1_RECT_F box = wasThere ? Between(before_.logo, scene_.logo, part) : scene_.logo;
     if (const auto logo = PictureOf(target, Picture::Logo, scene_.logo.right - scene_.logo.left, {})) target->DrawBitmap(logo.Get(), box, wasThere || !hasBefore_ ? 1 : part);
   }
@@ -505,17 +525,26 @@ bool Window::Open(const wchar_t* title) {
   GetCursorPos(&mouse);
   MONITORINFO screen{sizeof(screen)};
   GetMonitorInfoW(MonitorFromPoint(mouse, MONITOR_DEFAULTTOPRIMARY), &screen);
-  const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+  // Without WS_SYSMENU, because with it Windows draws its own three buttons too, and they shine through the glass.
+  const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_MINIMIZEBOX;
   window_ = CreateWindowExW(WS_EX_APPWINDOW, kind.lpszClassName, title, style, screen.rcWork.left + 10, screen.rcWork.top + 10, 100, 100, nullptr, nullptr, kind.hInstance, this);
   if (!window_) return false;
-  scale_ = GetDpiForWindow(window_) / 96.f;
+  // Named here, an older Windows would refuse to start the program, and nobody could tell why (main.cpp).
+  const auto dpiOf = reinterpret_cast<UINT(WINAPI*)(HWND)>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow"));
+  scale_ = (dpiOf ? dpiOf(window_) : 96) / 96.f * LetterScale();
   // A very small screen, or very large letters: then everything is drawn a little smaller.
   scale_ = std::min(scale_, (screen.rcWork.bottom - screen.rcWork.top - 16) / HEIGHT);
   const int width = std::lround(WIDTH * scale_), height = std::lround(HEIGHT * scale_);
   SetWindowPos(window_, nullptr, (screen.rcWork.left + screen.rcWork.right - width) / 2, (screen.rcWork.top + screen.rcWork.bottom - height) / 2, width, height, SWP_NOZORDER | SWP_FRAMECHANGED);
   Dress();
   Place(scene_, false);
+  // Nobody sees it before its first drawing is there.
+  BOOL isCovered = TRUE;
+  DwmSetWindowAttribute(window_, 13 /* DWMWA_CLOAK */, &isCovered, sizeof(isCovered));
   ShowWindow(window_, SW_SHOWNORMAL);
+  UpdateWindow(window_);
+  isCovered = FALSE;
+  DwmSetWindowAttribute(window_, 13 /* DWMWA_CLOAK */, &isCovered, sizeof(isCovered));
   SetForegroundWindow(window_);
   return true;
 }
@@ -523,7 +552,7 @@ bool Window::Open(const wchar_t* title) {
 int Window::Loop() {
   MSG message;
   while (GetMessageW(&message, nullptr, 0, 0) > 0) {
-    if (message.message == WM_KEYDOWN && (message.wParam == VK_TAB || message.wParam == VK_RETURN || message.wParam == VK_SPACE)) {
+    if (message.message == WM_KEYDOWN && (message.wParam == VK_TAB || message.wParam == VK_RETURN || message.wParam == VK_SPACE || (message.wParam >= VK_LEFT && message.wParam <= VK_DOWN))) {
       isByKeys_ = true;
       InvalidateRect(window_, nullptr, FALSE);
     }
@@ -539,16 +568,35 @@ void Window::Close() {
   if (window_) DestroyWindow(window_);
 }
 
-/** Says to screen readers what a button really is. */
-static void Describe(HWND button, bool isOn) {
+/** Says to screen readers what a button really is. What is said here takes the place of everything that Windows knows about it,
+ * so whether it has the keyboard must be said as well. Without that NVDA is silent on it. */
+static void Describe(HWND button, bool isOn, bool hasKeys) {
   ComPtr<IAccPropServices> says;
   if (FAILED(CoCreateInstance(CLSID_AccPropServices, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&says)))) return;
   VARIANT value;
   value.vt = VT_I4;
   value.lVal = ROLE_SYSTEM_CHECKBUTTON;
   says->SetHwndProp(button, OBJID_CLIENT, CHILDID_SELF, PROPID_ACC_ROLE, value);
-  value.lVal = STATE_SYSTEM_FOCUSABLE | (isOn ? STATE_SYSTEM_CHECKED : 0);
+  value.lVal = STATE_SYSTEM_FOCUSABLE | (isOn ? STATE_SYSTEM_CHECKED : 0) | (hasKeys ? STATE_SYSTEM_FOCUSED : 0);
   says->SetHwndProp(button, OBJID_CLIENT, CHILDID_SELF, PROPID_ACC_STATE, value);
+}
+
+/** Lets screen readers say everything that a new scene says, not only its first words. */
+static void Announce(HWND first, const std::vector<Text>& texts) {
+  std::wstring all;
+  for (const auto& text : texts) {
+    if (all.empty()) all = text.words;
+    else if (text.isCentred) all += (wcschr(L".…;?", all.back()) ? L" " : L". ") + text.words;
+  }
+  ComPtr<IAccPropServices> says;
+  VARIANT role;
+  role.vt = VT_I4;
+  role.lVal = ROLE_SYSTEM_ALERT;
+  if (SUCCEEDED(CoCreateInstance(CLSID_AccPropServices, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&says)))) {
+    says->SetHwndPropStr(first, OBJID_CLIENT, CHILDID_SELF, PROPID_ACC_NAME, all.c_str());
+    says->SetHwndProp(first, OBJID_CLIENT, CHILDID_SELF, PROPID_ACC_ROLE, role);
+  }
+  NotifyWinEvent(EVENT_SYSTEM_ALERT, first, OBJID_CLIENT, CHILDID_SELF);
 }
 
 /** Puts the real buttons and words of Windows where the drawn ones are. */
@@ -560,15 +608,19 @@ void Window::Place(const Scene& scene, bool keepsFocus) {
   for (const HWND text : words_) DestroyWindow(text);
   buttons_.clear();
   words_.clear();
+  if (hints_) DestroyWindow(hints_);
+  hints_ = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_ALWAYSTIP | TTS_NOPREFIX, 0, 0, 0, 0, window_, nullptr, nullptr, nullptr);
   const auto add = [&](const wchar_t* kind, const std::wstring& words, const D2D1_RECT_F& box, DWORD style, int id) {
     return CreateWindowExW(0, kind, words.c_str(), WS_CHILD | WS_VISIBLE | style, std::lround(box.left * scale_), std::lround(box.top * scale_), std::lround((box.right - box.left) * scale_), std::lround((box.bottom - box.top) * scale_), window_, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), nullptr, nullptr);
   };
   for (const auto& text : scene.texts) {
-    words_.push_back(add(L"STATIC", text.words, text.box, SS_OWNERDRAW, 0));
+    // Not SS_OWNERDRAW: screen readers would say "picture" before every sentence.
+    words_.push_back(add(L"STATIC", text.words, text.box, SS_NOPREFIX, 0));
     SetWindowSubclass(words_.back(), HearButton, 0, reinterpret_cast<DWORD_PTR>(this));
   }
   if (!IsEmpty(scene.bar)) {
     progressForReaders_ = add(PROGRESS_CLASSW, scene.texts.empty() ? L"" : scene.texts[0].words, scene.bar, 0, 0);
+    SendMessageW(progressForReaders_, PBM_SETPOS, static_cast<WPARAM>(std::lround(progress_ * 100)), 0);
     words_.push_back(progressForReaders_);
     SetWindowSubclass(progressForReaders_, HearButton, 0, reinterpret_cast<DWORD_PTR>(this));
   } else progressForReaders_ = nullptr;
@@ -581,8 +633,18 @@ void Window::Place(const Scene& scene, bool keepsFocus) {
     const std::wstring name = button.words + (isSwitch ? std::wstring(L", ") + (button.isOn ? words().yes : words().notSo) : L"") + (button.note.empty() ? L"" : L". " + button.note);
     const HWND made = add(L"BUTTON", name, button.box, WS_TABSTOP | BS_OWNERDRAW, button.id);
     SetWindowSubclass(made, HearButton, static_cast<UINT_PTR>(button.id + 1000), reinterpret_cast<DWORD_PTR>(this));
-    if (isSwitch) Describe(made, button.isOn);
+    if (isSwitch) Describe(made, button.isOn, false);
+    if (button.kind == Kind::Round) {
+      TTTOOLINFOW hint{sizeof(hint), TTF_IDISHWND | TTF_SUBCLASS, window_, reinterpret_cast<UINT_PTR>(made)};
+      hint.lpszText = const_cast<wchar_t*>(name.c_str());
+      SendMessageW(hints_, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&hint));
+    }
     buttons_[button.id] = made;
+    // The mouse is over this new window without having come to it, so Windows is asked again to say when it leaves.
+    if (hovered_ == button.id) {
+      TRACKMOUSEEVENT track{sizeof(track), TME_LEAVE, made, 0};
+      TrackMouseEvent(&track);
+    }
   }
   const auto first = buttons_.find(focused ? focused : scene.enter);
   SetFocus(first == buttons_.end() ? window_ : first->second);
@@ -591,14 +653,17 @@ void Window::Place(const Scene& scene, bool keepsFocus) {
 void Window::Show(Scene scene) {
   before_ = std::move(scene_);
   scene_ = std::move(scene);
-  hasBefore_ = IsEmpty(before_.logo) ? false : true;
+  hasBefore_ = !before_.texts.empty();
+  beforeAt_ = shownAt_;
+  // When everything is done the bar goes away full.
+  if (!IsEmpty(before_.bar) && progress_ >= 1) shownProgress_ = 1;
   shownAt_ = barAt_ = Now();
   if (!IsEmpty(scene_.bar) && IsEmpty(before_.bar)) shownProgress_ = progress_ = 0;
-  hovered_ = pressed_ = 0;
+  hovered_ = pressed_ = left_ = 0;
   warmth_.clear();
   Place(scene_, false);
   if (window_) {
-    if (!words_.empty()) NotifyWinEvent(EVENT_SYSTEM_ALERT, words_[0], OBJID_CLIENT, CHILDID_SELF);
+    if (!words_.empty()) Announce(words_[0], scene_.texts);
     SetTimer(window_, TICK, USER_TIMER_MINIMUM, nullptr);
     InvalidateRect(window_, nullptr, FALSE);
   }
@@ -606,6 +671,7 @@ void Window::Show(Scene scene) {
 
 void Window::Change(Scene scene) {
   scene_ = std::move(scene);
+  changedAt_ = Now();
   Place(scene_, true);
   if (window_) InvalidateRect(window_, nullptr, FALSE);
 }
@@ -664,6 +730,15 @@ LRESULT Window::On(UINT message, WPARAM wide, LPARAM low) {
       isActive_ = wide;
       Dress();
       return TRUE;
+    case WM_ACTIVATE:
+      // Whoever comes back finds the keyboard where it was.
+      if (LOWORD(wide) == WA_INACTIVE) {
+        if (IsChild(window_, GetFocus())) left_ = GetDlgCtrlID(GetFocus());
+      } else if (!HIWORD(wide)) {
+        const auto back = buttons_.find(left_ > 0 ? left_ : scene_.enter);
+        SetFocus(back == buttons_.end() ? window_ : back->second);
+      }
+      return 0;
     case WM_ERASEBKGND:
       return 1;
     case WM_PAINT: {
@@ -685,8 +760,10 @@ LRESULT Window::On(UINT message, WPARAM wide, LPARAM low) {
       Dress();
       return 0;
     case WM_DPICHANGED: {
-      scale_ = HIWORD(wide) / 96.f;
       const auto* box = reinterpret_cast<const RECT*>(low);
+      MONITORINFO screen{sizeof(screen)};
+      GetMonitorInfoW(MonitorFromRect(box, MONITOR_DEFAULTTONEAREST), &screen);
+      scale_ = std::min(HIWORD(wide) / 96.f * LetterScale(), (screen.rcWork.bottom - screen.rcWork.top - 16) / HEIGHT);
       SetWindowPos(window_, nullptr, box->left, box->top, std::lround(WIDTH * scale_), std::lround(HEIGHT * scale_), SWP_NOZORDER | SWP_NOACTIVATE);
       Place(scene_, true);
       InvalidateRect(window_, nullptr, FALSE);
@@ -696,13 +773,16 @@ LRESULT Window::On(UINT message, WPARAM wide, LPARAM low) {
       // Windows would not let a window without a title bar become smaller than one with it.
       reinterpret_cast<MINMAXINFO*>(low)->ptMinTrackSize = {1, 1};
       return 0;
-    case DM_GETDEFID:
-      return scene_.enter ? MAKELRESULT(scene_.enter, DC_HASDEFID) : 0;
+    case DM_GETDEFID: {
+      // Enter presses the button that has the keyboard, and otherwise the main one.
+      const int focused = IsChild(window_, GetFocus()) ? GetDlgCtrlID(GetFocus()) : 0, id = focused ? focused : scene_.enter;
+      return id ? MAKELRESULT(id, DC_HASDEFID) : 0;
+    }
     case WM_COMMAND: {
       if (HIWORD(wide) != BN_CLICKED) break;
       const int id = static_cast<short>(LOWORD(wide));
       // Many people press everything twice. The second press must not reach what has just appeared in the same place.
-      if (id > 0 && Now() - shownAt_ < 0.4) return 0;
+      if (id > 0 && (Now() - shownAt_ < 0.4 || Now() - changedAt_ < GetDoubleClickTime() / 1000.0)) return 0;
       if (id == MINIMISE) ShowWindow(window_, SW_MINIMIZE);
       else if (id == IDCANCEL && scene_.escape) onPress(scene_.escape);
       else if (id == CLOSE || id == IDCANCEL) SendMessageW(window_, WM_CLOSE, 0, 0);
@@ -767,10 +847,11 @@ LRESULT CALLBACK Window::HearButton(HWND handle, UINT message, WPARAM wide, LPAR
       break;
     case WM_SETFOCUS:
     case WM_KILLFOCUS:
+      for (const auto& button : self->scene_.buttons) if (button.id == id && button.kind == Kind::Switch) Describe(handle, button.isOn, message == WM_SETFOCUS);
       redraw();
       break;
     case WM_GETDLGCODE:
-      // Enter presses the button that has the keyboard, and otherwise the main one.
+      // Windows must not turn it into one of its own drawn buttons. What Enter presses is said in DM_GETDEFID.
       return DefSubclassProc(handle, message, wide, low) & ~DLGC_UNDEFPUSHBUTTON;
     case WM_NCDESTROY:
       RemoveWindowSubclass(handle, HearButton, key);

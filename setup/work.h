@@ -7,7 +7,7 @@
 
 /** What can go wrong, as far as a person can do something about it. The numbers are also what the helper with the rights of
  * an administrator ends with. */
-enum class Outcome { Done = 0, Stopped, Damaged, NoRoom, InUse, NoRight, Failed };
+enum class Outcome { Done = 0, Stopped, Damaged, NoRoom, InUse, NoRight, Failed, Unfinished };
 
 /** What is happening now. */
 enum class Step { Unpack, Close, Finish };

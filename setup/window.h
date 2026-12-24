@@ -129,19 +129,24 @@ class Window {
 
   HWND window_ = nullptr;
   HWND progressForReaders_ = nullptr;
+  /** Says the name of a button that is only a picture. */
+  HWND hints_ = nullptr;
   std::map<int, HWND> buttons_;
   std::vector<HWND> words_;
   Scene scene_, before_;
   bool hasBefore_ = false;
-  double shownAt_ = 0, barAt_ = 0;
+  double beforeAt_ = 0;
+  double shownAt_ = 0, barAt_ = 0, changedAt_ = 0;
   double progress_ = 0, shownProgress_ = 0, lastTick_ = 0;
   int hovered_ = 0, pressed_ = 0;
+  /** The button that had the keyboard when the window was left. */
+  int left_ = 0;
   std::map<int, double> warmth_;
   bool isByKeys_ = false, isActive_ = true, isDark_ = false, isPlain_ = false, hasGlass_ = false, isStill_ = false;
   float scale_ = 1;
 
   Microsoft::WRL::ComPtr<ID2D1Factory> draws_;
-  Microsoft::WRL::ComPtr<IDWriteFactory5> writes_;
+  Microsoft::WRL::ComPtr<IDWriteFactory> writes_;
   Microsoft::WRL::ComPtr<IWICImagingFactory> reads_;
   Microsoft::WRL::ComPtr<ID2D1DCRenderTarget> target_;
   Microsoft::WRL::ComPtr<IDWriteInMemoryFontFileLoader> loader_;
