@@ -184,3 +184,5 @@ pref("browser.ml.linkPreview.enabled", false);
 
 // A picture is added to a PDF without a question right away. Its description can be written from the button under it.
 pref("pdfjs.enableNewAltTextWhenAddingImage", false);
+// No descriptions of pictures by a model from Mozilla. It knows only English, so people would find it only there.
+pref("pdfjs.enableAltText", false);

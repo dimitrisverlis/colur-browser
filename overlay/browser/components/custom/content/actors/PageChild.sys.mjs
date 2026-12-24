@@ -50,7 +50,7 @@ export class CustomPageChild extends JSWindowActorChild {
     return name === 'chosen' ? this.#chosen() : undefined
   }
 
-  /** The reader for PDF files answers for itself, because only the pages in sight are really there (pdf-page.js). */
+  /** The reader for PDF files answers for itself, because only the pages in sight are really there (pdf-reader.js). */
   get #reader() {
     return this.document.nodePrincipal.originNoSuffix === 'resource://pdf.js' ? this.contentWindow.wrappedJSObject.pdfReader : null
   }
