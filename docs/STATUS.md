@@ -21,7 +21,8 @@ Only things that were run and seen are marked as working. "Quick" is the build w
 | Installing, installing again while it is open, and removing | packed | 2026-12-24: for one person, without an administrator, into a folder with Greek letters, keeping what a person put there (`tests/setup.test.mjs`). Broken off at each of its 68 steps, it never lost the browser or a file of the person. Not tried: for everyone, and on a Windows without anything of ours |
 | A crash report reaches a receiver on this computer | packed | 2026-12-23: only the fields of `OurReportFields.txt` arrive, no address, no folder, no memory file (`tests/crash.test.mjs`) |
 | Our signed update goes in, a stranger's is refused | packed | 2026-12-23: from our own server, fetched in parts by Windows (`tests/update.test.mjs`) |
-| It talks only with those that it needs | packed | 2026-12-23: nine names in the first minute, all of them explained in `tests/quiet.test.mjs` |
+| Logos of programs inside macOS disk images | packed | 2026-12-24: the right one for all 46 real images that hold a program with a logo, from 2002 to today, each read in about a tenth of a second or less. Twelve of them were tried in the browser, the others with the same code outside of it (`tests/disk-image.test.mjs` makes small ones of its own) |
+| It talks only with those that it needs | packed | 2026-12-23: nine names in the first minute, all of them explained in `tests/quiet.test.mjs`. 2026-12-24: Google now hands out the part for locked films under its main name too |
 
 ## Firefox's own parts that ours replaced
 
@@ -63,4 +64,5 @@ What still has Firefox's own styles is listed in `leftovers.css`: a few rare pan
 
 - The desktop shows our program with the name of the engine's version, 153.9.0. Our own version numbers come with the first release.
 - Giving a page away by email or with another app was not tried: both open on the screen of whoever works at this computer.
+- Files that show only the drawing of their kind: disk images from before the middle of 2002 and those that hold a CD, programs for a Mac whose logo stands only in `Assets.car`, programs on a shared folder of another computer, and pictures that the engine cannot draw (HEIC, TIFF, PSD).
 - `docs/firefox-updates.md` was tried only as far as looking (`--look`), because no newer version is out.
