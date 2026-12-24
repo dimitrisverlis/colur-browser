@@ -20,8 +20,10 @@ const KNOWN = {
   'edgedl.me.gvt1.com': 'the part for locked films',
   'redirector.gvt1.com': 'the part for locked films',
 }
-/** Google hands the part for locked films out under its main name too. Nothing else may be asked for there. */
-const isPart = ({ hostname, pathname }) => hostname === 'www.google.com' && pathname.startsWith('/dl/release2/chrome_component/')
+/** Google hands the part for locked films out under its main name too, about every fourth time. Nothing else may be asked for
+ * there. */
+const GOOGLE = 'www.google.com'
+const isPart = ({ hostname, pathname }) => hostname === GOOGLE && pathname.startsWith('/dl/release2/chrome_component/')
 const SECONDS = 62
 
 test('it talks only with those that it needs', { timeout: 120_000 }, async t => {
@@ -54,7 +56,12 @@ test('it talks only with those that it needs', { timeout: 120_000 }, async t => 
     door.close()
     door.closeAllConnections()
   })
+  // When the way there is locked (https), only the name goes through the door. What is asked for behind it the engine knows.
+  await browser.chrome(`window.toGoogle = []; Services.obs.addObserver(one => { const { URI } = one.QueryInterface(Ci.nsIHttpChannel); if (URI.host === '${GOOGLE}') window.toGoogle.push(URI.spec) }, 'http-on-modify-request')`)
+  const isUnseen = asked.has(GOOGLE)
   await new Promise(resolve => setTimeout(resolve, SECONDS * 1000))
+  const toGoogle = await browser.chrome('return window.toGoogle')
+  if (!isUnseen && toGoogle.length && toGoogle.every(address => isPart(new URL(address)))) asked.delete(GOOGLE)
   // Our own places have no address yet (brand.json).
   assert.deepEqual([...asked].filter(name => !Object.hasOwn(KNOWN, name) && !name.endsWith('.invalid')), [])
   assert.ok(asked.size > 0, 'the door was never used, so this says nothing')
