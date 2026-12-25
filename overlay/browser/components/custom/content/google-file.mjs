@@ -15,6 +15,7 @@ const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   Downloads: 'resource://gre/modules/Downloads.sys.mjs',
   isArchive: 'resource://custom/google-archive.sys.mjs',
+  isOfChrome: 'resource://custom/google-archive.sys.mjs',
 })
 
 /** There only Chrome is chosen already. */
@@ -108,8 +109,9 @@ const options = { id: 'google-file', title: words.title, icon: 'download', size:
 
 export const openGoogleFile = () => openWindow(options, { anew: true })
 
-/* ---- Whenever such a file has been downloaded, the window that was used last asks. While the steps are open, they do that. The same
- * goes for the key of a project that somebody has made at Google (google-connect.mjs). */
+/* ---- Whenever such a file has been downloaded, the window that was used last asks, in the place of the steps when they are open. They
+ * only find what another browser has downloaded. The same goes for the key of a project that somebody has made at Google
+ * (google-connect.mjs). */
 
 /** Asks about files that are here, by itself, in a window that nobody has to look at. Google makes several of a large one. */
 function fillArrived(win, paths) {
@@ -137,17 +139,17 @@ export async function buildGoogleFile() {
   const since = Date.now()
   const known = new Set()
   const view = {
-    onDownloadChanged({ succeeded, startTime, source, target: { path } }) {
+    async onDownloadChanged({ succeeded, startTime, source, target: { path } }) {
       if (!succeeded || startTime < since || known.has(path)) return
       const name = PathUtils.filename(path)
       const isKey = isKeyFile(name)
       // Any page can save a file that is called like that.
-      if ((!isKey && !lazy.isArchive(name)) || !isFromGoogle(source.url)) return
+      if ((!isKey && !lazy.isArchive(name)) || !isFromGoogle(source.url, isKey ? 'key' : 'archive')) return
       known.add(path)
       if (!isUsedLast()) return
       // The engine also says that a download has ended. This says more.
       if (isKey) setTimeout(() => offerKey(path), 400)
-      else if (!document.querySelector(`#${options.id} .moving-waits`)) askAbout(path)
+      else if (await lazy.isOfChrome(path)) askAbout(path)
     },
   }
   const list = await lazy.Downloads.getList(lazy.Downloads.PUBLIC)

@@ -1,7 +1,7 @@
 /* Reads the favourites and the history of a Firefox on this computer. It has the same engine, so they lie in the same tables
  * as here. The functions are those of chrome-files.sys.mjs, and like there everything is only read. */
 
-import { ask, inParts, listOf } from './chrome-files.sys.mjs'
+import { ask, inParts, listOf, quietCopy } from './chrome-files.sys.mjs'
 
 /** Its folders that are always there, and where they are here. */
 const PLACES = { toolbar_____: 'bar', menu________: 'other', unfiled_____: 'other', mobile______: 'phone' }
@@ -88,3 +88,30 @@ export const addressesIn = async () => []
 
 /** Its other devices are known only to the account at Mozilla. */
 export const devicesIn = async () => ({ devices: [], hears: false })
+
+/* ---- For a browser that is just being made (people.mjs) everything can come as it lies there, with the passwords and the sign-ins,
+ * because the engine is the same. It has to be in its place before that browser opens for the first time. */
+
+/** Favourites and history, their pictures, the sign-ins, what was typed into fields, what sites may do, and the keys. */
+const WHOLE = ['places.sqlite', 'favicons.sqlite', 'cookies.sqlite', 'formhistory.sqlite', 'permissions.sqlite', 'cert9.db', 'key4.db']
+/** Every such file begins with these letters, unless it is locked as a whole. Then our engine could not start with it. */
+const BEGINNING = 'SQLite format 3'
+const PASSWORDS = 'logins.json'
+/** The account at Mozilla stands among the passwords. Two browsers with one sign-in would throw each other out. */
+const ACCOUNT = 'chrome://FirefoxAccounts'
+
+async function isPlain(path) {
+  const beginning = await IOUtils.read(path, { maxBytes: BEGINNING.length }).catch(() => new Uint8Array())
+  return new TextDecoder().decode(beginning) === BEGINNING
+}
+
+export async function copyInto(folder, target) {
+  for (const name of WHOLE) {
+    const from = PathUtils.join(folder, name)
+    if (await isPlain(from)) await quietCopy(from, PathUtils.join(target, name))
+  }
+  // They open only with the key that lies beside them.
+  if (!(await IOUtils.exists(PathUtils.join(target, 'key4.db')))) return
+  const all = await IOUtils.readJSON(PathUtils.join(folder, PASSWORDS)).catch(() => null)
+  if (all) await IOUtils.writeJSON(PathUtils.join(target, PASSWORDS), { ...all, logins: (all.logins ?? []).filter(({ hostname }) => hostname !== ACCOUNT) })
+}

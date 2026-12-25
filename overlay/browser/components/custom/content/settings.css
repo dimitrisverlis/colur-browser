@@ -300,6 +300,11 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
     padding-inline-start: 46px;
+
+    /* Without words above them they have the whole width. */
+    &:first-child {
+      padding-inline-start: 0;
+    }
   }
 
   .own [data-look="cards"] > & .set-choice {

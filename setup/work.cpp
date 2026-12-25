@@ -109,6 +109,18 @@ std::vector<HWND> WindowsOf(const std::vector<DWORD>& processes) {
   return search.found;
 }
 
+/** One window of each of these browsers. Several people can have their own one open (people.sys.mjs). */
+std::vector<HWND> OneOfEach(const std::vector<HWND>& windows) {
+  std::set<DWORD> known;
+  std::vector<HWND> each;
+  for (const HWND window : windows) {
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
+    if (known.insert(process).second) each.push_back(window);
+  }
+  return each;
+}
+
 /** Whether the browser lies in this folder, or what is left of it. Only then may anything be deleted there. */
 bool HoldsBrowser(const std::wstring& folder) {
   return folder.size() > 3 && (Exists(folder + L"\\" EXE) || Exists(folder + L"\\precomplete") || Exists(folder + L"\\uninstall\\helper.exe"));
@@ -204,13 +216,16 @@ bool CloseBrowser(const Place& place) {
     if (processes.empty()) return true;
     // Nobody can ask that other person from here, and nobody may take their pages away.
     if (!std::all_of(processes.begin(), processes.end(), IsHere)) return false;
-    const auto windows = WindowsOf(processes);
+    const auto windows = OneOfEach(WindowsOf(processes));
     if (n % 20 == 0 && !windows.empty()) {
-      DWORD_PTR isReady = FALSE;
-      if (!SendMessageTimeoutW(windows[0], WM_QUERYENDSESSION, 0, ENDSESSION_CLOSEAPP, SMTO_ABORTIFHUNG, 10'000, &isReady) || !isReady) return false;
-      // In this moment it notes what is open (start.sys.mjs).
+      // Everybody is asked first. When one of them has to stay open the others do too.
+      for (const HWND window : windows) {
+        DWORD_PTR isReady = FALSE;
+        if (!SendMessageTimeoutW(window, WM_QUERYENDSESSION, 0, ENDSESSION_CLOSEAPP, SMTO_ABORTIFHUNG, 10'000, &isReady) || !isReady) return false;
+      }
+      // In this moment they note what is open (start.sys.mjs).
       Sleep(800);
-      SendNotifyMessageW(windows[0], WM_ENDSESSION, TRUE, ENDSESSION_CLOSEAPP);
+      for (const HWND window : windows) SendNotifyMessageW(window, WM_ENDSESSION, TRUE, ENDSESSION_CLOSEAPP);
     }
     // Without a window it is only a rest that did not notice that the browser has gone.
     if (n > 50 && windows.empty()) {

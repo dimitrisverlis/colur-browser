@@ -42,7 +42,7 @@ const FOLLOW = `
   const theirs = Cu.getGlobalForObject(ChromeUtils.importESModule('resource://custom/follow.sys.mjs')).Date
   /** As if so much time had gone by. */
   const later = async (ms, work) => { const { now } = theirs; theirs.now = () => Reflect.apply(now, theirs, []) + ms; try { return await work() } finally { theirs.now = now } }
-  const begin = async how => { await bring('Default', { phone: true, ...how }); await follow('chrome/Default', true); await lookNow() }
+  const begin = async how => { await bring('Default', { phone: true, ...how }); await follow('chrome/Default', { all: true }); await lookNow() }
 `
 const world = async (t, fill, options) => {
   const one = await beside(t, chrome(fill), options)
@@ -120,7 +120,7 @@ test('what is new comes by itself, once, and with the device from which it came'
   // Nothing changed, so nothing comes, however often somebody looks.
   assert.deepEqual(await seen(), first)
 
-  await run(`await follow('chrome/Default', false); await lookNow()`)
+  await run(`await follow('chrome/Default', { all: false }); await lookNow()`)
   maria.visits([{ address: 'https://later.test/', time: Date.now() }])
   assert.deepEqual(await run(`await lookNow(); return [await sites(), devicesNow().length, Services.prefs.prefHasUserValue('custom.follow')]`), [first[1], 0, false])
   assert.deepEqual(await moduleComplaints(browser), [])
@@ -152,6 +152,66 @@ test('what was cleared or deleted here does not come from elsewhere either', asy
   assert.deepEqual(await moduleComplaints(browser), [])
 })
 
+/** Asks the memory itself. */
+const MEMORY = `
+  const { Sqlite } = ChromeUtils.importESModule('resource://gre/modules/Sqlite.sys.mjs')
+  const ask = async sentence => { const memory = await until(() => Sqlite.openConnection({ path: 'moved-in.sqlite' }).catch(() => null)); try { return (await memory.execute(sentence)).map(row => row.getResultByIndex(0)) } finally { await memory.close() } }
+  const clearLast = ms => clearSince(Date.now() - ms, () => PlacesUtils.history.removeVisitsByFilter({ beginDate: new Date(Date.now() - ms), endDate: new Date() }))
+`
+
+test('what is deleted while somebody else has the memory for a moment is written down all the same', async t => {
+  const { run, browser } = await world(t)
+  const seen = await run(`${MEMORY}
+    await begin()
+    // As whoever closes it last: for a moment nobody else can open it.
+    const alone = await Sqlite.openConnection({ path: 'moved-in.sqlite' })
+    await alone.execute('PRAGMA journal_mode = DELETE'); await alone.execute('BEGIN EXCLUSIVE')
+    const isShut = await Sqlite.openConnection({ path: 'moved-in.sqlite' }).then(one => one.close().then(() => false), error => error.result === Cr.NS_ERROR_STORAGE_BUSY)
+    const looks = Promise.all([elsewhere(), whatCame()])
+    await PlacesUtils.history.remove('https://bread.test/recipe'); await wait(500)
+    await alone.execute('COMMIT'); await alone.close()
+    const looked = (await looks).map(({ length }) => length)
+    await until(async () => (await ask("SELECT COUNT(*) FROM cleared WHERE page <> ''"))[0])
+    return { isShut, looked, marks: await ask("SELECT COUNT(*) FROM cleared WHERE page <> ''") }`)
+  assert.deepEqual(seen, { isShut: true, looked: [0, 1], marks: [1] })
+  assert.deepEqual(await moduleComplaints(browser), [])
+})
+
+test('clearing the last hour takes its times out of the memory, and what came before that shows again', async t => {
+  const many = (name, count, time) => Array.from({ length: count }, (_, at) => ({ address: `https://${name}${at}.test/`, time: time(count - at), device: PHONE.id }))
+  const { run } = await world(t, ({ people: { Default: one } }) => one.visits([...many('before', 30, at => Date.now() - DAY - at * 60_000), ...many('lately', 130, at => Date.now() - at * 20_000)]))
+  const seen = await run(`${MEMORY} await begin(); const first = await elsewhere()
+    await clearLast(3600_000); await until(async () => (await ask('SELECT COUNT(*) FROM visits'))[0] === 32)
+    const now = await elsewhere(); return [first.length, now.length, now.every(one => one.includes('before')), await ask('SELECT COUNT(*) FROM visits')]`)
+  assert.deepEqual(seen, [10, 10, true, [32]])
+})
+
+test('while something is taken back, only what the person deletes counts as deleted by them', { timeout: 60_000 }, async t => {
+  const { run } = await world(t, ({ people: { Default: one } }) => one.visits(Array.from({ length: 6000 }, (_, at) => ({ address: `https://many${at}.test/`, time: ago(5) + at * 1000 }))))
+  const seen = await run(`${MEMORY}
+    await bring()
+    for (const [url, before] of [['https://just-now.test/', 60_000], ['https://by-hand.test/', 2 * 86400000]]) await PlacesUtils.history.insert({ url, visits: [{ date: new Date(Date.now() - before) }] })
+    const work = takeBack('chrome/Default')
+    await until(async () => (await visited()).length < 5500)
+    await clearLast(3600_000); await PlacesUtils.history.remove('https://by-hand.test/')
+    const isGoingOn = Boolean(going.work)
+    await work; await until(async () => (await ask('SELECT COUNT(*) FROM cleared'))[0] === 2)
+    const { history } = await bring()
+    return { isGoingOn, marks: await ask("SELECT COUNT(*) FROM cleared WHERE page <> ''"), again: [history.visits, history.cleared] }`)
+  assert.deepEqual(seen, { isGoingOn: true, marks: [1], again: [6001, 0] })
+})
+
+test('what somebody clears while earlier times are being brought back stays away all the same', { timeout: 60_000 }, async t => {
+  const { run } = await world(t, ({ people: { Default: one } }) => one.visits(Array.from({ length: 6000 }, (_, at) => ({ address: `https://many${at % 300}.test/`, time: Date.now() - DAY + at * 10_000 }))))
+  const seen = await run(`${MEMORY}
+    await bring(); await PlacesUtils.history.clear(); await wait(500)
+    const work = bring('Default', { withCleared: true })
+    await until(() => going.work?.part === 'history' && going.work.done > 0)
+    await clearLast(2 * 86400000); const { history } = await work
+    return [(await sites()).filter(one => one.startsWith('many')).length, history.cleared > 0]`)
+  assert.deepEqual(seen, [0, true])
+})
+
 test('when somebody else signs in there, nothing of theirs is even looked at', async t => {
   const { old, maria, run } = await world(t)
   await run(`await begin()`)
@@ -180,11 +240,58 @@ test('only what was opened on other devices, for whoever wants nothing else', as
   const { maria, run } = await world(t)
   await run(`await bring('Default', { phone: true, isOnlyPhone: true })`)
   assert.deepEqual(await run(`return [(await visited()).map(([url]) => url).filter(url => url.includes('.test')), (await kept()).bar]`), [['https://bread.test/recipe'], []])
-  await run(`await follow('chrome/Default', true, { isOnlyPhone: true })`)
+  await run(`await follow('chrome/Default', { phone: true })`)
   maria.visits([{ address: 'https://here.test/', time: Date.now() }, { address: 'https://there.test/', time: Date.now(), device: PHONE.id }])
   assert.deepEqual(await run(`await lookNow(); return [await sites(), (await kept()).bar]`), [['there'], []])
-  // Whoever wants all of it later gets all of it.
-  assert.deepEqual(await run(`await bring('Default'); await follow('chrome/Default', true); return [(await sites()).sort(), (await kept()).bar]`), [['desk', 'here', 'there'], ['Mail']])
+  // Whoever wants all of it later gets all of it, without anything having to change there first.
+  assert.deepEqual(await run(`await follow('chrome/Default', { all: true }); await until(async () => (await sites()).length === 3); return [(await sites()).sort(), (await kept()).bar]`), [['desk', 'here', 'there'], ['Mail']])
+  // With the phone turned off nothing there is looked at any more, when nothing else was wanted.
+  assert.deepEqual(await run(`const { wantPhone } = ChromeUtils.importESModule('resource://custom/moving-in.sys.mjs'); await follow('chrome/Default', { all: false, phone: true }); await wantPhone('chrome/Default', false); const [{ phone, goesOn }] = await whatCame(); return [phone, goesOn]`), [false, false])
+})
+
+test('everything and the phone alone are two wishes, and turning one off leaves the other', async t => {
+  const { run } = await world(t)
+  const now = async () => run(`const [one] = await whatCame(); return [one.phone, one.follow, one.followsPhone, one.goesOn]`)
+  const want = code => run(`const M = ChromeUtils.importESModule('resource://custom/moving-in.sys.mjs'); await ${code}`)
+  // Whoever has only moved in together with the phone, and tries the switch for everything, is where they were.
+  await run(`await bring('Default', { phone: true })`)
+  await want(`M.follow('chrome/Default', { all: true })`)
+  await want(`M.follow('chrome/Default', { all: false })`)
+  assert.deepEqual(await now(), [true, false, false, false])
+  // Whoever has asked for the phone in its own window keeps that.
+  await want(`M.follow('chrome/Default', { phone: true })`)
+  await want(`M.follow('chrome/Default', { all: true })`)
+  assert.deepEqual(await now(), [true, true, true, true])
+  await want(`M.follow('chrome/Default', { all: false })`)
+  assert.deepEqual(await now(), [true, false, true, true])
+  // Without the phone nothing is left of it, but everything else goes on.
+  await want(`M.wantPhone('chrome/Default', false)`)
+  assert.deepEqual(await now(), [false, false, false, false])
+  await want(`M.follow('chrome/Default', { all: true, phone: true })`)
+  await want(`M.wantPhone('chrome/Default', false)`)
+  assert.deepEqual(await now(), [false, true, false, true])
+})
+
+test('what did not come stays written beside its source when only the phone is wanted later', async t => {
+  const { maria, run } = await world(t, ({ people: { Default: one } }) => {
+    one.remove('Bookmarks')
+    one.broken('EncryptedBookmarks2', 'locked')
+  })
+  assert.deepEqual(await run(`await bring(); return (await whatCame())[0].missing`), ['locked'])
+  await run(`await bring('Default', { phone: true, isOnlyPhone: true }); await follow('chrome/Default', { phone: true }); await lookNow()`)
+  maria.visits([{ address: 'https://there.test/', time: Date.now(), device: PHONE.id }])
+  assert.deepEqual(await run(`await lookNow(); return [(await whatCame())[0].missing, (await sites()).includes('there')]`), [['locked'], true])
+})
+
+test('a history that was cut off in the middle of a change is copied once, and not at every look', { timeout: 60_000 }, async t => {
+  const { maria, run } = await world(t)
+  await run(`await begin()`)
+  maria.visits([{ address: 'https://new.test/', time: Date.now() - 1000 }])
+  // As after a power cut: the journal says that a change is going in, and nobody ends it.
+  writeFileSync(path.join(maria.folder, 'History-journal'), Buffer.concat([Buffer.from([0xd9, 0xd5, 0x05, 0xf9, 0x20, 0xa1, 0x63, 0xd7]), Buffer.alloc(504)]))
+  const took = await run(`await lookNow(); const since = performance.now(); await lookNow(); await lookNow(); return [await sites(), Math.round(performance.now() - since)]`)
+  assert.deepEqual(took[0], ['desk', 'new'])
+  assert.ok(took[1] < 4000, `${took[1]} ms`)
 })
 
 test('it says why nothing comes any more, and says it once', async t => {
@@ -192,6 +299,7 @@ test('it says why nothing comes any more, and says it once', async t => {
   await run(`await begin(); window.told = []; Services.obs.addObserver(({ wrappedJSObject: { why } }) => window.told.push(why), 'custom-follow-stopped')`)
   old.names({ Default: { ...MARIA, user_name: '', gaia_id: '' } })
   assert.deepEqual(await run(`await lookNow(); await lookNow(); return window.told`), ['nobody'])
+  assert.equal(await run(`return stateOf('chrome/Default').why`), 'nobody')
   old.names({ Default: MARIA })
   await run(`await lookNow()`)
   old.names({ Default: { ...MARIA, user_name: 'nikos@example.test', gaia_id: '2' } })
@@ -257,7 +365,7 @@ test('a memory from an earlier version keeps everything', async t => {
     return [source.visits, source.came]`)
   assert.deepEqual(before, [2, { favourites: 1, visits: 2 }])
   // What was deleted here still does not come again, and all of it can still be taken back.
-  assert.deepEqual(await run(`await follow('chrome/Default', true); await lookNow(); const { favourites } = await bring(); return [favourites.added, favourites.gone, (await takeBack('chrome/Default')).visits, await sites()]`), [0, 1, 2, []])
+  assert.deepEqual(await run(`await follow('chrome/Default', { all: true }); await lookNow(); const { favourites } = await bring(); return [favourites.added, favourites.gone, (await takeBack('chrome/Default')).visits, await sites()]`), [0, 1, 2, []])
   assert.deepEqual(await moduleComplaints(browser), [])
 })
 

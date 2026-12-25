@@ -29,7 +29,9 @@ const chrome = data => {
 }
 
 const PHONE_WINDOW = `
-  const { lookNow } = ChromeUtils.importESModule('resource://custom/follow.sys.mjs')
+  const { lookNow: lookOnce } = ChromeUtils.importESModule('resource://custom/follow.sys.mjs')
+  // A look that goes on already may have begun before something changed there.
+  const lookNow = async () => { await lookOnce(); await lookOnce() }
   const { follow } = ChromeUtils.importESModule('resource://custom/moving-in.sys.mjs')
   const phone = () => $('#phone')
   const openPhone = async () => {
@@ -125,7 +127,7 @@ test('when nothing comes from the phone it says what is needed', async t => {
   const { maria, run, browser } = await world(t)
   maria.forgetNewest()
   maria.devices([], [], { hears: false })
-  const seen = await run(`await bring('Default', { phone: true }); await follow('chrome/Default', true); await lookNow(); await openPhone(); return [head(), stepsNow()]`)
+  const seen = await run(`await bring('Default', { phone: true }); await follow('chrome/Default', { all: true }); await lookNow(); await openPhone(); return [head(), stepsNow()]`)
   assert.deepEqual(seen, [
     'Nothing has come from your phone yet',
     [
@@ -161,7 +163,7 @@ test('what stands in the way in Chrome itself is told, each in its own way', asy
   const seen = () => run(`await lookNow(); await openPhone(); await wait(100); const more = [rows()[1], [...phone().querySelectorAll('.set-group h4')].map(one => one.textContent).at(-2), stepsNow()]; $('#phone .glass-close').click(); return more`)
   writeFileSync(path.join(maria.folder, '..', 'lockfile'), '')
   settings({})
-  await run(`await bring('Default', { phone: true }); await follow('chrome/Default', true)`)
+  await run(`await bring('Default', { phone: true }); await follow('chrome/Default', { all: true })`)
   const fine = await seen()
   assert.deepEqual([fine[0], fine[2]], ['This page on your phone', []])
   settings({ history: false })
@@ -184,7 +186,7 @@ test('the home page shows the last pages of the phone beside where somebody stop
     { address: 'https://search.test/', title: 'A front page', time: Date.now() - MINUTE, device: PHONE.id },
     { address: 'https://www.google.com/search?q=bread', title: 'bread - Google', time: Date.now() - MINUTE, device: PHONE.id },
   ])
-  await run(`await bring('Default', { phone: true }); await follow('chrome/Default', true); await lookNow(); gBrowser.selectedTab = gBrowser.addTrustedTab('about:home'); await wait(1200)`)
+  await run(`await bring('Default', { phone: true }); await follow('chrome/Default', { all: true }); await lookNow(); gBrowser.selectedTab = gBrowser.addTrustedTab('about:home'); await wait(1200)`)
   const parts = async () => {
     await browser.send('Marionette:SetContext', { value: 'content' })
     const handles = await browser.send('WebDriver:GetWindowHandles')
@@ -217,7 +219,7 @@ test('the home page says once that nothing comes from the phone', async t => {
   const { maria, run, browser } = await world(t)
   maria.forgetNewest()
   maria.devices([], [], { hears: false })
-  await run(`await bring('Default', { phone: true }); await follow('chrome/Default', true); await lookNow(); gBrowser.selectedTab = gBrowser.addTrustedTab('about:home'); await wait(1200)`)
+  await run(`await bring('Default', { phone: true }); await follow('chrome/Default', { all: true }); await lookNow(); gBrowser.selectedTab = gBrowser.addTrustedTab('about:home'); await wait(1200)`)
   const part = async () => {
     await browser.send('Marionette:SetContext', { value: 'content' })
     const handles = await browser.send('WebDriver:GetWindowHandles')
@@ -257,9 +259,9 @@ test('the same passwords on both sides: what to press on each kind of phone', as
 
 test('when somebody else signs in there, whoever uses this browser hears that nothing comes any more', async t => {
   const { old, run } = await world(t)
-  await run(`await bring('Default', { phone: true }); await follow('chrome/Default', true); await lookNow()`)
+  await run(`await bring('Default', { phone: true }); await follow('chrome/Default', { all: true }); await lookNow()`)
   old.names({ Default: { ...MARIA, gaia_name: 'Nikos', user_name: 'nikos@example.test', gaia_id: '2' } })
-  const gone = 'Somebody else is signed in to Chrome now. Nothing comes from there any more.'
+  const gone = 'Another account is signed in to Chrome now. Nothing comes from there any more.'
   assert.equal(await run(`await lookNow(); return until(said)`), gone)
   // It says so once, and in the window for the phone for as long as it is so.
   assert.deepEqual(await run(`$('#toast .glass-control').click(); await lookNow(); await wait(200); const again = said(); await openPhone(); return [again, rows()[0], Boolean(phone().querySelector('[role="switch"]'))]`), [null, gone, false])
@@ -279,9 +281,64 @@ test('the switch for the phone asks first when somebody else is signed in there 
   await run(`await bring()`)
   old.names({ Default: { ...MARIA, gaia_name: 'Nikos', user_name: 'nikos@example.test', gaia_id: '2' } })
   maria.visits([{ address: 'https://nikos.test/', time: Date.now(), device: 'other-phone' }])
-  const seen = await run(`await openPhone(); await press(phone().querySelector('[role="switch"]')); await until(() => win()); await wait(500); return [(await visited()).some(([url]) => url.includes('nikos')), (await whatCame())[0].phone, (await whatCame())[0].goesOn]`)
-  assert.deepEqual(seen, [false, false, false])
+  const seen = await run(`await openPhone(); await press(phone().querySelector('[role="switch"]')); await until(() => win() && button('Yes, bring them', win())); return [lines(win())[0], (await visited()).some(([url]) => url.includes('nikos')), (await whatCame())[0].phone, (await whatCame())[0].goesOn]`)
+  assert.deepEqual(seen, [['The account in Chrome is not the same any more. Before it was maria@example.test.', 'Shall what is there now come here too?'], false, false, false])
+  // After a yes it goes on with just what was wanted.
+  const after = await run(`await push('Yes, bring them', win()); await until(async () => (await whatCame())[0].goesOn); const [one] = await whatCame(); return [one.phone, one.follow, one.goesOn, (await visited()).some(([url]) => url.includes('nikos'))]`)
+  assert.deepEqual(after, [true, false, true, true])
   assert.deepEqual(await complaints(browser), [])
+})
+
+test('after everything was cleared here nobody hears that nothing has ever come from the phone', async t => {
+  const { maria, run } = await world(t)
+  maria.devices([{ ...PHONE, pages: [] }])
+  const seen = await run(`
+    await bring('Default', { phone: true }); await follow('chrome/Default', { all: true }); await lookNow(); await openPhone(); const before = [head(), lists().length]
+    $('#phone .glass-close').click(); await PlacesUtils.history.clear(); await wait(500); await openPhone(); await until(() => head() !== 'Together with your phone')
+    const { lastElsewhere } = await import('chrome://custom/content/places.mjs')
+    return [...before, head(), phone().querySelector('header p').textContent, lists().length, stepsNow().length, await lastElsewhere(5)]`)
+  assert.deepEqual(seen, ['From your phone', 1, 'From your phone', 'There is nothing new from there.', 0, 0, { pages: [], isAny: true }])
+})
+
+test('whoever signs in there while the window is open is not taken for the one from before', async t => {
+  const { old, maria, run } = await world(t)
+  maria.devices([PHONE])
+  await run(`await bring(); await openPhone()`)
+  old.names({ Default: { ...MARIA, gaia_name: 'Nikos', user_name: 'nikos@example.test', gaia_id: '2' } })
+  maria.visits([{ address: 'https://nikos.test/', time: Date.now(), device: 'other-phone' }])
+  assert.equal(await run(`await press(phone().querySelector('[role="switch"]')); await until(() => win() && button('Yes, bring them', win())); return (await visited()).some(([url]) => url.includes('nikos'))`), false)
+})
+
+test('whoever signs in to Chrome after moving in can turn it on, and signing out only makes it wait', { timeout: 60_000 }, async t => {
+  const { old, maria, run, browser } = await world(t)
+  old.names({ Default: { name: 'Person 1', active_time: 2 } })
+  maria.devices([PHONE])
+  await run(`await bring()`)
+  old.names({ Default: MARIA })
+  const seen = await run(`await openPhone(); await press(phone().querySelector('[role="switch"]')); await until(() => win() && button('Yes, bring them', win())); const asked = lines(win())[0][0]; await push('Yes, bring them', win()); await until(async () => (await whatCame())[0].goesOn); win().querySelector('.glass-close').click(); await until(() => lists().length); return [asked, head()]`)
+  assert.deepEqual(seen, ['There is now an account in Chrome: maria@example.test.', 'From your phone'])
+  // Signed out: nobody asks anything, and it goes on by itself afterwards.
+  old.names({ Default: { name: 'Maria', active_time: 2 } })
+  const out = await run(`await lookNow(); await until(() => rows()[0].startsWith('Nobody is signed in')); return [rows()[0], Boolean(said()?.includes('As soon as you sign in again')), (await whatCame())[0].goesOn]`)
+  assert.deepEqual(out, ['Nobody is signed in to Chrome any more. As soon as you sign in again, we go on.', true, true])
+  old.names({ Default: MARIA })
+  assert.equal(await run(`await lookNow(); return Boolean(await until(() => phone().querySelector('[role="switch"][aria-checked="true"]')))`), true)
+  assert.deepEqual(await complaints(browser), [])
+})
+
+test('what says the same stays where it is: the keyboard, and a question that is open', async t => {
+  const { maria, run } = await world(t)
+  maria.devices([PHONE])
+  await run(`await bring('Default', { phone: true }); await follow('chrome/Default', { all: true }); await lookNow(); await openPhone(); await until(() => lists().length === 2)`)
+  maria.visits([{ address: 'https://desk.test/more', title: 'More', time: Date.now() - 1000 }])
+  maria.devices([{ ...PHONE, pages: PHONE.pages.slice(0, 8) }])
+  const seen = await run(`
+    const one = phone().querySelector('[role="switch"]'); one.focus()
+    const code = [...phone().querySelectorAll('.set-row')].find(row => row.textContent.includes('This page on your phone'))
+    await lookNow(); await until(() => lists()[0].length === 9 || !phone().querySelector('.phone-pages .glass-button')); await wait(400)
+    gBrowser.selectedTab.setAttribute('label', 'Another title'); gBrowser.selectedTab.dispatchEvent(new CustomEvent('TabAttrModified', { bubbles: true, detail: { changed: ['label'] } })); await wait(100)
+    return [one.isConnected, document.activeElement === one, code.isConnected]`)
+  assert.deepEqual(seen, [true, true, true])
 })
 
 test('nobody has to wait while something is being brought', async t => {
@@ -303,7 +360,7 @@ test('when something in Chrome cannot be read, the window for the phone says so'
   maria.devices([PHONE])
   maria.broken('Sync Data/LevelDB/CURRENT', 'MANIFEST-999999\n')
   writeFileSync(path.join(old.folder, 'lockfile'), '')
-  const seen = await run(`await bring('Default', { phone: true }); await follow('chrome/Default', true); await lookNow(); await openPhone(); await until(() => rows().length > 3); return [head(), rows(), stepsNow()]`)
+  const seen = await run(`await bring('Default', { phone: true }); await follow('chrome/Default', { all: true }); await lookNow(); await openPhone(); await until(() => rows().length > 3); return [head(), rows(), stepsNow()]`)
   assert.deepEqual(seen, ['Nothing has come from your phone yet', ['Bring what I open on my phone', 'Something in Chrome cannot be read just now', 'This page on your phone', 'The same passwords here and on your phone'], []])
   // As soon as it can be read again, all of it is there.
   maria.devices([PHONE])
@@ -315,7 +372,7 @@ test('what is new does not take away what somebody has opened, and a private win
   const { old, maria, run, browser } = await world(t)
   maria.devices([PHONE, LAPTOP])
   writeFileSync(path.join(old.folder, 'lockfile'), '')
-  await run(`await bring('Default', { phone: true }); await follow('chrome/Default', true); await lookNow(); await openPhone(); await until(() => lists().length === 3)`)
+  await run(`await bring('Default', { phone: true }); await follow('chrome/Default', { all: true }); await lookNow(); await openPhone(); await until(() => lists().length === 3)`)
   const seen = await run(`
     await push('See the other 3', phone())
     const [first] = lists(); const row = [...phone().querySelectorAll('.glass-page')].find(({ title }) => title.includes('open7'))

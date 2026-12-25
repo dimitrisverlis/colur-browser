@@ -6,6 +6,7 @@ import { goHome } from './home.mjs'
 import { movingWords, openMoving } from './moving.mjs'
 import { PAGE_WORK } from './page-work.mjs'
 import { setShape, shapeOf } from './pages.mjs'
+import { canPeople, openPeople, peopleWords } from './people.mjs'
 import { canPhone, openPhone, phoneWords } from './phone.mjs'
 import { canReport, openReport } from './report.mjs'
 import { SHAPES } from './shapes.mjs'
@@ -56,6 +57,7 @@ export function commandsFor({ windows, openWindow, openSettings }) {
     named('reopen', 'undo-2', text.reopen, () => reopen(), lastClosed),
     named('moving', 'folder-open', movingWords.title, openMoving),
     named('phone', 'smartphone', phoneWords.title, openPhone, canPhone),
+    named('people', 'users', peopleWords.title, openPeople, canPeople),
     named('guide', 'compass', text.guide.title, openGuide),
     named('report', 'message-square-warning', text.report.title, () => openReport(), canReport),
     named('exit', 'power', text.exit, leave),

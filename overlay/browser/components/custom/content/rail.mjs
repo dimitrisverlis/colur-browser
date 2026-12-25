@@ -7,6 +7,7 @@ import { allWindowsPart, entries } from './entries.mjs'
 import { between } from './geometry.mjs'
 import { openList, part } from './list.mjs'
 import { icon, make, pictureButton, stay } from './make.mjs'
+import { faceOf, followMe } from './people.mjs'
 import { change, SETTINGS } from './setting-list.mjs'
 import { brand, text } from './texts.mjs'
 
@@ -94,16 +95,21 @@ function buildEdge(side) {
 
 /* ---- */
 
-/** Our name, with the menu behind it. A private window says so in its place. */
+/** Our name, with the menu behind it. Whoever is not alone here sees their own name and picture there. A private window says so in its
+ * place. */
 function brandButton(openMenu, properties = {}) {
   const isPrivate = PrivateBrowsingUtils.isWindowPrivate(window)
-  return make(
-    'button',
-    { type: 'button', className: 'rail-brand', title: text.menu, 'aria-label': `${text.menu} ${brand}`, 'aria-haspopup': 'dialog', on: { click: openMenu }, ...properties },
-    make('img', { src: 'chrome://branding/content/icon64.png', alt: '' }),
-    make('strong', {}, ...(isPrivate ? [icon('eye-off'), text.privately] : [brand])),
-    icon('chevron-down'),
-  )
+  const button = make('button', { type: 'button', className: 'rail-brand', title: text.menu, 'aria-haspopup': 'dialog', on: { click: openMenu }, ...properties })
+  followMe(me => {
+    const name = me?.name ?? brand
+    button.ariaLabel = `${text.menu} ${name}`
+    button.replaceChildren(
+      me ? faceOf(me) : make('img', { src: 'chrome://branding/content/icon64.png', alt: '' }),
+      make('strong', {}, ...(isPrivate ? [icon('eye-off'), text.privately] : [name])),
+      icon('chevron-down'),
+    )
+  })
+  return button
 }
 
 /** The list for the empty room around the pages: what opens something, all windows at once, and this place itself. */

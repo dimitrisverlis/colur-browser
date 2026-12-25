@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- Who is there? The engine opens about:profilemanager before anybody's browser, for whoever wants to be asked (people.mjs). Its own page
+     for that has another look and other words. -->
+<html width="560" height="470" windowtype="about:profilemanager">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <meta http-equiv="Content-Security-Policy" content="default-src chrome: resource:; object-src 'none'" />
+    <title></title>
+    <link rel="stylesheet" href="chrome://custom/content/who.css" />
+    <script type="module" src="chrome://custom/content/who-page.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <h1></h1>
+      <div class="people" id="people" role="group"></div>
+      <label id="again-row">
+        <span id="again-words"></span>
+        <input type="checkbox" role="switch" id="again" checked="" />
+        <span class="track"></span>
+      </label>
+    </main>
+  </body>
+</html>

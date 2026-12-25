@@ -5,6 +5,8 @@ A web browser for Windows in Greek and English, with an interface of its own. Th
 What it does differently:
 
 - **Pages as windows.** Any page can lie over another one or share the screen with it. Downloads, history, favourites and settings are windows too, so nobody leaves the page they are on.
+- **Moving in takes one press.** Favourites, history, passwords and more come from Chrome and its relatives, or from Firefox. Whoever keeps Chrome on their phone finds here what they open there.
+- **A browser for everybody** on the same computer, or for each of somebody's accounts.
 - **Easy mode** for older people: larger letters and buttons, with words on them, and a way out of pages that do not let go.
 - **It says "no" to cookies by itself**, blocks adverts after one press, reads pages aloud and translates them on the computer itself.
 - **Firefox's extensions** work, from Mozilla's site. Many of those for Chrome work too, directly [from the Chrome Web Store](docs/webstore.md).

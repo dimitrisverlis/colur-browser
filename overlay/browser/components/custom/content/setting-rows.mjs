@@ -148,7 +148,7 @@ const READING = 600
 
 /** A button that asks once more, in the same place, before it does what cannot be undone. When the question alone does not say
  * enough, `tell` gives a part that does and perhaps a better question: [part, question]. Until there is an answer that part takes
- * the place of `line`. */
+ * the place of `line`. Meanwhile it is marked as `asking`, so that nobody draws it anew, and says afterwards that it was `answered`. */
 export function sureButton(label, question, work, { danger = true, line, tell } = {}) {
   const place = pressOnce(make('span', { className: 'set-actions' }))
   const first = wordButton(label, ask)
@@ -159,6 +159,8 @@ export function sureButton(label, question, work, { danger = true, line, tell } 
     told = null
     isAsking = false
     place.replaceChildren(first)
+    place.removeAttribute('asking')
+    place.dispatchEvent(new CustomEvent('answered', { bubbles: true }))
   }
   const no = wordButton(text.no, () => {
     usual()
@@ -167,6 +169,7 @@ export function sureButton(label, question, work, { danger = true, line, tell } 
   async function ask() {
     if (isAsking) return
     isAsking = true
+    place.setAttribute('asking', '')
     let words = question
     if (tell) {
       try {

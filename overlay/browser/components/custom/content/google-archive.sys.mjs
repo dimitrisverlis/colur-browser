@@ -45,13 +45,28 @@ const kindOf = shape => Object.entries(KINDS).find(([word]) => shape.includes(wo
 
 /* ---- Reading it */
 
+const reader = () => new ChromeWorker('chrome://custom/content/inside/archive.mjs', { type: 'module' })
+
+/** Whether anything of Chrome is in this file. Whoever asks Google for their photographs gets files with the same name. */
+export function isOfChrome(path) {
+  const worker = reader()
+  const { promise, resolve } = Promise.withResolvers()
+  worker.onmessage = ({ data }) => resolve(data.is)
+  worker.onerror = event => {
+    event.preventDefault()
+    resolve(false)
+  }
+  worker.postMessage({ path, isLook: true })
+  return promise.finally(() => worker.terminate())
+}
+
 /** Goes through the file at `path`. `hear` gets each part as it comes, and the next one waits for it: `favourites` as in
  * favourites-file.sys.mjs, some `visits` at a time with how far it is, and the `devices`. What is older than `since` is left out.
  * Gives back whether somebody has locked all of it with a phrase of their own (`isLocked`), and how many visits were too `old`. Throws
  * when it is no such file. */
 export function readArchive(path, { since, hear, signal }) {
   if (signal.aborted) return Promise.resolve({ isLocked: false, old: 0 })
-  const worker = new ChromeWorker('chrome://custom/content/inside/archive.mjs', { type: 'module' })
+  const worker = reader()
   const { promise, resolve, reject } = Promise.withResolvers()
   let isLocked = false
   let isBusy = false

@@ -659,7 +659,7 @@ index 2cf8537132..babf1bc2ca 100644
      parent: {
        esModuleURI: "resource:///actors/WebRTCParent.sys.mjs",
 diff --git a/browser/components/about/AboutRedirector.cpp b/browser/components/about/AboutRedirector.cpp
-index d21ebc9cc4..642c88ef97 100644
+index d21ebc9cc4..e082b791ed 100644
 --- a/browser/components/about/AboutRedirector.cpp
 +++ b/browser/components/about/AboutRedirector.cpp
 @@ -16,10 +16,14 @@
@@ -741,7 +741,7 @@ index d21ebc9cc4..642c88ef97 100644
      {"sessionrestore", "chrome://browser/content/aboutSessionRestore.xhtml",
       nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::HIDE_FROM_ABOUTABOUT |
           nsIAboutModule::IS_SECURE_CHROME_UI},
-@@ -108,66 +81,17 @@ static const RedirEntry kRedirMap[] = {
+@@ -108,66 +81,21 @@ static const RedirEntry kRedirMap[] = {
      {"welcomeback", "chrome://browser/content/aboutWelcomeBack.xhtml",
       nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::HIDE_FROM_ABOUTABOUT |
           nsIAboutModule::IS_SECURE_CHROME_UI},
@@ -787,9 +787,11 @@ index d21ebc9cc4..642c88ef97 100644
 -         nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT},
 -#endif
 -#ifdef MOZ_SELECTABLE_PROFILES
--    {"profilemanager", "chrome://browser/content/profiles/profiles.html",
--     nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI |
--         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
++    {"protections", OUR_WINDOW, OUR_WINDOW_FLAGS},
++    // Who is there? Our own page stands in the place of this one (jar.mn).
+     {"profilemanager", "chrome://browser/content/profiles/profiles.html",
+      nsIAboutModule::ALLOW_SCRIPT | nsIAboutModule::IS_SECURE_CHROME_UI |
+          nsIAboutModule::HIDE_FROM_ABOUTABOUT},
 -    {"editprofile", "chrome://browser/content/profiles/edit-profile.html",
 -     nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
 -         nsIAboutModule::IS_SECURE_CHROME_UI | nsIAboutModule::ALLOW_SCRIPT |
@@ -809,11 +811,10 @@ index d21ebc9cc4..642c88ef97 100644
 -         nsIAboutModule::URI_CAN_LOAD_IN_PRIVILEGEDABOUT_PROCESS |
 -         nsIAboutModule::HIDE_FROM_ABOUTABOUT},
 -#endif
-+    {"protections", OUR_WINDOW, OUR_WINDOW_FLAGS},
      {"keyboard", "chrome://browser/content/customkeys/customkeys.html",
       nsIAboutModule::URI_SAFE_FOR_UNTRUSTED_CONTENT |
           nsIAboutModule::IS_SECURE_CHROME_UI | nsIAboutModule::ALLOW_SCRIPT |
-@@ -199,39 +123,9 @@ AboutRedirector::NewChannel(nsIURI* aURI, nsILoadInfo* aLoadInfo,
+@@ -199,14 +127,8 @@ AboutRedirector::NewChannel(nsIURI* aURI, nsILoadInfo* aLoadInfo,
  
    nsAutoCString path = GetAboutModuleName(aURI);
  
@@ -825,14 +826,13 @@ index d21ebc9cc4..642c88ef97 100644
 -
 -  if (path.EqualsASCII("profilemanager") &&
 -      !mozilla::Preferences::GetBool(PROFILES_ENABLED_PREF, false)) {
--    bool startingUp;
--    nsCOMPtr<nsIAppStartup> appStartup(
--        mozilla::components::AppStartup::Service());
--    if (NS_FAILED(appStartup->GetStartingUp(&startingUp)) || !startingUp) {
--      return NS_ERROR_NOT_AVAILABLE;
--    }
--  }
--
++  // That question is only for the moment before anybody's browser is open.
++  if (path.EqualsASCII("profilemanager")) {
+     bool startingUp;
+     nsCOMPtr<nsIAppStartup> appStartup(
+         mozilla::components::AppStartup::Service());
+@@ -217,21 +139,7 @@ AboutRedirector::NewChannel(nsIURI* aURI, nsILoadInfo* aLoadInfo,
+ 
    for (auto& redir : kRedirMap) {
      if (!strcmp(path.get(), redir.id)) {
 -      nsAutoCString url;
@@ -855,7 +855,7 @@ index d21ebc9cc4..642c88ef97 100644
        nsCOMPtr<nsIChannel> tempChannel;
        nsCOMPtr<nsIURI> tempURI;
 diff --git a/browser/components/about/components.conf b/browser/components/about/components.conf
-index 6d439f1746..2d1caf79c0 100644
+index 6d439f1746..e351f60f83 100644
 --- a/browser/components/about/components.conf
 +++ b/browser/components/about/components.conf
 @@ -3,8 +3,6 @@
@@ -867,7 +867,7 @@ index 6d439f1746..2d1caf79c0 100644
      'blocked',
      'certerror',
      'downloads',
-@@ -13,7 +11,6 @@ pages = [
+@@ -13,17 +11,15 @@ pages = [
      'logins',
      'loginsimportreport',
      'firefoxview',
@@ -875,7 +875,9 @@ index 6d439f1746..2d1caf79c0 100644
      'opentabs',
      'policies',
      'preferences',
-@@ -22,8 +19,6 @@ pages = [
+     'privatebrowsing',
+     'protections',
++    'profilemanager',
      'profiling',
      'reader',
      'restartrequired',
@@ -884,7 +886,7 @@ index 6d439f1746..2d1caf79c0 100644
      'sessionrestore',
      'settings',
      'tabcrashed',
-@@ -32,17 +27,6 @@ pages = [
+@@ -32,17 +28,6 @@ pages = [
      'welcomeback',
  ]
  

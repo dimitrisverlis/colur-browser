@@ -13,6 +13,20 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
 })
 
+/** A test has other browsers of its own, also for a browser that opens by itself, and never looks at those of whoever works here. Never in
+ * what people get. */
+const forTests = AppConstants.MOZ_REQUIRE_SIGNING ? '' : Services.prefs.getStringPref('custom.elsewhere.test', '')
+if (forTests) {
+  const places = Services.dirsvc.QueryInterface(Ci.nsIProperties)
+  for (const name of ['LocalAppData', 'AppData']) {
+    places.get(name, Ci.nsIFile)
+    places.undefine(name)
+    const folder = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile)
+    folder.initWithPath(forTests)
+    places.set(name, folder)
+  }
+}
+
 /** All of these are built like Chrome and keep the same files. `place` is the engine's word for the folder where they
  * lie, and `image` is its picture of them. */
 const BROWSERS = [

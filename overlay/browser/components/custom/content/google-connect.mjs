@@ -4,6 +4,7 @@
 import { firstPlace } from './geometry.mjs'
 import { icon, iconTile, make, wordButton } from './make.mjs'
 import { about, pressOnce, sureButton } from './setting-rows.mjs'
+import { askByItself } from './moving-file.mjs'
 import { canOpenOther, openInOther } from './system.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
@@ -13,10 +14,6 @@ const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'link', () => ChromeUtils.importESModule('resource://custom/google-link.sys.mjs'))
 ChromeUtils.defineESModuleGetters(lazy, { peopleElsewhere: 'resource://custom/old-browser.sys.mjs' })
 
-const DAY = 24 * 60 * 60 * 1000
-/** So long before the end somebody can make it last longer. Google allows it much earlier. */
-const SOON = 21 * DAY
-
 const WORDS = {
   el: {
     off: ['Και χωρίς το Chrome αυτού του υπολογιστή', 'Μία φορά τη μέρα, από τον λογαριασμό σας στην Google.'],
@@ -25,7 +22,8 @@ const WORDS = {
     waiting: 'Η Google ετοιμάζει το πρώτο αρχείο. Μπορεί να πάρει από λίγα λεπτά ως μερικές μέρες.',
     came: when => `Ήρθαν τελευταία φορά ${when}.`,
     today: hour => `σήμερα στις ${hour}`,
-    lasts: date => `Η άδεια ισχύει ως ${date}.`,
+    dated: (date, isFirst) => (isFirst ? `την ${date.replace(/^1 /, '1η ')}` : `στις ${date}`),
+    lasts: (date, isFirst) => `Η άδεια ισχύει ως ${isFirst ? `την ${date.replace(/^1 /, '1η ')}` : `τις ${date}`}.`,
     onlyFor: list => `Μόνο ${list}.`,
     noHistory: 'Εδώ δεν κρατάτε ιστορικό, οπότε δεν έρχεται.',
     stuck: list => `Κάτι δεν πάει καλά, και δεν έρχονται: ${list}. Δοκιμάζουμε ακόμη.`,
@@ -41,7 +39,7 @@ const WORDS = {
       some: 'Δεν ήρθαν όλα από την Google',
       nothing: 'Δεν ήρθε τίποτα από την Google',
     },
-    soon: date => `Η άδεια για την Google λήγει στις ${date}. Μετά δεν έρχονται πια τα καινούρια`,
+    soon: when => `Η άδεια για την Google λήγει ${when}. Μετά δεν έρχονται πια τα καινούρια`,
     again: 'Σύνδεση ξανά',
     locked: 'Στο Chrome έχετε βάλει δική σας φράση κρυπτογράφησης, και η Google δεν μπορεί να διαβάσει τι έχει μέσα.',
     closed: {
@@ -59,6 +57,8 @@ const WORDS = {
       'Κωδικοί και κάρτες δεν έρχονται.',
       'Η Google θα ρωτήσει για πόσο καιρό. Διαλέξτε 180 ημέρες. Σταματά όποτε θέλετε, από εδώ ή από τον λογαριασμό σας.',
     ],
+    first: 'Η τωρινή άδεια σταματά πρώτα, γιατί η Google δεν δίνει δεύτερη.',
+    firstEnded: 'Σταμάτησε και η προηγούμενη σύνδεση. Μπορείτε να δοκιμάσετε ξανά όποτε θέλετε.',
     agree: 'Συμφωνώ, άνοιγμα της σελίδας',
     preparing: 'Μιλάμε με την Google',
     give: 'Δώστε την άδεια στη σελίδα της Google',
@@ -82,11 +82,11 @@ const WORDS = {
     done: 'Η σύνδεση έγινε',
     doneHint: 'Όσα γράψει η Google θα έρθουν μόνα τους. Την πρώτη φορά μπορεί να πάρει από λίγα λεπτά ως μερικές μέρες.',
     parts: { favourites: 'αγαπημένα', history: 'ιστορικό', later: 'λίστα ανάγνωσης' },
-    only: list => `Η άδεια είναι μόνο για ${list}. Για τα υπόλοιπα δοκιμάστε ξανά, και διαλέξτε τα όλα.`,
+    only: list => `Η άδεια είναι μόνο για ${list}. Για τα υπόλοιπα δοκιμάστε ξανά, και διαλέξτε τα όλα. Αυτή η άδεια τότε σταματά, και δίνετε καινούρια.`,
     page: ['Έτοιμο', 'Μπορείτε να κλείσετε αυτή τη σελίδα και να γυρίσετε στον browser σας.'],
 
-    keyArrived: 'Ήρθε το κλειδί του έργου σας από την Google',
-    otherKey: 'Ήρθε άλλο κλειδί από την Google. Με αυτό σταματά η τωρινή σύνδεση',
+    keyArrived: ['Ήρθε το κλειδί του έργου σας από την Google', 'Με αυτό μπορείτε να συνδέσετε τον λογαριασμό σας.'],
+    otherKey: ['Ήρθε άλλο κλειδί από την Google', 'Αν το χρησιμοποιήσετε, σταματά η τωρινή σύνδεση.'],
     useKey: 'Χρήση του',
     keyTaken: 'Το κλειδί μπήκε. Στο παράθυρο «Κινητό» μπορείτε να συνδεθείτε με την Google',
     badKey: 'Αυτό το αρχείο δεν είναι κλειδί για πρόγραμμα υπολογιστή',
@@ -98,6 +98,7 @@ const WORDS = {
     waiting: 'Google is preparing the first file. That can take from a few minutes up to a few days.',
     came: when => `They last came ${when}.`,
     today: hour => `today at ${hour}`,
+    dated: date => `on ${date}`,
     lasts: date => `The permission lasts until ${date}.`,
     onlyFor: list => `Only ${list}.`,
     noHistory: 'You keep no history here, so it does not come.',
@@ -114,7 +115,7 @@ const WORDS = {
       some: 'Not everything came from Google',
       nothing: 'Nothing came from Google',
     },
-    soon: date => `The permission at Google ends on ${date}. After that nothing new comes`,
+    soon: when => `The permission at Google ends ${when}. After that nothing new comes`,
     again: 'Connect again',
     locked: 'You have an encryption phrase of your own in Chrome, and Google cannot read what is in there.',
     closed: {
@@ -132,6 +133,8 @@ const WORDS = {
       'Passwords and cards do not come.',
       'Google will ask for how long. Choose 180 days. You can stop it any time, here or in your account.',
     ],
+    first: 'The present permission ends first, because Google gives no second one.',
+    firstEnded: 'The link from before has ended too. You can try again whenever you like.',
     agree: 'I agree, open the page',
     preparing: 'We are talking with Google',
     give: "Give the permission on Google's page",
@@ -155,11 +158,11 @@ const WORDS = {
     done: 'You are connected',
     doneHint: 'What Google writes down will come by itself. The first time can take from a few minutes up to a few days.',
     parts: { favourites: 'favourites', history: 'history', later: 'reading list' },
-    only: list => `The permission is only for ${list}. For the rest try again, and tick all of them.`,
+    only: list => `The permission is only for ${list}. For the rest try again, and tick all of them. This permission then ends, and you give a new one.`,
     page: ['Done', 'You can close this page and go back to your browser.'],
 
-    keyArrived: 'The key of your project is here from Google',
-    otherKey: 'Another key is here from Google. With it the present link ends',
+    keyArrived: ['The key of your project is here from Google', 'With it you can connect your account.'],
+    otherKey: ['Another key is here from Google', 'If you use it, the present link ends.'],
     useKey: 'Use it',
     keyTaken: 'The key is in place. In the window “Phone” you can connect with Google',
     badKey: 'This file is no key for a program on a computer',
@@ -170,7 +173,9 @@ const words = WORDS[language]
 const hour = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hour12: false })
 const day = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', year: 'numeric' })
 const isToday = time => new Date(time).toDateString() === new Date().toDateString()
-const whenOf = time => (isToday(time) ? words.today(hour.format(time)) : day.format(time))
+const isFirst = time => new Date(time).getDate() === 1
+const onDay = time => words.dated(day.format(time), isFirst(time))
+const whenOf = time => (isToday(time) ? words.today(hour.format(time)) : onDay(time))
 /** «αγαπημένα, ιστορικό και λίστα ανάγνωσης» */
 const listOf = parts => new Intl.ListFormat(language).format(parts.map(part => words.parts[part]))
 
@@ -188,7 +193,7 @@ const PERMISSIONS = 'https://myaccount.google.com/connections'
 export const linkState = () => lazy.link.linkState()
 
 /** What there is to say about it, or nothing for everybody to whom Google does not give such a permission yet. */
-export function linkRow({ canLink, isOn, until, came, ended, isLocked, closed, page, parts, lacksHistory, stuck, renew }) {
+export function linkRow({ canLink, isOn, until, isNearEnd, came, ended, isLocked, closed, page, parts, lacksHistory, stuck, renew }) {
   if (!canLink) return ended === 'shut' ? row(about('triangle-alert', words.ended.shut, words.noKey[1]), toPage(words.toPage, KEYS)) : null
   const connect = ({ currentTarget }) => openGoogleLink(windowOf(currentTarget))
   if (!isOn) {
@@ -201,10 +206,11 @@ export function linkRow({ canLink, isOn, until, came, ended, isLocked, closed, p
     stuck.length ? words.stuck(listOf(stuck)) : isLocked ? words.locked : came ? words.came(whenOf(came)) : words.waiting,
     parts.length < Object.keys(words.parts).length ? words.onlyFor(listOf(parts)) : '',
     lacksHistory ? words.noHistory : '',
-    until ? words.lasts(day.format(until)) : '',
+    until ? words.lasts(day.format(until), isFirst(until)) : '',
   ]
-  const more = until && until < Date.now() + SOON ? (renew ? toPage(words.renew, renew) : wordButton(words.again, connect)) : null
-  return row(about(stuck.length ? 'triangle-alert' : isLocked ? 'lock' : 'user-round', words.on, facts.filter(Boolean).join(' ')), actions(more, leave))
+  // Google lets not every project make it last longer.
+  const more = isNearEnd ? [renew ? toPage(words.renew, renew) : null, wordButton(words.again, connect)] : []
+  return row(about(stuck.length ? 'triangle-alert' : isLocked ? 'lock' : 'user-round', words.on, facts.filter(Boolean).join(' ')), actions(...more, leave))
 }
 
 /** While somebody looks at that row, what they switch on at Google shows soon. */
@@ -253,11 +259,17 @@ function fill(win) {
   const again = () => wordButton(words.retry, () => begin(openHere), main)
   const wait = sentence => make('span', { className: 'set-about' }, icon('hourglass'), sentence)
 
-  const ask = () =>
+  /** Whether there was a link when somebody came here. It ends before Google gives another one. */
+  let hadLink = false
+  async function ask() {
+    hadLink = (await linkState()).isOn
+    if (signal.aborted) return
     show(
-      make('ul', { className: 'moving-facts' }, ...words.facts.map(fact => make('li', {}, fact))),
+      make('ul', { className: 'moving-facts' }, ...[...words.facts, ...(hadLink ? [words.first] : [])].map(fact => make('li', {}, fact))),
       wordButton(words.agree, () => begin(openHere), { className: 'glass-button primary moving-go', autofocus: true }),
     )
+  }
+  const noHint = () => (hadLink ? words.firstEnded : words.noHint)
 
   function sayWhy(query) {
     const why = whyIn(query)
@@ -309,7 +321,7 @@ function fill(win) {
     const person = (await lazy.peopleElsewhere()).find(one => one.browser.id === 'chrome' && canOpenOther(one))
     if (signal.aborted) return
     if (person) show(told('triangle-alert', [words.refused, words.refusedHint], wordButton(words.inChrome, () => begin(address => openInOther(person, address)), main)))
-    else show(told('triangle-alert', [words.refused, words.noHint], again()))
+    else show(told('triangle-alert', [words.refused, noHint()], again()))
   }
 
   async function begin(openPage) {
@@ -325,18 +337,18 @@ function fill(win) {
     try {
       const parts = await lazy.link.connect({ openPage: open, page: lastPage(), signal: AbortSignal.any([signal, isOver.signal]) })
       if (signal.aborted || isAsking !== isOver) return
-      if (!parts) show(told('info', [words.no, words.noHint], again()))
+      if (!parts) show(told('info', [words.no, noHint()], again()))
       else if (parts.length < Object.keys(words.parts).length) show(told('circle-check', [words.done, words.only(listOf(parts))], again()))
       else show(told('circle-check', [words.done, words.doneHint], wordButton(text.close, () => win.close(), main)))
     } catch (error) {
       console.error(error)
       if (signal.aborted || isAsking !== isOver) return
-      show(error.isShut ? told('triangle-alert', words.noKey, toPage(words.toPage, KEYS, main)) : told('triangle-alert', [words.failed], again()))
+      show(error.isShut ? told('triangle-alert', words.noKey, toPage(words.toPage, KEYS, main)) : told('triangle-alert', [words.failed, hadLink ? words.firstEnded : undefined], again()))
     } finally {
       close?.()
     }
   }
-  ask()
+  ask().catch(console.error)
 }
 
 /** Google's page needs the whole space behind it. So the window from which this one comes is put away meanwhile (`own`), and comes back
@@ -365,20 +377,30 @@ export function openGoogleLink(own) {
 /* ---- The key of a project of their own, for whoever has made one at Google and has just downloaded it */
 
 export const isKeyFile = name => lazy.link.isClientFile(name)
-export const isFromGoogle = address => lazy.link.isFromGoogle(address)
+/** `what` is an `archive` or a `key`. */
+export const isFromGoogle = (address, what) => lazy.link.isFromGoogle(address, what)
 
+/** Google gives such a key only once. So this waits in a window until there is an answer. */
 export async function offerKey(path) {
   const { isOn } = await linkState()
-  const use = async () => {
-    try {
-      await lazy.link.useClient(path)
-      say(words.keyTaken, { button: [words.connect, () => openGoogleLink()] })
-    } catch (error) {
-      console.error(error)
-      say(words.badKey, { picture: 'triangle-alert' })
+  const fillKey = win => {
+    const place = pressOnce(make('div', { className: 'moving', role: 'status' }))
+    win.body.classList.add('moving-body')
+    win.body.append(place)
+    const use = async () => {
+      win.close()
+      try {
+        await lazy.link.useClient(path)
+        say(words.keyTaken, { button: [words.connect, () => openGoogleLink()] })
+      } catch (error) {
+        console.error(error)
+        say(words.badKey, { picture: 'triangle-alert' })
+      }
     }
+    const buttons = actions(wordButton(text.no, () => win.close()), wordButton(words.useKey, use, { className: 'glass-button primary' }))
+    askByItself(win, place, panel(row(about('key-round', ...(isOn ? words.otherKey : words.keyArrived)), buttons)))
   }
-  say(isOn ? words.otherKey : words.keyArrived, { picture: 'key-round', button: [words.useKey, use], stays: true, isUnasked: true })
+  openWindow({ id: 'google-key', title: words.title, icon: 'key-round', size: { width: 520, height: 220 }, place: firstPlace, isSimple: true, fill: fillKey }, { anew: true, focus: false })
 }
 
 /* ---- For the whole window */
@@ -386,7 +408,7 @@ export async function offerKey(path) {
 /** Whoever relies on it hears when it ends, also when they are doing something else. */
 export function buildLink() {
   hearLate('custom-google-news', ({ why, until }) => {
-    const sentence = why === 'soon' ? words.soon(day.format(until)) : words.ended[why]
+    const sentence = why === 'soon' ? words.soon(onDay(until)) : words.ended[why]
     say(sentence, { picture: 'triangle-alert', button: why === 'shut' ? undefined : [why === 'soon' ? words.renew : words.again, () => (why === 'soon' ? renew() : openGoogleLink())], stays: why !== 'soon' })
   })
 }

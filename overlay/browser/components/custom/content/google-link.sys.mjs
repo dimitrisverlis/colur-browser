@@ -37,13 +37,19 @@ const placeOf = name => (forTests() ? `${forTests()}${name}` : PLACES[name])
 /** Where Google asks for the permission, and says when it does not give it. */
 export const permissionPlace = () => new URL(placeOf('permission')).origin
 
-const OWN = /(^|\.)(google|googleapis|googleusercontent)\.com$/
+/** From where Google hands out what it has written down for the link, and what people download there themselves: a file with their
+ * things, and the key of a project. In other places at Google anybody can put a file. */
+const HOSTS = {
+  link: /(^|\.)(googleapis|googleusercontent|google)\.com$/,
+  archive: /^takeout(-download\.usercontent)?\.google\.com$/,
+  key: /^console\.(cloud|developers)\.google\.com$/,
+}
 
-/** Whether this address leads to Google itself. A file that a page of Google has made has one that begins with `blob:`. */
-export function isFromGoogle(address) {
+/** Whether this address leads to such a place. A file that a page has made has one that begins with `blob:`. */
+export function isFromGoogle(address, what) {
   try {
     const { origin, protocol, hostname } = new URL(new URL(address).origin)
-    return origin === permissionPlace() || (protocol === 'https:' && OWN.test(hostname))
+    return origin === permissionPlace() || (protocol === 'https:' && HOSTS[what].test(hostname))
   } catch {
     return false
   }
@@ -103,21 +109,26 @@ const UNDONE = { SERVICE_DISABLED: 'apis/api/dataportability.googleapis.com/over
 
 /** A permission for a week is one for a program that is only tried out. Google makes no such permission last longer. */
 const SHORT = 8 * DAY
+/** So long before the end somebody can make it last longer. Google allows it much earlier. */
+const RENEWS = 21 * DAY
+const isNearEnd = () => Boolean(link?.key && link.until && link.until - Date.now() < RENEWS)
 /** So long a part may not come before the person hears of it. */
 const STUCK = 2 * DAY
-const isStuck = since => since !== undefined && Date.now() - since > STUCK
+/** Whether something is wrong with this part. While Google is just writing it down nobody knows yet. */
+const isStuck = part => link.stuck[part] !== undefined && Date.now() - link.stuck[part] > STUCK && (!link.jobs[part] || Boolean(link.jobs[part].readings))
 
-/** { canLink, isOn, until, came, ended, isLocked, closed, page, parts, lacksHistory, stuck, renew }: whether there can be a link, whether
- * there is one, what was said above, the `page` for what is not done yet, for which `parts` there is a permission, whether the history
- * does not come because none is kept here, which of the parts are `stuck`, and the address where the person can make it last longer, if
- * Google allows that. */
+/** { canLink, isOn, until, isNearEnd, came, ended, isLocked, closed, page, parts, lacksHistory, stuck, renew }: whether there can be a
+ * link, whether there is one, what was said above, whether it is time to make it last longer, the `page` for what is not done yet, for
+ * which `parts` there is a permission, whether the history does not come because none is kept here, which of the parts are `stuck`,
+ * and the address where the person can make it last longer, if Google allows that. */
 export async function linkState() {
-  const { client, key, project, since, until, came, ended, isLocked, closed, stuck, granted } = await read()
+  const { client, key, project, since, until, came, ended, isLocked, closed, granted } = await read()
   const isLong = until - since > SHORT
   return {
     canLink: Boolean(client),
     isOn: Boolean(key),
     until,
+    isNearEnd: isNearEnd(),
     came,
     ended,
     isLocked,
@@ -125,7 +136,7 @@ export async function linkState() {
     page: closed ? `https://console.developers.google.com/${UNDONE[closed]}?project=${project}` : '',
     parts: Object.keys(PARTS).filter(name => granted.includes(PARTS[name])),
     lacksHistory: granted.includes(PARTS.history) && !keepsHistory(),
-    stuck: Object.keys(PARTS).filter(name => isStuck(stuck[PARTS[name]])),
+    stuck: Object.keys(PARTS).filter(name => partsNow().includes(PARTS[name]) && isStuck(PARTS[name])),
     renew: project && isLong ? `https://myaccount.google.com/connections/link?project_number=${project}` : '',
   }
 }
@@ -247,9 +258,13 @@ async function begin(part) {
     if (reason.startsWith('ALREADY_EXISTS') && metadata.job_id) {
       link.jobs[part] = jobOf(metadata.job_id)
       link.next[part] = againAt()
-    } else if (reason === 'RESOURCE_EXHAUSTED_TIME_BASED' || kind === 'FAILED_PRECONDITION') link.next[part] = againAt(metadata.timestamp_after_24hrs)
-    // There is no permission for this one, or it was good for one time. Every other refusal has a word of its own.
-    else if (reason === 'RESOURCE_EXHAUSTED_ONE_TIME' || (status === 403 && !reason)) link.granted = link.granted.filter(one => one !== part)
+    } else if (reason.startsWith('RESOURCE_EXHAUSTED') || kind === 'FAILED_PRECONDITION') {
+      // It was asked for already, and may still come. If it never does the person has to hear of it.
+      link.next[part] = againAt(metadata.timestamp_after_24hrs)
+      link.stuck[part] ??= Date.now()
+    }
+    // There is no permission for this one. Every other refusal has a word of its own.
+    else if (status === 403 && !reason) link.granted = link.granted.filter(one => one !== part)
     else throw error
   }
 }
@@ -258,7 +273,7 @@ const LARGE = 1024 * 1024
 
 /** Fetches a file into our folder for copies, where nothing stays when the browser starts anew. */
 async function fetchFile(address, signal) {
-  if (!isFromGoogle(address)) throw new Error('This file is not from Google')
+  if (!isFromGoogle(address, 'link')) throw new Error('This file is not from Google')
   const answer = await ask(address, { signal })
   if (!answer.ok) throw Object.assign(new Error(`Google: ${answer.status}`), { status: answer.status })
   await IOUtils.makeDirectory(lazy.COPIES, { ignoreExisting: true })
@@ -295,6 +310,11 @@ async function lookAfter(part, { signal }) {
     return
   }
   if (state === 'FAILED' && (job.tries ?? 0) < TRIES) {
+    // What was in its way is mostly still there a minute later.
+    if (!job.hasRested) {
+      Object.assign(job, { hasRested: true, look: Date.now() + (forTests() ? 0 : HOUR) })
+      return
+    }
     const { archiveJobId: id } = await askGoogle(`archiveJobs/${job.id}:retry`, { method: 'POST', body: {} })
     link.jobs[part] = jobOf(id, { tries: (job.tries ?? 0) + 1 })
     return
@@ -328,7 +348,8 @@ async function lookAfter(part, { signal }) {
     link.last[part] = exportTime ?? new Date(job.asked).toISOString()
     link.came = Date.now()
     delete link.stuck[part]
-  }
+    // Google could not do it, has given it up, or takes longer than it says itself. Tomorrow it can try again.
+  } else link.stuck[part] ??= Date.now()
   delete link.jobs[part]
 }
 
@@ -343,7 +364,9 @@ async function work() {
   const { signal } = going
   if (link.leaving) misses = (await leave()) ? 0 : misses + 1
   if (!link.key) return
-  await tellSoon()
+  await tellSoon().catch(console.error)
+  if (hasRenewed && link.key) await askUntil().catch(console.error)
+  if (!link.key) return
   let [isAway, isChanged] = [false, false]
   for (const part of partsNow()) {
     const job = link.jobs[part]
@@ -351,7 +374,8 @@ async function work() {
     isChanged = true
     try {
       await (job ? lookAfter(part, { signal }) : begin(part))
-      link.closed = ''
+      // Now it is switched on there. What did not come until then did not come because of that.
+      if (link.closed) Object.assign(link, { closed: '', stuck: {} })
     } catch (error) {
       if (signal.aborted || !link.key) return
       const { status, reason, isShut, isUnread } = error
@@ -366,6 +390,8 @@ async function work() {
       else isAway = !isUnread
     }
     if (signal.aborted) return
+    // Whoever closes the browser now does not have it asked for twice.
+    await save()
   }
   if (!isChanged) return
   misses = isAway ? misses + 1 : 0
@@ -380,17 +406,29 @@ async function work() {
 const SOON = 5 * DAY
 
 async function tellSoon() {
-  const { since, until, isTold } = link
-  if (isTold || !until || until - since <= SHORT || until - Date.now() > SOON) return
+  const isSoon = () => !link.isTold && link.until && link.until - link.since > SHORT && link.until - Date.now() < SOON
+  if (!isSoon()) return
+  await askUntil()
+  if (!link.key || !isSoon()) return
   await save({ isTold: true })
-  tellAll({ why: 'soon', until })
+  tellAll({ why: 'soon', until: link.until })
+}
+
+/** The person can make it last longer at Google. Only the next key says so. */
+let hasRenewed = false
+async function askUntil() {
+  const { until } = link
+  hasRenewed = false
+  now.until = 0
+  await keyNow()
+  if (link.until !== until) await save()
 }
 
 /** A computer that slept has lost count of the time. */
 const LONGEST_REST = 6 * HOUR
 const restNow = () => {
   if (forTests()) return 50
-  if (misses) return link.granted.length && link.granted.every(part => isStuck(link.stuck[part])) ? LONGEST_REST : Math.min(5 * MINUTE * 2 ** (misses - 1), HOUR)
+  if (misses) return link.granted.length && link.granted.every(isStuck) ? LONGEST_REST : Math.min(5 * MINUTE * 2 ** (misses - 1), HOUR)
   const due = partsNow().map(part => link.jobs[part]?.look ?? link.next[part] ?? 0)
   return Math.min(Math.max(Math.min(...due) - Date.now(), 2 * SECOND), LONGEST_REST)
 }
@@ -410,11 +448,12 @@ export function workNow() {
   return isWorking
 }
 
-/** Whoever has just switched it on in their project does not have to wait until the next time. */
+/** Whoever has just switched it on in their project, or may have made it last longer, does not have to wait until the next time. */
 let asked = 0
 export function workSoon() {
-  if (!link?.closed || Date.now() - asked < MINUTE) return
+  if ((!link?.closed && !isNearEnd()) || Date.now() - asked < MINUTE) return
   asked = Date.now()
+  hasRenewed = isNearEnd()
   workNow()
 }
 
@@ -481,13 +520,17 @@ async function end(why) {
   // The key of the program lies behind the same lock.
   const client = why === 'shut' && !(await clientNow().catch(() => null)) ? { client: null, project: '' } : {}
   await save({ ...none(), ...client, came: link.came, ended: why, leaving: isKnown ? null : link.key })
-  if (isKnown) tellAll({ why })
+  // Nothing more comes, although they have not ended it themselves.
+  if (why && why !== 'once') tellAll({ why })
   return isKnown || leave()
 }
 
 /** Tells Google that it is over, if it does not know yet. It throws away what it has written down for us, and gives another permission
- * when somebody asks for one. Gives back whether it has heard that. */
-async function leave() {
+ * when somebody asks for one. Gives back whether it has heard that. Whoever asks while it is being told waits for the same answer. */
+let isLeaving = null
+const leave = () => (isLeaving ??= tellGoogle().finally(() => (isLeaving = null)))
+
+async function tellGoogle() {
   try {
     const { access_token: key } = await keyFrom('leaving')
     const hasHeard = await askGoogle('authorization:reset', { method: 'POST', body: {}, key }).then(() => true, error => console.error(error))

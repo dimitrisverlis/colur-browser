@@ -11,6 +11,7 @@ import { inWords, isAsleep, memoryOf } from './memory.mjs'
 import { canBeKept, keep, keepPage, keepPages, whose } from './page-bar.mjs'
 import { PAGE_WORK } from './page-work.mjs'
 import { canSleep, setShape, shapeOf } from './pages.mjs'
+import { asOthers } from './people.mjs'
 import { readAloud } from './player.mjs'
 import { SHAPES } from './shapes.mjs'
 import { canShare, openShare } from './share.mjs'
@@ -18,6 +19,8 @@ import { text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { translateWords } from './translation.mjs'
 import { uriOf } from './uri.mjs'
+
+const { PrivateBrowsingUtils } = ChromeUtils.importESModule('resource://gre/modules/PrivateBrowsingUtils.sys.mjs')
 
 const GLOBE = import.meta.resolve('./icons/globe.svg')
 const MOST_WORDS = 90
@@ -38,6 +41,8 @@ const openAs = shape => line => {
 }
 
 const words = text.click
+/** What is open in a private window goes nowhere where it is noted. */
+const isPrivate = () => PrivateBrowsingUtils.isWindowPrivate(window)
 const work = id => {
   const { icon, can, press } = PAGE_WORK.find(one => one.id === id)
   return { icon, words: text.work[id], can, press }
@@ -106,6 +111,7 @@ function linkPart({ onLink, onPlainTextLink, onMailtoLink, onTelLink, linkURL, l
     ],
     lines: [
       { from: 'context-openlinkprivate', icon: 'eye-off', words: words.openPrivate },
+      ...asOthers(site && !isPrivate() ? [linkURL] : []),
       { from: 'context-bookmarklink', icon: 'star', words: text.keepPage, press: () => keep({ url: linkURL, title: linkTextStr.trim() || site }, { only: true }) },
       { from: 'context-copylink', icon: 'link', words: text.work.address, press: pressAndSay(text.addressCopied) },
       { from: 'context-savelink', icon: 'download', words: words.saveLink },
@@ -287,6 +293,7 @@ function tabParts() {
           },
         },
         canShare(tabs) && { icon: 'share-2', words: `${text.work.share}…`, press: () => openShare(tabs) },
+        ...asOthers(isPrivate() ? [] : tabs.map(({ linkedBrowser }) => uriOf(linkedBrowser).spec).filter(one => /^https?:/.test(one))),
         gBrowser.visibleTabs.length > tabs.length && pageLine('context_openTabInWindow', 'app-window', words.toNewWindow, { press: () => gBrowser.replaceTabsWithWindow(tab) }),
         tabs.every(canSleep) && pageLine('context_unloadTab', 'moon', isOne ? words.sleep : words.sleepThese, { keys: isOne ? words.frees() : words.freeThese, press: () => sleep(tabs), made: line => isOne && tellWhatItFrees(line, tab) }),
       ],

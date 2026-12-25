@@ -1,0 +1,156 @@
+diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
+index 6153d33b8e..c501b86b44 100644
+--- a/toolkit/xre/nsAppRunner.cpp
++++ b/toolkit/xre/nsAppRunner.cpp
+@@ -2292,6 +2292,44 @@ nsresult XRE_GetBinaryPath(nsIFile** aResult) {
+ 
+ typedef BOOL(WINAPI* SetProcessDEPPolicyFunc)(DWORD dwFlags);
+ 
++static int gPersonArgc = 0;
++static char* gPersonArgv[4] = {};
++
++/**
++ * Several people can have a browser of their own here, and a start that names
++ * none of them opens that of whoever was used last. After a crash, or when
++ * Windows starts again what was open, everybody wants their own one back. So
++ * this start gets the words that name it, unless it already had them.
++ */
++static void RememberWhoseThisIs(nsIFile* aProfD, nsIToolkitProfile* aProfile) {
++  for (int i = 1; i < gRestartArgc; ++i) {
++    const char* arg = gRestartArgv[i];
++    while (*arg == '-' || *arg == '/') {
++      ++arg;
++    }
++    if (!PL_strcasecmp(arg, "profile")) {
++      return;
++    }
++  }
++  if (aProfile) {
++    nsAutoCString storeID;
++    // Nobody else has ever been here.
++    if (NS_FAILED(aProfile->GetStoreID(storeID)) || storeID.IsEmpty()) {
++      return;
++    }
++  }
++  nsAutoString path;
++  if (NS_FAILED(aProfD->GetPath(path))) {
++    return;
++  }
++  gPersonArgv[0] = gRestartArgv[0];
++  gPersonArgv[1] = const_cast<char*>("--profile");
++  // It has to last as long as the program.
++  gPersonArgv[2] = ToNewUTF8String(path);
++  gPersonArgc = 3;
++  CrashReporter::SetRestartArgs(gPersonArgc, gPersonArgv);
++}
++
+ static void RegisterApplicationRestartChanged(const char* aPref, void* aData) {
+   DWORD cchCmdLine = 0;
+   HRESULT rc = ::GetApplicationRestartSettings(::GetCurrentProcess(), nullptr,
+@@ -2306,17 +2344,17 @@ static void RegisterApplicationRestartChanged(const char* aPref, void* aData) {
+     // Make the command line to use when restarting.
+     // Excludes argv[0] because RegisterApplicationRestart adds the
+     // executable name, replace that temporarily with -os-restarted
+-    char* exeName = gRestartArgv[0];
+-    gRestartArgv[0] = const_cast<char*>("-os-restarted");
+-    wchar_t** restartArgvConverted =
+-        AllocConvertUTF8toUTF16Strings(gRestartArgc, gRestartArgv);
+-    gRestartArgv[0] = exeName;
++    int argc = gPersonArgc ? gPersonArgc : gRestartArgc;
++    char** argv = gPersonArgc ? gPersonArgv : gRestartArgv;
++    char* exeName = argv[0];
++    argv[0] = const_cast<char*>("-os-restarted");
++    wchar_t** restartArgvConverted = AllocConvertUTF8toUTF16Strings(argc, argv);
++    argv[0] = exeName;
+ 
+     mozilla::UniquePtr<wchar_t[]> restartCommandLine;
+     if (restartArgvConverted) {
+-      restartCommandLine =
+-          mozilla::MakeCommandLine(gRestartArgc, restartArgvConverted);
+-      FreeAllocStrings(gRestartArgc, restartArgvConverted);
++      restartCommandLine = mozilla::MakeCommandLine(argc, restartArgvConverted);
++      FreeAllocStrings(argc, restartArgvConverted);
+     }
+ 
+     if (restartCommandLine) {
+@@ -4941,29 +4979,33 @@ Maybe<ShouldNotProcessUpdatesReason> ShouldNotProcessUpdates(
+       NS_WARNING("ShouldNotProcessUpdates(): NotAnUpdatingTask");
+       return Some(ShouldNotProcessUpdatesReason::NotAnUpdatingTask);
+     }
++  }
++#  endif
+ 
+-    // At this point we have a dir provider but no XPCOM directory service.  We
+-    // launch the update sync manager using that information so that it doesn't
+-    // need to ask for (and fail to find) the directory service.
+-    nsCOMPtr<nsIFile> anAppFile;
+-    bool persistent;
+-    nsresult rv = aDirProvider.GetFile(XRE_EXECUTABLE_FILE, &persistent,
+-                                       getter_AddRefs(anAppFile));
+-    if (NS_FAILED(rv) || !anAppFile) {
+-      // Strange, but not a reason to skip processing updates.
+-      return Nothing();
+-    }
++  // Mozilla asks this only for tasks in the background (bug 1480452). But
++  // somebody else can have their browser open now, and a new version must not
++  // take its files away from under it. It comes with the next start.
++
++  // At this point we have a dir provider but no XPCOM directory service.  We
++  // launch the update sync manager using that information so that it doesn't
++  // need to ask for (and fail to find) the directory service.
++  nsCOMPtr<nsIFile> anAppFile;
++  bool persistent;
++  nsresult rv = aDirProvider.GetFile(XRE_EXECUTABLE_FILE, &persistent,
++                                     getter_AddRefs(anAppFile));
++  if (NS_FAILED(rv) || !anAppFile) {
++    // Strange, but not a reason to skip processing updates.
++    return Nothing();
++  }
+ 
+-    auto updateSyncManager = new nsUpdateSyncManager(anAppFile);
++  auto updateSyncManager = new nsUpdateSyncManager(anAppFile);
+ 
+-    bool otherInstance = false;
+-    updateSyncManager->IsOtherInstanceRunning(&otherInstance);
+-    if (otherInstance) {
+-      NS_WARNING("ShouldNotProcessUpdates(): OtherInstanceRunning");
+-      return Some(ShouldNotProcessUpdatesReason::OtherInstanceRunning);
+-    }
++  bool otherInstance = false;
++  updateSyncManager->IsOtherInstanceRunning(&otherInstance);
++  if (otherInstance) {
++    NS_WARNING("ShouldNotProcessUpdates(): OtherInstanceRunning");
++    return Some(ShouldNotProcessUpdatesReason::OtherInstanceRunning);
+   }
+-#  endif
+ 
+   return Nothing();
+ }
+@@ -5675,6 +5717,10 @@ int XREMain::XRE_mainStartup(bool* aExitFlag,
+ 
+   //////////////////////// NOW WE HAVE A PROFILE ////////////////////////
+ 
++#ifdef XP_WIN
++  RememberWhoseThisIs(mProfD, profile);
++#endif
++
+   mozilla::Telemetry::SetProfileDir(mProfD);
+ 
+   if (mAppData->flags & NS_XRE_ENABLE_CRASH_REPORTER) {
+diff --git a/toolkit/xre/nsWindowsRestart.cpp b/toolkit/xre/nsWindowsRestart.cpp
+index 928702e281..db44e1f722 100644
+--- a/toolkit/xre/nsWindowsRestart.cpp
++++ b/toolkit/xre/nsWindowsRestart.cpp
+@@ -141,7 +141,11 @@ BOOL WinLaunchChild(const wchar_t* exePath, int argc, wchar_t** argv,
+ 
+   STARTUPINFOW si = {0};
+   si.cb = sizeof(STARTUPINFOW);
+-  si.lpDesktop = const_cast<LPWSTR>(L"winsta0\\Default");
++  // Whoever starts again stays where they are, also on a desktop that nobody
++  // sees (tests/lib/hidden.ps1). Only a service has to say where people are.
++  if (userToken) {
++    si.lpDesktop = const_cast<LPWSTR>(L"winsta0\\Default");
++  }
+   PROCESS_INFORMATION pi = {0};
+ 
+   if (userToken == nullptr) {

@@ -76,10 +76,12 @@ test('only somebody with a key from Google sees it at all, and the key comes by 
     `const { Downloads } = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs')
      const get = async (source, name) => { const download = await Downloads.createDownload({ source, target: PathUtils.join(await Downloads.getPreferredDownloadsDirectory(), name) }); await (await Downloads.getList(Downloads.PUBLIC)).add(download); await download.start() }
      // Any page can save a file with such a name.
-     await get(PathUtils.toFileURI(args[0]), 'client_secret_9-x.apps.googleusercontent.com.json'); await wait(900); if (said()?.includes('key')) return ['a stranger is believed']
+     await get(PathUtils.toFileURI(args[0]), 'client_secret_9-x.apps.googleusercontent.com.json'); await wait(900); if ($('#google-key')) return ['a stranger is believed']
      await get(args[1], 'client_secret_123-abc.apps.googleusercontent.com.json')
-     const offered = await until(() => (said()?.includes('key') ? said() : null))
-     await push('Use it', $('#toast')); const taken = await until(() => (said()?.includes('in place') ? said() : null))
+     const offered = (await until(() => $('#google-key .set-words strong'))).textContent
+     // Google gives it only once, so the question waits, whatever is said meanwhile.
+     gBrowser.removeTab(gBrowser.addTrustedTab(args[1], { inBackground: true }), { isUserTriggered: true }); await wait(400)
+     await push('Use it', $('#google-key')); const taken = await until(() => (said()?.includes('in place') ? said() : null))
      await openPhone(); return [offered, taken, linkRow(), await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, 'google-link.json'))]`,
     path.join(documents, 'client_secret_123.apps.googleusercontent.com.json'),
     `${server.url}files/key`,
@@ -159,7 +161,7 @@ test('Google may be slow, fail, or already be at it', { skip, timeout: 60_000 },
   server.fails = 2
   await run(`await agree()`)
   await pressThere('yes')
-  assert.deepEqual(await run(`return [await answered(), hint(), buttons(link()).at(-1)]`), ['You are connected', 'The permission is only for history. For the rest try again, and tick all of them.', 'Try again'])
+  assert.deepEqual(await run(`return [await answered(), hint(), buttons(link()).at(-1)]`), ['You are connected', 'The permission is only for history. For the rest try again, and tick all of them. This permission then ends, and you give a new one.', 'Try again'])
   await run(`await settle(); await until(async () => (await sites()).length === 2)`)
   const ways = server.asked.map(({ way }) => way)
   assert.equal(ways.filter(way => way.endsWith(':retry')).length, 2)
@@ -229,6 +231,19 @@ test('it ends when its time is over, when the person ends it at Google, and here
   await connect()
   assert.deepEqual(await run(`const { favourites, visits } = await takeBack('google/link'); const { isOn } = await G.linkState(); return [favourites, visits, isOn]`), [2, 2, false])
   assert.deepEqual(await complaints(browser), [])
+})
+
+test('a permission for one time that does not bring all of it says so', { skip, timeout: 60_000 }, async t => {
+  const { history, ...others } = FILES
+  assert.ok(history)
+  const { server, run, pressThere } = await world(t, others)
+  server.says.isOnce = true
+  await run(`await agree()`)
+  // Another program has asked for the history already.
+  server.last.set('history', Date.now())
+  await pressThere('yes')
+  await run(`await answered(); for (let left = 60; left && !(await G.linkState()).ended; left--) { await G.workNow(); await wait(60) }`)
+  assert.deepEqual(await run(`const said_ = await until(said); await openPhone(); return [said_, linkRow()[0]]`), ['Not everything came from Google', 'Not everything came from Google'])
 })
 
 test('a permission for one time brings everything once', { skip }, async t => {
@@ -390,4 +405,59 @@ test('as long as no history is kept here none is fetched, and what is left of a 
   await run(`await later(1.01, async () => { G.workNow(); await until(async () => (await visited()).length > 1000); await takeBack('google/link') })`)
   assert.equal(server.asked.filter(({ way }) => way.startsWith('GET /files/')).at(-1).way, 'GET /files/history')
   assert.deepEqual(await run(`await wait(500); return [(await visited()).filter(([url]) => url.includes('.test')).length, (await kept()).bar, (await whatCame()).length]`), [0, [], 0])
+})
+
+test('only what Google itself hands out is called a file from Google', { skip }, async t => {
+  const { run } = await world(t, FILES)
+  const seen = await run(`return args[0].map(([address, what]) => G.isFromGoogle(address, what))`, [
+    ['https://takeout.google.com/takeout/download?j=1', 'archive'],
+    ['https://takeout-download.usercontent.google.com/download/takeout-1.zip', 'archive'],
+    ['https://storage.googleapis.com/anybody/takeout-1.zip', 'archive'],
+    ['https://drive.usercontent.google.com/download?id=1', 'archive'],
+    ['https://takeout.google.com.evil.test/x', 'archive'],
+    ['blob:https://console.cloud.google.com/1', 'key'],
+    ['https://storage.googleapis.com/anybody/client_secret_1.json', 'key'],
+    ['https://storage.googleapis.com/takeout-eu/1.zip', 'link'],
+  ])
+  assert.deepEqual(seen, [true, true, false, false, false, true, false, true])
+})
+
+test('when Google cannot do it the person hears of it, and when it has just begun nothing is wrong', { skip, timeout: 90_000 }, async t => {
+  const { server, run, pressThere } = await world(t, FILES)
+  const row = days => run(`return later(args[0], async () => { await G.workNow(); await openPhone(); await until(linkRow); return linkRow()[1] })`, days)
+  // The API was switched off in the project for three days. Then it is on, and Google takes its time.
+  server.isClosed = 'SERVICE_DISABLED'
+  server.waits = 1e6
+  await run(`await agree()`)
+  await pressThere('yes')
+  await run(`await answered(); $('#google-link .glass-close').click(); await until(async () => (await G.linkState()).closed)`)
+  server.isClosed = ''
+  server.ahead = 3 * DAY
+  assert.match(await row(3), /^Google is preparing the first file/)
+  // Now it fails every time.
+  server.waits = 0
+  server.fails = 1e6
+  for (const job of server.jobs.values()) Object.assign(job, { waits: 0, fails: 1e6 })
+  for (const days of [3.1, 4.2, 5.3, 6.4]) {
+    server.ahead = days * DAY
+    await run(`await later(args[0], async () => { for (let left = 12; left; left--) { await G.workNow(); await wait(30) } })`, days)
+  }
+  assert.match(await row(6.5), /^Something is wrong, and these do not come: favourites, history,? and reading list\./)
+})
+
+test('a new permission ends the old one first, and the person knows that before and afterwards', { skip, timeout: 60_000 }, async t => {
+  const { server, run, pressThere } = await world(t, FILES)
+  await run(`await agree()`)
+  await pressThere('yes')
+  await run(`await answered(); $('#google-link .glass-close').click(); await settle()`)
+  server.ahead = 170 * DAY
+  // Near the end Google may let them make it last longer, or not. So both ways stand there.
+  const near = await run(`return later(170, async () => { await openPhone(); await until(linkRow); return linkRow()[2] })`)
+  assert.deepEqual(near, ['Renew', 'Connect again', 'Disconnect'])
+  const seen = await run(`
+    await later(170, async () => { await openPhone(); await push('Connect again', phone()) })
+    await until(() => link()?.querySelector('.moving-facts')); const facts = link().querySelector('.moving-facts').textContent
+    await push('I agree, open the page', link()); await until(isAtGoogle); await until(() => !gBrowser.selectedTab.hasAttribute('busy')); gBrowser.removeTab(gBrowser.selectedTab)
+    return [facts.includes('The present permission ends first'), await answered(), hint(), (await G.linkState()).isOn]`)
+  assert.deepEqual(seen, [true, 'No permission was given', 'The link from before has ended too. You can try again whenever you like.', false])
 })

@@ -49,7 +49,7 @@ One question, with the person ready who was there last. Everything else stands b
 
 What came stands there in numbers, with one button that takes it back, for thirty days after the last time. Before that it says how much will go, because that is everything from there and not only what came the last time. Passwords can be taken back only as long as the window that brought them is open. What somebody deleted here does not come again, and one press brings it for whoever wants it after all. What the person changed since stays, and so does what they had here before. Whatever did not come is said, and why, also when the window is opened again later. Only how many favourites open nothing here is said once. What somebody deletes in the other browser is not deleted here, and the window says so. A list that could not be read is never called empty. Before a file is deleted it says what else is in it. Passwords, settings, addresses and extensions come only with a press of their own, and nothing is written into the other browser. Nobody on the internet is asked about the extensions that somebody had there before that press. So the list says where each of them would come from, and does not promise that it is still offered there.
 
-Two people never get mixed up: of each browser one account comes, and if somebody else is signed in there later, we ask before anything of theirs is even looked at.
+Two people never get mixed up: of each browser one account comes here, another one gets a browser of its own («Άτομα»), and if somebody else is signed in there later, we ask before anything of theirs is even looked at. After a yes it goes on as it was wanted before.
 
 Small programs among the favourites of a file come only with a yes of their own, because any page can save such a file.
 
@@ -57,15 +57,23 @@ For Google nothing here is called «sync», because it is not. We say «κάθε
 
 ## Together with the phone
 
-One window for it («Κινητό»), one press away in the menu and in the box. First what came from there: what is open on it now, then what was looked at last, each with one press to open it here. Below that the one switch, and only when nothing comes, what is needed for it, step by step, with the names as they stand in Chrome and on the phone. What can be seen from here to be right already is marked. If something stands in the way that no switch can change, such as an account from work, it says so and does not send anybody round in circles.
+One window for it («Κινητό»), one press away in the menu and in the box. First what came from there: what is open on it now, then what was looked at last, each with one press to open it here. Below that the one switch, and only when nothing comes, what is needed for it, step by step, with the names as they stand in Chrome and on the phone. What can be seen from here to be right already is marked. If something stands in the way that no switch can change, such as an account from work, it says so and does not send anybody round in circles. Whoever has cleared the history here only hears that there is nothing new.
 
 Nothing new comes by itself before somebody has said that they want it, and it never says anything when it comes. The home page shows «Από το κινητό σας» beside «Εκεί που σταματήσατε», and mentions once that nothing has come. What somebody clears here stays away, whichever way it would come, and shows nowhere from that moment on. When somebody else signs in there, or nobody is signed in any more, it stops at once and says why, once.
 
 What cannot be read is said there, and the rest keeps coming. A window that is open draws only what has changed, so it never takes away a list that somebody has opened, or what they are about to press. In a private window there is nothing of the phone.
 
-Before Google's own page opens, ours says what we read, where it stays, and how it ends. The person gives the permission there, and nobody presses anything for them. Whoever cannot have that link does not see it.
+Before Google's own page opens, ours says what we read, where it stays, and how it ends, also that a permission from before ends first. The person gives the permission there, and nobody presses anything for them. Whoever cannot have that link does not see it. When nothing comes, or not everything, they hear of it.
 
 For passwords on both sides we name one program that works everywhere, and say before the first press what stops working on the phone.
+
+## Several people, or several accounts
+
+«Άτομα» / "People" in the menu: everybody has a browser of their own, with their own favourites, history, passwords, sign-ins, extensions and looks. The word «προφίλ» stands nowhere. Whoever adds somebody says for whom it is. «Για μένα, χωριστά», for work or a second account, begins with the looks and the settings of this one. «Για άλλο άτομο» begins with the guide, and nothing of this one goes along. In both cases things from another browser can come at once.
+
+As long as somebody is alone, one line in the menu is all there is to see of it. After that every window says whose it is, with a name and a round picture in the place of our own name, and with both on its button in the taskbar. The others stand at the top of the menu, one press away, and a page or a link can be opened as one of them with the right button.
+
+The browser asks at the start who is there only if somebody wants that. Links from other programs open where somebody was last, or always with the same person. Nobody is told that this is a lock: whoever opens this computer with the same account of Windows can open all of them, and the window says so. Deleting somebody says first what goes, takes all of it, and waits until their browser is closed. For a new version everybody's browser closes for a moment and comes back with what was open, but not when somebody has something there that they do not want to lose.
 
 ## Favourites
 

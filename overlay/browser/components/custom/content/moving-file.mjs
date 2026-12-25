@@ -20,6 +20,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   DownloadUtils: 'resource://gre/modules/DownloadUtils.sys.mjs',
   favouritesInFile: 'resource://custom/favourites-file.sys.mjs',
   isArchive: 'resource://custom/google-archive.sys.mjs',
+  isFromGoogle: 'resource://custom/google-link.sys.mjs',
+  isOfChrome: 'resource://custom/google-archive.sys.mjs',
   keepPasswords: 'resource://custom/password-file.sys.mjs',
   passwordsInFile: 'resource://custom/password-file.sys.mjs',
   removePasswords: 'resource://custom/password-file.sys.mjs',
@@ -337,9 +339,16 @@ const countIn = {
 
 /** What is in a file that was only found, or null. One with nothing in it for us is as good as some other one. It throws only
  * when another program does not let it be opened yet. */
+/** Whether this browser itself has downloaded the file, and not from Google. */
+async function isStranger(path) {
+  const list = await lazy.Downloads.getList(lazy.Downloads.ALL)
+  const found = (await list.getAll()).findLast(({ target }) => target.path === path)
+  return Boolean(found) && !lazy.isFromGoogle(found.source.url, 'archive')
+}
+
 async function lookInto(path, kind, size) {
-  // Of a file from Google only the name is looked at before somebody says yes. It can hold the history of many years.
-  if (kind === 'google') return { size }
+  // Of a file from Google only the names in it are looked at before somebody says yes. It can hold the history of many years.
+  if (kind === 'google') return !(await isStranger(path)) && (await lazy.isOfChrome(path)) ? { size } : null
   if (size > MOST_FOUND[kind]) return null
   if (kind === 'favourites') {
     const beginning = new TextDecoder().decode(await IOUtils.read(path, { maxBytes: 200 }))
@@ -491,12 +500,15 @@ function result({ kind, count, title, isGood = true, notes, goes, undo }) {
   return element
 }
 
-/** A question about some of them. `take` brings them too, and draws all of it anew. */
-function whetherToo(title, hint, count, take, bringThem = words.bringToo) {
+/** A question about some of them. `take` brings them too, and draws all of it anew. `leave` hears that nobody wants them. */
+function whetherToo(title, hint, count, take, leave, bringThem = words.bringToo) {
   const line = row(
     about('circle-help', title, hint),
     actions(
-      wordButton(text.no, () => line.remove()),
+      wordButton(text.no, () => {
+        line.remove()
+        leave?.()
+      }),
       wordButton(forCount(bringThem, count), ({ target }) => {
         target.disabled = true
         take()
@@ -507,15 +519,19 @@ function whetherToo(title, hint, count, take, bringThem = words.bringToo) {
 }
 
 /** For those that were deleted here once. */
-export const deletedHere = (count, take) => whetherToo(words.deletedHere(number.format(count), count), forCount(words.deletedHereHint, count), count, take)
+export const deletedHere = (count, take, leave) => whetherToo(words.deletedHere(number.format(count), count), forCount(words.deletedHereHint, count), count, take, leave)
 
 /** For visits from a time of which the history was cleared here. */
-export const clearedHere = (count, take) => whetherToo(words.clearedHere(number.format(count), count), forCount(words.clearedHereHint, count), count, take, words.bringVisitsToo)
+export const clearedHere = (count, take, leave) => whetherToo(words.clearedHere(number.format(count), count), forCount(words.clearedHereHint, count), count, take, leave, words.bringVisitsToo)
+
+/** The same as one sentence, for a file from which nothing else came, with the word for bringing them after all. */
+export const heldBack = count => [words.clearedHere(number.format(count), count), forCount(words.bringVisitsToo, count)]
+export const programsLeft = count => [words.programs(number.format(count), count), forCount(words.bringToo, count)]
 
 /** For what is no page in a file that any page can have saved. */
-export function programsHere(programs, take) {
+export function programsHere(programs, take, leave) {
   const names = firstOf(programs.map(one => quoted(one)), 4, words.morePrograms)
-  return whetherToo(words.programs(number.format(programs.length), programs.length), `${forCount(words.programsHint, programs.length)} ${names}`, programs.length, take)
+  return whetherToo(words.programs(number.format(programs.length), programs.length), `${forCount(words.programsHint, programs.length)} ${names}`, programs.length, take, leave)
 }
 
 async function bringFavourites(name, found, person) {

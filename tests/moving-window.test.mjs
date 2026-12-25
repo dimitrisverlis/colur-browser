@@ -98,7 +98,7 @@ test('the window for moving in', { timeout: 100_000 }, async t => {
         ['Person 1', false],
         ['Nikos', true],
       ],
-      why: 'A second account of the same browser cannot come yet, so that your things do not get mixed up.',
+      why: 'A second account of the same browser cannot come here, because your things would get mixed up.',
       keyboard: true,
     })
   })

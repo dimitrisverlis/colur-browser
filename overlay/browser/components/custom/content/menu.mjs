@@ -4,6 +4,7 @@
 import { lastClosed, leave, newWindow, privateWindow, reopen } from './commands.mjs'
 import { goHome } from './home.mjs'
 import { iconTile, make } from './make.mjs'
+import { canPeople, openPeople, othersRow, peopleWords } from './people.mjs'
 import { canPhone, openPhone, phoneWords } from './phone.mjs'
 import { closePopup, togglePopup } from './popup.mjs'
 import { SETTINGS } from './setting-list.mjs'
@@ -37,6 +38,7 @@ export const toggleMenu = (button, open) =>
       const update = updateLine()
       return [
         update ? make('div', { className: 'set-panel' }, line(update.picture, update.label, after(update.press))) : null,
+        othersRow(after),
         make(
           'div',
           { className: 'tiles' },
@@ -51,6 +53,7 @@ export const toggleMenu = (button, open) =>
           line('house', text.home, after(goHome), 'Alt Home'),
           closed ? line('undo-2', `${text.reopen}: ${closed}`, after(() => reopen()), 'Ctrl Shift T') : null,
           canPhone() ? line('smartphone', phoneWords.title, after(openPhone)) : null,
+          canPeople() ? line('users', peopleWords.title, after(openPeople)) : null,
           line('key-round', text.passwords, after(() => open.settings('passwords'))),
           line('puzzle', text.addons, after(() => open.settings('addons'))),
           line('settings', text.settings, after(() => open.settings())),

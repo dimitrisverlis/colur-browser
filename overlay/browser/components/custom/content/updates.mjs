@@ -10,6 +10,8 @@ const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   AppMenuNotifications: 'resource://gre/modules/AppMenuNotifications.sys.mjs',
   AppUpdater: 'resource://gre/modules/AppUpdater.sys.mjs',
+  closeOthers: 'resource://custom/people.sys.mjs',
+  othersOpen: 'resource://custom/people.sys.mjs',
   UpdateListener: 'resource://gre/modules/UpdateListener.sys.mjs',
 })
 
@@ -27,11 +29,28 @@ const KINDS = {
 
 const waiting = () => lazy.AppMenuNotifications.notifications.find(({ id }) => Object.hasOwn(KINDS, id))
 
+/** The new version comes in at a start, and only when the browser is open nowhere else (nsAppRunner.cpp). The others who have theirs open
+ * here close it for a moment. Nobody can ask whoever else is signed in to this computer. */
+async function changeOver() {
+  const lock = Cc['@mozilla.org/updates/update-sync-manager;1'].getService(Ci.nsIUpdateSyncManager)
+  if (lock.isOtherInstanceRunning()) {
+    const others = await lazy.othersOpen()
+    if (others.length) say(words.closing(others.map(({ name }) => name)), { picture: 'hourglass', stays: true })
+    if (!(await lazy.closeOthers()) || lock.isOtherInstanceRunning()) {
+      say(`${words.elsewhere}. ${words.elsewhereHint}`, { picture: 'app-window' })
+      return
+    }
+  }
+  lazy.UpdateListener.requestRestart()
+}
+
+const press = (note, isFromCard) => (note.id === 'update-restart' ? changeOver() : lazy.AppMenuNotifications.callMainAction(window, note, isFromCard))
+
 /** The line in our menu, for as long as a new version waits. */
 export function updateLine() {
   const note = waiting()
   const [picture, , , label] = KINDS[note?.id] ?? []
-  return label ? { picture, label, press: () => lazy.AppMenuNotifications.callMainAction(window, note) } : null
+  return label ? { picture, label, press: () => press(note, false) } : null
 }
 
 /* ---- The card */
@@ -72,7 +91,7 @@ export function buildUpdates() {
         make(
           'div',
           { className: 'note-buttons' },
-          label ? wordButton(label, () => lazy.AppMenuNotifications.callMainAction(window, note, true), { className: 'glass-button primary' }) : null,
+          label ? wordButton(label, () => press(note, true), { className: 'glass-button primary' }) : null,
           wordButton(words.later, () => lazy.AppMenuNotifications.callSecondaryAction(window, note)),
         ),
       ),
@@ -102,7 +121,7 @@ const STATES = {
   [STATUS.NO_UPDATES_FOUND]: [words.latest],
   [STATUS.DOWNLOADING]: [words.coming],
   [STATUS.STAGING]: [words.preparing],
-  [STATUS.READY_FOR_RESTART]: [words.readyHint, words.now, () => lazy.UpdateListener.requestRestart()],
+  [STATUS.READY_FOR_RESTART]: [words.readyHint, words.now, changeOver],
   [STATUS.DOWNLOAD_AND_INSTALL]: [words.available, words.download, updater => updater.allowUpdateDownload()],
   [STATUS.DOWNLOAD_FAILED]: [words.failed, words.openPage, openPage],
   [STATUS.MANUAL_UPDATE]: [words.failed, words.openPage, openPage],

@@ -9,7 +9,8 @@ import { openGooglePasswords } from './google-passwords.mjs'
 import { icon, iconTile, make, siteOf, wordButton } from './make.mjs'
 import { choicesPart } from './moving-choices.mjs'
 import { extensionsPart } from './moving-extensions.mjs'
-import { clearedHere, deletedHere, openFileSteps, programsHere, waiting } from './moving-file.mjs'
+import { clearedHere, deletedHere, heldBack, openFileSteps, programsHere, programsLeft, waiting } from './moving-file.mjs'
+import { canPeople, openPeopleFor } from './people.mjs'
 import { about, onceRead, pressOnce, sureButton, switchRow } from './setting-rows.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
@@ -22,7 +23,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
   peopleElsewhere: 'resource://custom/old-browser.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
   stateOf: 'resource://custom/follow.sys.mjs',
+  WISHED: 'resource://custom/people.sys.mjs',
 })
+
+const { prefs } = Services
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -61,8 +65,9 @@ const WORDS = {
     fromAccount: 'Από τον λογαριασμό Google',
     fromAccountHint: 'Ό,τι κρατά για το Chrome από όλες τις συσκευές σας, με ένα αρχείο της Google.',
     phrase: 'Ο λογαριασμός σας έχει δική του φράση κρυπτογράφησης, και η Google δεν μπορεί να γράψει τι έχει μέσα',
-    later: 'όχι ακόμη',
-    laterHint: 'Δεύτερος λογαριασμός από τον ίδιο browser δεν έρχεται ακόμη, για να μη μπερδευτούν τα πράγματά σας.',
+    apart: 'χωριστά',
+    apartHint: 'Δεύτερος λογαριασμός από τον ίδιο browser έρχεται σε δικό του παράθυρο, με δικά του αγαπημένα και κωδικούς, για να μη μπερδευτούν τα πράγματά σας.',
+    noOther: 'Δεύτερος λογαριασμός από τον ίδιο browser δεν μπορεί να έρθει εδώ, γιατί θα μπερδεύονταν τα πράγματά σας.',
     nobody: 'Δεν βρέθηκε άλλος browser σε αυτόν τον υπολογιστή',
     favouritesNow: 'Πρώτα τα αγαπημένα…',
     historyNow: (done, all) => `Ιστορικό: ${done} από ${all}`,
@@ -70,6 +75,8 @@ const WORDS = {
     comesNext: 'Το αρχείο από την Google έρχεται αμέσως μετά.',
     tooOld: (list, count) => `${count === 1 ? 'Δεν ήρθε' : 'Δεν ήρθαν'} ${list} πριν από έναν χρόνο ή παλιότερα`,
     linkEnds: 'Σταματά και η σύνδεση με την Google. Δεν έρχεται πια τίποτα από εκεί.',
+    notChrome: 'Σε αυτό το αρχείο δεν υπάρχει τίποτα από το Chrome',
+    signedOut: name => `${inside(name).replace(/^σ/, 'Σ')} δεν είναι συνδεδεμένος κανείς τώρα. Μόλις συνδεθείτε ξανά, έρχονται και τα καινούρια`,
     stop: 'Διακοπή',
     favourite: ['αγαπημένο', 'αγαπημένα'],
     visit: ['επίσκεψη σε σελίδα', 'επισκέψεις σε σελίδες'],
@@ -153,8 +160,9 @@ const WORDS = {
     fromAccount: 'From your Google account',
     fromAccountHint: 'What it keeps for Chrome from all of your devices, in a file from Google.',
     phrase: 'Your account has an encryption phrase of its own, and Google cannot write down what is in it',
-    later: 'not yet',
-    laterHint: 'A second account of the same browser cannot come yet, so that your things do not get mixed up.',
+    apart: 'on its own',
+    apartHint: 'A second account of the same browser comes into a window of its own, with its own favourites and passwords, so that your things do not get mixed up.',
+    noOther: 'A second account of the same browser cannot come here, because your things would get mixed up.',
     nobody: 'No other browser was found on this computer',
     favouritesNow: 'Favourites first…',
     historyNow: (done, all) => `History: ${done} of ${all}`,
@@ -162,6 +170,8 @@ const WORDS = {
     comesNext: 'The file from Google comes right after that.',
     tooOld: list => `${list} more than a year ago did not come`,
     linkEnds: 'The link with Google ends as well. Nothing comes from there any more.',
+    notChrome: 'There is nothing of Chrome in this file',
+    signedOut: name => `Nobody is signed in to ${name} now. As soon as you sign in again, what is new comes too`,
     stop: 'Stop',
     favourite: ['favourite', 'favourites'],
     visit: ['visit to a page', 'visits to pages'],
@@ -339,6 +349,9 @@ function progressOf(work) {
 /** The parts from the top. */
 const PARTS = ['work', 'stranger', 'failed', 'came', 'asking', 'nobody', 'passwords', 'more', 'signIn', 'others']
 
+/** Whose things somebody wanted for this browser when they made it (people.mjs). */
+const wished = () => prefs.getStringPref(lazy.WISHED, '')
+
 /** Everything about moving in, for as long as the signal lasts. `header` is what stands above it, with the question. The
  * guide says with `next(label, isMain)` what its button for going on is called, and whether it is the main one. It asks for
  * one thing after the other, so there the passwords come only once the rest is here. */
@@ -402,13 +415,16 @@ export function movingParts(signal, { header, next }) {
       chosen = null
       isOpen = false
       results.delete(id)
+      if (id === wished()) prefs.clearUserPref(lazy.WISHED)
       // Whoever has gone on to something else hears of it there.
       const isAway = () => signal.aborted && !window.closed
       moving.bringFrom(person, { ...how, from: window, late: LATE }).then(
-        ({ favourites, history, missing }) => {
+        async ({ favourites, history, missing }) => {
           results.set(id, { favourites, history })
           heard.textContent = inShort({ favourites, history, missing })
           if (isAway()) say(heard.textContent, { button: [text.open, openMoving] })
+          // Whoever was asked about another account had wanted more than this once.
+          if (how.goesOn) await moving.follow(id, how.goesOn)
         },
         error => {
           console.error(error)
@@ -425,15 +441,32 @@ export function movingParts(signal, { header, next }) {
     }
   }
 
+  /** What there is to say about a file from which nothing came, and what can be pressed: nobody has to guess why. */
+  function tellEmpty(path, { favourites, history, missing, isOther }) {
+    const { programs } = favourites
+    const { cleared, old } = history
+    if (isOther) return say(words.notChrome, { picture: 'info', stays: true })
+    if (cleared || programs.length) {
+      const [sentence, label] = cleared ? heldBack(cleared) : programsLeft(programs.length)
+      return say(sentence, { picture: 'circle-help', stays: true, button: [label, () => bringArchive(path, cleared ? { withCleared: true } : { withPrograms: true })] })
+    }
+    return say(old ? words.tooOld(amount(old, words.visit), old) : inShort({ favourites, history, missing }), { picture: 'info', stays: true })
+  }
+
   /** The same for a file that Google has written (google-file.mjs). When something else goes on it comes after that. */
   async function bringArchive(path, how = {}) {
     if (moving.now.work) heard.textContent = words.comesNext
     try {
-      const { id, favourites, history, missing, isEmpty } = await moving.bringDownloaded(path, how)
+      const result = await moving.bringDownloaded(path, how)
+      const { id, favourites, history, missing, isEmpty } = result
       results.set(id, { favourites, history, path })
       heard.textContent = inShort({ favourites, history, missing })
-      // Of a file with nothing in it no line stands here.
-      if ((signal.aborted && !window.closed) || isEmpty) say(heard.textContent, isEmpty ? { picture: 'info', stays: true } : { button: [text.open, openMoving] })
+      // Of a file from which nothing came no line stands here. After any other one nobody has to be asked whose things to bring.
+      if (isEmpty) tellEmpty(path, result)
+      else {
+        chosen = null
+        if (signal.aborted && !window.closed) say(heard.textContent, { button: [text.open, openMoving] })
+      }
       show()
     } catch (error) {
       console.error(error)
@@ -468,7 +501,7 @@ export function movingParts(signal, { header, next }) {
     return favourites + shared + visits > 1 ? several : visits ? oneVisit : oneFavourite
   }
 
-  /** The switch may be drawn anew before the window looks into the memory again. */
+  /** The switch may be drawn anew before the window looks into the memory again. When nothing else is wanted from there it all ends. */
   function noPhone(source) {
     source.phone = false
     return moving.wantPhone(source.id, false)
@@ -487,7 +520,7 @@ export function movingParts(signal, { header, next }) {
   /** Whether what is new there keeps coming, and when somebody looked last. */
   function followOf(person, { id, follow }) {
     const looked = follow && lazy.stateOf(id)?.looked
-    const { element: line, show: turn } = switchRow(about('refresh-cw', words.follow, looked ? `${words.followHint} ${words.looked(hour.format(looked))}` : words.followHint), value => moving.follow(id, value))
+    const { element: line, show: turn } = switchRow(about('refresh-cw', words.follow, looked ? `${words.followHint} ${words.looked(hour.format(looked))}` : words.followHint), value => moving.follow(id, { all: value }))
     turn(follow)
     line.dataset.follow = id
     return line
@@ -546,6 +579,7 @@ export function movingParts(signal, { header, next }) {
     const result = results.get(id)
     const person = people.find(one => one.id === id)
     const { picture, title, notes, again } = newsOf(source, result)
+    if (source.goesOn && person && lazy.stateOf(id)?.why === 'nobody') notes.push(words.signedOut(person.browser.name))
     const where = words.from(source.browser ? named(source.browser) : words.theFile(quoted(source.name, { isFile: true })))
     const line = about(picture, title, facts(where, source.mail, nameOfDay(source.latest)))
     line.querySelector('.set-words').append(...notes.map(note => make('span', { className: 'set-hint' }, `${note}.`)))
@@ -566,9 +600,10 @@ export function movingParts(signal, { header, next }) {
           source.canGo && source.favourites + source.shared + source.visits ? sureButton(takeBackOf(source), '', () => back(source), { danger: false, line, tell: () => willGo(source) }) : null,
         ),
       ),
-      gone && (person || path) ? deletedHere(gone, () => more({ again: true })) : null,
-      programs.length && path ? programsHere(programs, () => more({ withPrograms: true })) : null,
-      cleared && (person || path) ? clearedHere(cleared, () => more({ withCleared: person ? result.history.from : true })) : null,
+      // Whoever does not want them is not asked again as soon as something else here changes.
+      gone && (person || path) ? deletedHere(gone, () => more({ again: true }), () => (result.favourites.gone = 0)) : null,
+      programs.length && path ? programsHere(programs, () => more({ withPrograms: true }), () => (result.favourites.programs = [])) : null,
+      cleared && (person || path) ? clearedHere(cleared, () => more({ withCleared: person ? result.history.from : true }), () => (result.history.cleared = 0)) : null,
       missing.includes('locked')
         ? row(about('lock', words.locked, person ? words.lockedHint : ''), person ? wordButton(words.show, () => openFileSteps('favourites', person), { className: main }) : null)
         : null,
@@ -589,7 +624,7 @@ export function movingParts(signal, { header, next }) {
           wordButton(text.no, () => {
             stranger = null
             // Otherwise it would be asked each time.
-            if (asked.isFollowed) moving.follow(asked.person.id, false)
+            if (asked.isFollowed) moving.follow(asked.person.id, { all: false, phone: false })
             // A switch that brought up this question goes back too.
             drawn.came = null
             show()
@@ -645,9 +680,10 @@ export function movingParts(signal, { header, next }) {
         {
           type: 'button',
           className: 'set-row',
-          disabled: isTaken(person),
+          disabled: isTaken(person) && !canPeople(),
           on: {
             click() {
+              if (isTaken(person)) return openPeopleFor(person)
               chosen = person
               isOpen = false
               show()
@@ -655,7 +691,8 @@ export function movingParts(signal, { header, next }) {
           },
         },
         whoIs(person),
-        isTaken(person) ? make('span', { className: 'set-hint' }, words.later) : icon('chevron-right'),
+        isTaken(person) ? make('span', { className: 'set-hint' }, words.apart) : null,
+        isTaken(person) && !canPeople() ? null : icon('chevron-right'),
       )
     const opener = make(
       'button',
@@ -678,7 +715,7 @@ export function movingParts(signal, { header, next }) {
       icon(isOpen ? 'chevron-up' : 'chevron-down'),
     )
     if (!isOpen) return panel(opener)
-    return panel(opener, ...rest.map(line), rest.some(isTaken) ? make('p', { className: 'set-hint moving-why' }, words.laterHint) : null, ...files)
+    return panel(opener, ...rest.map(line), rest.some(isTaken) ? make('p', { className: 'set-hint moving-why' }, canPeople() ? words.apartHint : words.noOther) : null, ...files)
   }
 
   /** What each part was drawn from. */
@@ -688,7 +725,7 @@ export function movingParts(signal, { header, next }) {
    * as it is, with a question that is open in it and with the keyboard. */
   function put(name, state, draw) {
     const key = state ? JSON.stringify(state) : ''
-    if (drawn[name] === key) return
+    if (drawn[name] === key || (state && places[name].querySelector('[asking]'))) return
     drawn[name] = key
     places[name].replaceChildren(...(state ? [draw()].flat().filter(Boolean) : []))
   }
@@ -706,14 +743,14 @@ export function movingParts(signal, { header, next }) {
     const isNew = !came.length && !work
     // They, or somebody else of the same browser, may have come in another window.
     if (chosen && (cameFrom(chosen) || isTaken(chosen))) chosen = null
-    if (isNew && !failed) chosen ??= people[0] ?? null
+    if (isNew && !failed) chosen ??= people.find(({ id }) => id === wished()) ?? people[0] ?? null
     const rest = people.filter(person => person.id !== chosen?.id && !cameFrom(person))
     const whose = chosen ? [chosen] : came.length ? owners() : [work?.person].filter(one => one?.id)
 
     put('stranger', stranger && !work && [stranger.person.id, stranger.before], () => whoElse(stranger))
     put('failed', failed && !work && failed.id, () => notDone(failed))
-    // When somebody looked there last is no reason to draw it anew: there may be a question open in it.
-    put('came', came.length && !work && [Boolean(stranger), came.map(({ looked, ...source }) => [source, results.get(source.id), people.some(({ id }) => id === source.id)])], () => panel(...came.flatMap(whatCame)))
+    // When somebody looked there last is no reason to draw it anew.
+    put('came', came.length && !work && [Boolean(stranger), came.map(({ looked, ...source }) => [source, results.get(source.id), lazy.stateOf(source.id)?.why, people.some(({ id }) => id === source.id)])], () => panel(...came.flatMap(whatCame)))
     showLooked()
     put('asking', chosen && !work && !stranger && chosen.id, () => asking(chosen))
     put('nobody', !people.length && isNew, () => panel(row(about('circle-help', words.nobody))))
@@ -757,30 +794,35 @@ export function movingParts(signal, { header, next }) {
       return came
     })
     ;[came, sites] = await Promise.all([asked, oftenVisited().catch(() => [])])
-    // Somebody else has signed in there, and nothing comes any more by itself.
-    const other = came.find(({ id, goesOn }) => goesOn && lazy.stateOf(id)?.isOther)
+    // Somebody else has signed in there, and nothing comes any more by itself. Whoever has only signed out will be back.
+    const other = came.find(({ id, goesOn }) => goesOn && ['else', 'first'].includes(lazy.stateOf(id)?.why))
+    if (other) people = await lazy.peopleElsewhere()
     const person = other && people.find(({ id }) => id === other.id)
     const before = person ? await moving.wasSomebodyElse(person) : null
-    if (before !== null) stranger ??= { person, before, how: {}, isFollowed: true }
+    if (before !== null) stranger ??= { person, before, how: { phone: other.phone, goesOn: { all: other.follow, phone: other.followsPhone }, isOnlyPhone: !other.follow }, isFollowed: true }
+    else if (stranger?.isFollowed) stranger = null
     show()
     await lookForMore()
   }
 
   async function begin() {
     people = await lazy.peopleElsewhere()
-    // While something comes the memory is busy. What stands in it is looked at afterwards.
+    // While something comes there is only that to see. What is here is looked at afterwards.
     if (moving.now.work) show()
     else await look()
   }
 
   function hear(_subject, _topic, what) {
     if (what === 'pictures') for (const image of element.querySelectorAll('.moving-sites img')) image.src = image.src
+    else if (what === 'looked') showLooked()
     else if (moving.now.work) show()
     else look().catch(console.error)
   }
   Services.obs.addObserver(hear, moving.MOVED)
   signal.addEventListener('abort', () => Services.obs.removeObserver(hear, moving.MOVED))
-  return { element, ready: begin(), bringArchive }
+  // While a question stood there nothing was drawn.
+  element.addEventListener('answered', () => show())
+  return { element, ready: begin(), bring, bringArchive }
 }
 
 /** Whether there is anybody whose things could come, so that the guide asks for them. */
@@ -788,15 +830,17 @@ export const hasOthers = async () => (await lazy.peopleElsewhere()).length > 0
 
 /* ---- The window */
 
-/** With `archives`, the paths of files from Google, it begins with those. */
-function fill(win, archives = []) {
+/** With `archives`, the paths of files from Google, it begins with those, and with `id` with somebody of another browser (`how` as in
+ * bringFrom). */
+function fill(win, { archives = [], id, how } = {}) {
   const header = make('header', {}, iconTile('folder-open'), make('div', {}, make('h3'), make('p')))
-  const { element, ready, bringArchive } = movingParts(win.closed.signal, { header: () => header })
+  const { element, ready, bring, bringArchive } = movingParts(win.closed.signal, { header: () => header })
   win.body.classList.add('moving-body')
   win.body.append(header, element)
   ready.then(() => {
     if (win.isInFront) win.takeKeyboard()
     for (const path of archives) bringArchive(path)
+    if (id) bring({ id }, how)
   })
 }
 
@@ -805,4 +849,17 @@ const moving = { id: 'moving', title: words.title, icon: 'folder-open', size: { 
 export const openMoving = () => openWindow(moving)
 
 /** Opens it and brings what is in these files from Google. */
-export const bringGoogleFiles = paths => openWindow({ ...moving, fill: win => fill(win, paths) }, { anew: true })
+export const bringGoogleFiles = archives => openWindow({ ...moving, fill: win => fill(win, { archives }) }, { anew: true })
+
+/** Brings what was wanted from somebody whose account in the other browser is another one now. It asks about that first. After a yes it
+ * goes on with what is new there too, as `how.goesOn` says (see follow in moving-in.sys.mjs). */
+export const askBefore = (id, how) => openWindow({ ...moving, fill: win => fill(win, { id, how }) }, { anew: true })
+
+/** A browser that somebody has just made for themselves begins with the things that they chose for it. Whoever has the guide in front of
+ * them is asked there. */
+export async function bringWished() {
+  const id = wished()
+  if (!id || !prefs.getBoolPref('custom.guide.done', false)) return
+  await delayedStartupPromise
+  openWindow({ ...moving, fill: win => fill(win, { id }) }, { anew: true })
+}

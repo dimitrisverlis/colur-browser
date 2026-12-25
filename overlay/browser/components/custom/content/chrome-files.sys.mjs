@@ -123,7 +123,8 @@ async function copy(from, to) {
   }
 }
 
-async function quietCopy(from, to) {
+/** Copies a database with everything beside it. Without one it gives back false. */
+export async function quietCopy(from, to) {
   const look = () => Promise.all(PARTS.map(part => stateOf(from + part)))
   for (let left = TRIES; left; left--) {
     const before = await look()
@@ -209,13 +210,24 @@ const isBehind = async path => /^[1-9]/.test(await stateOf(`${path}-wal`))
 const SELDOM = 20 * 60 * 1000
 const copied = new Map()
 
+/** Whether that browser was cut off in the middle of a change, as by a power cut, and has not run since. Until then only a copy with the
+ * journal beside it can be read. */
+async function isCutOff(path) {
+  const state = async () => String(await Promise.all([path, `${path}-journal`].map(stateOf)))
+  if ((await quietState(path)) !== null) return false
+  const before = await state()
+  await wait(1000)
+  return (await quietState(path)) === null && (await state()) === before
+}
+
 /** A word for the state of their history: the number of the last visit. It costs next to nothing to ask for it. */
 export async function wordForHistory(folder) {
   const path = PathUtils.join(folder, 'History')
-  if (await isBehind(path)) {
+  const beside = (await isBehind(path)) ? '-wal' : (await isCutOff(path)) ? '-journal' : ''
+  if (beside) {
     const last = copied.get(folder)
     if (last && Date.now() - last.when < SELDOM) return last.word
-    const word = String(await Promise.all([path, `${path}-wal`].map(stateOf)))
+    const word = String(await Promise.all([path, path + beside].map(stateOf)))
     copied.set(folder, { word, when: Date.now() })
     return word
   }

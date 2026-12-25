@@ -115,9 +115,16 @@ async function readFile(file, since) {
   else await pieces.return()
 }
 
-async function read(path, since) {
+async function filesOf(path) {
   const { size } = await IOUtils.stat(path)
-  const files = await filesInZip({ size, read: (offset, maxBytes) => IOUtils.read(path, { offset, maxBytes }) }, name => /\.(html?|json)$/i.test(name))
+  return filesInZip({ size, read: (offset, maxBytes) => IOUtils.read(path, { offset, maxBytes }) }, name => /\.(html?|json)$/i.test(name))
+}
+
+/** Google puts what is Chrome's into a folder of that name, in every language. Only the names in the list are read for this. */
+const isOfChrome = async path => (await filesOf(path)).some(({ name }) => /(^|\/)Chrome\//.test(name))
+
+async function read(path, since) {
+  const files = await filesOf(path)
   // Whoever made this file can have put the same one into the list again and again.
   const seen = new Set()
   for (const file of files.filter(({ place }) => !seen.has(place) && seen.add(place))) await readFile(file, since)
@@ -125,5 +132,6 @@ async function read(path, since) {
 
 onmessage = ({ data }) => {
   if (data === 'next') goOn()
+  else if (data.isLook) isOfChrome(data.path).then(is => postMessage({ kind: 'end', is }), () => postMessage({ kind: 'end', is: false }))
   else read(data.path, data.since).then(() => postMessage({ kind: 'end', old }), error => postMessage({ kind: 'failed', why: String(error) }))
 }

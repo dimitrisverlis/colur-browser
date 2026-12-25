@@ -32,6 +32,8 @@ browser.jar:
 % override chrome://browser/content/aboutSessionRestore.xhtml chrome://custom/content/restore.html
 % override chrome://browser/content/aboutWelcomeBack.xhtml chrome://custom/content/restore.html
 % override chrome://browser/content/aboutRestartRequired.xhtml chrome://custom/content/restart.html
+# Who is there? For whoever wants to be asked at the start.
+% override chrome://browser/content/profiles/profiles.html chrome://custom/content/who.html
 # The calendar with the clock, and the colours, at the fields of a page.
 % override chrome://global/content/datetimepicker.xhtml chrome://custom/content/calendar.html
 % override chrome://global/content/colorpicker.html chrome://custom/content/colours.html

@@ -4,6 +4,7 @@ import { inTheMiddle } from './geometry.mjs'
 import { openGuide } from './guide.mjs'
 import { icon, iconTile, make, wordButton } from './make.mjs'
 import { movingWords, openMoving } from './moving.mjs'
+import { canPeople, openPeople, peopleWords } from './people.mjs'
 import { canPhone, openPhone, phoneWords } from './phone.mjs'
 import { canReport, openReport } from './report.mjs'
 import { fillAddons } from './setting-addons.mjs'
@@ -111,6 +112,7 @@ function fillSettings(win) {
         ...rowsOf('help'),
         make('div', { className: 'set-row' }, about('folder-open', movingWords.title, movingWords.about), wordButton(text.open, openMoving)),
         canPhone() ? make('div', { className: 'set-row' }, about('smartphone', phoneWords.title, phoneWords.about), wordButton(text.open, openPhone)) : null,
+        canPeople() ? make('div', { className: 'set-row' }, about('users', peopleWords.title, peopleWords.about), wordButton(text.open, openPeople)) : null,
         make('div', { className: 'set-row' }, about('compass', text.guide.title, text.guide.about), wordButton(text.open, openGuide)),
       ),
     ],

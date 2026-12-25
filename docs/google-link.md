@@ -11,7 +11,7 @@ Google calls this [personal mode](https://support.google.com/cloud/answer/155449
 1. Sign in to Google with the account whose Chrome you want to have here.
 2. Open `https://console.cloud.google.com/auth/overview/personal`, and make a new project there.
 3. As the kind of program choose the one for a computer («Desktop app»). Give it any name, agree to the policy, and press «Continue».
-4. Press «Download JSON» with our browser. Google shows that key only once. A message offers to use it.
+4. Press «Download JSON» with our browser. Google shows that key only once. A small window offers to use it, and waits for an answer.
 5. Open `https://console.cloud.google.com/apis/library/dataportability.googleapis.com` and switch the API on for that project.
 6. In our browser open the window «Phone», and press «Connect». On Google's page tick all three boxes, and choose 180 days.
 
@@ -28,6 +28,8 @@ Everything was tried with a Google of our own (`tests/lib/google.mjs`). Not know
 - whether personal mode accepts these permissions, and whether it works without a billing account
 - how many files Google makes of one request, and what they are called
 - how long the first one takes. Google says minutes to days
+- whether the permission can be made to last longer for such a project. Near the end both ways stand in the window
+- from which address a file from Google Takeout comes. We expect `takeout.google.com` and `takeout-download.usercontent.google.com`. If it is another one nobody is asked about the file by itself, but it can still be chosen by hand (`HOSTS` in `google-link.sys.mjs`)
 
 ## Before everybody can have it
 

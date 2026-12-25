@@ -20,6 +20,9 @@ pref("app.update.url.manual", "{{website}}");
 pref("app.update.url.details", "{{website}}");
 pref("app.update.checkInstallTime.days", 2);
 pref("app.update.badgeWaitTime", 0);
+// Several people can have their browser open here all day. A new version is fetched all the same, and comes in when none
+// is open (patches/people.patch, updates.mjs).
+pref("app.update.checkOnlyInstance.enabled", false);
 
 // Websites see "Firefox/<version>" followed by our own name: honest, and they still work.
 pref("general.useragent.compatMode.firefox", true);

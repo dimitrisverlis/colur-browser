@@ -7,6 +7,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   bringNew: 'resource://custom/moving-in.sys.mjs',
   clearTimeout: 'resource://gre/modules/Timer.sys.mjs',
   FOLLOWS: 'resource://custom/moving-in.sys.mjs',
+  isOpen: 'resource://custom/old-browser.sys.mjs',
   MOVED: 'resource://custom/moving-in.sys.mjs',
   now: 'resource://custom/moving-in.sys.mjs',
   peopleElsewhere: 'resource://custom/old-browser.sys.mjs',
@@ -24,10 +25,12 @@ const rest = Cc['@mozilla.org/widget/useridleservice;1'].getService(Ci.nsIUserId
 /** Whoever comes back to our window wants to see now what is new, but people also go back and forth. */
 const NOT_AGAIN = 15 * 1000
 
-/** Everybody whom we follow: where they are in the other browser → { person, phone, words, devices, own, hears, isUnread, obstacles,
- * looked, isGone, isOther }. `phone` is whether they want the pages of their other devices too. The `words` say how their files were at the
- * last look, `isUnread` that those pages could not be read, `isGone` that nobody is there any more, and `isOther` that it is somebody else.
- * For the others see devicesIn and obstaclesIn in chrome-files.sys.mjs. */
+/** Everybody whom we follow: where they are in the other browser → { person, phone, follow, words, devices, own, hears, isUnread,
+ * isClosed, lacks, obstacles, looked, isGone, isOther, why }. `phone` is whether they want the pages of their other devices too, and
+ * `follow` how much of the rest (moving-in.sys.mjs). The `words` say how their files were at the last look, `isUnread` that those pages could
+ * not be read, `isClosed` that their browser does not run, and `lacks` what else could not be read. `isGone` is that nobody is there any
+ * more, and `isOther` that it is somebody else, or nobody who is signed in (`why`, see look). For the others see devicesIn and obstaclesIn in
+ * chrome-files.sys.mjs. */
 const people = new Map()
 
 /** The other devices of everybody whom we follow, with what is open on them (chrome-devices.sys.mjs), and the name of the browser
@@ -54,9 +57,17 @@ async function attempt(work, otherwise) {
 }
 
 /** What a window can show of it (phone.mjs). */
-const looksOf = ({ devices = [], hears, isUnread, obstacles }) => JSON.stringify([devices.map(({ seen, ...device }) => device), hears, isUnread, obstacles])
+const looksOf = ({ devices = [], hears, isUnread, isClosed, lacks = [], obstacles, isGone, why }) =>
+  JSON.stringify([devices.map(({ seen, ...device }) => device), hears, isUnread, isClosed, lacks, obstacles, isGone, why])
 
-async function lookAt(person, { phone }, signal) {
+/** Remembers how things stand with one of them, and tells the windows when they show it. */
+function know(id, now) {
+  const before = people.get(id) ?? {}
+  people.set(id, now)
+  if (looksOf(now) !== looksOf(before)) obs.notifyObservers(null, lazy.MOVED, 'devices')
+}
+
+async function lookAt(person, { phone, follow }, signal) {
   const { id, folder } = person
   const before = people.get(id) ?? {}
   const reader = lazy.readerFor(person)
@@ -68,7 +79,8 @@ async function lookAt(person, { phone }, signal) {
     devices: await wordFor('Devices', phone),
     settings: await wordFor('Settings', phone),
   }
-  const isNew = part => words[part] === null || words[part] !== before.words?.[part]
+  // Whoever wants more than before wants what is there already too.
+  const isNew = part => words[part] === null || follow !== before.follow || words[part] !== before.words?.[part]
 
   let { devices = [], own = [], hears, isUnread = false, obstacles = {} } = before
   if (isNew('devices')) {
@@ -81,23 +93,25 @@ async function lookAt(person, { phone }, signal) {
 
   const changed = Object.keys(AGAIN).filter(isNew)
   if (signal.aborted) return
+  let { lacks = [] } = before
   if (changed.length) {
     const came = await lazy.bringNew(person, changed, { devices, own, signal })
-    for (const part of changed) if (!came || came.missing.some(word => AGAIN[part].includes(word))) words[part] = null
+    const isLacking = part => !came || came.missing.some(word => AGAIN[part].includes(word))
+    lacks = Object.keys(AGAIN).filter(part => (changed.includes(part) ? isLacking(part) : lacks.includes(part)))
+    for (const part of changed) if (isLacking(part)) words[part] = null
   }
-  const now = { person, phone, words, devices, own, hears, isUnread, obstacles, looked: Date.now() }
-  people.set(id, now)
-  if (looksOf(now) !== looksOf(before)) obs.notifyObservers(null, lazy.MOVED, 'devices')
+  const isClosed = Boolean(phone) && !(await attempt(() => lazy.isOpen(person), true))
+  know(id, { person, phone, follow, words, devices, own, hears, isUnread, isClosed, lacks, obstacles, looked: Date.now() })
 }
 
-/** Which of these was told last: the place, and the mark of whoever is signed in there. */
-const TOLD = 'custom.follow.told'
+/** What was told last about each place: who was signed in there then, or `nobody`. */
+const TOLD = 'custom.follow.told.'
 
 /** Says that nothing comes from there any more, and why. */
 function tellOnce({ id, account, browser }, why) {
-  const what = `${id} ${account}`
-  if (prefs.getStringPref(TOLD, '') === what) return
-  prefs.setStringPref(TOLD, what)
+  const what = account || 'nobody'
+  if (prefs.getStringPref(TOLD + id, '') === what) return
+  prefs.setStringPref(TOLD + id, what)
   obs.notifyObservers({ wrappedJSObject: { browser: browser.name, why } }, 'custom-follow-stopped')
 }
 
@@ -115,16 +129,17 @@ async function look(signal) {
     if (person && !person.isKnown && one.account) continue
     // Nothing of somebody else is even looked at.
     if (person?.account === one.account) {
-      if (prefs.getStringPref(TOLD, '').startsWith(`${one.id} `)) prefs.clearUserPref(TOLD)
+      prefs.clearUserPref(TOLD + one.id)
       await lookAt(person, one, signal).catch(console.error)
     } else {
       const { looked } = people.get(one.id) ?? {}
       // Somebody `else` is there now, or `nobody`, or somebody for the `first` time.
       const why = person && (!person.account ? 'nobody' : one.account ? 'else' : 'first')
-      people.set(one.id, { looked, isGone: !person, isOther: Boolean(person), why })
+      know(one.id, { looked, isGone: !person, isOther: Boolean(person), why })
       if (person) tellOnce(person, why)
     }
   }
+  if (wanted.length) obs.notifyObservers(null, lazy.MOVED, 'looked')
 }
 
 const ending = new AbortController()
@@ -155,7 +170,8 @@ export const lookSoon = () => (prefs.getBoolPref(lazy.FOLLOWS, false) && Date.no
 
 /** Begins with it, and hears when somebody wants it or has had enough. */
 export function startFollowing() {
-  obs.addObserver((_subject, _topic, what) => what === 'follow' && lookNow(), 'custom-moved-in')
+  // A look that goes on already began before that.
+  obs.addObserver((_subject, _topic, what) => what === 'follow' && (isLooking ? isLooking.then(lookNow) : lookNow()), 'custom-moved-in')
   obs.addObserver(() => ending.abort(), 'quit-application-granted')
   lookSoon()
 }

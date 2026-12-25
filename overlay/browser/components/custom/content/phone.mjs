@@ -7,7 +7,7 @@ import { inTheMiddle } from './geometry.mjs'
 import { helpLink, linkRow, linkState } from './google-connect.mjs'
 import { isHome, noteTold } from './home.mjs'
 import { iconTile, make, siteOf, wordButton } from './make.mjs'
-import { openMoving } from './moving.mjs'
+import { askBefore, openMoving } from './moving.mjs'
 import { waiting } from './moving-file.mjs'
 import { openPhonePasswords, way } from './phone-passwords.mjs'
 import { about, pressOnce, switchRow } from './setting-rows.mjs'
@@ -39,6 +39,7 @@ const WORDS = {
     heads: {
       pages: ['Από το κινητό σας', 'Όσα έχετε ανοιχτά εκεί, και όσα είδατε τελευταία.'],
       others: ['Από άλλη συσκευή σας', 'Όσα έχετε ανοιχτά εκεί, και όσα είδατε τελευταία.'],
+      quiet: ['Από το κινητό σας', 'Δεν υπάρχει τίποτα καινούριο από εκεί.'],
       silent: ['Δεν ήρθε τίποτα από το κινητό ακόμη', 'Πιο κάτω γράφει τι χρειάζεται.'],
       unread: ['Δεν ήρθε τίποτα από το κινητό ακόμη', 'Πιο κάτω γράφει γιατί.'],
       off: ['Μαζί με το κινητό σας', 'Όσα ανοίγετε στο κινητό μπορούν να έρχονται και εδώ.'],
@@ -48,7 +49,7 @@ const WORDS = {
     lately: 'Όσα είδατε τελευταία',
     all: count => `Δείτε και τα υπόλοιπα (${count})`,
     bring: 'Να έρχονται όσα ανοίγω στο κινητό',
-    bringHint: where => `Κάθε λίγα λεπτά, από ${where} αυτού του υπολογιστή. Εκεί δεν αλλάζει τίποτα.`,
+    bringHint: where => `Κάθε λίγα λεπτά, από ${where} αυτού του υπολογιστή, μαζί με όσα ανοίγετε σε άλλους υπολογιστές. Εκεί δεν αλλάζει τίποτα.`,
     closed: name => `Ανοίξτε και ${name}`,
     closedHint: 'Όσα ανοίγετε στο κινητό έρχονται μόνο όσο είναι ανοιχτό.',
     closedLinked: 'Όσο είναι κλειστό, έρχονται μόνο μία φορά τη μέρα, από την Google.',
@@ -87,7 +88,7 @@ const WORDS = {
     showHow: 'Δείτε πώς',
     stopped: {
       else: name => `${capital(inside(name))} συνδέθηκε άλλος λογαριασμός. Δεν φέρνουμε πια τίποτα από εκεί.`,
-      nobody: name => `${capital(inside(name))} δεν είναι πια συνδεδεμένος κανείς. Δεν φέρνουμε τίποτα από εκεί.`,
+      nobody: name => `${capital(inside(name))} δεν είναι πια συνδεδεμένος κανείς. Μόλις συνδεθείτε ξανά, συνεχίζουμε.`,
       first: name => `${capital(inside(name))} συνδέθηκε ένας λογαριασμός. Αν είναι δικός σας, πείτε μας να συνεχίσουμε.`,
     },
     failed: 'Δεν έγινε. Δοκιμάστε ξανά.',
@@ -98,6 +99,7 @@ const WORDS = {
     heads: {
       pages: ['From your phone', 'What is open there, and what you looked at last.'],
       others: ['From another device of yours', 'What is open there, and what you looked at last.'],
+      quiet: ['From your phone', 'There is nothing new from there.'],
       silent: ['Nothing has come from your phone yet', 'Below it says what is needed.'],
       unread: ['Nothing has come from your phone yet', 'Below it says why.'],
       off: ['Together with your phone', 'What you open on your phone can come here too.'],
@@ -107,7 +109,7 @@ const WORDS = {
     lately: 'What you looked at last',
     all: count => `See the other ${count}`,
     bring: 'Bring what I open on my phone',
-    bringHint: where => `Every few minutes, from ${where} on this computer. Nothing changes there.`,
+    bringHint: where => `Every few minutes, from ${where} on this computer, together with what you open on other computers. Nothing changes there.`,
     closed: name => `Open ${name} too`,
     closedHint: 'What you open on your phone comes here only while it is open.',
     closedLinked: 'As long as it is closed they come only once a day, from Google.',
@@ -145,8 +147,8 @@ const WORDS = {
     passwordsHint: 'With a free program, Bitwarden.',
     showHow: 'Show me how',
     stopped: {
-      else: name => `Somebody else is signed in to ${name} now. Nothing comes from there any more.`,
-      nobody: name => `Nobody is signed in to ${name} any more. Nothing comes from there.`,
+      else: name => `Another account is signed in to ${name} now. Nothing comes from there any more.`,
+      nobody: name => `Nobody is signed in to ${name} any more. As soon as you sign in again, we go on.`,
       first: name => `An account has signed in to ${name}. If it is yours, tell us to go on.`,
     },
     failed: 'That did not work. Please try again.',
@@ -212,24 +214,26 @@ const isPhone = ({ kind }) => kind === 'phone' || kind === 'tablet'
 
 const isChrome = ({ browser }) => browser.id.startsWith('chrome')
 
-/** Whose phone it is: first whoever is followed for that already, then somebody whose things have come, or else somebody who is signed
- * in and whose things could come. A phone has Chrome sooner than another browser. */
+/** Whose phone it is: first whoever is followed for that already, also when they have signed out for the moment, then somebody whose
+ * things have come, or else somebody who is signed in and whose things could come. A phone has Chrome sooner than another browser. */
 function whoseIn(people, sources) {
   const sourceOf = ({ id }) => sources.find(source => source.id === id)
-  const able = people.filter(person => person.mail && lazy.canFollow(person)).sort((a, b) => isChrome(b) - isChrome(a))
-  const person = able.find(one => sourceOf(one)?.phone && sourceOf(one).goesOn) ?? able.find(sourceOf) ?? able[0]
+  const able = people.filter(person => lazy.canFollow(person)).sort((a, b) => isChrome(b) - isChrome(a))
+  const signedIn = able.filter(({ mail }) => mail)
+  const person = able.find(one => sourceOf(one)?.phone && sourceOf(one).goesOn) ?? signedIn.find(sourceOf) ?? signedIn[0]
   return { person, source: person && sourceOf(person) }
 }
 
 /** Whose phone it is, what came from it, and what stands in the way. */
 async function look() {
   const { moving } = lazy
-  const [people, sources, seen, google] = await Promise.all([lazy.peopleElsewhere(), moving.whatCame(), moving.pagesElsewhere(20), linkState()])
+  const [people, sources, seen, google, wasCleared] = await Promise.all([lazy.peopleElsewhere(), moving.whatCame(), moving.pagesElsewhere(20), linkState(), moving.wasClearedElsewhere()])
   const { person, source } = whoseIn(people, sources)
-  const { hears = false, obstacles = {}, isOther = false, why, isUnread = false } = (person && lazy.stateOf(person.id)) ?? {}
+  const { hears = false, obstacles = {}, isOther = false, why, isUnread = false, lacks = [] } = (person && lazy.stateOf(person.id)) ?? {}
   const isOn = Boolean(source?.phone && source.goesOn && !isOther)
   // What somebody has cleared here does not stand here either.
-  const all = await Promise.all(lazy.devicesNow().map(async device => ({ ...device, pages: await moving.notCleared(device.pages) })))
+  const there = lazy.devicesNow()
+  const all = await Promise.all(there.map(async device => ({ ...device, pages: await moving.notCleared(device.pages) })))
   // Those that are phones come first.
   const devices = all.filter(({ pages }) => pages.length).sort((a, b) => isPhone(b) - isPhone(a))
   const isShown = new Set(devices.flatMap(({ pages }) => pages.map(({ address }) => address)))
@@ -245,11 +249,13 @@ async function look() {
     devices,
     lately,
     hasPhone: [...devices, ...lately].some(isPhone),
+    // Only here nothing of it is to be seen any more.
+    wasCleared: wasCleared || there.some(one => isPhone(one) && one.pages.length),
     phones: all.filter(isPhone),
     isClosed: isOn && !(await lazy.isOpen(person)),
     // What is open there, or what was looked at.
     lacksDevices: isUnread,
-    isUnread: isOn && (isUnread || source.missing.includes('history')),
+    isUnread: isOn && (isUnread || lacks.includes('history')),
     isOldKind,
     hears,
     // Whatever stands in the way of the history altogether comes before a switch that is off.
@@ -261,17 +267,16 @@ async function look() {
 
 /** Whether what somebody opens on the phone should come here. For that its older pages come first, and nothing else. `follow` is
  * whether everything that is new keeps coming already. */
-async function turn(person, { follow }, isWanted) {
+async function turn({ id }, { follow }, isWanted) {
   const { moving } = lazy
-  if (!isWanted) {
-    await moving.wantPhone(person.id, false)
-    if (!follow) await moving.follow(person.id, false)
-    return
-  }
-  // Somebody else can have signed in there since. The other window asks about that before it looks at anything of theirs.
-  if ((await moving.wasSomebodyElse(person)) !== null) return openMoving()
-  await moving.bringFrom(person, { phone: true, isOnlyPhone: true })
-  if (!follow) await moving.follow(person.id, true, { isOnlyPhone: true })
+  if (!isWanted) return moving.wantPhone(id, false)
+  // Somebody else can have signed in there since this window was drawn. Before anything of theirs is looked at the other window asks.
+  const person = (await lazy.peopleElsewhere()).find(one => one.id === id)
+  if (!person?.isKnown) throw new Error('Nobody can say now who is signed in there')
+  const how = { phone: true, isOnlyPhone: true }
+  if ((await moving.wasSomebodyElse(person)) !== null) return askBefore(id, { ...how, goesOn: { all: follow, phone: true } })
+  await moving.bringFrom(person, how)
+  await moving.follow(id, { phone: true })
 }
 
 /* ---- The window */
@@ -315,9 +320,9 @@ function fill(win) {
   const drawn = {}
   function put(name, state, draw) {
     const key = state ? JSON.stringify(state) : ''
-    if (drawn[name] === key) return
+    if (drawn[name] === key || (state && places[name].querySelector('[asking]'))) return
     drawn[name] = key
-    places[name].replaceChildren(...(state ? [draw(state)].flat().filter(Boolean) : []))
+    places[name].replaceChildren(...(state ? [draw()].flat().filter(Boolean) : []))
   }
 
   function setHead(name) {
@@ -343,6 +348,8 @@ function fill(win) {
     if (!person) return panel(row(about('circle-help', words.nobody, words.nobodyHint)), link)
     const { name } = person.browser
     if (!from) return panel(row(about('folder-open', words.first, words.firstHint(inside(name))), wordButton(text.open, openMoving, { className: 'glass-button primary' })), link)
+    const open = canOpenOther(person) ? wordButton(text.open, () => openOther(person)) : null
+    if (stopped === 'nobody') return panel(row(about('users', words.stopped.nobody(name)), open), link)
     // The question about somebody else stands in the window for moving in.
     if (stopped) return panel(row(about('users', words.stopped[stopped](name)), wordButton(text.open, openMoving)), link)
     const { element, show } = switchRow(
@@ -358,7 +365,6 @@ function fill(win) {
       { failed: () => say(words.failed, { picture: 'triangle-alert' }) },
     )
     show(isOn)
-    const open = canOpenOther(person) ? wordButton(text.open, () => openOther(person)) : null
     return panel(
       element,
       isPaused ? row(about('triangle-alert', words.paused, words.pausedHint), open) : isClosed ? row(about('info', words.closed(named(name)), google.isOn ? words.closedLinked : words.closedHint), open) : null,
@@ -368,48 +374,57 @@ function fill(win) {
     )
   }
 
-  /** The page that is in front now. */
+  /** The page that is in front now. Some change their title all the time, and only that is written anew then. */
   function putToPhone() {
     const { selectedTab: tab } = gBrowser
-    put('toPhone', { page: canShare([tab]) ? tab.label : '' }, ({ page }) =>
+    const hasPage = canShare([tab])
+    put('toPhone', { hasPage }, () =>
       make(
         'section',
         { className: 'set-group' },
         make('h4', {}, words.toPhone),
         panel(
-          page ? row(about('share-2', words.page, page), wordButton(words.showCode, () => openShare([gBrowser.selectedTab]))) : null,
+          hasPage ? row(about('share-2', words.page, tab.label), wordButton(words.showCode, () => openShare([gBrowser.selectedTab]))) : null,
           row(about('key-round', words.passwords, words.passwordsHint), wordButton(words.showHow, openPhonePasswords)),
         ),
       ),
     )
+    if (hasPage) places.toPhone.querySelector('.set-hint').textContent = tab.label
   }
 
   let turnOf = 0
   let isLacking = false
   async function draw() {
     const mine = ++turnOf
-    const { devices, lately, hasPhone, phones, isOn, isOldKind, hears, lacksHistory, lacksDevices, isPaused, ...rest } = await look()
+    const { devices, lately, hasPhone, wasCleared, phones, isOn, isOldKind, hears, lacksHistory, lacksDevices, isPaused, ...rest } = await look()
     if (signal.aborted || mine !== turnOf) return
-    const lacks = isOn && !hasPhone && !lacksDevices
-    isLacking = lacks || lacksHistory || isPaused
+    const lacks = isOn && !hasPhone && !wasCleared && !lacksDevices
+    const { person, source: from, google, stopped, isClosed } = rest
+    isLacking = lacks || lacksHistory || isPaused || isClosed
     // From here on the home page does not have to say it.
     if (lacks) noteTold()
-    setHead(hasPhone ? 'pages' : devices.length + lately.length ? 'others' : !isOn ? 'off' : lacks ? 'silent' : 'unread')
+    setHead(hasPhone ? 'pages' : devices.length + lately.length ? 'others' : !isOn ? 'off' : lacks ? 'silent' : lacksDevices ? 'unread' : 'quiet')
     putLists(devices, lately)
-    put('source', { ...rest, isOn, isPaused }, source)
+    // Only what shows there counts, and not when that browser was used last, or how much has come from it.
+    const shown = { id: person?.id, browser: person?.browser.name, hasSource: Boolean(from), follow: from?.follow, google, isOn, stopped, isClosed, isUnread: rest.isUnread, isPaused, onlyOpen: rest.onlyOpen }
+    put('source', shown, () => source({ ...rest, isOn, isPaused }))
     const silent = phones.find(one => one.isSilent)
-    put('needs', (lacks || lacksHistory) && { person: rest.person, silent: silent && nameOf(silent), hasPhones: phones.length > 0, lacks, isOldKind, hears, lacksHistory }, needs)
+    const needed = { silent: silent && nameOf(silent), hasPhones: phones.length > 0, lacks, isOldKind, hears, lacksHistory }
+    put('needs', (lacks || lacksHistory) && { id: person.id, ...needed }, () => needs({ person, ...needed }))
     if (win.isInFront && !win.frame.contains(document.activeElement)) win.takeKeyboard()
   }
   const drawAnew = () => draw().catch(console.error)
 
   const hear = (_subject, _topic, what) => {
     if (what === 'pictures') for (const image of places.lists.querySelectorAll('.glass-page img')) image.src = image.src
-    else if (what && !lazy.moving.now.work) drawAnew()
+    else if (what && what !== 'looked' && !lazy.moving.now.work) drawAnew()
   }
   Services.obs.addObserver(hear, lazy.moving.MOVED)
   Services.obs.addObserver(drawAnew, LINKED)
   for (const type of ['TabSelect', 'TabAttrModified']) gBrowser.tabContainer.addEventListener(type, putToPhone, { signal })
+  // Chrome can have been opened meanwhile, and while a question stood there nothing was drawn.
+  window.addEventListener('activate', drawAnew, { signal })
+  win.body.addEventListener('answered', drawAnew)
   const again = setInterval(() => {
     if (isLacking) lazy.lookNow()
     helpLink()
@@ -439,5 +454,5 @@ const STOPPED = 'custom-follow-stopped'
 /** Whoever comes back to this window finds what is new, and hears when it ended. */
 export function buildPhone() {
   window.addEventListener('activate', () => lazy.lookSoon())
-  hearLate(STOPPED, ({ browser, why }) => say(words.stopped[why](browser), { picture: 'triangle-alert', button: [text.open, openMoving] }))
+  hearLate(STOPPED, ({ browser, why }) => say(words.stopped[why](browser), { picture: 'triangle-alert', button: why === 'nobody' ? undefined : [text.open, openMoving] }))
 }

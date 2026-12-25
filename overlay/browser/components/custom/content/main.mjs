@@ -25,9 +25,11 @@ import { fillDownloads, fillHistory } from './lists.mjs'
 import { toggleMenu } from './menu.mjs'
 import { buildMemory } from './memory.mjs'
 import { buildMessages } from './messages.mjs'
+import { bringWished } from './moving.mjs'
 import { buildNotes } from './notes.mjs'
 import { buildPageBar } from './page-bar.mjs'
 import { buildPages } from './pages.mjs'
+import { buildPeople } from './people.mjs'
 import { buildPhone, openPhone } from './phone.mjs'
 import { buildPrinted } from './printed.mjs'
 import { buildQuestions } from './questions.mjs'
@@ -124,6 +126,8 @@ function build() {
 
   buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone })
   buildPhone()
+  buildPeople().catch(console.error)
+  bringWished().catch(console.error)
   buildGoogleFile().catch(console.error)
   buildLink()
   buildBox({ commands: commandsFor({ windows: tools, openWindow, openSettings }) })

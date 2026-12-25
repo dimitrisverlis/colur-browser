@@ -1,0 +1,136 @@
+/* Everybody who has a browser of their own here (people.mjs), and their picture wherever it stands. */
+
+.person-face {
+  --face: var(--look-accent);
+
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--face);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1;
+
+  > .glass-icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+.moving .person-who {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.person-shown > .person-face {
+  width: 64px;
+  height: 64px;
+  font-size: 28px;
+
+  > .glass-icon {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.person-name {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+
+  > .glass-search {
+    margin-block-start: 4px;
+  }
+}
+
+.person-choices {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 10px;
+}
+
+.person-looks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.own .person-look {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  background: var(--look-control);
+  font-size: 15px;
+
+  &:hover {
+    background: var(--look-control-hover);
+  }
+
+  &[aria-checked="true"] {
+    border-color: var(--look-accent);
+  }
+
+  > .glass-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  > .person-face {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+/* In the menu the others stand side by side, each with their picture beside their name. */
+.people-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block-end: 8px;
+
+  .own & > .tile {
+    flex: 1 1 40%;
+    flex-direction: row;
+    justify-content: start;
+    gap: 10px;
+    padding: 7px 12px 7px 8px;
+    text-align: start;
+
+    > :last-child {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .person-face {
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
+  }
+}
+
+.people-foot {
+  display: flex;
+  justify-content: end;
+  align-items: center;
+  gap: 10px;
+}
+
+/* In easy mode everything is a little larger, and so is what has to be hit. */
+:root[easy] .own .person-look {
+  width: 44px;
+  height: 44px;
+}

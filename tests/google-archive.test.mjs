@@ -187,6 +187,41 @@ test('a small program in such a file is only named, and nobody can press the mes
   assert.deepEqual(seen, { isShut: true, first: [['Mail'], true], then: ['Mail', 'Gmail'] })
 })
 
+test('of a file from which nothing came somebody hears why, and can still have it', { timeout: 60_000 }, async t => {
+  const { run, put } = await world(t)
+  const open = `const { bringGoogleFiles } = await import('chrome://custom/content/moving.mjs')`
+  const [cleared, old, other] = [
+    put('takeout-20261224T101112Z-001.zip', googleArchive({ visits: [{ address: 'https://a.test/', time: ago(3) }, { address: 'https://b.test/', time: ago(2) }] })),
+    put('takeout-20261224T101112Z-002.zip', googleArchive({ visits: [{ address: 'https://a.test/', time: ago(500) }] })),
+    put('takeout-20261224T101112Z-003.zip', zipOf([{ name: 'Takeout/Google Photos/album.json', contents: '{"title":"Summer"}' }])),
+  ]
+  await run(`await bring().catch(() => {}); await archive(args[0]); await PlacesUtils.history.clear(); await wait(500); for (const { id } of await whatCame()) await takeBack(id)`, cleared)
+  const seen = await run(`${open}
+    const words = []
+    for (const path of args[0]) { $('#toast .glass-control')?.click(); await wait(300); bringGoogleFiles([path]); words.push(await until(said)) }
+    $('#toast .glass-control')?.click(); await wait(300); bringGoogleFiles([args[0][0]]); await until(said); await push('Bring them too', $('#toast')); await until(async () => (await sites()).length === 2)
+    return [words, (await sites()).sort()]`, [cleared, old, other])
+  assert.deepEqual(seen, [['2 visits are from times that you cleared here', '1 visit to a page more than a year ago did not come', 'There is nothing of Chrome in this file'], ['a', 'b']])
+})
+
+test('Google makes several files of a large one: one question for all of them, also while the steps are open', { skip, timeout: 60_000 }, async t => {
+  const { run } = await world(t)
+  const server = await google({ one: () => googleArchive({ favourites: ALL.favourites }), two: () => googleArchive({ visits: ALL.visits, devices: ALL.devices }) })
+  t.after(() => server.close())
+  await run(`Services.prefs.setStringPref('custom.google.test', args[0])`, server.url)
+  const seen = await run(
+    `const { Downloads } = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs')
+     const get = async (source, name) => { const download = await Downloads.createDownload({ source, target: PathUtils.join(await Downloads.getPreferredDownloadsDirectory(), name) }); await (await Downloads.getList(Downloads.PUBLIC)).add(download); await download.start() }
+     await open(); await push('From your Google accountWhat it keeps for Chrome from all of your devices, in a file from Google.', win()); await until(() => $('#google-file .moving-steps'))
+     await get(args[0] + 'files/one', 'takeout-20261224T101112Z-001.zip'); await get(args[0] + 'files/two', 'takeout-20261224T101112Z-002.zip')
+     const words = await until(() => { const [title, names] = lines($('#google-file'))[0] ?? []; return title?.startsWith('2 files') ? [title, names] : null })
+     await push('Bring them', $('#google-file')); await until(async () => (await whatCame()).length === 2 && (await sites()).length === 3)
+     return [words, (await kept()).bar, await sites()]`,
+    server.url,
+  )
+  assert.deepEqual(seen, [['2 files from Google are here', '“takeout-20261224T101112Z-001.zip”, “takeout-20261224T101112Z-002.zip”'], ['Mail', ['Recipes', 'Bread & butter']], ['last-summer', 'bread', 'typed']])
+})
+
 test('a person is led to Google, and asked as soon as the file is here', { timeout: 60_000 }, async t => {
   const { run, put } = await world(t)
   await run(`await open(); await push('From your Google accountWhat it keeps for Chrome from all of your devices, in a file from Google.', win()); await until(() => $('#google-file .moving-steps'))`)

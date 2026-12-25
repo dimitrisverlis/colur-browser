@@ -13,6 +13,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   readArchive: 'resource://custom/google-archive.sys.mjs',
   readerFor: 'resource://custom/old-browser.sys.mjs',
   SINCE: 'resource://custom/kept.sys.mjs',
+  setTimeout: 'resource://gre/modules/Timer.sys.mjs',
   Sqlite: 'resource://gre/modules/Sqlite.sys.mjs',
   unlock: 'resource://custom/secret.sys.mjs',
 })
@@ -37,7 +38,7 @@ const VERSION = 4
 const TABLES = {
   // Where something came from. `visit` and `visitElsewhere` are the last visits that came, with their times, `phone` is whether
   // the pages of other devices are wanted too, and `missing` says what did not come (see below). `favourites` and `visits` count
-  // everything that ever came, and `person` is whose favourites a file holds. `follow` is how much of what is new keeps coming (see
+  // everything that ever came, and `person` is whose favourites a file holds. `follow` is what of the new things keeps coming (see
   // ALL), and `looked` when somebody looked there last.
   sources: `id TEXT PRIMARY KEY, browser TEXT, name TEXT, mail TEXT, account TEXT, first INTEGER, latest INTEGER,
     visit INTEGER DEFAULT 0, visitTime INTEGER DEFAULT 0, visitElsewhere INTEGER DEFAULT 0, visitElsewhereTime INTEGER DEFAULT 0,
@@ -71,8 +72,24 @@ const LACKS = {
   ],
 }
 
+/** Whoever closes this file last has it alone for a few milliseconds, and nobody else can open it just then. */
+const SHUT = 20
+const PATIENCE = 5000
+
+async function openFile(how) {
+  const end = Date.now() + PATIENCE
+  for (;;) {
+    try {
+      return await lazy.Sqlite.openConnection({ path: FILE, ...how })
+    } catch (error) {
+      if (error.result !== Cr.NS_ERROR_STORAGE_BUSY || Date.now() > end) throw error
+      await new Promise(resolve => lazy.setTimeout(resolve, SHUT))
+    }
+  }
+}
+
 async function open() {
-  const memory = await lazy.Sqlite.openConnection({ path: FILE })
+  const memory = await openFile()
   try {
     // A part of it may be spoiled without anybody hearing of it before that part is needed.
     const [state] = await memory.execute('PRAGMA quick_check(1)')
@@ -129,7 +146,7 @@ const looking = new Set()
 async function glance(look) {
   let memory
   try {
-    memory = await lazy.Sqlite.openConnection({ path: FILE, sharedMemoryCache: false })
+    memory = await openFile({ sharedMemoryCache: false })
     return (await memory.getSchemaVersion()) === VERSION ? { found: await look(memory) } : null
   } catch {
     return null
@@ -406,7 +423,9 @@ const pagesOf = items => items.flatMap(item => (item.children ? pagesOf(item.chi
 
 /** `withPrograms` also takes what is no page of the internet: small programs and files. `again` also takes what was deleted
  * here. */
-async function bringFavourites(memory, source, sets, { withPrograms, again = false }) {
+const bringFavourites = (memory, source, sets, how) => holdOn('favourites', putFavourites(memory, source, sets, how))
+
+async function putFavourites(memory, source, sets, { withPrograms, again = false }) {
   const { bookmarks } = lazy.PlacesUtils
   const plan = await compare(memory, source, sets, { withPrograms, again })
   const made = new Set()
@@ -495,7 +514,8 @@ const markWith = (key, address) => lazy.PlacesUtils.sha256(`${key} ${address}`).
  * memory is busy, and whatever is still on its way hears of it here. */
 const clearing = new Set()
 
-/** Gives back what says of a visit whether it was cleared here: with all of its `time`, or as a `page` alone, or not at all (''). */
+/** Gives back what says of a visit whether it was cleared here: with all of its `time`, or `now`, while this goes on, or as a `page`
+ * alone, or not at all (''). */
 async function whatIsCleared(memory) {
   const rows = listOf(await memory.execute('SELECT page, first, last FROM cleared'), 'page', 'first', 'last')
   const pages = Map.groupBy(rows, ({ page }) => page)
@@ -507,7 +527,8 @@ async function whatIsCleared(memory) {
   return ({ address, time }) => {
     const now = [...clearing].filter(({ first, last }) => time >= first && time <= last)
     if (now.some(({ pages: only }) => only?.has(address)) || (key !== null && isIn(markWith(key, address), time))) return 'page'
-    return time <= lost || now.some(({ pages: only }) => !only) || isIn('', time) ? 'time' : ''
+    if (now.some(({ pages: only }) => !only)) return 'now'
+    return time <= lost || isIn('', time) ? 'time' : ''
   }
 }
 
@@ -520,25 +541,55 @@ export const notCleared = async pages =>
       }, pages)
     : []
 
+/** Whether the last that came from other devices was cleared here since. Then nothing of it is to be seen, although all of it works. */
+export const wasClearedElsewhere = () =>
+  recall(async memory => {
+    const isCleared = await whatIsCleared(memory)
+    const rows = await memory.execute('SELECT visitElsewhereTime AS time FROM sources WHERE visitElsewhereTime > :since', { since: Date.now() - LATELY })
+    return listOf(rows, 'time').some(({ time }) => isCleared({ address: '', time }))
+  }, false)
+
+/** Takes the marks of all visits between two moments out that are not in the history any more. */
+async function forgetVisits(memory, { first, last }) {
+  const between = { first, last }
+  // Some may have come after they were cleared. Those are here, and can still be taken back.
+  const rows = await askWriter('SELECT id, visit_date / 1000 AS date FROM moz_historyvisits WHERE visit_date BETWEEN :first * 1000 AND :last * 1000 + 999', between)
+  const here = new Map(listOf(rows, 'id', 'date').map(({ id, date }) => [id, date]))
+  const stay = here.size ? listOf(await memory.execute('SELECT * FROM visits WHERE date BETWEEN :first AND :last', between), 'visit', 'source', 'date', 'device').filter(({ visit, date }) => here.get(visit) === date) : []
+  await memory.execute('DELETE FROM visits WHERE date BETWEEN :first AND :last', between)
+  if (stay.length) await memory.executeCached('INSERT INTO visits VALUES (:visit, :source, :date, :device)', stay)
+}
+
 async function noteCleared(memory, { first, last }) {
   // The marks of single pages stay: nobody gets those back together with the rest.
   await memory.execute("DELETE FROM cleared WHERE page = '' AND first >= :first AND last <= :last", { first, last })
   await memory.execute("INSERT OR REPLACE INTO cleared VALUES ('', :first, :last)", { first, last })
 }
 
-/** Something of ours takes visits out of the history. The engine tells of that as if the person had deleted them. */
-let isOurs = false
-async function byOurselves(work) {
-  isOurs = true
+/** The addresses of the pages that something of ours takes out of the history at this moment. The engine tells of them as if the person had
+ * deleted them, and just then the person can also delete another one. */
+const takenOut = new Set()
+
+async function byOurselves(addresses, work) {
+  const pages = new Set(addresses)
+  takenOut.add(pages)
   try {
     return await work()
   } finally {
-    isOurs = false
+    takenOut.delete(pages)
   }
 }
 
-/** Whoever closes the browser meanwhile waits a moment for this `work`. */
-const holdOn = (name, work) => lazy.PlacesUtils.history.shutdownClient.jsclient.addBlocker(`Moving in: ${name}`, work.catch(() => {}))
+/** All pages that somebody looked at between two moments, in thousandths of a millisecond. */
+const pagesBetween = async (first, last) =>
+  listOf(await askWriter('SELECT url FROM moz_places WHERE id IN (SELECT place_id FROM moz_historyvisits WHERE visit_date BETWEEN :first AND :last)', { first, last }), 'url').map(({ url }) => url)
+
+/** Whoever closes the browser meanwhile waits a moment for this `work`: what is in the history is also written down here, or nobody could
+ * take it back. Gives it back. */
+function holdOn(name, work) {
+  lazy.PlacesUtils.history.shutdownClient.jsclient.addBlocker(`Moving in: ${name}`, work.catch(() => {}))
+  return work
+}
 
 /** Writes down what was cleared, as soon as the memory is free. Until then it counts all the same, and no window shows it any more. */
 function clear(what, work) {
@@ -553,18 +604,26 @@ function clear(what, work) {
 export async function clearSince(first, work) {
   const what = { first, last: Date.now() }
   clearing.add(what)
-  await byOurselves(work).catch(error => {
+  try {
+    await byOurselves(await pagesBetween(first * 1000, what.last * 1000), work)
+  } catch (error) {
     clearing.delete(what)
     throw error
-  })
+  }
   what.last = Date.now()
   // Something larger may go on for a while, and nobody has to wait for that.
-  clear(what, memory => noteCleared(memory, what)).catch(console.error)
+  clear(what, memory =>
+    memory.executeTransaction(async () => {
+      await noteCleared(memory, what)
+      await forgetVisits(memory, what)
+    }),
+  ).catch(console.error)
 }
 
 /** The person has deleted all visits to these pages. */
-export async function forgetPages(addresses) {
-  if (isOurs || !addresses.length) return
+export async function forgetPages(deleted) {
+  const addresses = deleted.filter(address => !takenOut.values().some(pages => pages.has(address)))
+  if (!addresses.length) return
   const what = { first: 0, last: Date.now(), pages: new Set(addresses) }
   await clear(what, async memory => {
     const key = await keyFor(memory)
@@ -649,9 +708,11 @@ const isOn = () => prefs.getBoolPref('places.history.enabled', true)
 /** Puts visits among those that are here, and gives back which of them `came`. Others stay away because their time was `cleared`
  * here: so many of them would come `withCleared`. A page that was deleted alone never comes this way. `whichAreHere` tells which of them
  * came before. */
-async function takeVisits(memory, source, all, { whatWasCleared, withCleared, whichAreHere = visitsHere }) {
+const takeVisits = (...what) => holdOn('a part of the history', putVisits(...what))
+
+async function putVisits(memory, source, all, { whatWasCleared, withCleared, whichAreHere = visitsHere }) {
   const { history } = lazy.PlacesUtils
-  const isCleared = visit => (withCleared ? ['page'] : ['time', 'page']).includes(whatWasCleared(visit))
+  const isCleared = visit => (withCleared ? ['now', 'page'] : ['now', 'time', 'page']).includes(whatWasCleared(visit))
   const now = Date.now()
   const visits = all.map(visit => ({ ...visit, address: addressOf(visit.address), time: Math.min(visit.time, now) })).filter(({ address, time }) => address && time > LONG_AGO)
   const before = await whichAreHere(visits)
@@ -661,7 +722,7 @@ async function takeVisits(memory, source, all, { whatWasCleared, withCleared, wh
   // Somebody may have cleared them while they were being written.
   for (const { address, time } of fresh.filter(isCleared)) {
     const date = new Date(time)
-    await byOurselves(() => history.removeVisitsByFilter({ url: address, beginDate: date, endDate: date }))
+    await byOurselves([address], () => history.removeVisitsByFilter({ url: address, beginDate: date, endDate: date }))
   }
   const there = await whichAreHere(visits)
   const came = [...there].filter(([key]) => !before.has(key)).map(([, visit]) => visit)
@@ -669,7 +730,8 @@ async function takeVisits(memory, source, all, { whatWasCleared, withCleared, wh
   const rows = [...there].map(([key, { id, time }]) => ({ source, visit: id, date: time, device: devices.get(key) }))
   if (rows.length) await memory.executeTransaction(() => memory.executeCached('INSERT OR REPLACE INTO visits VALUES (:visit, :source, :date, :device)', rows))
   await memory.execute('UPDATE sources SET visits = visits + :count WHERE id = :source', { source, count: came.length })
-  return { came, cleared: withCleared ? 0 : lacking.filter(visit => whatWasCleared(visit) === 'time').length }
+  const stay = withCleared ? ['now'] : ['now', 'time']
+  return { came, cleared: lacking.filter(visit => stay.includes(whatWasCleared(visit))).length }
 }
 
 const noHistory = () => ({ pages: new Set(), visits: 0, cleared: 0, from: {} })
@@ -805,8 +867,9 @@ const setMissing = (memory, id, missing) => memory.execute('UPDATE sources SET m
  * and whether the last time ended before everything was here (`wasStopped`). */
 async function note(memory, { id, browser, name, mail = '', account = '' }, { phone, missing, person = '' } = {}) {
   const [known] = listOf(await memory.execute('SELECT account, phone, follow, missing FROM sources WHERE id = :id', { id }), 'account', 'phone', 'follow', 'missing')
-  // What somebody wanted who used this place before is not what this one wants.
-  const isSame = known?.account === account
+  // What somebody wanted who used this place before is not what this one wants. Where there was no account, whoever has signed in since
+  // was asked whether it goes on (moving.mjs).
+  const isSame = Boolean(known) && (known.account === account || !known.account)
   const wish = phone ?? (isSame && Boolean(known.phone))
   const follow = isSame ? known.follow : 0
   const about = { id, browser: browser.name, name, mail, account, phone: Number(wish), follow, missing: missing ?? known?.missing ?? '', person, now: Date.now() }
@@ -831,9 +894,10 @@ export const wasSomebodyElse = ({ id, account }) =>
     return known.account ? known.mail || known.name : ''
   }, null)
 
-/** Whether the pages of other devices should come too, from now on. */
+/** Whether the pages of other devices should come too, from now on. Whoever does not want them any more has not asked for them alone
+ * either. */
 export async function wantPhone(id, phone) {
-  await remember(memory => memory.execute('UPDATE sources SET phone = :phone WHERE id = :id', { id, phone: Number(phone) }), null)
+  await remember(memory => memory.execute('UPDATE sources SET phone = :phone, follow = IIF(:phone, follow, follow & ~:only) WHERE id = :id', { id, phone: Number(phone), only: ONLY_PHONE }), null)
   tell('follow')
 }
 
@@ -944,11 +1008,11 @@ async function bringAll(person, { phone, again, withCleared, isOnlyPhone }, { pr
     // If the browser breaks down on the way, it says so afterwards.
     const { withPhone, before, wasStopped } = await note(memory, person, { phone, missing: 'rest' })
     // What nobody looks at now is as it was.
-    if (isOnlyPhone) for (const word of before.filter(one => REASONS.favourites.includes(one))) missing.add(word)
+    if (isOnlyPhone) for (const word of before) missing.add(word)
     const favourites = isOnlyPhone ? noFavourites() : await favouritesFrom(memory, person, { ...how, again })
     // The bar and its small pictures do not wait for the history. If the browser ended on the way the last time, they may be missing
     // for all that came then.
-    const theirs = wasStopped ? await pagesFrom(memory, person.id) : favourites.added.map(({ url }) => url)
+    const theirs = wasStopped && !isOnlyPhone ? await pagesFrom(memory, person.id) : favourites.added.map(({ url }) => url)
     if (theirs.length) {
       if ((await choicesIn(person.folder).catch(console.error))?.hasBar) showBar()
       showPictures(theirs)
@@ -975,40 +1039,45 @@ async function bringAll(person, { phone, again, withCleared, isOnlyPhone }, { pr
 /** Whether anything is followed at all. For everybody else this memory stays closed. */
 export const FOLLOWS = 'custom.follow'
 
-/** How much of what is new there keeps coming: all of it, or only what was opened on other devices. */
+/** What of the new things there keeps coming: everything, or what was opened on other devices. Each of them has a switch of its own, in
+ * two windows, and both can be on. So whoever turns off the first one still gets what they have asked for with the second one. */
 const ALL = 1
 const ONLY_PHONE = 2
+const wishOf = (all, phone) => (all ? ALL : 0) | (phone ? ONLY_PHONE : 0)
 
-/** Whether what is new there should keep coming. */
-export async function follow(id, isWanted, { isOnlyPhone = false } = {}) {
-  await remember(memory => memory.execute('UPDATE sources SET follow = :follow WHERE id = :id', { id, follow: isWanted ? (isOnlyPhone ? ONLY_PHONE : ALL) : 0 }), null)
-  if (isWanted) prefs.setBoolPref(FOLLOWS, true)
+/** What of the new things there should keep coming, `all` and the `phone` alone. What is not named stays as it was. */
+export async function follow(id, { all, phone }) {
+  const stays = wishOf(all === undefined, phone === undefined)
+  await remember(memory => memory.execute('UPDATE sources SET follow = (follow & :stays) | :wish WHERE id = :id', { id, stays, wish: wishOf(all, phone) }), null)
+  if (all || phone) prefs.setBoolPref(FOLLOWS, true)
   tell('follow')
 }
 
-/** The places in other browsers from which what is new keeps coming: { id, account, phone }, with the mark of whoever was signed in
- * there, and whether the pages of other devices are wanted too. */
-export const whatIsFollowed = () => recall(async memory => listOf(await memory.execute('SELECT id, account, phone FROM sources WHERE follow > 0'), 'id', 'account', 'phone'), [])
+/** The places in other browsers from which what is new keeps coming: { id, account, phone, follow }, with the mark of whoever was signed in
+ * there, whether the pages of other devices are wanted too, and what of the rest. */
+export const whatIsFollowed = () => recall(async memory => listOf(await memory.execute('SELECT id, account, phone, follow FROM sources WHERE follow > 0'), 'id', 'account', 'phone', 'follow'), [])
 
 /** What each of their files can have been the reason for, in the words for what is `missing`. */
 const REASONS = { favourites: ['favourites', 'locked'], history: ['history', 'rest', 'off'] }
 
 /** Brings what is new from there, and says nothing about it. `changed` names what is worth a look, `favourites` or `history`, and
  * `devices` are all the other devices of this person, and `own` the ids of this computer, when that is known. Gives back how much came
- * (`count`) and what is `missing`, or null when nobody wants it any more. */
+ * (`count`) and what of this is `missing`, or null when nobody wants it any more. */
 export async function bringNew(person, changed, { devices, own, signal }) {
   const { id, account } = person
   const came = await remember(async memory => {
     const [known] = listOf(await memory.execute('SELECT account, phone, follow, missing FROM sources WHERE id = :id', { id }), 'account', 'phone', 'follow', 'missing')
     if (!known?.follow || known.account !== account) return null
-    const missing = new Set(wordsOf(known.missing).filter(word => !changed.some(part => REASONS[part].includes(word))))
+    const missing = new Set()
     const how = { missing, signal, isQuick: true }
     await noteDevices(memory, { devices, own })
-    const isOnlyPhone = known.follow === ONLY_PHONE
+    const isOnlyPhone = !(known.follow & ALL)
     const { added, changed: count } = changed.includes('favourites') && !isOnlyPhone ? await favouritesFrom(memory, person, how) : noFavourites()
     const { pages, visits } = changed.includes('history') ? await bringVisits(memory, person, { ...how, withPhone: Boolean(known.phone), isOnlyPhone }) : noHistory()
     const all = added.length + count + visits
-    await setMissing(memory, id, missing)
+    // What this did not look at stays as it was. With only the phone that is everything of this computer.
+    const stays = wordsOf(known.missing).filter(word => isOnlyPhone || !changed.some(part => REASONS[part].includes(word)))
+    await setMissing(memory, id, new Set([...stays, ...(isOnlyPhone ? [] : missing)]))
     await memory.execute('UPDATE sources SET looked = :now, latest = IIF(:all > 0, :now, latest) WHERE id = :id', { id, all, now: Date.now() })
     return { count: all, missing: [...missing], addresses: [...added.map(({ url }) => url), ...pages] }
   }, null)
@@ -1040,6 +1109,7 @@ async function bringArchive(source, path, { again = false, withCleared = false, 
   let devices = []
   let isLocked = false
   let isEmpty = false
+  let hasAny = false
   await remember(async memory => {
     if (signal.aborted) return missing.add('rest')
     // Of what comes by itself nobody hears anything before it is here.
@@ -1048,6 +1118,7 @@ async function bringArchive(source, path, { again = false, withCleared = false, 
     const hear = {
       async favourites(found) {
         if (!found) return
+        hasAny = true
         // There can be a second file with pages to be read later.
         const { added, changed, leftOut, programs, gone } = await bringFavourites(memory, source.id, found.sets, { withPrograms, again })
         favourites.added.push(...added)
@@ -1057,6 +1128,7 @@ async function bringArchive(source, path, { again = false, withCleared = false, 
         favourites.gone += gone
       },
       async visits(all, state) {
+        hasAny = true
         if (!isOn()) return missing.add('off')
         const { came, cleared } = await takeVisits(memory, source.id, all, { whatWasCleared, withCleared, whichAreHere: visitsNearly })
         for (const { address } of came) history.pages.add(address)
@@ -1064,7 +1136,10 @@ async function bringArchive(source, path, { again = false, withCleared = false, 
         history.cleared += cleared
         return progress({ part: 'history', isShare: true, ...state })
       },
-      devices: found => (devices = found),
+      devices(found) {
+        hasAny = true
+        devices = found
+      },
     }
     await attempt('history', how, async () => {
       ;({ isLocked, old: history.old } = await lazy.readArchive(path, { since: Date.now() - LONG, hear, signal }))
@@ -1087,6 +1162,7 @@ async function bringArchive(source, path, { again = false, withCleared = false, 
     history: { ...history, pages: history.pages.size },
     isLocked,
     isEmpty,
+    isOther: !hasAny && !history.old && !isLocked && !missing.size,
     missing: [...missing],
     pictures: Promise.resolve(),
   }
@@ -1211,7 +1287,10 @@ async function removeMoments(moments) {
   let long = 0
   const finish = async () => {
     long = 0
-    if (stretch) await history.removeVisitsByFilter({ beginDate: new Date(stretch.first / 1000), endDate: new Date(stretch.last / 1000) })
+    if (stretch) {
+      const { first, last } = stretch
+      await byOurselves(await pagesBetween(first, last), () => history.removeVisitsByFilter({ beginDate: new Date(first / 1000), endDate: new Date(last / 1000) }))
+    }
     stretch = null
   }
   for (const { date, visits, mine } of moments) {
@@ -1228,7 +1307,7 @@ async function removeMoments(moments) {
     // Two pages in the same moment, and only one of them came from there.
     const database = await lazy.PlacesUtils.promiseDBConnection()
     const pages = await database.execute(`SELECT url FROM moz_places WHERE id IN (${mine.map(({ page }) => page).join()})`)
-    for (const { url } of listOf(pages, 'url')) await history.removeVisitsByFilter({ url, beginDate: new Date(date / 1000), endDate: new Date(date / 1000) })
+    for (const { url } of listOf(pages, 'url')) await byOurselves([url], () => history.removeVisitsByFilter({ url, beginDate: new Date(date / 1000), endDate: new Date(date / 1000) }))
   }
   await finish()
 }
@@ -1245,8 +1324,8 @@ async function removeVisits(memory, source, signal) {
   return count
 }
 
-/** Everything that came: who from, when, whether all that is new keeps coming (`follow`) or at least some of it (`goesOn`), what is
- * `missing`, and how much ever `came`. `favourites` of it can be taken back; those that were `changed` here and those that came from elsewhere too (`shared`) are counted apart. `visits` were noted, but not all
+/** Everything that came: who from, when, whether all that is new keeps coming (`follow`), or what was opened on other devices alone
+ * (`followsPhone`), or any of it (`goesOn`), what is `missing`, and how much ever `came`. `favourites` of it can be taken back; those that were `changed` here and those that came from elsewhere too (`shared`) are counted apart. `visits` were noted, but not all
  * of them have to be here still (whatGoes).
  * `wasThere` says that there was something, although it may all have been here before, and `byFile` that the favourites which
  * were locked there have come in a file instead. */
@@ -1268,7 +1347,8 @@ export const whatCame = () =>
         first,
         latest,
         phone: Boolean(phone),
-        follow: isFollowed === ALL,
+        follow: Boolean(isFollowed & ALL),
+        followsPhone: Boolean(isFollowed & ONLY_PHONE),
         goesOn: isFollowed > 0,
         looked,
         missing: wordsOf(missing).filter(part => !byFile || !['locked', 'favourites'].includes(part)),
@@ -1336,8 +1416,10 @@ async function takeAllBack(source, signal) {
       if (left.length) await memory.executeCached('DELETE FROM kept WHERE ours = :ours', left)
       await memory.execute("UPDATE sources SET follow = 0, visit = 0, visitTime = 0, visitElsewhere = 0, visitElsewhereTime = 0, favourites = 0, missing = '' WHERE id = :source", { source })
     })
-    const visits = await byOurselves(() => removeVisits(memory, source, signal))
+    const visits = await removeVisits(memory, source, signal)
     await memory.executeTransaction(async () => {
+      // When the browser was closed on the way, so many are left.
+      await memory.execute('UPDATE sources SET visits = (SELECT COUNT(*) FROM visits WHERE source = :source) WHERE id = :source', { source })
       await memory.execute('DELETE FROM sources WHERE id = :source AND id NOT IN (SELECT source FROM visits)', { source })
       await memory.execute('DELETE FROM devices WHERE id NOT IN (SELECT device FROM visits)')
     })
@@ -1351,12 +1433,8 @@ export function forgetTraces() {
   now.work?.stop?.()
   const what = { first: 0, last: Date.now() }
   return clear(what, async memory => {
-    // Some may have come after the history was cleared. Those are here, and can still be taken back.
-    const here = new Map(listOf(await askWriter('SELECT id, visit_date / 1000 AS date FROM moz_historyvisits'), 'id', 'date').map(({ id, date }) => [id, date]))
-    const rows = here.size ? listOf(await memory.execute('SELECT * FROM visits'), 'visit', 'source', 'date', 'device').filter(({ visit, date }) => here.get(visit) === date) : []
     await memory.executeTransaction(async () => {
-      await memory.execute('DELETE FROM visits')
-      if (rows.length) await memory.executeCached('INSERT INTO visits VALUES (:visit, :source, :date, :device)', rows)
+      await forgetVisits(memory, what)
       await noteCleared(memory, what)
     })
     await forgetLooks(memory)
