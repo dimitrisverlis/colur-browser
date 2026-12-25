@@ -17,7 +17,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
   bringFile: 'resource://custom/moving-in.sys.mjs',
   changePasswords: 'resource://custom/password-file.sys.mjs',
   Downloads: 'resource://gre/modules/Downloads.sys.mjs',
+  DownloadUtils: 'resource://gre/modules/DownloadUtils.sys.mjs',
   favouritesInFile: 'resource://custom/favourites-file.sys.mjs',
+  isArchive: 'resource://custom/google-archive.sys.mjs',
   keepPasswords: 'resource://custom/password-file.sys.mjs',
   passwordsInFile: 'resource://custom/password-file.sys.mjs',
   removePasswords: 'resource://custom/password-file.sys.mjs',
@@ -62,6 +64,7 @@ const WORDS = {
       noneCame: 'Δεν ήρθε κανένας κωδικός',
       stayed: 'Όσοι άλλαξαν εδώ έμειναν.',
     },
+    google: { any: 'Διαλέξτε το αρχείο από την Google', kind: 'Αρχείο από την Google', take: ['Φέρτε τα', 'Φέρτε τα'] },
     open: name => `Ανοίξτε ${name}`,
     openHint: 'Θα αντιγράψουμε και τη διεύθυνση που χρειάζεται.',
     openRight: 'Θα ανοίξει κατευθείαν στους κωδικούς.',
@@ -123,6 +126,9 @@ const WORDS = {
     deletedHere: (shown, count) => (count === 1 ? 'Ένα το έχετε σβήσει εδώ' : `${shown} τα έχετε σβήσει εδώ`),
     deletedHereHint: ['Δεν ξαναέρχεται, εκτός αν το θέλετε.', 'Δεν ξαναέρχονται, εκτός αν τα θέλετε.'],
     bringToo: ['Φέρτε κι αυτό', 'Φέρτε κι αυτά'],
+    clearedHere: (shown, count) => (count === 1 ? 'Μία επίσκεψη είναι από ώρες που σβήσατε εδώ' : `${shown} επισκέψεις είναι από ώρες που σβήσατε εδώ`),
+    clearedHereHint: ['Δεν ξαναέρχεται, εκτός αν τη θέλετε.', 'Δεν ξαναέρχονται, εκτός αν τις θέλετε.'],
+    bringVisitsToo: ['Φέρτε κι αυτή', 'Φέρτε κι αυτές'],
     delete: 'Να σβηστεί το αρχείο;',
     deleteHint: 'Όποιος το ανοίξει βλέπει όλους τους κωδικούς σας.',
     deleteLost: 'Μαζί του θα σβηστεί και ό,τι δεν ήρθε.',
@@ -172,6 +178,7 @@ const WORDS = {
       noneCame: 'No password came over',
       stayed: 'Those that have changed here have stayed.',
     },
+    google: { any: 'Choose the file from Google', kind: 'File from Google', take: ['Bring them', 'Bring them'] },
     open: name => `Open ${name}`,
     openHint: 'We also copy the address that you need there.',
     openRight: 'It opens right at the passwords.',
@@ -232,6 +239,9 @@ const WORDS = {
     deletedHere: (shown, count) => (count === 1 ? 'You deleted one of them here' : `You deleted ${shown} of them here`),
     deletedHereHint: ['It does not come again, unless you want it.', 'They do not come again, unless you want them.'],
     bringToo: ['Bring it too', 'Bring them too'],
+    clearedHere: (shown, count) => (count === 1 ? 'One visit is from a time that you cleared here' : `${shown} visits are from times that you cleared here`),
+    clearedHereHint: ['It does not come again, unless you want it.', 'They do not come again, unless you want them.'],
+    bringVisitsToo: ['Bring it too', 'Bring them too'],
     delete: 'Delete the file?',
     deleteHint: 'Whoever opens it sees all of your passwords.',
     deleteLost: 'What did not come will be deleted with it.',
@@ -277,7 +287,12 @@ function wayTo(kind, { id, language: spoken = language }) {
 
 /* ---- The file */
 
-const ENDINGS = { favourites: /\.html?$/i, passwords: /\.csv$/i }
+const isLikely = {
+  favourites: name => /\.html?$/i.test(name),
+  passwords: name => /\.csv$/i.test(name),
+  google: name => lazy.isArchive(name),
+}
+const PATTERNS = { favourites: '*.html; *.htm', passwords: '*.csv', google: '*.zip' }
 const PLACES = ['Docs', 'DfltDwnld', 'Desk']
 const EVERY = 1200
 
@@ -323,6 +338,8 @@ const countIn = {
 /** What is in a file that was only found, or null. One with nothing in it for us is as good as some other one. It throws only
  * when another program does not let it be opened yet. */
 async function lookInto(path, kind, size) {
+  // Of a file from Google only the name is looked at before somebody says yes. It can hold the history of many years.
+  if (kind === 'google') return { size }
   if (size > MOST_FOUND[kind]) return null
   if (kind === 'favourites') {
     const beginning = new TextDecoder().decode(await IOUtils.read(path, { maxBytes: 200 }))
@@ -355,11 +372,12 @@ export function waitForFile(kind, body, { ask, take, back, isBusy }, signal) {
       back()
       setTimeout(again, EVERY)
     }
-    const count = countIn[kind](contents)
+    const count = countIn[kind]?.(contents)
+    const size = count === undefined ? lazy.DownloadUtils.convertByteUnits(contents.size).join(' ') : amount(count, words[kind].count)
     ask(
       panel(
         row(
-          about('file', words.found(quoted(PathUtils.filename(path), { isFile: true })), `${amount(count, words[kind].count)}  ·  ${PathUtils.filename(PathUtils.parent(path))}`),
+          about('file', words.found(quoted(PathUtils.filename(path), { isFile: true })), `${size}  ·  ${PathUtils.filename(PathUtils.parent(path))}`),
           actions(wordButton(words.notThis, no), wordButton(forCount(words[kind].take, count), () => take(path), { className: 'glass-button primary' })),
         ),
       ),
@@ -376,7 +394,7 @@ export function waitForFile(kind, body, { ask, take, back, isBusy }, signal) {
     })
     for (const folder of new Set([...folders, await lazy.Downloads.getPreferredDownloadsDirectory()])) {
       const files = await IOUtils.getChildren(folder, { ignoreAbsent: true }).catch(() => [])
-      for (const path of files.filter(one => ENDINGS[kind].test(one))) {
+      for (const path of files.filter(one => isLikely[kind](PathUtils.filename(one)))) {
         try {
           const { lastModified, size } = await IOUtils.stat(path)
           const state = `${path} ${lastModified} ${size}`
@@ -417,10 +435,10 @@ export function askByItself(win, place, ...parts) {
   win.pause()
 }
 
-async function chooseFile(kind) {
+export async function chooseFile(kind) {
   const picker = Cc['@mozilla.org/filepicker;1'].createInstance(Ci.nsIFilePicker)
   picker.init(window.browsingContext, words[kind].any, Ci.nsIFilePicker.modeOpen)
-  picker.appendFilter(words[kind].kind, kind === 'passwords' ? '*.csv' : '*.html; *.htm')
+  picker.appendFilter(words[kind].kind, PATTERNS[kind])
   picker.appendFilters(Ci.nsIFilePicker.filterAll)
   try {
     picker.displayDirectory = Services.dirsvc.get(kind === 'passwords' ? 'Docs' : 'DfltDwnld', Ci.nsIFile)
@@ -474,12 +492,12 @@ function result({ kind, count, title, isGood = true, notes, goes, undo }) {
 }
 
 /** A question about some of them. `take` brings them too, and draws all of it anew. */
-function whetherToo(title, hint, count, take) {
+function whetherToo(title, hint, count, take, bringThem = words.bringToo) {
   const line = row(
     about('circle-help', title, hint),
     actions(
       wordButton(text.no, () => line.remove()),
-      wordButton(forCount(words.bringToo, count), ({ target }) => {
+      wordButton(forCount(bringThem, count), ({ target }) => {
         target.disabled = true
         take()
       }),
@@ -491,6 +509,15 @@ function whetherToo(title, hint, count, take) {
 /** For those that were deleted here once. */
 export const deletedHere = (count, take) => whetherToo(words.deletedHere(number.format(count), count), forCount(words.deletedHereHint, count), count, take)
 
+/** For visits from a time of which the history was cleared here. */
+export const clearedHere = (count, take) => whetherToo(words.clearedHere(number.format(count), count), forCount(words.clearedHereHint, count), count, take, words.bringVisitsToo)
+
+/** For what is no page in a file that any page can have saved. */
+export function programsHere(programs, take) {
+  const names = firstOf(programs.map(one => quoted(one)), 4, words.morePrograms)
+  return whetherToo(words.programs(number.format(programs.length), programs.length), `${forCount(words.programsHint, programs.length)} ${names}`, programs.length, take)
+}
+
 async function bringFavourites(name, found, person) {
   const { same, noneCame, stayed } = words.favourites
   const all = panel()
@@ -500,9 +527,8 @@ async function bringFavourites(name, found, person) {
     const { id, favourites } = await lazy.bringFile(name, found, { person: person?.id, ...how })
     const { added, leftOut, programs, gone } = favourites
     sum += added
-    const names = firstOf(programs.map(one => quoted(one)), 4, words.morePrograms)
     const others = [
-      programs.length ? whetherToo(words.programs(number.format(programs.length), programs.length), `${forCount(words.programsHint, programs.length)} ${names}`, programs.length, () => bring({ ...how, withPrograms: true })) : null,
+      programs.length ? programsHere(programs, () => bring({ ...how, withPrograms: true })) : null,
       gone ? deletedHere(gone, () => bring({ ...how, again: true })) : null,
     ].filter(Boolean)
     const line = result({

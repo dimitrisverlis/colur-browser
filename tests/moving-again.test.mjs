@@ -347,18 +347,19 @@ test('history', { timeout: 60_000 }, async t => {
   await t.test('after all of it was cleared here only what is new comes', async () => {
     await run(`await PlacesUtils.history.clear(); await wait(500)`)
     maria.forgetNewest()
-    maria.visits([visit('newest', 2)])
+    // One from before that can still arrive there, from the phone for example. Nobody wants that one here any more.
+    maria.visits([visit('older', 2), { ...visit('newest', 0), time: Date.now() }])
     assert.deepEqual(await run(`await bring(); return sites()`), ['newest'])
   })
 
   await t.test('whoever wanted the pages of their phone gets the new ones too, and can change their mind', async () => {
-    const phone = (site, days) => ({ ...visit(site, days), device: 'phone' })
-    maria.visits([phone('phone-one', 1)])
+    const phone = site => ({ ...visit(site, 0), time: Date.now(), device: 'phone' })
+    maria.visits([phone('phone-one')])
     assert.deepEqual(await run(`const { history } = await bring(); return [history.visits, (await whatCame())[0].phone]`), [0, false])
     assert.deepEqual(await run(`const { history } = await bring('Default', { phone: true }); return [history.visits, (await whatCame())[0].phone]`), [1, true])
-    maria.visits([phone('phone-two', 0)])
+    maria.visits([phone('phone-two')])
     assert.deepEqual(await run(`const { history } = await bring(); return [history.visits, (await sites()).at(-1)]`), [1, 'phone-two'])
-    maria.visits([phone('phone-three', 0)])
+    maria.visits([phone('phone-three')])
     // It is not what the next one wants who signs in there.
     old.chrome.names({ Default: { ...MARIA, gaia_id: '222' } })
     assert.deepEqual(await run(`const { history } = await bring(); return [history.visits, (await whatCame())[0].phone]`), [0, false])

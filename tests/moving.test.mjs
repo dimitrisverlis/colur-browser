@@ -92,12 +92,12 @@ test('moving in from another browser', { timeout: 120_000 }, async t => {
 
   await t.test('a second time brings nothing', async () => {
     const seen = await run(`const { favourites, history } = await bring('Profile 1'); return { favourites, history, kept: await kept(), visits: (await theirs()).length }`)
-    assert.deepEqual(seen, { favourites: { added: 0, changed: 0, leftOut: 2, programs: [], gone: 0 }, history: { pages: 0, visits: 0 }, kept: FIRST, visits: 4 })
+    assert.deepEqual(seen, { favourites: { added: 0, changed: 0, leftOut: 2, programs: [], gone: 0 }, history: { pages: 0, visits: 0, cleared: 0, from: { visit: 4 } }, kept: FIRST, visits: 4 })
   })
 
   await t.test('the pages of the phone come once somebody asks for them', async () => {
     const seen = await run(`const { history } = await bring('Profile 1', { phone: true }); return { history, last: (await theirs()).at(-1) }`)
-    assert.deepEqual(seen, { history: { pages: 1, visits: 1 }, last: ['phone.test/read', ago(1), 1] })
+    assert.deepEqual(seen, { history: { pages: 1, visits: 1, cleared: 0, from: { visit: 4, visitElsewhere: 0 } }, last: ['phone.test/read', ago(1), 1] })
   })
 
   await t.test('what was changed there changes here too, and what was changed or deleted here stays so', async () => {
@@ -122,7 +122,7 @@ test('moving in from another browser', { timeout: 120_000 }, async t => {
     assert.deepEqual(seen, {
       // The one that was deleted here is not in Chrome's account any more, only in the set of the computer.
       favourites: { added: 2, changed: 2, leftOut: 0, programs: [], gone: 1 },
-      history: { pages: 1, visits: 1 },
+      history: { pages: 1, visits: 1, cleared: 0, from: { visit: 4, visitElsewhere: 9 } },
       kept: {
         bar: ['News of the town', ['Recipes', 'My cake', ['Sweet', 'Honey', 'Bread']]],
         // One of the two that are the same went away there, and nothing that goes away there goes away here.

@@ -1,0 +1,57 @@
+/* The window for the phone (phone.mjs), and the one for the same passwords on both sides (phone-passwords.mjs). */
+
+.phone-pages > .glass-button {
+  .own & {
+    margin-block-start: 8px;
+  }
+}
+
+#phone-passwords .moving > .glass-button {
+  justify-self: start;
+}
+
+/* What to press on the phone, one name after the other. */
+.moving-steps .phone-way {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-block-start: 8px;
+
+  b {
+    padding: 1px 8px 2px;
+    border: 1px solid var(--look-rule);
+    border-radius: var(--look-radius-control);
+    background: var(--look-control);
+  }
+
+  > .glass-icon {
+    width: 14px;
+    height: 14px;
+    color: var(--look-ink-soft);
+  }
+}
+
+/* The square with the address of the app, for the camera of the phone. */
+.phone-code {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-block-start: 10px;
+
+  > .share-code {
+    width: 124px;
+    height: 124px;
+  }
+}
+
+.moving-steps .phone-warning {
+  margin-block-start: 8px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in oklab, var(--tone-amber) 45%, transparent);
+  border-radius: var(--look-radius-control);
+
+  > b {
+    display: block;
+  }
+}

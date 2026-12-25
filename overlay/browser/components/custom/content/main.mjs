@@ -14,6 +14,8 @@ import { drawOwnBar, followFrame } from './frame.mjs'
 import { welcome } from './guide.mjs'
 import { here } from './here.mjs'
 import { buildForgetPrivate } from './forget-private.mjs'
+import { buildLink } from './google-connect.mjs'
+import { buildGoogleFile } from './google-file.mjs'
 import { buildHints } from './hints.mjs'
 import { buildHome } from './home.mjs'
 import { buildKnownLines } from './known-lines.mjs'
@@ -26,6 +28,7 @@ import { buildMessages } from './messages.mjs'
 import { buildNotes } from './notes.mjs'
 import { buildPageBar } from './page-bar.mjs'
 import { buildPages } from './pages.mjs'
+import { buildPhone, openPhone } from './phone.mjs'
 import { buildPrinted } from './printed.mjs'
 import { buildQuestions } from './questions.mjs'
 import { buildRail } from './rail.mjs'
@@ -119,7 +122,10 @@ function build() {
   }
   const tools = [downloads, history, bookmarks, settings]
 
-  buildHome({ ask: words => openBox({ words }), moved: restBox })
+  buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone })
+  buildPhone()
+  buildGoogleFile().catch(console.error)
+  buildLink()
   buildBox({ commands: commandsFor({ windows: tools, openWindow, openSettings }) })
   buildPages()
   buildPageBar({ openAddress: () => openBox(), openHere: () => toggleWindow(here) })

@@ -7,6 +7,9 @@ import { firstPlace } from './geometry.mjs'
 import { icon, make } from './make.mjs'
 import { text } from './texts.mjs'
 
+const lazy = {}
+ChromeUtils.defineESModuleGetters(lazy, { BrowserWindowTracker: 'resource:///modules/BrowserWindowTracker.sys.mjs' })
+
 const SIZE = { width: 540, height: 460 }
 
 const windows = new Map()
@@ -33,9 +36,12 @@ export function hearAll(name, show) {
   window.addEventListener('unload', () => Services.obs.removeObserver(hear, name), { once: true })
 }
 
+/** Whether this is the window that was used last. A private one is never meant: what is told to all has nothing to do with it. */
+export const isUsedLast = () => lazy.BrowserWindowTracker.getTopWindow({ private: false }) === window
+
 /** Work can go on when the whole browser window in which somebody asked for it has been closed. What came of it is then told to
  * all windows under a name, and only the one that was used last shows it. */
-export const hearLate = (name, show) => hearAll(name, what => Services.wm.getMostRecentWindow('navigator:browser') === window && show(what))
+export const hearLate = (name, show) => hearAll(name, what => isUsedLast() && show(what))
 
 /** The button that opens a window has the id of the window behind `open-`. It is lit while the window is open. */
 const buttonOf = id => document.getElementById(`open-${id}`)

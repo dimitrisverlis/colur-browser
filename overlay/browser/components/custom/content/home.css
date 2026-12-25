@@ -362,6 +362,49 @@ a {
   }
 }
 
+/* They want the pages of their phone, and none came yet. */
+.no-phone > p {
+  position: relative;
+  margin: 0;
+  padding: 18px 52px 18px 16px;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: var(--look-surface);
+  color: var(--look-ink-soft);
+
+  > .remove {
+    inset-block-start: calc(50% - 14px);
+    opacity: 1;
+  }
+}
+
+/* What came from the phone stands beside it. */
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+
+  h2,
+  .restore > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .restore {
+    min-width: 0;
+    margin-inline-start: 12px;
+  }
+
+  .last {
+    grid-template-columns: minmax(0, 1fr);
+
+    > :last-child:nth-child(odd) {
+      grid-column: auto;
+    }
+  }
+}
+
 /* ---- A private window */
 .promises {
   display: grid;
@@ -399,6 +442,11 @@ a {
 }
 
 @media (width < 720px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
   .places {
     grid-template-columns: repeat(2, minmax(0, 1fr));
 

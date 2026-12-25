@@ -3,6 +3,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { number, writeLevelDb } from './leveldb.mjs'
 
 /** Chrome counts the millionths of a second since 1601. */
 export const chromeTime = ms => (BigInt(Math.round(ms)) + 11_644_473_600_000n) * 1000n
@@ -15,6 +16,7 @@ export const WAY = { link: FIRST | LAST, typed: 1 | FIRST | LAST, reload: 8 | FI
 const HISTORY = `
   CREATE TABLE urls(id INTEGER PRIMARY KEY AUTOINCREMENT, url LONGVARCHAR, title LONGVARCHAR, visit_count INTEGER DEFAULT 0 NOT NULL, typed_count INTEGER DEFAULT 0 NOT NULL, last_visit_time INTEGER NOT NULL, hidden INTEGER DEFAULT 0 NOT NULL);
   CREATE TABLE visits(id INTEGER PRIMARY KEY AUTOINCREMENT, url INTEGER NOT NULL, visit_time INTEGER NOT NULL, from_visit INTEGER, external_referrer_url TEXT, transition INTEGER DEFAULT 0 NOT NULL, segment_id INTEGER, visit_duration INTEGER DEFAULT 0 NOT NULL, incremented_omnibox_typed_score BOOLEAN DEFAULT FALSE NOT NULL, opener_visit INTEGER, originator_cache_guid TEXT, originator_visit_id INTEGER, originator_from_visit INTEGER, originator_opener_visit INTEGER, is_known_to_sync BOOLEAN DEFAULT FALSE NOT NULL, consider_for_ntp_most_visited BOOLEAN DEFAULT FALSE NOT NULL, visited_link_id INTEGER DEFAULT 0 NOT NULL, app_id TEXT);
+  CREATE INDEX urls_url_index ON urls (url);
   CREATE INDEX visits_url_index ON visits (url);
   CREATE INDEX visits_time_index ON visits (visit_time);`
 
@@ -44,6 +46,68 @@ const node = ({ title, address, added = 0, guid = newGuid(), children }) => ({
   name: title,
   ...(children ? { type: 'folder', children: children.map(node) } : { type: 'url', url: address }),
 })
+
+/* What its devices tell each other, written as Chrome does it (components/sync/protocol): fields with a number, which hold a number,
+ * words, or more fields. */
+
+const SHAPES = { computer: 1, phone: 2, tablet: 3 }
+
+const message = fields =>
+  Buffer.concat(
+    fields
+      .filter(([, value]) => value !== undefined)
+      .flatMap(([field, value]) => {
+        if (typeof value === 'number') return [number(field * 8), number(BigInt.asUintN(64, BigInt(value)))]
+        const bytes = Array.isArray(value) ? message(value) : Buffer.from(value)
+        return [number(field * 8 + 2), number(bytes.length), bytes]
+      }),
+  )
+
+/** Chrome names what belongs to a device by its id and a number, in a small box of its own (base::Pickle). */
+function boxed(id, at) {
+  const words = Buffer.from(id)
+  const body = Buffer.alloc(8 + Math.ceil(words.length / 4) * 4)
+  body.writeInt32LE(words.length, 0)
+  words.copy(body, 4)
+  body.writeInt32LE(at, body.length - 4)
+  const size = Buffer.alloc(4)
+  size.writeUInt32LE(body.length)
+  return Buffer.concat([size, body])
+}
+
+const named = (name, rest = '') => Buffer.concat([Buffer.from(name), Buffer.from(rest)])
+
+const VERSION = '159.0.8154.113'
+/** Their numbers for Windows and Android. */
+const SYSTEMS = { computer: 1, phone: 5, tablet: 5 }
+
+/** Everything about one device: what it is, and what is open on it. Of a page only one step of its way shows. One that is `alone` has
+ * never told its pages, and `wishes` are the numbers of what it wants to hear and tell. `agent` is how it calls itself, and `isOld` that
+ * it still names its pages as before 2021. */
+function aboutDevice({ id, name, kind = 'phone', seen = Date.now(), pages = [], isAlone = false, model = 'SM-0000', maker = 'maker', wishes = [50119], version = VERSION, system = SYSTEMS[kind], agent = 'Chrome', isOld = false }) {
+  const tag = isOld ? `session_sync${id}` : id
+  const shape = SHAPES[kind]
+  const tabs = pages.map(({ address, title, when = seen, used = when, isClosed = false }, at) => ({
+    isClosed,
+    number: at + 5,
+    fields: [
+      [1, at + 5],
+      [2, 1],
+      [3, at],
+      [4, 1],
+      [7, [[2, 'https://earlier.test/'], [4, 'Before'], [9, when - 1000]]],
+      [7, [[2, address], [4, title], [9, when]]],
+      [7, [[2, 'https://later.test/'], [4, 'After'], [9, when - 500]]],
+      [14, used],
+    ],
+  }))
+  const session = [
+    [named('sessions-dt-', boxed(tag, -1)), message([[1, tag], [2, [[2, [[1, 1], ...tabs.filter(({ isClosed }) => !isClosed).map(tab => [4, tab.number])]], [3, name], [5, shape]]], [4, -1]])],
+    ...tabs.map(({ fields }, at) => [named('sessions-dt-', boxed(tag, at)), message([[1, tag], [3, fields], [4, at]])]),
+  ]
+  const about = [[1, id], [2, name], [4, agent], [5, version || undefined], [8, seen], [11, model], [12, maker], [14, wishes.map(wish => [2, wish])], [17, version ? [[1, version]] : undefined], [19, system], [20, shape]]
+  return [[named('device_info-dt-', id), message(about)], ...(isAlone ? [] : session)]
+}
 
 class Person {
   constructor(folder) {
@@ -75,15 +139,41 @@ class Person {
 
   /** Adds visits: { address, title, time, way, device, hidden }. */
   visits(all) {
+    this.#ask('History', HISTORY, database => this.#write(database, all))
+  }
+
+  #write(database, all) {
+    const known = database.prepare('SELECT id FROM urls WHERE url = ?')
+    const page = database.prepare('INSERT INTO urls (url, title, visit_count, last_visit_time, hidden) VALUES (?, ?, 1, ?, ?)')
+    const visit = database.prepare('INSERT INTO visits (url, visit_time, transition, originator_cache_guid) VALUES (?, ?, ?, ?)')
+    for (const { address, title = address, time, way = WAY.link, device = '', hidden = 0 } of all) {
+      const id = known.get(address)?.id ?? page.run(address, title, chromeTime(time), hidden).lastInsertRowid
+      visit.run(id, chromeTime(time), way, device)
+    }
+  }
+
+  /** Adds visits with the newer kind of journal, as Google tries it out with some people: they stay in a file beside the database. Gives
+   * back what closes it. */
+  visitsBehind(all) {
+    const database = new DatabaseSync(path.join(this.folder, 'History'))
+    database.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0')
+    this.#write(database, all)
+    return () => database.close()
+  }
+
+  /** So many pages that were only parts of other ones. Chrome keeps them too, and shows them nowhere. */
+  many(count) {
     this.#ask('History', HISTORY, database => {
-      const known = database.prepare('SELECT id FROM urls WHERE url = ?')
-      const page = database.prepare('INSERT INTO urls (url, title, visit_count, last_visit_time, hidden) VALUES (?, ?, 1, ?, ?)')
-      const visit = database.prepare('INSERT INTO visits (url, visit_time, transition, originator_cache_guid) VALUES (?, ?, ?, ?)')
-      for (const { address, title = address, time, way = WAY.link, device = '', hidden = 0 } of all) {
-        const id = known.get(address)?.id ?? page.run(address, title, chromeTime(time), hidden).lastInsertRowid
-        visit.run(id, chromeTime(time), way, device)
-      }
+      const { last } = database.prepare('SELECT IFNULL(MAX(id), 0) AS last FROM urls').get()
+      const each = `WITH RECURSIVE each (at) AS (SELECT 1 UNION ALL SELECT at + 1 FROM each WHERE at < ${count})`
+      database.exec(`${each} INSERT INTO urls (id, url, title, last_visit_time) SELECT ${last} + at, 'https://part.test/' || at, 'A part', ${chromeTime(0)} FROM each`)
+      database.exec(`${each} INSERT INTO visits (url, visit_time, transition, originator_cache_guid) SELECT ${last} + at, ${chromeTime(0)} + at, ${WAY.frame}, '' FROM each`)
     })
+  }
+
+  /** One of its files that makes no sense, as after a power cut. */
+  broken(name, words = '') {
+    writeFileSync(path.join(this.folder, name), words)
   }
 
   /** Deletes the newest visit as Chrome does it: the visit, and its page when no other one led there. */
@@ -120,6 +210,17 @@ class Person {
         database.prepare('INSERT INTO addresses (guid) VALUES (?)').run(guid)
         for (const [name, value] of Object.entries(address)) database.prepare('INSERT INTO address_type_tokens (guid, type, value) VALUES (?, ?, ?)').run(guid, PIECES[name], value)
       }
+    })
+  }
+
+  /** What the devices of this person tell each other: { id, name, kind, seen, pages: [{ address, title, when, isClosed }] }. This
+   * computer is one of them. `newer` says anew what some of them are and have open, and `hears` is whether this one hears of pages. */
+  devices(all, newer = [], { hears = true } = {}) {
+    const own = { id: 'this-computer', name: 'DESKTOP', kind: 'computer', pages: [{ address: 'https://here.test/', title: 'Open right here' }] }
+    const state = message([[5, own.id], [9, 3]])
+    writeLevelDb(path.join(this.folder, 'Sync Data', 'LevelDB'), {
+      older: [[named('device_info-GlobalMetadata'), state], [named('sessions-GlobalMetadata'), hears ? state : message([[5, own.id]])], [named('web_apps-dt-one'), Buffer.from('something else')], ...[own, ...all].flatMap(one => aboutDevice(one))],
+      newer: newer.flatMap(one => aboutDevice(one)),
     })
   }
 

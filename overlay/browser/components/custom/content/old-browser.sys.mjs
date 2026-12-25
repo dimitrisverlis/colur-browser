@@ -28,8 +28,16 @@ const BROWSERS = [
   { id: 'edge-beta', name: 'Edge Beta', place: 'Edge Beta', image: 'edgebeta' },
 ]
 
-/** What reads the files of this person: { favouritesIn, visitsIn, picturesIn, choicesIn, addressesIn }. */
+/** What reads the files of this person: { favouritesIn, visitsIn, picturesIn, choicesIn, addressesIn, devicesIn }. For somebody who can
+ * be followed there are also { obstaclesIn, wordForFavourites, wordForHistory, wordForDevices, wordForSettings }. */
 export const readerFor = ({ browser }) => (browser.id === 'firefox' ? lazy.Firefox : lazy.Chrome)
+
+/** Whether one can see quickly what has changed there. From Firefox it would all have to be copied each time. */
+export const canFollow = person => 'wordForHistory' in readerFor(person)
+
+/** Whether that browser is open now. This file is only there for so long, beside its people. On other systems than Windows it has no such
+ * file, and nothing is known. */
+export const isOpen = async ({ folder }) => AppConstants.platform !== 'win' || (await Promise.all([PathUtils.parent(folder), folder].map(place => IOUtils.exists(PathUtils.join(place, 'lockfile'))))).includes(true)
 
 const PICTURES = 'chrome://browser/content/migration/brands/'
 
@@ -38,15 +46,15 @@ const TRACES = ['History', 'Bookmarks', 'AccountBookmarks', 'EncryptedBookmarks2
 
 const isUsed = async folder => (await Promise.all(TRACES.map(name => IOUtils.exists(PathUtils.join(folder, name))))).includes(true)
 
-/** The names of the people, and the language in which that browser speaks. It writes this list anew every now and then, and in
- * that moment there may be half of one. A list that cannot be read is as good as none: then the usual folders are tried. */
-async function listIn(folder, tries = 3) {
+/** The names of the people, and the language in which that browser speaks. It puts a new list in the place of the old one every now and
+ * then, and in that moment there is none, or half of one. `isRead` is whether there was one. Without it the usual folders are tried. */
+async function listIn(folder, tries = 4) {
   try {
     const { profile, intl } = await IOUtils.readJSON(PathUtils.join(folder, 'Local State'))
-    return { names: profile?.info_cache ?? {}, language: intl?.app_locale }
+    return { names: profile?.info_cache ?? {}, language: intl?.app_locale, isRead: true }
   } catch (error) {
-    if (error.name === 'NotFoundError' || tries === 1) return { names: {} }
-    await new Promise(resolve => lazy.setTimeout(resolve, 250))
+    if (tries === 1) return { names: {}, isRead: false }
+    await new Promise(resolve => lazy.setTimeout(resolve, error.name === 'NotFoundError' ? 50 : 250))
     return listIn(folder, tries - 1)
   }
 }
@@ -59,9 +67,9 @@ const colourOf = number => (Number.isInteger(number) ? `#${(number & 0xffffff).t
 
 async function peopleOf({ place, id, name, image }) {
   const folder = await lazy.ChromeMigrationUtils.getDataPath(place)
-  if (!folder) return []
+  if (!folder || !(await IOUtils.exists(folder))) return []
 
-  const { names, language } = await listIn(folder)
+  const { names, language, isRead } = await listIn(folder)
   const known = Object.entries(names).filter(([, one]) => !one.is_ephemeral && !one.is_omitted_from_profile_list)
   // Opera kept everything in the first folder for a long time and has no list of names there.
   const people = known.length ? known : [['Default', {}], ['', {}]]
@@ -77,6 +85,7 @@ async function peopleOf({ place, id, name, image }) {
             name: one.gaia_name || one.name || '',
             mail: one.user_name ?? '',
             account: markOf(one.gaia_id || one.user_name),
+            isKnown: isRead,
             colour: colourOf(one.profile_highlight_color),
             used: one.active_time ? new Date(one.active_time * 1000) : null,
           }

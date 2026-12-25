@@ -7,8 +7,12 @@ import { otherKeyboard, plain } from './words.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
+  devicesNow: 'resource://custom/follow.sys.mjs',
   newestKept: 'resource://custom/kept.sys.mjs',
+  notCleared: 'resource://custom/moving-in.sys.mjs',
+  timesElsewhere: 'resource://custom/moving-in.sys.mjs',
   NewTabUtils: 'resource://gre/modules/NewTabUtils.sys.mjs',
+  pagesElsewhere: 'resource://custom/moving-in.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
   SearchService: 'moz-src:///toolkit/components/search/SearchService.sys.mjs',
 })
@@ -80,24 +84,50 @@ export async function usualPlaces(count) {
   return places.sort((a, b) => rank(a) - rank(b))
 }
 
-/** The pages this person looked at last: no front pages, no searches, and first one of each site. */
-export async function lastPages(count, without) {
-  const connection = await lazy.PlacesUtils.promiseDBConnection()
-  const rows = await connection.executeCached(
-    `SELECT url, title, last_visit_date FROM moz_places
-     WHERE last_visit_date > :since AND hidden = 0 AND title NOTNULL ORDER BY last_visit_date DESC LIMIT 100`,
-    { since: (Date.now() - 7 * DAY) * 1000 },
-  )
+/** Of these pages those to which somebody wants to go back: no front pages, no searches, and first one of each site. */
+async function worthIt(pages, count, without) {
   await lazy.SearchService.init()
   const seen = new Set(without.filter(isWeb).map(keyOf))
-  const pages = rows
-    .map(row => ({ address: row.getResultByName('url'), name: row.getResultByName('title'), when: row.getResultByName('last_visit_date') / 1000 }))
+  const good = pages
     .filter(({ address, name }) => isWeb(address) && name && new URL(address).pathname.length > 1)
-    .filter(({ address }) => !seen.has(keyOf(address)) && !lazy.SearchService.parseSubmissionURL(address).engine)
+    .filter(({ address }) => !seen.has(keyOf(address)) && seen.add(keyOf(address)) && !lazy.SearchService.parseSubmissionURL(address).engine)
     .map(page => ({ ...page, site: siteOf(page.address) }))
   const sites = new Set()
-  const first = pages.filter(({ site }) => !sites.has(site) && sites.add(site))
-  return [...new Set([...first, ...pages])].slice(0, count)
+  const first = good.filter(({ site }) => !sites.has(site) && sites.add(site))
+  return [...new Set([...first, ...good])].slice(0, count)
+}
+
+const isPhone = ({ kind }) => kind === 'phone' || kind === 'tablet'
+
+/** The `pages` this person looked at last on the phone, and those that are open there (phone.mjs). Of some accounts only the open ones
+ * come. Without any from a phone they are those of another device. `isAny` says whether anything came from there at all. */
+export async function lastElsewhere(count) {
+  const open = await lazy.notCleared(lazy.devicesNow().flatMap(({ pages, kind }) => pages.map(page => ({ ...page, kind }))))
+  const pages = [...(await lazy.pagesElsewhere(60)), ...open].sort((a, b) => b.when - a.when)
+  const theirs = pages.some(isPhone) ? pages.filter(isPhone) : pages
+  const good = await worthIt(
+    theirs.map(({ address, title, when, kind }) => ({ address, name: title || siteOf(address), when, kind })),
+    count,
+    [],
+  )
+  return { pages: good, isAny: pages.some(isPhone) }
+}
+
+/** The pages this person looked at last on this computer. What they opened on the phone since then is somewhere else (lastElsewhere). */
+export async function lastPages(count, without) {
+  const since = Date.now() - 7 * DAY
+  const [connection, elsewhere] = await Promise.all([lazy.PlacesUtils.promiseDBConnection(), lazy.timesElsewhere(since)])
+  const rows = await connection.executeCached(
+    `SELECT url, title, last_visit_date FROM moz_places
+     WHERE last_visit_date > :since AND hidden = 0 AND title NOTNULL ORDER BY last_visit_date DESC LIMIT :most`,
+    { since: since * 1000, most: 100 + Math.min(elsewhere.size, 1000) },
+  )
+  const pages = rows.map(row => ({ address: row.getResultByName('url'), name: row.getResultByName('title'), when: row.getResultByName('last_visit_date') / 1000 }))
+  return worthIt(
+    pages.filter(({ when }) => !elsewhere.has(when)),
+    count,
+    without,
+  )
 }
 
 /** The picture of a page as data, for our home page, which cannot ask the browser for one. */

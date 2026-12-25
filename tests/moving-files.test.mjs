@@ -569,7 +569,7 @@ test('the file with favourites', { timeout: 100_000 }, async t => {
       hadBar: true,
       now: [['7 favourites came over']],
       after: 7,
-      waiting: ['7 favourites came over', 'The favourites came with the file', 'Also the pages that I open on my phone', 'Passwords', 'From a file with favourites'],
+      waiting: ['7 favourites came over', 'The favourites came with the file', 'Also the pages that I open on my phone', 'Keep bringing what is new', 'Passwords', 'From your Google account', 'From a file with favourites'],
       gone: [['Removed: 7 favourites']],
       left: [[], false],
     })

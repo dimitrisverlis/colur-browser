@@ -96,6 +96,9 @@ const otherProgram = ({ browser }) => (Object.hasOwn(PROGRAMS, browser.id) ? pro
 
 export const canOpenOther = person => Boolean(otherProgram(person))
 
+/** Opens a page of the internet in another browser, as this person. */
+export const openInOther = (person, address) => start(otherProgram(person), [`--profile-directory=${PathUtils.filename(person.folder)}`, address])
+
 /** Opens another browser with the pages of this person (old-browser.sys.mjs). Firefox also goes to a page of its own, like
  * `about:logins`. All the others refuse that from outside. */
 export const openOther = (person, address) =>

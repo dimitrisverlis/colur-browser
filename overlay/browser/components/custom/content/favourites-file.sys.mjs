@@ -8,10 +8,15 @@
 /** Folders of such a file that stand for a place and not for a folder that somebody made. */
 const PLACES = { personal_toolbar_folder: 'bar', unfiled_bookmarks_folder: 'other' }
 
+/** Google writes the time as Chrome keeps it: in millionths of a second since 1601. */
+const FROM_1601 = 11_644_473_600_000
+
 /** Some programs write the time in thousandths or millionths of a second. */
 function timeOf(written) {
   let time = Number(written)
   if (!(time > 0 && time < Infinity)) return 0
+  // Such a number is too long to be exact here, so its last three digits go while it is still written out.
+  if (time > FROM_1601 * 1000 && time < FROM_1601 * 2000) return Number(written.trim().slice(0, -3)) - FROM_1601
   if (time < 1e11) time *= 1000
   while (time > 1e14) time /= 1000
   return Math.floor(time)

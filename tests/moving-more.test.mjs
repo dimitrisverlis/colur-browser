@@ -187,7 +187,7 @@ test('favourites and history from a Firefox', { timeout: 60_000 }, async t => {
 
   await t.test('it is there without a name, because there is only one person', async () => {
     const seen = await run(`await open(); return [...win().querySelectorAll('.set-words')].map(one => one.textContent)`)
-    assert.deepEqual(seen, ['FirefoxFirefox  ·  opened today', 'PasswordsOnly you can bring them, with a few presses.', 'From a file with favouritesEvery browser can write such a file.'])
+    assert.deepEqual(seen, ['FirefoxFirefox  ·  opened today', 'PasswordsOnly you can bring them, with a few presses.', 'From your Google accountWhat it keeps for Chrome from all of your devices, in a file from Google.', 'From a file with favouritesEvery browser can write such a file.'])
   })
 
   await t.test('favourites come with their folders, and every visit at its own time', async () => {

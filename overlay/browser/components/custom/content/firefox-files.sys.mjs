@@ -43,26 +43,27 @@ const WAYS = { 2: 'TYPED', 3: 'BOOKMARK' }
 
 /** The numbers of visits can be given again there, so what is new goes by the time. It does not say on which device a page
  * was opened. */
-export const visitsIn = (folder, { after = 0, elsewhere = false }, each) =>
-  elsewhere
-    ? null
-    : ask(folder, 'places.sqlite', database =>
-        inParts(
-          after,
-          {
-            count: async at => listOf(await database.execute(`SELECT COUNT(*) AS number ${FROM}`, { after: at }))[0]('number'),
-            async next(at) {
-              const rows = await database.execute(`SELECT v.visit_date AS date, v.visit_type AS way, h.url AS address, h.title AS title ${FROM} ORDER BY v.visit_date LIMIT ${AT_ONCE}`, { after: at })
-              const visits = listOf(rows).map(get => ({ number: get('date'), time: Math.floor(get('date') / 1000), way: WAYS[get('way')] ?? 'LINK', address: get('address'), title: get('title') ?? '' }))
-              // Several can have the same time. Those at the end wait for the next part, so that none of them is lost.
-              const last = visits.at(-1)?.number
-              const whole = visits.filter(({ number }) => number !== last)
-              return visits.length === AT_ONCE && whole.length ? whole : visits
-            },
-          },
-          each,
-        ),
-      )
+export async function visitsIn(folder, which, each) {
+  const here = which.find(({ elsewhere }) => !elsewhere)
+  if (!here) return
+  await ask(folder, 'places.sqlite', database =>
+    inParts(
+      here.after,
+      {
+        count: async at => listOf(await database.execute(`SELECT COUNT(*) AS number ${FROM}`, { after: at }))[0]('number'),
+        async next(at) {
+          const rows = await database.execute(`SELECT v.visit_date AS date, v.visit_type AS way, h.url AS address, h.title AS title ${FROM} ORDER BY v.visit_date LIMIT ${AT_ONCE}`, { after: at })
+          const visits = listOf(rows).map(get => ({ number: get('date'), time: Math.floor(get('date') / 1000), way: WAYS[get('way')] ?? 'LINK', address: get('address'), title: get('title') ?? '' }))
+          // Several can have the same time. Those at the end wait for the next part, so that none of them is lost.
+          const last = visits.at(-1)?.number
+          const whole = visits.filter(({ number }) => number !== last)
+          return visits.length === AT_ONCE && whole.length ? whole : visits
+        },
+      },
+      (visits, state) => each(visits, state, here),
+    ),
+  )
+}
 
 export const picturesIn = (folder, addresses, each) =>
   ask(folder, 'favicons.sqlite', async database => {
@@ -74,7 +75,7 @@ export const picturesIn = (folder, addresses, each) =>
          WHERE p.page_url IN (${some.map(() => '?').join()}) AND i.width <= 64 ORDER BY i.width`,
         some,
       )
-      await each([...new Map(listOf(rows).map(get => [get('address'), { address: get('address'), picture: get('picture'), data: get('data') }])).values()])
+      await each([...new Map(listOf(rows).map(get => [get('address'), { address: get('address'), picture: get('picture'), data: new Uint8Array(get('data')).toBase64() }])).values()])
     }
   })
 
@@ -84,3 +85,6 @@ export async function choicesIn(folder) {
 }
 
 export const addressesIn = async () => []
+
+/** Its other devices are known only to the account at Mozilla. */
+export const devicesIn = async () => ({ devices: [], hears: false })

@@ -14,6 +14,11 @@ const WORDS = {
     more: 'Πατήστε το αστέρι σε μια σελίδα και θα τη βρίσκετε εδώ',
     last: 'Εκεί που σταματήσατε',
     restore: 'Άνοιγμα όλων όσα είχατε ανοιχτά',
+    phone: 'Από το κινητό σας',
+    elsewhere: 'Από άλλη συσκευή',
+    all: 'Όλα',
+    noPhone: 'Δεν ήρθε τίποτα από εκεί ακόμη.',
+    needs: 'Δείτε τι χρειάζεται',
     justNow: 'μόλις τώρα',
     privateTitle: 'Ιδιωτικό παράθυρο',
     privateGreeting: 'Εδώ δεν κρατάμε ιστορικό',
@@ -36,6 +41,11 @@ const WORDS = {
     more: 'Press the star on a page and you will find it here',
     last: 'Where you stopped',
     restore: 'Open everything you had open',
+    phone: 'From your phone',
+    elsewhere: 'From another device',
+    all: 'All of it',
+    noPhone: 'Nothing has come from there yet.',
+    needs: 'See what is needed',
     justNow: 'just now',
     privateTitle: 'Private window',
     privateGreeting: 'No history is kept here',
@@ -217,12 +227,32 @@ function lastPage({ address, name, site, when, ...look }) {
   return element
 }
 
+const wordButton = (picture, words, press) => make('button', { type: 'button', className: 'restore', title: words, on: { click: press } }, icon(picture), make('span', {}, words))
+
 const last = (list, canRestore) =>
   make(
     'section',
     {},
-    heading(text.last, canRestore ? make('button', { type: 'button', className: 'restore', on: { click: () => say('restore') } }, icon('history'), text.restore) : null),
+    heading(text.last, canRestore ? wordButton('history', text.restore, () => say('restore')) : null),
     list.length ? make('ul', { className: 'last' }, ...list.map(lastPage)) : null,
+  )
+
+/** What this person did last on the phone, or on another device. */
+const phone = list =>
+  make(
+    'section',
+    {},
+    heading(list.some(({ kind }) => ['phone', 'tablet'].includes(kind)) ? text.phone : text.elsewhere, wordButton('smartphone', text.all, () => say('phone'))),
+    make('ul', { className: 'last' }, ...list.map(lastPage)),
+  )
+
+/** They want its pages, but none came. */
+const noPhone = () =>
+  make(
+    'section',
+    { className: 'no-phone' },
+    heading(text.phone, wordButton('smartphone', text.needs, () => say('phone'))),
+    make('p', {}, text.noPhone, make('button', { type: 'button', className: 'remove', title: text.remove, 'aria-label': text.remove, on: { click: () => say('enough') } }, icon('x'))),
   )
 
 /* ---- A private window says what it hides and what it does not */
@@ -248,9 +278,11 @@ document.addEventListener('home:hear', ({ detail }) => {
     byId('below').replaceChildren(promises())
     return
   }
-  const parts = [places(told.places)]
-  if (told.last.length || told.canRestore) parts.push(last(told.last, told.canRestore))
-  byId('below').replaceChildren(...parts)
+  const lists = []
+  if (told.last.length || told.canRestore) lists.push(last(told.last, told.canRestore))
+  if (told.phone.length) lists.push(phone(told.phone))
+  else if (told.lacksPhone) lists.push(noPhone())
+  byId('below').replaceChildren(places(told.places), ...(lists.length > 1 ? [make('div', { className: 'two' }, ...lists)] : lists))
 })
 document.addEventListener('visibilitychange', () => document.hidden || say('ready'))
 say('ready')

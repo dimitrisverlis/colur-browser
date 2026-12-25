@@ -64,11 +64,17 @@ function drawingOf(matrix) {
   return drawing
 }
 
+/** An address as a square for the camera of a phone, or nothing when it is too long for that. */
+export async function squareCode(address) {
+  const matrix = await squaresOf(address)
+  return matrix && make('div', { className: 'share-code' }, drawingOf(matrix))
+}
+
 function phonePart({ forCameras }, changed) {
   const square = make('div', { className: 'share-code' })
   const hint = make('p', {}, words.phoneHint)
-  squaresOf(forCameras).then(matrix => {
-    if (matrix) square.append(drawingOf(matrix))
+  squareCode(forCameras).then(drawn => {
+    if (drawn) square.replaceWith(drawn)
     else {
       square.remove()
       hint.textContent = words.tooLong

@@ -4,11 +4,12 @@
 
 import { inside, named, quoted } from './browser-names.mjs'
 import { inTheMiddle } from './geometry.mjs'
+import { openGoogleFile } from './google-file.mjs'
 import { openGooglePasswords } from './google-passwords.mjs'
 import { icon, iconTile, make, siteOf, wordButton } from './make.mjs'
 import { choicesPart } from './moving-choices.mjs'
 import { extensionsPart } from './moving-extensions.mjs'
-import { deletedHere, openFileSteps, waiting } from './moving-file.mjs'
+import { clearedHere, deletedHere, openFileSteps, programsHere, waiting } from './moving-file.mjs'
 import { about, onceRead, pressOnce, sureButton, switchRow } from './setting-rows.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
@@ -17,11 +18,16 @@ import { hearLate, openWindow, windowOf } from './windows.mjs'
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'moving', () => ChromeUtils.importESModule('resource://custom/moving-in.sys.mjs'))
 ChromeUtils.defineESModuleGetters(lazy, {
+  canFollow: 'resource://custom/old-browser.sys.mjs',
   peopleElsewhere: 'resource://custom/old-browser.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
+  stateOf: 'resource://custom/follow.sys.mjs',
 })
 
 const DAY = 24 * 60 * 60 * 1000
+
+/** What comes from there once a day (google-link.sys.mjs). */
+const LINK = 'google/link'
 
 /** The browsers whose passwords lie in the person's Google account. */
 const KEEPS_WITH_GOOGLE = ['chrome', 'chrome-beta', 'chrome-canary']
@@ -45,15 +51,25 @@ const WORDS = {
     on: (date, isFirst) => (isFirst ? `άνοιξε την ${date.replace(/^1 /, '1η ')}` : `άνοιξε στις ${date}`),
     phone: 'Και οι σελίδες που ανοίγω στο κινητό',
     phoneHint: 'Και σε άλλους υπολογιστές, με τον ίδιο λογαριασμό.',
+    follow: 'Να έρχονται και τα καινούρια',
+    followHint: 'Μόνα τους, κάθε λίγα λεπτά.',
+    looked: time => `Κοιτάξαμε τελευταία φορά στις ${time}.`,
     bring: 'Φέρτε τα',
     others: 'Από άλλον λογαριασμό ή browser',
     fromFile: 'Από αρχείο με αγαπημένα',
     fromFileHint: 'Κάθε browser μπορεί να βγάλει ένα τέτοιο αρχείο.',
+    fromAccount: 'Από τον λογαριασμό Google',
+    fromAccountHint: 'Ό,τι κρατά για το Chrome από όλες τις συσκευές σας, με ένα αρχείο της Google.',
+    phrase: 'Ο λογαριασμός σας έχει δική του φράση κρυπτογράφησης, και η Google δεν μπορεί να γράψει τι έχει μέσα',
     later: 'όχι ακόμη',
     laterHint: 'Δεύτερος λογαριασμός από τον ίδιο browser δεν έρχεται ακόμη, για να μη μπερδευτούν τα πράγματά σας.',
     nobody: 'Δεν βρέθηκε άλλος browser σε αυτόν τον υπολογιστή',
     favouritesNow: 'Πρώτα τα αγαπημένα…',
     historyNow: (done, all) => `Ιστορικό: ${done} από ${all}`,
+    fileNow: 'Διαβάζουμε το αρχείο από την Google…',
+    comesNext: 'Το αρχείο από την Google έρχεται αμέσως μετά.',
+    tooOld: (list, count) => `${count === 1 ? 'Δεν ήρθε' : 'Δεν ήρθαν'} ${list} πριν από έναν χρόνο ή παλιότερα`,
+    linkEnds: 'Σταματά και η σύνδεση με την Google. Δεν έρχεται πια τίποτα από εκεί.',
     stop: 'Διακοπή',
     favourite: ['αγαπημένο', 'αγαπημένα'],
     visit: ['επίσκεψη σε σελίδα', 'επισκέψεις σε σελίδες'],
@@ -127,15 +143,25 @@ const WORDS = {
     on: date => `last opened on ${date}`,
     phone: 'Also the pages that I open on my phone',
     phoneHint: 'And on other computers with the same account.',
+    follow: 'Keep bringing what is new',
+    followHint: 'By itself, every few minutes.',
+    looked: time => `We last looked at ${time}.`,
     bring: 'Bring them',
     others: 'From another account or browser',
     fromFile: 'From a file with favourites',
     fromFileHint: 'Every browser can write such a file.',
+    fromAccount: 'From your Google account',
+    fromAccountHint: 'What it keeps for Chrome from all of your devices, in a file from Google.',
+    phrase: 'Your account has an encryption phrase of its own, and Google cannot write down what is in it',
     later: 'not yet',
     laterHint: 'A second account of the same browser cannot come yet, so that your things do not get mixed up.',
     nobody: 'No other browser was found on this computer',
     favouritesNow: 'Favourites first…',
     historyNow: (done, all) => `History: ${done} of ${all}`,
+    fileNow: 'Reading the file from Google…',
+    comesNext: 'The file from Google comes right after that.',
+    tooOld: list => `${list} more than a year ago did not come`,
+    linkEnds: 'The link with Google ends as well. Nothing comes from there any more.',
     stop: 'Stop',
     favourite: ['favourite', 'favourites'],
     visit: ['visit to a page', 'visits to pages'],
@@ -199,6 +225,7 @@ export { words as movingWords }
 const number = new Intl.NumberFormat(language)
 const shortDay = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long' })
 const wholeDay = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', year: 'numeric' })
+const hour = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hour12: false })
 
 const amount = (count, [one, many]) => `${number.format(count)} ${count === 1 ? one : many}`
 const dayOf = time => new Date(time).setHours(0, 0, 0, 0)
@@ -232,7 +259,7 @@ function resultOf({ favourites: { added, changed }, history: { visits } }) {
 function inShort({ missing, ...result }) {
   const { favourites, history } = result
   if (favourites.added + favourites.changed + history.visits) return facts(resultOf(result), isLacking(missing) && words.heads.notAll[0])
-  const why = ['locked', 'rest', 'off'].filter(part => missing.includes(part)).map(part => words[part])
+  const why = ['phrase', 'locked', 'rest', 'off'].filter(part => missing.includes(part)).map(part => words[part])
   return facts(...wentWrong(missing), ...why) || words.nothingNew
 }
 
@@ -301,8 +328,9 @@ function progressOf(work) {
     work,
     element: panel(row(make('span', { className: 'set-about' }, face(work.person), make('span', { className: 'set-words' }, now, bar)), actions(stop))),
     show() {
-      const { part, done, all } = work
-      now.textContent = part === 'history' && all ? words.historyNow(number.format(done), number.format(all)) : words.favouritesNow
+      const { part, done, all, isShare } = work
+      // Of a file only its length is known before.
+      now.textContent = part !== 'history' || !all ? words.favouritesNow : isShare ? words.fileNow : words.historyNow(number.format(done), number.format(all))
       if (all) bar.value = (done / all) * 100
     },
   }
@@ -397,6 +425,22 @@ export function movingParts(signal, { header, next }) {
     }
   }
 
+  /** The same for a file that Google has written (google-file.mjs). When something else goes on it comes after that. */
+  async function bringArchive(path, how = {}) {
+    if (moving.now.work) heard.textContent = words.comesNext
+    try {
+      const { id, favourites, history, missing, isEmpty } = await moving.bringDownloaded(path, how)
+      results.set(id, { favourites, history, path })
+      heard.textContent = inShort({ favourites, history, missing })
+      // Of a file with nothing in it no line stands here.
+      if ((signal.aborted && !window.closed) || isEmpty) say(heard.textContent, isEmpty ? { picture: 'info', stays: true } : { button: [text.open, openMoving] })
+      show()
+    } catch (error) {
+      console.error(error)
+      say(words.notDone, { picture: 'triangle-alert' })
+    }
+  }
+
   async function back({ id }) {
     const { favourites, visits, changed, shared } = await moving.takeBack(id)
     results.delete(id)
@@ -411,7 +455,7 @@ export function movingParts(signal, { header, next }) {
     const isMore = result && favourites + visits > result.favourites.added + result.history.visits
     // Other browsers keep a history only for a while.
     const isOld = visits > 0 && dayOf(first) < dayOf(Date.now())
-    const notes = [isMore && words.willGoHint, changed > 0 && words.willStay, shared > 0 && words.willShare(shared, number.format(shared)), isOld && words.oldVisits].filter(Boolean)
+    const notes = [id === LINK && words.linkEnds, isMore && words.willGoHint, changed > 0 && words.willStay, shared > 0 && words.willShare(shared, number.format(shared)), isOld && words.oldVisits].filter(Boolean)
     const all = favourites + visits
     const line = about('circle-help', words.willGo(listOf(favourites, visits), all))
     line.querySelector('.set-words').append(...notes.map(note => make('span', { className: 'set-hint' }, note)))
@@ -440,6 +484,23 @@ export function movingParts(signal, { header, next }) {
     return line
   }
 
+  /** Whether what is new there keeps coming, and when somebody looked last. */
+  function followOf(person, { id, follow }) {
+    const looked = follow && lazy.stateOf(id)?.looked
+    const { element: line, show: turn } = switchRow(about('refresh-cw', words.follow, looked ? `${words.followHint} ${words.looked(hour.format(looked))}` : words.followHint), value => moving.follow(id, value))
+    turn(follow)
+    line.dataset.follow = id
+    return line
+  }
+
+  /** The hour goes on in a line that stays. */
+  function showLooked() {
+    for (const line of places.came.querySelectorAll('[data-follow]')) {
+      const looked = line.ariaChecked === 'true' && lazy.stateOf(line.dataset.follow)?.looked
+      if (looked) line.querySelector('.set-hint').textContent = `${words.followHint} ${words.looked(hour.format(looked))}`
+    }
+  }
+
   /** The question, with one person ready. */
   function asking(person) {
     let phone = false
@@ -456,10 +517,10 @@ export function movingParts(signal, { header, next }) {
 
   /** What there is to tell about one place, this time or altogether since the first time: a picture, one sentence as the title,
    * and the others below it. */
-  function newsOf({ browser, first: since, latest, missing, byFile, wasThere, came: { favourites, visits } }, result) {
+  function newsOf({ browser, first: since, latest, missing, byFile, wasThere, follow, came: { favourites, visits } }, result) {
     const isEmpty = !(favourites + visits)
     const isStopped = missing.includes('rest')
-    const wrong = wentWrong(missing, { favourites, history: visits }).concat(isStopped && !isEmpty ? words.rest : [])
+    const wrong = [missing.includes('phrase') && words.phrase, ...wentWrong(missing, { favourites, history: visits }), isStopped && !isEmpty && words.rest].filter(Boolean)
     const notes = []
     let title
     // It was all here before, or the favourites came from a file, which is a place of its own.
@@ -470,12 +531,13 @@ export function movingParts(signal, { header, next }) {
       if (changed && added + result.history.visits) notes.push(words.changed(amount(changed, words.favourite), changed))
     } else title = words.came(listOf(favourites, visits), favourites + visits)
     if (missing.includes('off')) notes.push(words.off)
+    if (result?.history.old) notes.push(words.tooOld(amount(result.history.old, words.visit), result.history.old))
     if (result?.favourites.leftOut) notes.push(words.leftOut(result.favourites.leftOut, number.format(result.favourites.leftOut)))
     if (result && browser && since < latest) notes.push(words.staysHere)
     // When there is nothing else to tell, what went wrong is the news.
     const isNews = wrong.length > 0 && (isEmpty || title === words.nothingNew)
     const [first, ...rest] = isNews ? wrong : [title, ...wrong]
-    const again = missing.some(part => part in words.unread) ? words.again : isStopped ? (isEmpty ? words.bring : words.bringRest) : result ? null : words.more
+    const again = missing.some(part => part in words.unread) ? words.again : isStopped ? (isEmpty ? words.bring : words.bringRest) : result || follow ? null : words.more
     return { picture: wrong.length || isStopped ? 'triangle-alert' : isEmpty ? 'info' : 'circle-check', title: first, notes: [...rest, ...notes], again }
   }
 
@@ -488,22 +550,30 @@ export function movingParts(signal, { header, next }) {
     const line = about(picture, title, facts(where, source.mail, nameOfDay(source.latest)))
     line.querySelector('.set-words').append(...notes.map(note => make('span', { className: 'set-hint' }, `${note}.`)))
     const gone = result?.favourites.gone
+    const cleared = result?.history.cleared
+    const programs = result?.favourites.programs ?? []
     // There is only one main button in a place, and in the guide that is the one for going on.
     const main = next || stranger ? 'glass-button' : 'glass-button primary'
     const isFree = person && !isTaken(person)
+    // A file can be read once more as long as this window knows where it lies.
+    const path = person ? null : result?.path
+    const more = how => (person ? bring(person, how) : bringArchive(path, how))
     return [
       row(
         line,
         actions(
-          isFree && again ? wordButton(again, () => bring(person)) : null,
+          (isFree || path) && again ? wordButton(again, () => more()) : null,
           source.canGo && source.favourites + source.shared + source.visits ? sureButton(takeBackOf(source), '', () => back(source), { danger: false, line, tell: () => willGo(source) }) : null,
         ),
       ),
-      person && gone ? deletedHere(gone, () => bring(person, { again: true })) : null,
+      gone && (person || path) ? deletedHere(gone, () => more({ again: true })) : null,
+      programs.length && path ? programsHere(programs, () => more({ withPrograms: true })) : null,
+      cleared && (person || path) ? clearedHere(cleared, () => more({ withCleared: person ? result.history.from : true })) : null,
       missing.includes('locked')
         ? row(about('lock', words.locked, person ? words.lockedHint : ''), person ? wordButton(words.show, () => openFileSteps('favourites', person), { className: main }) : null)
         : null,
       isFree ? phoneOf(person, source.phone, value => (value ? bring(person, { phone: true }) : noPhone(source))) : null,
+      isFree && lazy.canFollow(person) ? followOf(person, source) : null,
     ]
   }
 
@@ -518,6 +588,8 @@ export function movingParts(signal, { header, next }) {
         actions(
           wordButton(text.no, () => {
             stranger = null
+            // Otherwise it would be asked each time.
+            if (asked.isFollowed) moving.follow(asked.person.id, false)
             // A switch that brought up this question goes back too.
             drawn.came = null
             show()
@@ -564,8 +636,9 @@ export function movingParts(signal, { header, next }) {
 
   /** Everybody else, behind one line. */
   function others(rest) {
-    const file = make('button', { type: 'button', className: 'set-row', on: { click: () => openFileSteps('favourites', null) } }, about('file', words.fromFile, words.fromFileHint), icon('chevron-right'))
-    if (!rest.length) return panel(file)
+    const way = (picture, title, hint, press) => make('button', { type: 'button', className: 'set-row', on: { click: press } }, about(picture, title, hint), icon('chevron-right'))
+    const files = [way('download', words.fromAccount, words.fromAccountHint, () => openGoogleFile()), way('file', words.fromFile, words.fromFileHint, () => openFileSteps('favourites', null))]
+    if (!rest.length) return panel(...files)
     const line = person =>
       make(
         'button',
@@ -605,7 +678,7 @@ export function movingParts(signal, { header, next }) {
       icon(isOpen ? 'chevron-up' : 'chevron-down'),
     )
     if (!isOpen) return panel(opener)
-    return panel(opener, ...rest.map(line), rest.some(isTaken) ? make('p', { className: 'set-hint moving-why' }, words.laterHint) : null, file)
+    return panel(opener, ...rest.map(line), rest.some(isTaken) ? make('p', { className: 'set-hint moving-why' }, words.laterHint) : null, ...files)
   }
 
   /** What each part was drawn from. */
@@ -635,11 +708,13 @@ export function movingParts(signal, { header, next }) {
     if (chosen && (cameFrom(chosen) || isTaken(chosen))) chosen = null
     if (isNew && !failed) chosen ??= people[0] ?? null
     const rest = people.filter(person => person.id !== chosen?.id && !cameFrom(person))
-    const whose = chosen ? [chosen] : came.length ? owners() : [work?.person].filter(Boolean)
+    const whose = chosen ? [chosen] : came.length ? owners() : [work?.person].filter(one => one?.id)
 
     put('stranger', stranger && !work && [stranger.person.id, stranger.before], () => whoElse(stranger))
     put('failed', failed && !work && failed.id, () => notDone(failed))
-    put('came', came.length && !work && [Boolean(stranger), came.map(source => [source, results.get(source.id), people.some(({ id }) => id === source.id)])], () => panel(...came.flatMap(whatCame)))
+    // When somebody looked there last is no reason to draw it anew: there may be a question open in it.
+    put('came', came.length && !work && [Boolean(stranger), came.map(({ looked, ...source }) => [source, results.get(source.id), people.some(({ id }) => id === source.id)])], () => panel(...came.flatMap(whatCame)))
+    showLooked()
     put('asking', chosen && !work && !stranger && chosen.id, () => asking(chosen))
     put('nobody', !people.length && isNew, () => panel(row(about('circle-help', words.nobody))))
     put('passwords', !isBack && (came.length || work || !people.length || !next) && whose.map(({ id, mail }) => [id, mail]), () => passwords(whose))
@@ -682,6 +757,11 @@ export function movingParts(signal, { header, next }) {
       return came
     })
     ;[came, sites] = await Promise.all([asked, oftenVisited().catch(() => [])])
+    // Somebody else has signed in there, and nothing comes any more by itself.
+    const other = came.find(({ id, goesOn }) => goesOn && lazy.stateOf(id)?.isOther)
+    const person = other && people.find(({ id }) => id === other.id)
+    const before = person ? await moving.wasSomebodyElse(person) : null
+    if (before !== null) stranger ??= { person, before, how: {}, isFollowed: true }
     show()
     await lookForMore()
   }
@@ -700,7 +780,7 @@ export function movingParts(signal, { header, next }) {
   }
   Services.obs.addObserver(hear, moving.MOVED)
   signal.addEventListener('abort', () => Services.obs.removeObserver(hear, moving.MOVED))
-  return { element, ready: begin() }
+  return { element, ready: begin(), bringArchive }
 }
 
 /** Whether there is anybody whose things could come, so that the guide asks for them. */
@@ -708,14 +788,21 @@ export const hasOthers = async () => (await lazy.peopleElsewhere()).length > 0
 
 /* ---- The window */
 
-function fill(win) {
+/** With `archives`, the paths of files from Google, it begins with those. */
+function fill(win, archives = []) {
   const header = make('header', {}, iconTile('folder-open'), make('div', {}, make('h3'), make('p')))
-  const { element, ready } = movingParts(win.closed.signal, { header: () => header })
+  const { element, ready, bringArchive } = movingParts(win.closed.signal, { header: () => header })
   win.body.classList.add('moving-body')
   win.body.append(header, element)
-  ready.then(() => win.isInFront && win.takeKeyboard())
+  ready.then(() => {
+    if (win.isInFront) win.takeKeyboard()
+    for (const path of archives) bringArchive(path)
+  })
 }
 
-const moving = { id: 'moving', title: words.title, icon: 'folder-open', size: { width: 680, height: 620 }, place: inTheMiddle, isSimple: true, fill }
+const moving = { id: 'moving', title: words.title, icon: 'folder-open', size: { width: 680, height: 620 }, place: inTheMiddle, isSimple: true, fill: win => fill(win) }
 
 export const openMoving = () => openWindow(moving)
+
+/** Opens it and brings what is in these files from Google. */
+export const bringGoogleFiles = paths => openWindow({ ...moving, fill: win => fill(win, paths) }, { anew: true })

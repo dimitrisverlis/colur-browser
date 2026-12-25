@@ -11,6 +11,7 @@ import { say } from './toast.mjs'
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: 'resource://gre/modules/AddonManager.sys.mjs',
+  clearSince: 'resource://custom/moving-in.sys.mjs',
   CrashSubmit: 'resource://gre/modules/CrashSubmit.sys.mjs',
   Downloads: 'resource://gre/modules/Downloads.sys.mjs',
   Preferences: 'resource://gre/modules/Preferences.sys.mjs',
@@ -51,9 +52,12 @@ const REPORTS = 'browser.crashReports.unsubmittedCheck.autoSubmit2'
 const HOUR = 60 * 60 * 1000
 const FORGET = ['history', 'cookies', 'offlineApps', 'cache', 'formdata', 'downloads', 'sessions']
 
-/** Forgets what happened since `start`, a time in milliseconds, or everything without it. */
+/** Forgets what happened since `start`, a time in milliseconds, or everything without it. Of that time nothing comes again from
+ * another browser either. */
 const forget = start =>
-  lazy.Sanitizer.sanitize(FORGET, start ? { ignoreTimespan: false, range: [start * 1000, Date.now() * 1000] } : {})
+  start
+    ? lazy.clearSince(start, () => lazy.Sanitizer.sanitize(FORGET, { ignoreTimespan: false, range: [start * 1000, Date.now() * 1000] }))
+    : lazy.Sanitizer.sanitize(FORGET, {})
 
 /* ---- Blocking adverts is the work of an extension that people know and trust. */
 const BLOCKER = {

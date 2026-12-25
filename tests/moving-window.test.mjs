@@ -17,6 +17,7 @@ const person = (name, mail, days) => ({ name: 'Person', gaia_name: name, user_na
 const MARIA = person('Maria P.', 'maria@mail.test', 0)
 const page = (title, days = 9) => ({ title, address: `https://${title.toLowerCase()}.test/`, added: now - days * DAY, guid: title })
 const PHONE = ['Also the pages that I open on my phone', 'And on other computers with the same account.']
+const FOLLOW = ['Keep bringing what is new', 'By itself, every few minutes.']
 const PASSWORDS = ['Passwords', 'Only you can bring them, with a few presses.']
 const ASKED = ['The account in Chrome is not the same any more. Before it was maria@mail.test.', 'Shall what is there now come here too?']
 
@@ -59,7 +60,7 @@ test('the window for moving in', { timeout: 100_000 }, async t => {
       const chosen = lines(win()), keyboard = document.activeElement.textContent
       await press('#moving .moving-more'); await press([...win().querySelectorAll('button.set-row')].find(one => one.textContent.includes('Maria')))
       return { others, chosen: chosen.map(([name]) => name), keyboard, back: lines(win())[0][0] }`)
-    assert.deepEqual(seen, { others: ['Person 1', 'Nikos', 'From a file with favourites'], chosen: ['Person 1', 'Passwords', 'From another account or browser'], keyboard: 'Bring them', back: 'Maria P.' })
+    assert.deepEqual(seen, { others: ['Person 1', 'Nikos', 'From your Google account', 'From a file with favourites'], chosen: ['Person 1', 'Passwords', 'From another account or browser'], keyboard: 'Bring them', back: 'Maria P.' })
   })
 
   await t.test('afterwards it says what came and what did not, and offers what is still missing', async () => {
@@ -70,7 +71,7 @@ test('the window for moving in', { timeout: 100_000 }, async t => {
     const seen = await run(`await push('Bring them', win()); await came(win()); await wait(300); return { heading: heading(win()), lines: lines(win()), sites: [...win().querySelectorAll('.moving-sites button')].map(one => one.textContent).sort(), heard: win().querySelector('[role="status"]').textContent, keyboard: document.activeElement.id }`)
     assert.deepEqual(seen, {
       heading: 'Your things are here',
-      lines: [['2 favourites and 9 visits to pages came over', FROM_MARIA, 'One did not come, because it does not open here.'], PHONE, PASSWORDS, ['From another account or browser']],
+      lines: [['2 favourites and 9 visits to pages came over', FROM_MARIA, 'One did not come, because it does not open here.'], PHONE, FOLLOW, PASSWORDS, ['From another account or browser']],
       // Where somebody was only once is not a place where they go often.
       sites: ['bank.test', 'mail.test'],
       heard: '2 favourites and 9 visits to pages came over',

@@ -1,7 +1,7 @@
 /* What our home page shows, and what it asks the window for. The page itself knows nothing about this
  * person. The window tells it, and only our own page is told. */
 
-import { lastPages, leaveOut, pictureOf, setOrder, takeIn, usualPlaces } from './places.mjs'
+import { lastElsewhere, lastPages, leaveOut, pictureOf, setOrder, takeIn, usualPlaces } from './places.mjs'
 import { text } from './texts.mjs'
 import { say } from './toast.mjs'
 
@@ -9,6 +9,7 @@ const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: 'resource://gre/modules/PrivateBrowsingUtils.sys.mjs',
   SessionStore: 'resource:///modules/sessionstore/SessionStore.sys.mjs',
+  waitsForPhone: 'resource://custom/follow.sys.mjs',
 })
 const { homes } = ChromeUtils.importESModule('resource://custom/actors/HomeParent.sys.mjs')
 
@@ -17,8 +18,20 @@ const HOME = 'about:home'
 const HOMES = [HOME, 'about:newtab', 'about:privatebrowsing', 'about:welcome']
 const PLACES = 8
 const LAST = 6
+/** Beside the pages from the phone there is room for so many, and the other way round. */
+const BESIDE = 4
 
 const { prefs } = Services
+
+/** Whoever wants the pages of their phone, and gets none, hears once what is needed for that. */
+const TOLD = 'custom.phone.told'
+export function noteTold() {
+  if (prefs.getBoolPref(TOLD, false)) return
+  prefs.setBoolPref(TOLD, true)
+  Services.obs.notifyObservers(null, MOVED, 'devices')
+}
+/** Something has come from another browser (moving-in.sys.mjs), or is not worth saying any more. */
+const MOVED = 'custom-moved-in'
 
 export const isHome = browser => HOMES.includes(browser.currentURI.spec.split(/[?#]/)[0])
 
@@ -39,8 +52,9 @@ export function goHome() {
 /* ---- The field on the page is only drawn. The box lies down exactly over it. */
 
 const fields = new WeakMap()
-/** What the window can say to each home page that is open. */
+/** What the window can say to each home page that is open, and what it has said last. */
 const tellers = new WeakMap()
+const told = new WeakMap()
 
 /** Where that field lies in the window, while the home page is the page in use. */
 export function homeField(browser = gBrowser.selectedBrowser) {
@@ -53,19 +67,25 @@ export function homeField(browser = gBrowser.selectedBrowser) {
 
 /* ---- */
 
+/** Without what came from the phone the page is still a home page. */
+const NOTHING = { pages: [], isAny: true }
+const fromPhone = () =>
+  lastElsewhere(BESIDE).catch(error => {
+    console.error(error)
+    return NOTHING
+  })
+
 async function contents() {
   const look = { easy: document.documentElement.hasAttribute('easy') }
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(window)) return { ...look, isPrivate: true }
-  const usual = await usualPlaces(PLACES)
+  const hasLast = prefs.getBoolPref('custom.home.last', true)
+  const [usual, { pages: phone, isAny }] = await Promise.all([usualPlaces(PLACES), hasLast ? fromPhone() : NOTHING])
   const open = gBrowser.tabs.map(({ linkedBrowser }) => linkedBrowser.currentURI.spec)
-  const last = prefs.getBoolPref('custom.home.last', true) ? await lastPages(LAST, [...open, ...usual.map(({ address }) => address)]) : []
+  const last = hasLast ? await lastPages(phone.length ? BESIDE : LAST, [...open, ...[...usual, ...phone].map(({ address }) => address)]) : []
   const withPicture = async place => ({ ...place, image: place.icon ? null : await pictureOf(place.address) })
-  return {
-    ...look,
-    places: await Promise.all(usual.map(withPicture)),
-    last: await Promise.all(last.map(withPicture)),
-    canRestore: lazy.SessionStore.canRestoreLastSession,
-  }
+  const [places, lastHere, lastThere] = await Promise.all([usual, last, phone].map(list => Promise.all(list.map(withPicture))))
+  const lacksPhone = !isAny && lazy.waitsForPhone() && !prefs.getBoolPref(TOLD, false)
+  return { ...look, places, last: lastHere, phone: lastThere, lacksPhone, canRestore: lazy.SessionStore.canRestoreLastSession }
 }
 
 /** What a page is called before it has said its own name. That is almost always the home page. */
@@ -77,13 +97,16 @@ function nameUnnamed() {
   if (selectedTab.label === before) selectedTab.label = name
 }
 
-/** `ask(words)` opens the box, `moved()` hears that the field has another place now. */
-export function buildHome({ ask, moved }) {
+/** `ask(words)` opens the box, `moved()` hears that the field has another place now, and `openPhone()` opens the window with all
+ * that came from the phone. */
+export function buildHome({ ask, moved, openPhone }) {
   nameUnnamed()
   const answers = {
     async ready(browser, _, tell) {
+      const now = await contents()
       tellers.set(browser, tell)
-      tell(await contents())
+      told.set(browser, JSON.stringify(now))
+      tell(now)
     },
     field(browser, field) {
       fields.set(browser, field)
@@ -92,6 +115,8 @@ export function buildHome({ ask, moved }) {
     ask: (browser, words) => ask(String(words).slice(0, 8)),
     order: (browser, addresses) => setOrder(addresses.map(String)),
     restore: () => lazy.SessionStore.restoreLastSession(),
+    phone: openPhone,
+    enough: noteTold,
     without(browser, address, tell) {
       const show = async () => tell(await contents())
       leaveOut(address)
@@ -109,19 +134,22 @@ export function buildHome({ ask, moved }) {
   })
 
   // After somebody has moved in (moving-in.sys.mjs), a home page that is open already shows their places too, and then the
-  // small pictures of them.
+  // small pictures of them. The same goes for what comes by itself later.
   const renew = async (_subject, _topic, what) => {
     const open = gBrowser.tabs.map(({ linkedBrowser }) => linkedBrowser).filter(browser => tellers.has(browser) && isHome(browser))
-    if (!what || !open.length) return
+    if (!['done', 'new', 'devices', 'pictures'].includes(what) || !open.length) return
     const now = await contents()
-    for (const browser of open) {
+    // Whoever is just looking at something there would lose it for nothing.
+    const words = JSON.stringify(now)
+    for (const browser of open.filter(one => told.get(one) !== words)) {
       try {
         tellers.get(browser)(now)
+        told.set(browser, words)
       } catch {
         // This page is asleep. It asks by itself when it wakes up.
       }
     }
   }
-  Services.obs.addObserver(renew, 'custom-moved-in')
-  window.addEventListener('unload', () => Services.obs.removeObserver(renew, 'custom-moved-in'))
+  Services.obs.addObserver(renew, MOVED)
+  window.addEventListener('unload', () => Services.obs.removeObserver(renew, MOVED))
 }

@@ -9,7 +9,10 @@ import { WebstoreWebsites } from './webstore-websites.sys.mjs'
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   COPIES: 'resource://custom/chrome-files.sys.mjs',
+  forgetPages: 'resource://custom/moving-in.sys.mjs',
   forgetTraces: 'resource://custom/moving-in.sys.mjs',
+  startFollowing: 'resource://custom/follow.sys.mjs',
+  startLink: 'resource://custom/google-link.sys.mjs',
   TabStateFlusher: 'resource:///modules/sessionstore/TabStateFlusher.sys.mjs',
 })
 
@@ -46,10 +49,14 @@ function askAboutMail() {
 }
 
 /** What came from another browser is remembered so that it can be taken back (moving-in.sys.mjs). Whoever clears the
- * history does not want to find its times there either. And if the browser ended while it was reading there, a copy of
- * those files is still here. */
+ * history does not want to find its times there either, nor to get back from elsewhere what they deleted here. And if the browser
+ * ended while it was reading there, a copy of those files is still here. */
 function tidyAfterMoving() {
   PlacesObservers.addListener(['history-cleared'], () => lazy.forgetTraces().catch(console.error))
+  PlacesObservers.addListener(['page-removed'], events => {
+    const deleted = events.filter(({ reason, isPartialVisistsRemoval: hasMore }) => reason === PlacesVisitRemoved.REASON_DELETED && !hasMore)
+    lazy.forgetPages(deleted.map(({ url }) => url)).catch(console.error)
+  })
   IOUtils.remove(lazy.COPIES, { recursive: true, ignoreAbsent: true }).catch(console.error)
 }
 
@@ -120,5 +127,7 @@ export const Start = {
   later() {
     askAboutMail()
     tidyAfterMoving()
+    lazy.startFollowing()
+    lazy.startLink()
   },
 }

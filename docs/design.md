@@ -53,7 +53,19 @@ Two people never get mixed up: of each browser one account comes, and if somebod
 
 Small programs among the favourites of a file come only with a yes of their own, because any page can save such a file.
 
-For Google nothing here is called «sync», because it is not.
+For Google nothing here is called «sync», because it is not. We say «κάθε λίγα λεπτά» or «μία φορά τη μέρα», and when something came last.
+
+## Together with the phone
+
+One window for it («Κινητό»), one press away in the menu and in the box. First what came from there: what is open on it now, then what was looked at last, each with one press to open it here. Below that the one switch, and only when nothing comes, what is needed for it, step by step, with the names as they stand in Chrome and on the phone. What can be seen from here to be right already is marked. If something stands in the way that no switch can change, such as an account from work, it says so and does not send anybody round in circles.
+
+Nothing new comes by itself before somebody has said that they want it, and it never says anything when it comes. The home page shows «Από το κινητό σας» beside «Εκεί που σταματήσατε», and mentions once that nothing has come. What somebody clears here stays away, whichever way it would come, and shows nowhere from that moment on. When somebody else signs in there, or nobody is signed in any more, it stops at once and says why, once.
+
+What cannot be read is said there, and the rest keeps coming. A window that is open draws only what has changed, so it never takes away a list that somebody has opened, or what they are about to press. In a private window there is nothing of the phone.
+
+Before Google's own page opens, ours says what we read, where it stays, and how it ends. The person gives the permission there, and nobody presses anything for them. Whoever cannot have that link does not see it.
+
+For passwords on both sides we name one program that works everywhere, and say before the first press what stops working on the phone.
 
 ## Favourites
 

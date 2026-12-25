@@ -66,17 +66,31 @@ const FOLDERS = `
   const places = Services.dirsvc.QueryInterface(Ci.nsIProperties)
   for (const [name, where] of Object.entries(args[0])) { try { places.get(name, Ci.nsIFile) } catch {} try { places.undefine(name) } catch {} places.set(name, at(where)) }`
 
+/** One that has been closed says nothing any more. */
+export const forgetKey = (browser, key) =>
+  Promise.race([browser.exited, browser.chrome(`await Cc['@mozilla.org/security/oskeystore;1'].getService(Ci.nsIOSKeyStore).asyncDeleteSecret(args[0])`, key).catch(() => {})])
+
 /** Our window, which takes folders made here for those of the person. `make` fills the one where programs keep their data,
  * and `old` is what it gives back. */
-export async function beside(t, make = () => null, { settings = {}, ...options } = {}) {
+export async function beside(t, make = () => null, { settings = {}, key: given, ...options } = {}) {
   const where = mkdtempSync(path.join(os.tmpdir(), 'moving-'))
-  t.after(() => rmSync(where, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }))
+  // What is locked away has a key in Windows. Each test makes one of its own, and takes it away again (secret.sys.mjs).
+  const key = given ?? `browser test ${path.basename(where)}`
+  let opened
+  t.after(() => opened && forgetKey(opened, key))
   const [data, documents, downloads] = ['data', 'documents', 'downloads'].map(name => path.join(where, name))
   for (const folder of [data, documents, downloads]) mkdirSync(folder)
   const old = make(data)
-  const browser = await trial(t, { settings: { 'browser.download.folderList': 2, 'browser.download.dir': downloads, ...settings }, ...options })
+  const clean = () => rmSync(where, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+  const browser = await trial(t, { settings: { 'browser.download.folderList': 2, 'browser.download.dir': downloads, 'custom.secret.name': key, ...settings }, ...options }).catch(error => {
+    clean()
+    throw error
+  })
+  opened = browser
+  // The browser closes before that. It may just be reading something in there.
+  t.after(clean)
   await browser.hands(FOLDERS, { LocalAppData: data, AppData: data, Docs: documents, DfltDwnld: downloads, Desk: downloads })
-  return { data, documents, downloads, old, browser, run: (code, ...args) => browser.hands(HELP + code, ...args) }
+  return { data, documents, downloads, old, browser, key, run: (code, ...args) => browser.hands(HELP + code, ...args) }
 }
 
 /** What our modules for the whole program complained about. They write into another list than the window does. */
