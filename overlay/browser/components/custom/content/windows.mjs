@@ -36,8 +36,9 @@ export function hearAll(name, show) {
   window.addEventListener('unload', () => Services.obs.removeObserver(hear, name), { once: true })
 }
 
-/** Whether this is the window that was used last. A private one is never meant: what is told to all has nothing to do with it. */
-export const isUsedLast = () => lazy.BrowserWindowTracker.getTopWindow({ private: false }) === window
+/** Whether this is the window that was used last, also when it lies on another desktop of Windows. A private one is never meant: what is
+ * told to all has nothing to do with it. */
+export const isUsedLast = () => lazy.BrowserWindowTracker.getTopWindow({ private: false, allowFromInactiveWorkspace: true }) === window
 
 /** Work can go on when the whole browser window in which somebody asked for it has been closed. What came of it is then told to
  * all windows under a name, and only the one that was used last shows it. */
@@ -116,8 +117,12 @@ class GlassWindow extends Floating {
     this.changed()
   }
 
+  /** Gives it to the part that is meant to have it. In a small window that can stand below everything there is to read, and then the person
+   * begins at the top. */
   takeKeyboard() {
-    ;(this.body.querySelector('[autofocus]') ?? this.frame).focus()
+    const wanted = this.body.querySelector('[autofocus]')
+    const [part, body] = [wanted, this.body].map(one => one?.getBoundingClientRect())
+    ;(part && part.top >= body.top && part.bottom <= body.bottom ? wanted : this.frame).focus()
   }
 
   /** For a window that opens by itself. A page can bring that about and lure somebody to press just where a button of

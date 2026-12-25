@@ -3,10 +3,12 @@
 
 import { firstPlace, inTheMiddle } from './geometry.mjs'
 import { icon, iconTile, make, wordButton } from './make.mjs'
+import { askAboutAccount } from './moving-file.mjs'
 import { about, pressOnce, sureButton, switchRow } from './setting-rows.mjs'
 import { canShare } from './share.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
+import { uriOf } from './uri.mjs'
 import { hearLate, openWindow } from './windows.mjs'
 
 const lazy = {}
@@ -26,12 +28,13 @@ const WORDS = {
     },
     facts: [
       'Ο λογαριασμός ανήκει στη Mozilla, που φτιάχνει τη μηχανή αυτού του browser. Στη σελίδα και στα email της θα δείτε το όνομα Firefox.',
-      'Πηγαίνουν αγαπημένα, ιστορικό, κωδικοί, διευθύνσεις και ανοιχτές σελίδες, κλειδωμένα. Η Mozilla δεν μπορεί να τα διαβάσει.',
+      'Πηγαίνουν αγαπημένα, ιστορικό, όσα γράψατε σε φόρμες, κωδικοί, διευθύνσεις και ανοιχτές σελίδες, κλειδωμένα. Η Mozilla δεν μπορεί να τα διαβάσει.',
       'Χρειάζεται δικός της κωδικός. Μόνο με τον λογαριασμό Google δεν γίνεται, και με το Chrome δεν συνδέεται.',
-      'Ό,τι σβήνετε σε μία συσκευή σβήνεται και στις άλλες.',
+      'Αγαπημένα, κωδικοί και σελίδες που σβήνετε μία μία σβήνονται και στις άλλες συσκευές. Όταν καθαρίζετε όλο το ιστορικό, οι άλλες κρατούν το δικό τους.',
       'Αν ξεχάσετε τον κωδικό, μπορεί να χαθούν όσα έχει ο λογαριασμός. Όσα είναι σε αυτόν τον υπολογιστή μένουν.',
       'Αυτός ο browser δεν έχει επίσημη σχέση με τη Mozilla ή τα προϊόντα της.',
     ],
+    leavesToo: 'Με τον λογαριασμό Mozilla φεύγουν και από τις άλλες συσκευές σας.',
     toPage: 'Σύνδεση',
     again: 'Σύνδεση ξανά',
     give: ['Συνδεθείτε στη σελίδα της Mozilla', 'Επάνω, δίπλα στο λουκέτο, πρέπει να γράφει accounts.firefox.com. Εκεί φτιάχνετε και καινούριο λογαριασμό.'],
@@ -40,6 +43,7 @@ const WORDS = {
     today: hour => `σήμερα στις ${hour}`,
     onDay: (date, isFirst) => (isFirst ? `την ${date.replace(/^1 /, '1η ')}` : `στις ${date}`),
     first: 'Τώρα γίνεται η πρώτη φορά. Μπορεί να πάρει λίγα λεπτά.',
+    notYet: 'Δεν έχει πάει ή έρθει τίποτα ακόμη. Δοκιμάζουμε μόνοι μας.',
     working: 'Πηγαίνουν και έρχονται τώρα.',
     now: 'Ανανέωση τώρα',
     notNow: 'Δεν έγινε τώρα. Δοκιμάζουμε ξανά μόνοι μας',
@@ -47,11 +51,12 @@ const WORDS = {
     whatHint: 'Αυτά τα διαλέγετε μόνο για αυτόν τον υπολογιστή. Στις άλλες συσκευές, και στον λογαριασμό, δεν αλλάζει τίποτα.',
     kinds: {
       favourites: ['star', 'Αγαπημένα'],
-      history: ['history', 'Ιστορικό', 'Των τελευταίων 60 ημερών.'],
+      history: ['history', 'Ιστορικό', 'Οι σελίδες των τελευταίων 60 ημερών, και όσα γράψατε σε φόρμες.'],
       passwords: ['key-round', 'Κωδικοί'],
       addresses: ['map-pin', 'Διευθύνσεις για φόρμες'],
       pages: ['app-window', 'Ανοιχτές σελίδες', 'Για να τις βρίσκετε από τη μία συσκευή στην άλλη.'],
     },
+    offThere: 'Είναι κλειστό στον λογαριασμό σας, για όλες τις συσκευές. Αν το ανάψετε εδώ, ανάβει και στους άλλους Firefox σας.',
     devices: 'Οι συσκευές σας',
     this: 'Αυτός ο υπολογιστής',
     rename: 'Αλλαγή ονόματος',
@@ -97,12 +102,13 @@ const WORDS = {
     },
     facts: [
       'The account belongs to Mozilla, who make the engine of this browser. Its page and its emails will say Firefox.',
-      'Favourites, history, passwords, addresses and open pages travel, and they are locked. Mozilla cannot read them.',
+      'Favourites, history, what you typed into forms, passwords, addresses and open pages travel, and they are locked. Mozilla cannot read them.',
       'It needs a password of its own. A Google account alone is not enough, and it does not connect with Chrome.',
-      'What you delete on one device is deleted on the others too.',
+      'Favourites, passwords and pages that you delete one by one are deleted on the other devices too. When you clear all of the history, the others keep theirs.',
       'If you forget the password, what is in the account can be lost. What is on this computer stays.',
       'This browser is not officially associated with Mozilla or its products.',
     ],
+    leavesToo: 'With your Mozilla account they also leave your other devices.',
     toPage: 'Sign in',
     again: 'Sign in again',
     give: ["Sign in on Mozilla's page", 'At the top, beside the lock, it has to say accounts.firefox.com. You can also make a new account there.'],
@@ -111,6 +117,7 @@ const WORDS = {
     today: hour => `today at ${hour}`,
     onDay: date => `on ${date}`,
     first: 'This is the first time. It can take a few minutes.',
+    notYet: 'Nothing has come or gone yet. We try by ourselves.',
     working: 'They are coming and going now.',
     now: 'Update now',
     notNow: 'That did not work just now. We try again by ourselves',
@@ -118,11 +125,12 @@ const WORDS = {
     whatHint: 'You choose this for this computer alone. On your other devices, and in the account, nothing changes.',
     kinds: {
       favourites: ['star', 'Favourites'],
-      history: ['history', 'History', 'Of the last 60 days.'],
+      history: ['history', 'History', 'The pages of the last 60 days, and what you typed into forms.'],
       passwords: ['key-round', 'Passwords'],
       addresses: ['map-pin', 'Addresses for forms'],
       pages: ['app-window', 'Open pages', 'So that you find them on your other devices.'],
     },
+    offThere: 'It is off in your account, for all devices. If you turn it on here, it also turns on in your other Firefoxes.',
     devices: 'Your devices',
     this: 'This computer',
     rename: 'Change the name',
@@ -166,6 +174,12 @@ export const canAccount = () => !lazy.PrivateBrowsingUtils.isWindowPrivate(windo
 
 export const accountState = () => lazy.account.accountState()
 
+/** For whoever takes back what came from another browser: what the other devices of the account lose with it. */
+export async function whatLeaves({ favourites, visits = 0 }) {
+  const shared = await lazy.account.sharedKinds()
+  return (favourites && shared.includes('favourites')) || (visits && shared.includes('history')) ? words.leavesToo : ''
+}
+
 /* ---- Parts */
 
 const hour = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hour12: false })
@@ -203,7 +217,8 @@ export async function sendTo({ id, name }, pages) {
   }
 }
 
-export const pageOf = ({ linkedBrowser: { currentURI }, label }) => ({ address: currentURI.spec, title: label })
+/** «Μόνο το κείμενο» belongs to the page that it came from, and a password in an address is never given away. */
+export const pageOf = ({ linkedBrowser, label }) => ({ address: uriOf(linkedBrowser).spec, title: label })
 
 /** Those to which a page can go at this moment. */
 let there = []
@@ -216,6 +231,9 @@ const LINES = 3
 export const toDevices = pages => (pages.length ? there.slice(0, LINES) : []).map(one => ({ icon: PICTURES[one.kind], words: words.sendTo(one.name), press: () => sendTo(one, pages) }))
 
 /* ---- The window */
+
+/** The window from which this one was opened. While Mozilla's page is there it would stand in front of that. */
+let own = null
 
 function fill(win) {
   const { signal } = win.closed
@@ -246,22 +264,31 @@ function fill(win) {
       close?.()
       close = openThere(address, () => {
         close = null
-        win.show()
+        comeBack()
         draw().catch(console.error)
       })
-      show('signing', '', panel(row(about('external-link', ...words.give), make('span', { className: 'set-about' }, icon('hourglass')))))
+      show('signing', '', give(), make('span', { className: 'set-about' }, icon('hourglass')))
+      own?.putAway()
       win.minimise()
     } catch (error) {
       failed(error)
     }
   }
+  const showOwn = () => own?.away && !own.closed.signal.aborted && own.show()
+  function comeBack() {
+    showOwn()
+    win.show()
+  }
+  /** What has to stand beside the lock is read before the page opens, or not at all. */
+  const give = () => panel(row(about('external-link', ...words.give)))
   const signInButton = label => wordButton(label, signIn, { className: 'glass-button primary moving-go', autofocus: true })
 
   /** One of the kinds of things that travel. */
-  function kindRow(kind, without) {
+  function kindRow(kind, without, offThere) {
     const [picture, title, note] = words.kinds[kind]
-    const { element, show: turn } = switchRow(about(picture, title, note), value => account.choose(kind, value), { failed: () => failed(new Error(`Choosing ${kind}`)) })
-    turn(!without.includes(kind))
+    const isOffThere = offThere.includes(kind)
+    const { element, show: turn } = switchRow(about(picture, title, isOffThere ? words.offThere : note), value => account.choose(kind, value), { failed: () => failed(new Error(`Choosing ${kind}`)) })
+    turn(!without.includes(kind) && !isOffThere)
     return element
   }
 
@@ -285,13 +312,14 @@ function fill(win) {
     return element
   }
 
+  const hasPage = () => canShare([gBrowser.selectedTab])
   const otherDevice = one =>
     row(
       about(PICTURES[one.kind], one.name, [words.names[one.kind], one.seen && words.seen(whenOf(one.seen))].filter(Boolean).join('  ·  ')),
-      one.canReceive && canShare([gBrowser.selectedTab]) ? wordButton(words.send, () => sendTo(one, [pageOf(gBrowser.selectedTab)])) : null,
+      one.canReceive && hasPage() ? wordButton(words.send, () => hasPage() && sendTo(one, [pageOf(gBrowser.selectedTab)])) : null,
     )
 
-  function whole({ mail, last, isWorking, name, devices, without }) {
+  function whole({ mail, last, isWorking, name, devices, without, offThere }) {
     const now = wordButton(words.now, async () => {
       now.disabled = true
       await account.lookNow().catch(error => {
@@ -301,9 +329,9 @@ function fill(win) {
       now.disabled = false
     })
     return [
-      panel(row(about('user-round', mail, isWorking ? words.working : last ? words.came(whenOf(last)) : words.first), now)),
-      group(words.what, panel(...account.kinds.map(kind => kindRow(kind, without))), hint(words.whatHint)),
-      group(words.devices, panel(thisDevice(name), ...devices.map(otherDevice), devices.length ? null : row(about('smartphone', words.nobody, words.nobodyHint)))),
+      panel(row(about('user-round', mail, isWorking ? (last ? words.working : words.first) : last ? words.came(whenOf(last)) : words.notYet), now)),
+      group(words.what, panel(...account.kinds.map(kind => kindRow(kind, without, offThere))), hint(words.whatHint)),
+      group(words.devices, panel(thisDevice(name), ...(devices ?? []).map(otherDevice), devices?.length === 0 ? row(about('smartphone', words.nobody, words.nobodyHint)) : null)),
       panel(
         row(about('key-round', ...words.manage), wordButton(text.open, async () => openWebLinkIn(await account.manageAddress(), 'tab'))),
         row(
@@ -326,27 +354,39 @@ function fill(win) {
     if (close) {
       close()
       close = null
-      win.show()
+      comeBack()
     }
+    // Whether the page in front can be sent shows too.
+    if (kind === 'on') state.hasPage = hasPage()
     if (drawn === JSON.stringify([kind, state]) || (kind === 'on' && place.querySelector('[asking]'))) return
     if (kind === 'on') show(kind, state, ...whole(state))
-    else if (kind === 'off') show(kind, state, make('ul', { className: 'moving-facts' }, ...words.facts.map(fact => make('li', {}, fact))), signInButton(words.toPage))
+    else if (kind === 'off') show(kind, state, make('ul', { className: 'moving-facts' }, ...words.facts.map(fact => make('li', {}, fact))), give(), signInButton(words.toPage))
     else show(kind, state, state.mail ? panel(row(about('user-round', state.mail))) : null, signInButton(words.again), panel(row(about('power', ...words.leave), sureButton(words.leave[0], words.sure, () => account.signOut()))))
   }
 
   const hear = () => draw().catch(console.error)
   Services.obs.addObserver(hear, account.CHANGED)
   place.addEventListener('answered', hear)
+  gBrowser.tabContainer.addEventListener('TabSelect', hear, { signal })
   signal.addEventListener('abort', () => {
     Services.obs.removeObserver(hear, account.CHANGED)
-    if (signal.reason !== 'unload') close?.()
+    if (signal.reason === 'unload') return
+    close?.()
+    showOwn()
+    own = null
   })
   hear()
 }
 
 const options = { id: 'account', title: words.title, icon: 'user-round', size: { width: 620, height: 640 }, place: inTheMiddle, fill }
 
-export const openAccount = () => (canAccount() ? openWindow(options) : null)
+/** `from` is the window in which somebody pressed for it, if there is one. */
+export function openAccount(from) {
+  if (!canAccount()) return null
+  // Mozilla's page can ask for it too, while somebody is just signing in from another window.
+  own = from?.closed ? from : own
+  return openWindow(options)
+}
 
 /* ---- For the whole window */
 
@@ -388,11 +428,12 @@ function openArrived(pages, from) {
 }
 
 const TELL = {
-  show: openAccount,
+  show: () => openAccount(),
   arrived: ({ pages, from }) => openArrived(pages, from),
-  again: () => say(words.signAgain, { picture: 'user-round', button: [text.open, openAccount], isUnasked: true }),
-  gone: () => say(words.gone, { picture: 'info', button: [text.open, openAccount], isUnasked: true }),
-  joined: ({ name }) => say(words.joined(name), { picture: 'smartphone', button: [text.open, openAccount], isUnasked: true }),
+  again: () => say(words.signAgain, { picture: 'user-round', button: [text.open, () => openAccount()], isUnasked: true }),
+  gone: () => say(words.gone, { picture: 'info', button: [text.open, () => openAccount()], isUnasked: true }),
+  joined: ({ name }) => say(words.joined(name), { picture: 'smartphone', button: [text.open, () => openAccount()], isUnasked: true }),
+  passwords: ({ different }) => askAboutAccount(different),
   asks: ({ address }) => say(words.asksIn, { picture: 'triangle-alert', button: [words.look, () => openWebLinkIn(address, 'tab')], stays: true, isUnasked: true }),
 }
 

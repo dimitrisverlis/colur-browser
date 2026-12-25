@@ -83,7 +83,7 @@ pref("identity.fxaccounts.enabled", true);
 // the one against adverts that somebody chose here would come into their Firefox. No cards.
 pref("services.sync.registerEngines", "Password,Bookmarks,Form,History,Tab,Addresses");
 pref("services.sync.engine.addresses.available", true);
-pref("services.sync.engine.creditcards.available", false);
+pref("services.sync.engine.creditcards.available", false, locked);
 // None of Firefox's own windows and buttons for it, and nothing that would tell Mozilla more than the account needs.
 pref("identity.fxaccounts.toolbar.enabled", false);
 pref("identity.fxaccounts.toolbar.defaultVisible", false);
@@ -116,6 +116,11 @@ pref("browser.crashReports.onDemand", false);
 
 // Where people send word when something goes wrong. Without a real address nobody is asked to (report.mjs).
 pref("custom.report.address", "{{reportUrl}}");
+
+// The extension of ours for Chrome (bridge.sys.mjs): its number, and its page in the store as soon as it has one. Without a number
+// nobody sees anything of it.
+pref("custom.bridge.id", "{{bridgeId}}");
+pref("custom.bridge.store", "{{bridgeStore}}");
 
 // Our own settings. Glass, easy mode and names beside the buttons are explained in the settings window.
 pref("custom.glass", true);

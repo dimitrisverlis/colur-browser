@@ -359,7 +359,7 @@ test('a memory from an earlier version keeps everything', async t => {
     const { Sqlite } = ChromeUtils.importESModule('resource://gre/modules/Sqlite.sys.mjs')
     const memory = await Sqlite.openConnection({ path: 'moved-in.sqlite' })
     // As version 3 made it.
-    for (const sentence of ['DROP INDEX visitsElsewhere', 'DROP INDEX visitsOf', 'DROP TABLE devices', 'DROP TABLE cleared', 'DROP TABLE locks', 'ALTER TABLE sources DROP COLUMN follow', 'ALTER TABLE sources DROP COLUMN looked', 'ALTER TABLE visits DROP COLUMN device', 'PRAGMA user_version = 3']) await memory.execute(sentence)
+    for (const sentence of ['DROP INDEX visitsElsewhere', 'DROP INDEX visitsOf', 'DROP TABLE devices', 'DROP TABLE cleared', 'DROP TABLE locks', 'DROP TABLE back', 'ALTER TABLE sources DROP COLUMN follow', 'ALTER TABLE sources DROP COLUMN looked', 'ALTER TABLE visits DROP COLUMN device', 'PRAGMA user_version = 3']) await memory.execute(sentence)
     await memory.close()
     const [source] = await whatCame()
     return [source.visits, source.came]`)

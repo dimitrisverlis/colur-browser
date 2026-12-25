@@ -4,18 +4,21 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { test } from 'node:test'
+import { after, test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
 import { launch, programPath } from './lib/browser.mjs'
 import { startCrashReceiver } from './lib/crash-receiver.mjs'
 import { connect } from './lib/marionette.mjs'
+import { ownFolder } from './lib/own-folder.mjs'
 import { site } from './lib/site.mjs'
 
-const { dataFolder, name } = JSON.parse(readFileSync(path.join(root, 'brand.json'), 'utf8'))
+const { name } = JSON.parse(readFileSync(path.join(root, 'brand.json'), 'utf8'))
 const skip = (process.platform !== 'win32' || !existsSync(process.env.PROGRAM ?? programPath('release'))) && 'needs the full version on Windows'
 
-/** Where all copies of the browser keep reports that wait. */
-const place = path.join(process.env.APPDATA ?? '', dataFolder, 'Crash Reports')
+/** Where all copies of the browser keep reports that wait. Whoever works here can have some of their own, so these get another place. */
+const own = skip ? null : ownFolder()
+const place = own && path.join(own.roaming, 'Crash Reports')
+after(() => own?.forget())
 const waiting = () => (existsSync(path.join(place, 'pending')) ? readdirSync(path.join(place, 'pending')) : [])
 
 /** How long ago the last crash was, for whoever asks. */
@@ -41,7 +44,7 @@ async function fall(t, { agrees, since }) {
     kind: 'release',
     visible: 'hidden',
     settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': true, 'browser.crashReports.unsubmittedCheck.autoSubmit2': agrees, 'browser.sessionstore.interval': 500 },
-    env: { MOZ_CRASHREPORTER_DISABLE: '', MOZ_CRASHREPORTER: '1', MOZ_CRASHREPORTER_URL: receiver.url },
+    env: { ...own.env, MOZ_CRASHREPORTER_DISABLE: '', MOZ_CRASHREPORTER: '1', MOZ_CRASHREPORTER_URL: receiver.url },
   })
   t.after(async () => {
     for (const one of reporters()) execFileSync('taskkill', ['/PID', one.split(' ')[0], '/F'], { stdio: 'ignore' })

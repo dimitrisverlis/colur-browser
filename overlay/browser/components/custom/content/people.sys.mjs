@@ -6,6 +6,7 @@
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
+  forgetBox: 'resource://custom/bridge.sys.mjs',
   AsyncShutdown: 'resource://gre/modules/AsyncShutdown.sys.mjs',
   PrivateBrowsingUtils: 'resource://gre/modules/PrivateBrowsingUtils.sys.mjs',
   setTimeout: 'resource://gre/modules/Timer.sys.mjs',
@@ -339,6 +340,8 @@ export async function remove({ id, folder }) {
     }
   }
   if (hasCustomAvatar) await IOUtils.remove(pictureAt(avatar), { ignoreAbsent: true })
+  // Their favourites can also have been the same as those of another browser.
+  await lazy.forgetBox(folder).catch(console.error)
   if (usualOne() === String(id)) prefs.clearUserPref(USUAL)
   // Nobody is left among whom to choose.
   if (asksAtStart() && (await service.getProfileCount()) < 2) await askAtStart(false)

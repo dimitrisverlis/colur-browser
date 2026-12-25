@@ -56,7 +56,7 @@ test('the window for the phone', { timeout: 120_000 }, async t => {
 
   await t.test('at first it leads to moving in', async () => {
     const seen = await run(`await openPhone(); const before = [head(), rows()]; await push('Open', phone()); await until(() => win()); return [...before, heading(win())]`)
-    assert.deepEqual(seen, ['Together with your phone', ['Bring your things first', 'Is Firefox on your phone?', 'This page on your phone', 'The same passwords here and on your phone'], 'Shall we bring your things over?'])
+    assert.deepEqual(seen, ['Together with your phone', ['Bring your things first', 'Is Firefox on your phone?', 'This page on your phone', 'The same favourites in Chrome too', 'The same passwords here and on your phone'], 'Shall we bring your things over?'])
   })
 
   await t.test('one switch brings what is open on the phone, and what was seen there', async () => {
@@ -67,7 +67,7 @@ test('the window for the phone', { timeout: 120_000 }, async t => {
       await until(() => lists().length === 3)
       return { before, head: head(), lists: lists(), on: phone().querySelector('[role="switch"]').ariaChecked, rows: rows(), followed: Services.prefs.getBoolPref('custom.follow') }`)
     assert.deepEqual(seen, {
-      before: ['Together with your phone', ['Bring what I open on my phone', 'Is Firefox on your phone?', 'This page on your phone', 'The same passwords here and on your phone']],
+      before: ['Together with your phone', ['Bring what I open on my phone', 'Is Firefox on your phone?', 'This page on your phone', 'The same favourites in Chrome too', 'The same passwords here and on your phone']],
       head: 'From your phone',
       lists: [
         ['Open now: Pixel 9', 'Open 0', 'Open 1', 'Open 2', 'Open 3', 'Open 4', 'Open 5'],
@@ -76,7 +76,7 @@ test('the window for the phone', { timeout: 120_000 }, async t => {
       ],
       on: 'true',
       // Chrome does not run here.
-      rows: ['Bring what I open on my phone', 'Open Chrome too', 'This page on your phone', 'The same passwords here and on your phone'],
+      rows: ['Bring what I open on my phone', 'Open Chrome too', 'This page on your phone', 'The same favourites in Chrome too', 'The same passwords here and on your phone'],
       followed: true,
     })
   })
@@ -106,7 +106,7 @@ test('the window for the phone', { timeout: 120_000 }, async t => {
     const seen = await run(`gBrowser.removeTab(gBrowser.selectedTab); await openPhone(); await lookNow(); await until(() => lists().length === 2); return [lists(), rows(), (await kept()).bar, (await visited()).map(([url]) => url).filter(url => url.includes('later'))]`)
     assert.deepEqual(seen, [
       [['Open now: Pixel 9', 'Open 0'], ['What you looked at last', 'Just now', 'Bread']],
-      ['Bring what I open on my phone', 'This page on your phone', 'The same passwords here and on your phone'],
+      ['Bring what I open on my phone', 'This page on your phone', 'The same favourites in Chrome too', 'The same passwords here and on your phone'],
       // Nobody has asked for anything else than the phone.
       ['Mail'],
       [],
@@ -146,7 +146,7 @@ test('when nothing comes from the phone it says what is needed', async t => {
       ['In Chrome on the phone, with the same account', false, 'On “Pixel 9” it is turned off now.'],
     ],
     'three dotsSettingsYou and GoogleSync and Google servicesManage what you syncHistory, and Open tabs',
-    ['Bring what I open on my phone', 'Open Chrome too', 'You have an encryption phrase of your own', 'This page on your phone', 'The same passwords here and on your phone'],
+    ['Bring what I open on my phone', 'Open Chrome too', 'You have an encryption phrase of your own', 'This page on your phone', 'The same favourites in Chrome too', 'The same passwords here and on your phone'],
   ])
   assert.deepEqual(await complaints(browser), [])
 })
@@ -360,11 +360,11 @@ test('when something in Chrome cannot be read, the window for the phone says so'
   maria.devices([PHONE])
   maria.broken('Sync Data/LevelDB/CURRENT', 'MANIFEST-999999\n')
   writeFileSync(path.join(old.folder, 'lockfile'), '')
-  const seen = await run(`await bring('Default', { phone: true }); await follow('chrome/Default', { all: true }); await lookNow(); await openPhone(); await until(() => rows().length > 3); return [head(), rows(), stepsNow()]`)
-  assert.deepEqual(seen, ['Nothing has come from your phone yet', ['Bring what I open on my phone', 'Something in Chrome cannot be read just now', 'This page on your phone', 'The same passwords here and on your phone'], []])
+  const seen = await run(`await bring('Default', { phone: true }); await follow('chrome/Default', { all: true }); await lookNow(); await openPhone(); await until(() => rows().length > 4); return [head(), rows(), stepsNow()]`)
+  assert.deepEqual(seen, ['Nothing has come from your phone yet', ['Bring what I open on my phone', 'Something in Chrome cannot be read just now', 'This page on your phone', 'The same favourites in Chrome too', 'The same passwords here and on your phone'], []])
   // As soon as it can be read again, all of it is there.
   maria.devices([PHONE])
-  assert.deepEqual(await run(`await lookNow(); await until(() => lists().length); return [head(), rows().length]`), ['From your phone', 3])
+  assert.deepEqual(await run(`await lookNow(); await until(() => lists().length); return [head(), rows().length]`), ['From your phone', 4])
   assert.deepEqual(await complaints(browser), [])
 })
 

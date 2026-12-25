@@ -458,5 +458,21 @@ test('favourites of somebody in a hurry, and of somebody with very many', { time
     assert.deepEqual(none, ['This cannot be a favourite, because it is no page of the internet', []])
   })
 
+  await t.test('what is taken back finds its folders where they are by then', async () => {
+    // An account, or the bridge to another browser, can have brought some of it back meanwhile, elsewhere and without what was in it.
+    const seen = await run(`
+      const { takeOut } = ChromeUtils.importESModule('resource://custom/kept.sys.mjs')
+      await bookmarks.eraseEverything()
+      const page = title => ({ title, url: 'https://' + title.toLowerCase() + '.test/' }), folder = (title, ...children) => ({ title, type: bookmarks.TYPE_FOLDER, children })
+      const made = await bookmarks.insertTree({ guid: bookmarks.unfiledGuid, children: [page('Mail'), folder('Trips', page('Map'), folder('Crete', page('Hotel'), folder('Beaches', page('Falasarna')), page('Ship'))), page('News')] })
+      const find = title => made.find(one => one.title === title).guid
+      const before = (await kept()).other
+      const first = await takeOut([find('Trips'), find('News')]); await first(); const same = (await kept()).other
+      const second = await takeOut([find('Trips')])
+      await bookmarks.insertTree({ guid: bookmarks.toolbarGuid, children: [{ guid: find('Crete'), ...folder('Crete') }] })
+      await second(); return { isSame: JSON.stringify(before) === JSON.stringify(same), then: await kept() }`)
+    assert.deepEqual(seen, { isSame: true, then: { bar: [['Crete', 'Hotel', ['Beaches', 'Falasarna'], 'Ship']], other: ['Mail', ['Trips', 'Map'], 'News'] } })
+  })
+
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 })

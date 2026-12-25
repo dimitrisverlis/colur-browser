@@ -57,7 +57,8 @@ const PAGE = `<!doctype html><title>Sign in</title><p id="who"></p><button id="y
 </script>`
 
 /** Begins one, with somebody who has an account (`person`, which can be another one later). `asked` is everything that the browsers asked,
- * in their order. `isAway` lets it break off, and `isEnded` says to every browser that it has to sign in again. */
+ * in their order. `isAway` lets it break off, `isShut` does that only where the things lie, and `isEnded` says to every browser that it has
+ * to sign in again. */
 export async function mozilla(person = { email: 'maria@example.test', uid: hex(16) }) {
   const asked = []
   /** Everybody with an account: { uid, key, devices, sessions, things, number }. */
@@ -223,7 +224,7 @@ export async function mozilla(person = { email: 'maria@example.test', uid: hex(1
     request.on('end', () => {
       const body = Buffer.concat(parts).toString()
       asked.push({ way: `${request.method} ${url.pathname}`, query: url.searchParams, agent: request.headers['user-agent'], body })
-      if (server.isAway) return request.socket.destroy()
+      if (server.isAway || (server.isShut && url.pathname.startsWith('/storage/'))) return request.socket.destroy()
       const [status, answer, headers = {}] = answerTo(request, url, body) ?? [200, PAGE]
       const isPage = answer === PAGE
       response.writeHead(status, { 'Content-Type': isPage ? 'text/html; charset=utf-8' : 'application/json', 'X-Weave-Timestamp': written(Date.now() / 1000), Timestamp: String(Math.round(Date.now() / 1000)), 'Cache-Control': 'no-store', ...headers })
@@ -236,6 +237,7 @@ export async function mozilla(person = { email: 'maria@example.test', uid: hex(1
     person,
     asked,
     isAway: false,
+    isShut: false,
     isEnded: false,
     /** What the browser said to the page about itself. */
     status: null,
@@ -243,8 +245,13 @@ export async function mozilla(person = { email: 'maria@example.test', uid: hex(1
     get things() {
       return Object.fromEntries([...accountOf(server.person.uid).things].map(([name, all]) => [name, all.size]))
     },
+    /** Which kinds of things the account knows. Only this lies there without a lock. */
+    get kinds() {
+      const one = accountOf(server.person.uid).things.get('meta')?.get('global')
+      return one && JSON.parse(one.payload)
+    },
     get devices() {
-      return accountOf(server.person.uid).devices.map(({ name, type, availableCommands }) => ({ name, type, canReceive: Boolean(availableCommands) }))
+      return accountOf(server.person.uid).devices.map(({ name, type, availableCommands }) => ({ name, type, can: Object.keys(availableCommands ?? {}).map(one => one.replace(/^.*\/cmd\//, '')) }))
     },
     /** The settings with which a browser talks to this one. They have to be its first values: signing out clears all others. */
     get settings() {

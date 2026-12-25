@@ -295,7 +295,7 @@ function tabParts() {
           },
         },
         canShare(tabs) && { icon: 'share-2', words: `${text.work.share}…`, press: () => openShare(tabs) },
-        ...toDevices(isPrivate() || !canShare(tabs) ? [] : tabs.map(pageOf)),
+        ...toDevices(isPrivate() ? [] : tabs.filter(one => canShare([one])).map(pageOf)),
         ...asOthers(isPrivate() ? [] : tabs.map(({ linkedBrowser }) => uriOf(linkedBrowser).spec).filter(one => /^https?:/.test(one))),
         gBrowser.visibleTabs.length > tabs.length && pageLine('context_openTabInWindow', 'app-window', words.toNewWindow, { press: () => gBrowser.replaceTabsWithWindow(tab) }),
         tabs.every(canSleep) && pageLine('context_unloadTab', 'moon', isOne ? words.sleep : words.sleepThese, { keys: isOne ? words.frees() : words.freeThese, press: () => sleep(tabs), made: line => isOne && tellWhatItFrees(line, tab) }),

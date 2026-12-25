@@ -180,12 +180,14 @@ test('favourites', { timeout: 100_000 }, async t => {
     maria.favourites(SET)
     const seen = await run(`
       await anew(); await bring(); const { id } = await file('bookmarks.html', args[0]); await bookmarks.update({ guid: (await find('Cake')).guid, title: 'My cake' })
-      const told = [], went = []; for (const one of ['chrome/Default', id]) { told.push(await whatGoes(one)); went.push(await takeBack(one)) } return { told, went }`, writtenFile({ bar: [...SET.bar, page('Milk', 2)] }))
+      const told = [], touched = [], went = []; for (const one of ['chrome/Default', id]) { const { isTouched, ...goes } = await whatGoes(one); told.push(goes); touched.push(isTouched); went.push(await takeBack(one)) } return { told, touched, went }`, writtenFile({ bar: [...SET.bar, page('Milk', 2)] }))
     assert.deepEqual(seen.told, seen.went)
     assert.deepEqual(seen.told, [
       { favourites: 0, changed: 0, shared: 2, visits: 0 },
       { favourites: 2, changed: 1, shared: 0, visits: 0 },
     ])
+    // The favourites do not change for the first one, so nothing else has to end for it either.
+    assert.deepEqual(seen.touched, [false, true])
   })
 
   await t.test('a file in which one stands thousands of times does not stop the browser, also not when it comes again', async () => {

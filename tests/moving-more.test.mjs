@@ -187,7 +187,7 @@ test('favourites and history from a Firefox', { timeout: 60_000 }, async t => {
 
   await t.test('it is there without a name, because there is only one person', async () => {
     const seen = await run(`await open(); return [...win().querySelectorAll('.set-words')].map(one => one.textContent)`)
-    assert.deepEqual(seen, ['FirefoxFirefox  ·  opened today', 'PasswordsOnly you can bring them, with a few presses.', 'From your Google accountWhat it keeps for Chrome from all of your devices, in a file from Google.', 'From a file with favouritesEvery browser can write such a file.'])
+    assert.deepEqual(seen, ['FirefoxFirefox  ·  opened today', 'PasswordsOnly you can bring them, with a few presses.', 'From your Google accountWhat it keeps for Chrome from all of your devices, in a file from Google.', 'From a Mozilla accountWhat your Firefox has on your phone or on another computer.', 'From a file with favouritesEvery browser can write such a file.'])
   })
 
   await t.test('favourites come with their folders, and every visit at its own time', async () => {
@@ -196,14 +196,15 @@ test('favourites and history from a Firefox', { timeout: 60_000 }, async t => {
       const visits = async () => (await (await PlacesUtils.promiseDBConnection()).execute("SELECT h.url AS url, v.visit_type AS type FROM moz_historyvisits v JOIN moz_places h ON h.id = v.place_id WHERE h.url GLOB '*.test/' ORDER BY v.visit_date")).map(row => [row.getResultByName('url'), row.getResultByName('type')])
       const first = win().querySelector('strong').textContent
       const icon = (await PlacesUtils.favicons.getFaviconForPage(Services.io.newURI('https://bank.test/')))?.uri.spec
-      const seen = await visits(), everything = await kept()
+      const seen = await visits(), everything = { ...await kept(), menu: await inside(bookmarks.menuGuid) }
       await openAgain(); await push('Bring what is new', win()); await until(() => win().querySelector('strong').textContent === 'There was nothing new')
       return { first, icon, kept: everything, seen, again: win().querySelector('strong').textContent, bar: Services.prefs.getBoolPref('custom.favourites.bar') }`)
     assert.deepEqual(seen, {
       // Three more are the pages that this test itself has open.
       first: '4 favourites and 6 visits to pages came over',
       icon: 'https://bank.test/favicon.ico',
-      kept: { bar: ['Bank'], other: [['Trips', 'Train'], 'Later'], phone: ['Phone'] },
+      // What lies in its menu stays there, or somebody who signs in to the account of that Firefox would have it twice.
+      kept: { bar: ['Bank'], other: ['Later'], phone: ['Phone'], menu: [['Trips', 'Train']] },
       seen: Array(3).fill(['https://bank.test/', 2]),
       again: 'There was nothing new',
       bar: true,

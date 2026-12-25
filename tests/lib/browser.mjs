@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { engine, root } from '../../scripts/moz.mjs'
 import { connect } from './marionette.mjs'
+import { canBeTold, ownFolder } from './own-folder.mjs'
 
 const windows = process.platform === 'win32'
 
@@ -26,6 +27,10 @@ const freePort = () =>
       server.close(() => resolve(port))
     })
   })
+
+/** The folders of those that no test has closed. One that has started again by itself still uses its own, so they go at the very end. */
+const left = new Set()
+process.once('exit', () => left.forEach(own => own.forget()))
 
 const settingsFile = settings =>
   Object.entries(settings)
@@ -47,6 +52,9 @@ export async function launch({
   profile = mkdtempSync(path.join(os.tmpdir(), 'browser-test-')),
 } = {}) {
   if (!existsSync(program)) throw new Error(`Not built yet: ${program}`)
+  // Whoever works here can have this browser themselves. What it keeps outside of a profile is theirs, so this one has a place of its own.
+  const own = env.XUL_APP_FILE || !canBeTold(program) ? null : ownFolder({ program })
+  if (own) left.add(own)
   const port = await freePort()
   writeFileSync(
     path.join(profile, 'user.js'),
@@ -92,6 +100,7 @@ export async function launch({
         // blocks them and every page test hangs.
         MOZ_DEVELOPER_REPO_DIR: engine,
         MOZ_DEVELOPER_OBJ_DIR: path.join(root, `obj-${kind}`),
+        ...own?.env,
         ...env,
       },
       stdio: 'ignore',
@@ -125,6 +134,8 @@ export async function launch({
       await exited
       clearTimeout(timer)
       rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
+      own?.forget()
+      left.delete(own)
     },
   }
 }

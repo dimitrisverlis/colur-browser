@@ -8,13 +8,21 @@
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
+  ageUndated: 'resource://custom/password-file.sys.mjs',
+  BrowserWindowTracker: 'resource:///modules/BrowserWindowTracker.sys.mjs',
+  CloseRemoteTab: 'resource://gre/modules/FxAccountsCommands.sys.mjs',
   EnsureFxAccountsWebChannel: 'resource://gre/modules/FxAccountsWebChannel.sys.mjs',
   FxAccounts: 'resource://gre/modules/FxAccounts.sys.mjs',
   FxAccountsWebChannelHelpers: 'resource://gre/modules/FxAccountsWebChannel.sys.mjs',
+  HistoryEngine: 'resource://services-sync/engines/history.sys.mjs',
+  notCleared: 'resource://custom/moving-in.sys.mjs',
   others: 'resource://custom/people.sys.mjs',
+  settleUndated: 'resource://custom/password-file.sys.mjs',
   SyncDisconnect: 'resource://services-sync/SyncDisconnect.sys.mjs',
   SyncedTabs: 'resource://services-sync/SyncedTabs.sys.mjs',
   UIState: 'resource://services-sync/UIState.sys.mjs',
+  UrlbarProviderRemoteTabs: 'moz-src:///browser/components/urlbar/UrlbarProviderRemoteTabs.sys.mjs',
+  whichAreCleared: 'resource://custom/moving-in.sys.mjs',
   Weave: 'resource://services-sync/main.sys.mjs',
 })
 ChromeUtils.defineLazyGetter(lazy, 'account', () => ChromeUtils.importESModule('resource://gre/modules/FxAccounts.sys.mjs').getFxAccountsSingleton())
@@ -27,7 +35,8 @@ const tell = () => obs.notifyObservers(null, CHANGED)
 
 /** What somebody has to hear, whichever window they are in: { what, … }. `arrived` are the `pages` that came `from` another device, `again`
  * that Mozilla wants them to sign in again, `gone` that this browser was signed out from elsewhere, `joined` the `name` of a new device,
- * and `asks` that somebody wants to sign in, with the `address` of the page about it. */
+ * `asks` that somebody wants to sign in, with the `address` of the page about it, and `passwords` that the account had others for some
+ * sites (`different`, as in password-file.sys.mjs). */
 export const NEWS = 'custom-account-news'
 const tellAll = what => obs.notifyObservers({ wrappedJSObject: what }, NEWS)
 
@@ -76,14 +85,16 @@ export async function choose(kind, isWanted) {
   const { Service } = lazy.Weave
   await Service.promiseInitialized
   const { engineManager } = Service
+  if (kind === 'passwords' && isWanted) await lazy.ageUndated()
   for (const [part, file, name] of Object.values(KINDS[kind])) {
     const known = engineManager.get(part)
-    if (isWanted && !known) {
-      await engineManager.register(ChromeUtils.importESModule(file.includes(':') ? file : `resource://services-sync/engines/${file}`)[name])
+    if (isWanted && !known?.enabled) {
+      if (!known) await engineManager.register(ChromeUtils.importESModule(file.includes(':') ? file : `resource://services-sync/engines/${file}`)[name])
       const engine = engineManager.get(part)
-      // An account that has never heard of it would turn it off again.
-      prefs.setBoolPref(`services.sync.engineStatusChanged.${engine.prefName}`, true)
       engine.enabled = true
+      // An account that has never heard of it, or in which it is off, would turn it off again. This says that somebody wants it now, and
+      // the engine takes it away when it hears of the line before.
+      prefs.setBoolPref(`services.sync.engineStatusChanged.${engine.prefName}`, true)
       // Nobody has noted what changed meanwhile, so both sides are compared.
       await engine.resetClient()
       engine._tracker.start()
@@ -94,6 +105,31 @@ export async function choose(kind, isWanted) {
     }
   }
   tell()
+}
+
+/** Those that are off in the account itself: another Firefox, or Mozilla's page, can turn a kind off for all devices, and the engine then
+ * does the same here. */
+function offThere() {
+  const without = withoutNow()
+  const { engineManager } = lazy.Weave.Service
+  return kinds.filter(kind => {
+    const [[part]] = Object.values(KINDS[kind])
+    return !without.includes(kind) && engineManager.get(part)?.enabled === false
+  })
+}
+
+/** The kinds that this browser has in common with the other devices of an account, if there is one. */
+export const sharedKinds = async () => ((await hasAccount()) ? kinds.filter(kind => !withoutNow().includes(kind)) : [])
+
+/** The names of all favourites that were deleted on any device of the account, as far as the engine has heard of it. */
+export async function deletedThere() {
+  if (!(await sharedKinds()).includes('favourites')) return new Set()
+  await lazy.Weave.Service.promiseInitialized
+  const engine = lazy.Weave.Service.engineManager.get('bookmarks')
+  if (!engine) return new Set()
+  const { db } = await engine._store.ensureOpenMirror()
+  const rows = await db.execute('SELECT guid FROM items WHERE isDeleted')
+  return new Set(rows.map(row => row.getResultByName('guid')))
 }
 
 /* ---- What our windows ask */
@@ -109,20 +145,25 @@ async function stateNow() {
 
 /** { kind, mail, last, isWorking, name, devices, without }: `off`, `unfinished` as long as somebody has not done everything on Mozilla's page,
  * `again` when they have to sign in once more, or `on`. `last` is when something came or went, `name` what the other devices call this
- * computer, and `devices` are the others: { id, name, kind, seen, canReceive }. */
+ * computer, and `devices` are the others: { id, name, kind, seen, canReceive }, or nothing at all as long as nobody knows them. `without` are
+ * the kinds that somebody has turned off here, and `offThere` those that are off in the account. */
 export async function accountState() {
   if (!(await hasAccount())) return { kind: 'off', without: withoutNow() }
   wake()
   const { UIState } = lazy
   const { status, syncEnabled, email: mail, syncing: isWorking, lastSync: last } = await stateNow()
   const kind = { [UIState.STATUS_NOT_CONFIGURED]: 'off', [UIState.STATUS_NOT_VERIFIED]: 'unfinished', [UIState.STATUS_LOGIN_FAILED]: 'again' }[status] ?? (syncEnabled ? 'on' : 'unfinished')
+  // For a moment the engine calls it a failure when somebody was signed out from elsewhere. After that nobody is known here any more.
+  if (kind === 'again' && !(await accountIn(profileDir))) return { kind: 'off', without: withoutNow() }
   if (kind !== 'on') return { kind, mail, without: withoutNow() }
   const { device, commands } = lazy.account
-  const devices = (device.recentDeviceList ?? [])
-    .filter(({ isCurrentDevice }) => !isCurrentDevice)
+  // It asks for them only after a while, and not again soon when that has failed.
+  if (!device.recentDeviceList) device.refreshDeviceList().catch(console.error)
+  const devices = device.recentDeviceList
+    ?.filter(({ isCurrentDevice }) => !isCurrentDevice)
     .map(one => ({ id: one.id, name: one.name, kind: KIND_OF[one.type] ?? '', seen: one.lastAccessTime, canReceive: Boolean(commands.sendTab.isDeviceCompatible(one)) }))
     .sort((a, b) => b.seen - a.seen)
-  return { kind, mail, last: last ? last.getTime() : null, isWorking: Boolean(isWorking), name: device.getLocalName(), devices, without: withoutNow() }
+  return { kind, mail, last: last ? last.getTime() : null, isWorking: Boolean(isWorking), name: device.getLocalName(), devices, without: withoutNow(), offThere: offThere() }
 }
 
 /** What is open on the other devices, as follow.sys.mjs gives it: { id, name, kind, seen, pages: [{ address, title, when }], browser }. */
@@ -168,11 +209,11 @@ export async function send(id, pages) {
 export const rename = name => lazy.account.device.setLocalName(name)
 
 /** Firefox would tell everybody the name of the person in Windows, and that of the computer. The engine forgets a name that somebody has
- * chosen whenever they sign in, so this is the one that it finds without any. */
+ * chosen whenever they sign in, so this is the one that it finds without any. What somebody is called in this browser (people.mjs) stays
+ * here. */
 function nameThis() {
   const brand = Services.strings.createBundle('chrome://branding/locale/brand.properties').GetStringFromName('brandShortName')
-  const mine = prefs.getStringPref('custom.person.name', '')
-  prefs.getDefaultBranch('').setStringPref('identity.fxaccounts.account.device.name', [brand, mine].filter(Boolean).join(', '))
+  prefs.getDefaultBranch('').setStringPref('identity.fxaccounts.account.device.name', brand)
 }
 
 /* ---- Beginning and ending */
@@ -193,6 +234,8 @@ export const isOfAccount = address => URL.parse(address)?.origin === new URL(pre
 /** Ends it on this computer. What came stays, and in the account everything is as it was. A look that is just going on ends first. */
 export async function signOut() {
   await lazy.SyncDisconnect.disconnect(false)
+  // Whoever has a password for all passwords can have closed the question for it, and then the engine leaves everything as it was.
+  if (await hasAccount()) throw new Error('The passwords are locked')
   tell()
 }
 
@@ -212,10 +255,14 @@ function replaceHelpers() {
     _selectableProfilesEnabled: () => true,
     async promptProfileSyncWarningIfNeeded(theirs) {
       const person = await whoHas(theirs.uid)
-      if (!person && !this._needRelinkWarning(theirs)) return { action: 'continue' }
-      const { promise, resolve } = Promise.withResolvers()
-      obs.notifyObservers({ wrappedJSObject: { mail: theirs.email, person, answer: resolve } }, ASKS)
-      return { action: (await promise) ? 'continue' : 'cancel' }
+      if (person || this._needRelinkWarning(theirs)) {
+        const { promise, resolve } = Promise.withResolvers()
+        obs.notifyObservers({ wrappedJSObject: { mail: theirs.email, person, answer: resolve } }, ASKS)
+        if (!(await promise)) return { action: 'cancel' }
+      }
+      // This is the last moment before the account is here.
+      if (!withoutNow().includes('passwords')) await lazy.ageUndated().catch(console.error)
+      return { action: 'continue' }
     },
     // Mozilla turns on whatever a browser has.
     _getCapabilities() {
@@ -226,6 +273,54 @@ function replaceHelpers() {
     openSyncPreferences: show,
     openFirefoxView: show,
   })
+}
+
+/** Every device can ask the others to close a page. Here nobody could take that back, so this browser does not say that it can do that. */
+function closeNothing() {
+  lazy.CloseRemoteTab.prototype.getEncryptedCommandKeys = async () => null
+}
+
+/** What somebody has cleared here stays away, whichever way it would come. Another device writes down the last visits to a page anew each
+ * time, also those that were made here. And after a new beginning everything comes once more. */
+function keepCleared() {
+  const { prototype: store } = lazy.HistoryEngine.prototype._storeObj
+  const { applyIncomingBatch: take } = store
+  store.applyIncomingBatch = async function (records, ...more) {
+    const isCleared = await lazy.whichAreCleared()
+    for (const record of records) {
+      const { deleted, visits, histUri: address } = record
+      if (!deleted && Array.isArray(visits)) record.visits = visits.filter(({ date }) => !isCleared({ address, time: date / 1000 }))
+    }
+    return Reflect.apply(take, this, [records, ...more])
+  }
+}
+
+/** The box finds the pages of the other devices too: none of them in a private window, and none that was cleared here. */
+function tameBox() {
+  const { prototype: source } = lazy.UrlbarProviderRemoteTabs
+  const { isActive, startQuery } = source
+  source.isActive = async function (query) {
+    return !query.isPrivate && Reflect.apply(isActive, this, [query])
+  }
+  source.startQuery = async function (query, add) {
+    const { queryInstance } = this
+    const found = []
+    await Reflect.apply(startQuery, this, [query, (_source, result) => found.push(result)])
+    const left = new Set((await lazy.notCleared(found.map(({ payload }) => ({ address: payload.url, when: payload.lastUsed })))).map(({ address }) => address))
+    // Somebody may have written on meanwhile.
+    if (queryInstance !== this.queryInstance) return
+    for (const result of found) if (left.has(result.payload.url)) add(this, result)
+  }
+}
+
+/** The window of the browser that was used last, wherever on the desktops of Windows it is, or a new one. */
+const windowFor = async isPrivate =>
+  lazy.BrowserWindowTracker.getTopWindow({ private: isPrivate, allowFromInactiveWorkspace: true }) ?? (await lazy.BrowserWindowTracker.promiseOpenWindow({ private: isPrivate }))
+
+/** Pages that were private on the other device. Here they open in a private window too, and no other window hears of them. */
+async function openPrivately(pages) {
+  const { gBrowser } = await windowFor(true)
+  for (const { address } of pages) gBrowser.addWebTab(address).attention = true
 }
 
 /* ---- What the engine tells */
@@ -240,14 +335,30 @@ async function hearState() {
   tell()
 }
 
+/** The first look at the passwords of an account is over. They come first, and the rest can take minutes. */
+async function hearPasswords() {
+  const engine = lazy.Weave.Service.engineManager.get('passwords')
+  if (!engine || !(await engine.getLastSync())) return
+  const different = await lazy.settleUndated(true)
+  if (!different.length) return
+  // It is asked only once, so there has to be a window that hears of it.
+  await windowFor(false)
+  tellAll({ what: 'passwords', different })
+}
+
 const LISTEN = {
   'sync-ui-state:update': hearState,
+  'weave:engine:sync:finish': (_subject, name) => (name === 'passwords' ? hearPasswords() : null),
   'fxaccounts:devicelist_updated': tell,
   'services.sync.tabs.changed': tell,
-  'fxaccounts:commands:open-uri'(subject) {
-    const all = subject.wrappedJSObject.object
-    const pages = all.map(({ uri: address, title }) => ({ address, title })).filter(({ address }) => /^https?:\/\//.test(address))
-    if (pages.length) tellAll({ what: 'arrived', pages, from: all[0].sender?.name ?? '' })
+  async 'fxaccounts:commands:open-uri'(subject) {
+    const all = subject.wrappedJSObject.object.filter(({ uri }) => /^https?:\/\//.test(uri))
+    const [hidden, pages] = [true, false].map(isPrivate => all.filter(one => Boolean(one.private) === isPrivate).map(({ uri: address, title }) => ({ address, title })))
+    if (hidden.length) await openPrivately(hidden)
+    if (!pages.length) return
+    // The engine gives them only once, so there has to be a window that hears of them.
+    await windowFor(false)
+    tellAll({ what: 'arrived', pages, from: all[0].sender?.name ?? '' })
   },
   'fxaccounts:device_connected'(_subject, name) {
     if (name) tellAll({ what: 'joined', name })
@@ -268,6 +379,9 @@ function wake() {
   if (isAwake) return
   isAwake = true
   replaceHelpers()
+  closeNothing()
+  keepCleared()
+  tameBox()
   lazy.EnsureFxAccountsWebChannel()
   for (const [name, hear] of Object.entries(LISTEN)) obs.addObserver((subject, _topic, data) => Promise.resolve(hear(subject, data)).catch(console.error), name)
 }
@@ -280,7 +394,9 @@ export function prepareAccount() {
 
 /** Goes on with it when the browser starts. */
 export async function startAccount() {
-  if (!(await hasAccount())) return
+  // Somebody can have begun to sign in, and closed the browser on the way.
+  if (!(await hasAccount())) return void (await lazy.settleUndated(false))
+  if ((await sharedKinds()).includes('passwords')) await lazy.ageUndated()
   wake()
   await hearState()
 }

@@ -10,5 +10,7 @@
   "website": "https://website.invalid",
   "crashUrl": "https://crash.invalid",
   "updateHost": "updates.invalid",
-  "reportUrl": "https://reports.invalid"
+  "reportUrl": "https://reports.invalid",
+  "bridgeId": "hjbboihjnhbnonldnbcmgohkfabghgho",
+  "bridgeStore": ""
 }

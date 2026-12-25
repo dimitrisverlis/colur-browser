@@ -2,12 +2,13 @@
 // others do: it is about the list of people itself. So the program gets another name for the folder in which it keeps everything, and
 // that folder is deleted afterwards. Nobody's own browser is touched.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { engine, root } from '../../scripts/moz.mjs'
 import { programPath } from './browser.mjs'
 import { connect } from './marionette.mjs'
+import { ownFolder } from './own-folder.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -19,13 +20,6 @@ const HELP = `
   const pages = () => [...Services.wm.getEnumerator('navigator:browser')].flatMap(one => one.gBrowser.tabs.map(({ linkedBrowser }) => linkedBrowser.currentURI.spec))
 `
 
-/** The program reads the name of its folder in the letters of this Windows. Gives back how to write that, and whether it knows these at all. */
-function lettersOfWindows() {
-  const { stdout } = spawnSync('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage', '/v', 'ACP'], { encoding: 'latin1', windowsHide: true })
-  const all = new TextDecoder(`windows-${/REG_SZ\s+(125\d)/.exec(stdout)?.[1] ?? 1252}`).decode(Uint8Array.from({ length: 256 }, (_one, at) => at))
-  return { knows: words => [...words].every(one => all.includes(one)), write: words => Buffer.from([...words].map(one => all.indexOf(one))) }
-}
-
 /** A computer with nobody on it yet. `start` opens the browser as from its icon, or with an address as Windows does it for a link, and
  * gives back what drives it. The `settings` are only for this start. `next` says how the one is reached that the browser itself opens
  * next. `make` fills the folder in which other browsers would keep their data (old-browser.mjs), and `old` is what it gives back. None of
@@ -33,16 +27,10 @@ function lettersOfWindows() {
 export function crowd(t, make = () => null, { letters = '' } = {}) {
   const data = mkdtempSync(path.join(os.tmpdir(), 'crowd-'))
   const old = make(data)
-  const number = Math.random().toString(36).slice(2, 10)
-  const windows = lettersOfWindows()
-  const name = `ColurTest-${windows.knows(letters) ? letters : ''}${number}`
   const kind = process.env.BUILD ?? 'release'
   const program = process.env.PROGRAM ?? programPath(kind)
-  const [roaming, local] = [process.env.APPDATA, process.env.LOCALAPPDATA].map(folder => path.join(folder, name))
-  // It has to lie beside the parts of the program.
-  const about = path.join(path.dirname(program), 'browser', `ColurTest-${number}.ini`)
-  const own = readFileSync(path.join(path.dirname(program), 'application.ini'), 'utf8')
-  writeFileSync(about, windows.write(own.replace(/^Profile=.*$/m, `Profile=${name}`)))
+  const own = ownFolder({ program, letters })
+  const { roaming } = own
   const running = []
   const open = []
 
@@ -51,13 +39,13 @@ export function crowd(t, make = () => null, { letters = '' } = {}) {
     await Promise.race([Promise.all(open.map(one => one.quit().catch(() => {}))), wait(5000)])
     for (const child of running) if (child.exitCode === null) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
     await wait(600)
-    for (const folder of [roaming, local, data]) rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 })
-    rmSync(about, { force: true })
+    rmSync(data, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 })
+    own.forget()
   })
 
   // Each of them takes a free port, and writes down in its folder which one. With the same number for two of them the second one would end.
   const settingsOf = (settings = {}) => ({
-    XUL_APP_FILE: about,
+    ...own.env,
     MOZ_MARIONETTE: '1',
     MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1',
     // Without this the browser gets settings made for tests and no longer behaves as it does for people. The others come too late for it.

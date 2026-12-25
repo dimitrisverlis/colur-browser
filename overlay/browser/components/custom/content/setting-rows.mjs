@@ -45,7 +45,8 @@ export const about = (picture, title, hint) =>
     make('span', { className: 'set-words' }, make('strong', {}, title), hint ? make('span', { className: 'set-hint' }, hint) : null),
   )
 
-const aboutSetting = ({ id, icon: picture }) => about(picture, words[id].title, words[id].hint)
+/** Some settings have one more sentence, for whoever it matters to. */
+const aboutSetting = ({ id, icon: picture, hasMore }) => about(picture, words[id].title, [words[id].hint, hasMore?.() && words[id].more].filter(Boolean).join(' '))
 
 /** A whole row that works as one switch. `set(value)` may take its time. When it does not work out, the switch goes
  * back to where it was, and `failed` says so. */

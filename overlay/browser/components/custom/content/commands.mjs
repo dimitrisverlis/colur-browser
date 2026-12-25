@@ -2,6 +2,7 @@
  * of them by their name or by other words for them. */
 
 import { accountWords, canAccount, openAccount } from './account.mjs'
+import { bridgeWords, canBridge, openBridge } from './bridge.mjs'
 import { openGuide } from './guide.mjs'
 import { goHome } from './home.mjs'
 import { movingWords, openMoving } from './moving.mjs'
@@ -60,6 +61,7 @@ export function commandsFor({ windows, openWindow, openSettings }) {
     named('phone', 'smartphone', phoneWords.title, openPhone, canPhone),
     named('people', 'users', peopleWords.title, openPeople, canPeople),
     named('account', 'user-round', accountWords.title, openAccount, canAccount),
+    named('bridge', 'star', bridgeWords.title, openBridge, canBridge),
     named('guide', 'compass', text.guide.title, openGuide),
     named('report', 'message-square-warning', text.report.title, () => openReport(), canReport),
     named('exit', 'power', text.exit, leave),

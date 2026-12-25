@@ -99,12 +99,14 @@ export const SETTING_TEXTS = {
     forget: {
       title: 'Διαγραφή ιστορικού',
       hint: 'Σβήνει τις σελίδες που είδατε και σας αποσυνδέει από όσες είχατε μπει. Δεν αναιρείται.',
+      more: 'Στις άλλες συσκευές του λογαριασμού σας στη Mozilla μπορεί να μείνει.',
       actions: { hour: 'Τελευταία ώρα', today: 'Σήμερα', everything: 'Όλα' },
       words: 'καθαρισμός cookies cache προσωρινά σβήσιμο',
     },
     forgetOnClose: {
       title: 'Διαγραφή κάθε φορά που κλείνετε τον browser',
       hint: 'Θα χρειάζεται να συνδέεστε ξανά στις σελίδες σας.',
+      more: 'Το ιστορικό μπορεί να μείνει στις άλλες συσκευές του λογαριασμού σας στη Mozilla.',
       words: 'ιστορικό έξοδος cookies',
     },
     savePasswords: {
@@ -282,12 +284,14 @@ export const SETTING_TEXTS = {
     forget: {
       title: 'Clear history',
       hint: 'Removes the pages you saw and signs you out of the ones you signed in to. This cannot be undone.',
+      more: 'It can stay on the other devices of your Mozilla account.',
       actions: { hour: 'Last hour', today: 'Today', everything: 'Everything' },
       words: 'clean cookies cache delete',
     },
     forgetOnClose: {
       title: 'Clear it every time you close the browser',
       hint: 'You will have to sign in to your pages again.',
+      more: 'The history can stay on the other devices of your Mozilla account.',
       words: 'history exit cookies',
     },
     savePasswords: {

@@ -11,6 +11,7 @@ import { root } from '../scripts/moz.mjs'
 import { sign } from '../scripts/lib/mar.mjs'
 import { createServer } from '../server/server.mjs'
 import { launch } from './lib/browser.mjs'
+import { ownFolder } from './lib/own-folder.mjs'
 
 const program = process.env.PROGRAM
 const updates = program && path.join(path.dirname(program), '..', 'update')
@@ -72,10 +73,14 @@ const mark = folder => readFileSync(path.join(folder, MARK))
 async function update(t, file) {
   const server = await shop(file)
   const folder = oldCopy(server.address)
-  const start = () => launch({ kind: 'release', program: path.join(folder, path.basename(program)), visible: 'hidden', settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': true, 'app.update.log': true } })
+  const old = path.join(folder, path.basename(program))
+  // The new version is put together in a copy of this folder. So the file about its data has to lie there from the beginning.
+  const own = ownFolder({ program: old })
+  const start = () => launch({ kind: 'release', program: old, visible: 'hidden', env: own.env, settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': true, 'app.update.log': true } })
   let place
   t.after(async () => {
     await server.close()
+    own.forget()
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
     // The engine keeps what it fetched in a place for all users, one folder for every copy of the program.
     if (place && /[\\/]updates[\\/][0-9A-F]{16}$/i.test(place)) rmSync(place, { recursive: true, force: true })

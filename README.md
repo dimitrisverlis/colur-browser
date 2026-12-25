@@ -5,7 +5,7 @@ A web browser for Windows in Greek and English, with an interface of its own. Th
 What it does differently:
 
 - **Pages as windows.** Any page can lie over another one or share the screen with it. Downloads, history, favourites and settings are windows too, so nobody leaves the page they are on.
-- **Moving in takes one press.** Favourites, history, passwords and more come from Chrome and its relatives, or from Firefox. Whoever keeps Chrome on their phone finds here what they open there.
+- **Moving in takes one press.** Favourites, history, passwords and more come from Chrome and its relatives, or from Firefox. Whoever keeps Chrome on their phone finds here what they open there, and can have the same favourites on both. With Firefox on the phone an account at Mozilla does all of that.
 - **A browser for everybody** on the same computer, or for each of somebody's accounts.
 - **Easy mode** for older people: larger letters and buttons, with words on them, and a way out of pages that do not let go.
 - **It says "no" to cookies by itself**, blocks adverts after one press, reads pages aloud and translates them on the computer itself.
@@ -59,6 +59,8 @@ Updates are signed with a key that is not in this repository. Without it everyth
 | [docs/plan.md](docs/plan.md) | the plan |
 | [docs/webstore.md](docs/webstore.md) | extensions from the Chrome Web Store: how, and what is not allowed |
 | [docs/google-link.md](docs/google-link.md) | the link to an account at Google: how to get a key for it, and what is not known yet |
+| [docs/bridge.md](docs/bridge.md) | the same favourites here and in Chrome: the extension, how to try it by hand, and what its place in Chrome's store needs |
+| [docs/mozilla-account.md](docs/mozilla-account.md) | the account at Mozilla: what is different from Firefox, and what is not known yet |
 | [docs/firefox-updates.md](docs/firefox-updates.md) | bringing in a new Firefox, every two weeks |
 | [server/README.md](server/README.md) | the server for updates, crash reports and messages |
 

@@ -2,6 +2,7 @@
  * and the glass windows that take the place of Firefox's panels and pages. */
 
 import { buildAccount } from './account.mjs'
+import { buildBridge } from './bridge.mjs'
 import { buildAddonsButton } from './addons-button.mjs'
 import { buildBackList } from './back-list.mjs'
 import { buildBox, openBox, restBox } from './box.mjs'
@@ -132,6 +133,7 @@ function build() {
   buildGoogleFile().catch(console.error)
   buildLink()
   buildAccount()
+  buildBridge()
   buildBox({ commands: commandsFor({ windows: tools, openWindow, openSettings }) })
   buildPages()
   buildPageBar({ openAddress: () => openBox(), openHere: () => toggleWindow(here) })

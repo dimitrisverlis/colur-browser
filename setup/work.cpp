@@ -404,7 +404,7 @@ Outcome Remove(const Place& place, const Tell& tell, std::wstring& detail) {
 void RemoveData() {
   // Other programs may use the folders around these, so only what the browser itself makes is taken away.
   const std::wstring roaming = Known(FOLDERID_RoamingAppData) + L"\\" DATA_FOLDER, local = Known(FOLDERID_LocalAppData) + L"\\" DATA_FOLDER;
-  for (const auto* name : {L"Profiles", L"Crash Reports", L"Pending Pings", L"Profile Groups", L"Background Tasks Profiles"}) RemoveTree(roaming + L"\\" + name);
+  for (const auto* name : {L"Profiles", L"Crash Reports", L"Pending Pings", L"Profile Groups", L"Background Tasks Profiles", L"Bridge"}) RemoveTree(roaming + L"\\" + name);
   for (const auto* name : {L"profiles.ini", L"installs.ini"}) DeleteFileW((roaming + L"\\" + name).c_str());
   RemoveTree(local + L"\\Profiles");
   RemoveDirectoryW(roaming.c_str());

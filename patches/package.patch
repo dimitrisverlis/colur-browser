@@ -1,5 +1,5 @@
 diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
-index 5936f8a8d9..0d8ed0c2a2 100644
+index 5936f8a8d9..1099bfb80a 100644
 --- a/browser/installer/package-manifest.in
 +++ b/browser/installer/package-manifest.in
 @@ -104,6 +104,10 @@
@@ -48,7 +48,7 @@ index 5936f8a8d9..0d8ed0c2a2 100644
  
  ; [Browser Chrome Files]
  @RESPATH@/browser/chrome.manifest
-@@ -416,13 +410,9 @@ bin/libfreebl_64int_3.so
+@@ -416,7 +410,6 @@ bin/libfreebl_64int_3.so
  
  ; [ Ping Sender ]
  ;
@@ -56,13 +56,7 @@ index 5936f8a8d9..0d8ed0c2a2 100644
  
  ; [ Native Messaging Host Proxy ]
  ;
--#if defined(XP_WIN) || defined(XP_MACOSX)
--@BINPATH@/nmhproxy@BIN_SUFFIX@
--#endif
- 
- ; [ Notification COM Server ]
- ;
-@@ -458,9 +448,6 @@ bin/libfreebl_64int_3.so
+@@ -458,9 +451,6 @@ bin/libfreebl_64int_3.so
  @RESPATH@/jogfile.json
  #endif
  

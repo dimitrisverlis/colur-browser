@@ -5,13 +5,16 @@
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   CAME: 'resource://custom/kept.sys.mjs',
+  deletedThere: 'resource://custom/account.sys.mjs',
   disconnect: 'resource://custom/google-link.sys.mjs',
   everythingKept: 'resource://custom/kept.sys.mjs',
+  linkState: 'resource://custom/google-link.sys.mjs',
   lock: 'resource://custom/secret.sys.mjs',
   peopleElsewhere: 'resource://custom/old-browser.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
   readArchive: 'resource://custom/google-archive.sys.mjs',
   readerFor: 'resource://custom/old-browser.sys.mjs',
+  endBridge: 'resource://custom/bridge.sys.mjs',
   SINCE: 'resource://custom/kept.sys.mjs',
   setTimeout: 'resource://gre/modules/Timer.sys.mjs',
   Sqlite: 'resource://gre/modules/Sqlite.sys.mjs',
@@ -34,7 +37,7 @@ const tell = what => Services.obs.notifyObservers(null, MOVED, what)
  * long as it is here. */
 
 const FILE = 'moved-in.sqlite'
-const VERSION = 4
+const VERSION = 5
 const TABLES = {
   // Where something came from. `visit` and `visitElsewhere` are the last visits that came, with their times, `phone` is whether
   // the pages of other devices are wanted too, and `missing` says what did not come (see below). `favourites` and `visits` count
@@ -58,6 +61,8 @@ const TABLES = {
   cleared: 'page TEXT, first INTEGER, last INTEGER, PRIMARY KEY (page, first)',
   // The key for those marks, which only opens for this person on this computer.
   locks: 'name TEXT PRIMARY KEY, words TEXT',
+  // The favourites that somebody has taken back. For an account at Mozilla they are deleted, but they may still come again.
+  back: 'ours TEXT PRIMARY KEY',
 }
 const ORDERS = ['CREATE INDEX favouritesHere ON favourites (ours)', "CREATE INDEX visitsElsewhere ON visits (date) WHERE device <> ''", 'CREATE INDEX visitsOf ON visits (source, date)']
 
@@ -67,9 +72,10 @@ const LACKS = {
     'ALTER TABLE sources ADD COLUMN follow INTEGER DEFAULT 0',
     'ALTER TABLE sources ADD COLUMN looked INTEGER DEFAULT 0',
     "ALTER TABLE visits ADD COLUMN device TEXT DEFAULT ''",
-    ...['devices', 'cleared', 'locks'].map(name => `CREATE TABLE ${name} (${TABLES[name]}) WITHOUT ROWID`),
+    ...['devices', 'cleared', 'locks', 'back'].map(name => `CREATE TABLE ${name} (${TABLES[name]}) WITHOUT ROWID`),
     ...ORDERS.slice(1),
   ],
+  4: [`CREATE TABLE IF NOT EXISTS back (${TABLES.back}) WITHOUT ROWID`],
 }
 
 /** Whoever closes this file last has it alone for a few milliseconds, and nobody else can open it just then. */
@@ -201,7 +207,8 @@ const isPage = address => /^https?:/.test(address)
 
 const nameOf = (...parts) => lazy.CAME + lazy.PlacesUtils.sha256(parts.join('\n'), { format: 'base64url' }).slice(0, 12 - lazy.CAME.length)
 
-const PLACES = { bar: 'toolbarGuid', other: 'unfiledGuid', phone: 'mobileGuid' }
+/** Only a Firefox has something in the last one. */
+const PLACES = { bar: 'toolbarGuid', other: 'unfiledGuid', phone: 'mobileGuid', menu: 'menuGuid' }
 
 /** Browsers do not agree about spaces around a title. */
 const titleOf = ({ title }) => title.slice(0, LONGEST_TITLE).trim()
@@ -227,7 +234,11 @@ async function compare(memory, source, sets, { withPrograms, again }) {
   const known = new Map(rows.filter(row => row.source === source).map(row => [row.theirs, row]))
   /** Everything that ever came, from wherever: the name that is worked out for it → which one it is here. */
   const came = new Map(rows.map(({ name, ours }) => [name, ours]))
+  /** Those that stand there only because the bridge has made them there. They come from here, whoever finds them there. */
+  const went = new Set(rows.filter(one => one.source === WENT).map(({ name }) => name))
   const kept = new Map(listOf(await memory.execute('SELECT * FROM kept'), 'ours', 'isMade', 'wrote').map(({ ours, ...one }) => [ours, one]))
+  const deleted = await lazy.deletedThere().catch(error => (console.error(error), new Set()))
+  for (const { ours } of listOf(await memory.execute('SELECT ours FROM back'), 'ours')) deleted.delete(ours)
 
   /** `fresh` are those that are made now, and `back` those of them that were deleted here before. `changes` says which one gets
    * another { title, address, parent }. `gone` are the pages that stay away because they were deleted here, and `leftOut` those
@@ -253,13 +264,13 @@ async function compare(memory, source, sets, { withPrograms, again }) {
   /** Gives everyone in a set its mark for the memory and its name here. Two that are the same in all of that are still two: there
    * are people whose folders were all made in one second, when Chrome took them over from somewhere. */
   function nameAll(set) {
-    const everyone = everyoneIn(Object.keys(PLACES).flatMap(root => set[root]))
+    const everyone = everyoneIn(Object.keys(PLACES).flatMap(root => set[root] ?? []))
     const rowOf = ({ theirs }) => known.get(`${set.id}:${theirs}`)
     const given = new Set(everyone.flatMap(one => rowOf(one)?.name ?? []))
     set.names = new Map()
 
     /** The folder here in which each of them would stand, once that has a name itself. */
-    const placeOf = new Map(Object.entries(PLACES).flatMap(([root, id]) => set[root].map(one => [one, () => bookmarks[id]])))
+    const placeOf = new Map(Object.entries(PLACES).flatMap(([root, id]) => (set[root] ?? []).map(one => [one, () => bookmarks[id]])))
     for (const one of everyone) for (const child of one.children ?? []) placeOf.set(child, () => set.names.has(one) && oursOf(set.names.get(one).name))
 
     /** For each address and second: its `names` up to the first that nobody ever had, where those `begin` that may still be free,
@@ -371,7 +382,12 @@ async function compare(memory, source, sets, { withPrograms, again }) {
       const made = { isMade: 1, wrote: marksOf({ title, address, parent: folder.name }) }
       const row = known.get(theirs)
       const isThere = guid => plan.fresh.has(guid) || here.has(guid)
-      const guid = row?.ours ?? came.get(name) ?? (isThere(name) ? name : likeOf({ isFolder, title, address, added: one.added }, folder, set)) ?? name
+      // An account at Mozilla that has the same one gives it the name that it has there. So one that is not here under its name can
+      // still be here.
+      const before = row?.ours ?? came.get(name)
+      const guid = [before, name].find(one => one && isThere(one)) ?? likeOf({ isFolder, title, address, added: one.added }, folder, set) ?? before ?? name
+      // What was deleted on another device of that account counts as deleted here.
+      if (!kept.has(guid) && !isThere(guid) && deleted.has(guid)) note(guid, { isMade: 1, wrote: '' })
       const isGone = kept.has(guid) && !isThere(guid)
       if (isGone && !isFolder && !again) plan.gone.add(guid)
       if (!kept.has(guid) || (isGone && !isFolder && again)) {
@@ -386,7 +402,7 @@ async function compare(memory, source, sets, { withPrograms, again }) {
         }
       } else if (row && here.has(guid)) follow(guid, row.said, said, { title, address }, folder)
       came.set(name, guid)
-      plan.rows.set(theirs, { name, ours: guid, said })
+      if (row || !went.has(name) || plan.fresh.has(guid)) plan.rows.set(theirs, { name, ours: guid, said })
       if (!isFolder) continue
 
       // A folder comes with the first thing that comes in it, also one that was deleted here.
@@ -415,7 +431,7 @@ async function compare(memory, source, sets, { withPrograms, again }) {
     nameAll(set)
     for (const [root, id] of Object.entries(PLACES)) {
       const guid = bookmarks[id]
-      walk(set, set[root], { guid, name: guid, theirs: root, open: () => into(guid) })
+      walk(set, set[root] ?? [], { guid, name: guid, theirs: root, open: () => into(guid) })
     }
   }
   return plan
@@ -483,6 +499,62 @@ async function forgetLooks(memory) {
   })
 }
 
+/* ---- For the bridge, which keeps the favourites here the same as those of another browser (bridge.sys.mjs). It gives them the same names,
+ * and what it brings about is known here, so that nothing comes a second time when it also comes by another way. */
+
+/** The name that is worked out for one of theirs: { isFolder, title, address, added }. For several that are the same in all of that `count`
+ * says which of them it is. */
+export const nameFrom = ({ isFolder, title, address, added }, count = 0) => nameOf(isFolder ? `folder ${titleOf({ title })}` : (addressOf(address) ?? address), Math.floor(added / 1000), count)
+
+/** What ever came: `came` says which one here a name stands for, and `isAsItCame` whether a trait of one here is still what it was then. */
+export const whatIsNamed = () =>
+  recall(
+    async memory => {
+      const came = new Map(listOf(await memory.execute('SELECT name, ours FROM favourites'), 'name', 'ours').map(({ name, ours }) => [name, ours]))
+      const kept = new Map(listOf(await memory.execute('SELECT ours, wrote FROM kept WHERE isMade'), 'ours', 'wrote').map(({ ours, wrote }) => [ours, wrote.split(' ')]))
+      return { came, isAsItCame: (guid, trait, value) => kept.get(guid)?.[TRAITS.indexOf(trait)] === markOf(value ?? '') }
+    },
+    { came: new Map(), isAsItCame: () => false },
+  )
+
+/** Three sources that stand in no list: what came here over the bridge, what went over it to the other browser, and what stood on both sides
+ * already. The last two say only what one is called there. They are no reason for it to stay when its own source is taken back. */
+const BRIDGE = 'bridge'
+const WENT = 'went'
+const BESIDE = 'beside'
+const ONLY_NAMES = `'${WENT}', '${BESIDE}'`
+
+/** What the bridge has done. `came` are those that it has made here, and `same` those that it has changed here, both as they look now, and
+ * `same` also with how they looked before that (`then`). `went` are ours that it has made in the other browser, and `known` those that were
+ * on both sides, both as they look there, with their name here (`ours`). */
+export async function noteBridge({ came = [], same = [], went = [], known = [] }) {
+  if (![came, same, went, known].some(({ length }) => length)) return
+  await remember(memory =>
+    memory.executeTransaction(async () => {
+      const looksOf = ({ title, address = '', parent }) => marksOf({ title, address, parent })
+      const there = [...went.map(one => [WENT, one]), ...known.map(one => [BESIDE, one])]
+      const rows = [
+        ...came.map(({ guid }) => ({ source: BRIDGE, theirs: guid, name: guid, ours: guid, said: '' })),
+        ...there.map(([source, { ours, ...one }]) => ({ source, theirs: ours, name: nameFrom(one), ours, said: '' })),
+      ]
+      if (rows.length) await memory.executeCached('INSERT OR REPLACE INTO favourites VALUES (:source, :theirs, :name, :ours, :said)', rows)
+      if (came.length) await memory.executeCached('INSERT OR REPLACE INTO kept VALUES (:ours, 1, :wrote)', came.map(one => ({ ours: one.guid, wrote: looksOf(one) })))
+      if (there.length) await memory.executeCached('INSERT OR IGNORE INTO kept VALUES (:ours, 0, :wrote)', there.map(([, { ours }]) => ({ ours, wrote: NEVER })))
+      if (!same.length) return
+      // What the person has changed here before stays theirs, also when something else about it was changed there.
+      const kept = new Map(listOf(await memory.execute('SELECT ours, wrote FROM kept WHERE isMade'), 'ours', 'wrote').map(({ ours, wrote }) => [ours, wrote.split(' ')]))
+      const marks = same.flatMap(({ guid, then, ...one }) => {
+        const wrote = kept.get(guid)
+        if (!wrote) return []
+        if (!then) return [{ ours: guid, wrote: looksOf(one) }]
+        const [before, now] = [then, one].map(looks => looksOf(looks).split(' '))
+        return [{ ours: guid, wrote: wrote.map((mark, at) => (mark === before[at] ? now[at] : mark)).join(' ') }]
+      })
+      if (marks.length) await memory.executeCached('UPDATE kept SET wrote = :wrote WHERE ours = :ours', marks)
+    }),
+  )
+}
+
 /* ---- What was cleared here. Nobody wants that back from elsewhere, whichever way it would come. */
 
 /** Whoever gets hold of this file could try for every address whether it was deleted here. So the marks of single pages are made
@@ -533,6 +605,9 @@ async function whatIsCleared(memory) {
     return time <= lost || isIn('', time) ? 'time' : ''
   }
 }
+
+/** Whoever brings visits from elsewhere asks this about each of them: { address, time }. */
+export const whichAreCleared = () => recall(whatIsCleared, () => '')
 
 /** Those of these pages, { address, when }, that were not cleared here since somebody used them. */
 export const notCleared = async pages =>
@@ -593,11 +668,15 @@ function holdOn(name, work) {
   return work
 }
 
-/** Writes down what was cleared, as soon as the memory is free. Until then it counts all the same, and no window shows it any more. */
+/** With an account at Mozilla (account.sys.mjs) all of it could come back from the other devices. */
+const hasAccount = () => prefs.getStringPref('services.sync.username', '') !== ''
+
+/** Writes down what was cleared, as soon as the memory is free. Until then it counts all the same, and no window shows it any more. Where
+ * nothing ever came from elsewhere nobody has to know it. */
 function clear(what, work) {
   clearing.add(what)
-  IOUtils.exists(place()).then(isThere => isThere && tell('done'), console.error)
-  const noted = remember(work, null).finally(() => clearing.delete(what))
+  IOUtils.exists(place()).then(isThere => (isThere || hasAccount()) && tell('done'), console.error)
+  const noted = (hasAccount() ? remember(work) : remember(work, null)).finally(() => clearing.delete(what))
   holdOn('what was cleared', noted)
   return noted
 }
@@ -1206,7 +1285,7 @@ async function pagesFrom(memory, source) {
  * these are, when that is known: they are not missing there any more, as long as this file is not taken back. */
 export async function bringFile(name, { sets }, { person, withPrograms = false, again = false } = {}) {
   // Firefox gives all of its files the same name, and another file is another place from which something came.
-  const inside = everyoneIn(sets.flatMap(set => Object.keys(PLACES).flatMap(root => set[root]))).map(({ title, address = '' }) => `${title} ${address}`)
+  const inside = everyoneIn(sets.flatMap(set => Object.keys(PLACES).flatMap(root => set[root] ?? []))).map(({ title, address = '' }) => `${title} ${address}`)
   const source = { id: `file/${lazy.PlacesUtils.sha256([name, ...inside].join('\n')).slice(0, 12)}`, browser: { name: '' }, name }
   const { added, ...favourites } = await remember(async memory => {
     await note(memory, source, { person })
@@ -1230,8 +1309,8 @@ export async function bringFile(name, { sets }, { person, withPrograms = false, 
  * taken back before. `hold` are the folders that stay only for what is shared. */
 async function whatCanGo(memory, source, here) {
   const rows = await memory.execute(
-    `SELECT ours, wrote, EXISTS (SELECT 1 FROM favourites WHERE ours = kept.ours AND source <> :source) AS isShared
-     FROM kept WHERE isMade = 1 AND (ours IN (SELECT ours FROM favourites WHERE source = :source) OR ours NOT IN (SELECT ours FROM favourites))`,
+    `SELECT ours, wrote, EXISTS (SELECT 1 FROM favourites WHERE ours = kept.ours AND source NOT IN (:source, ${ONLY_NAMES})) AS isShared
+     FROM kept WHERE isMade = 1 AND (ours IN (SELECT ours FROM favourites WHERE source = :source) OR ours NOT IN (SELECT ours FROM favourites WHERE source NOT IN (${ONLY_NAMES})))`,
     { source },
   )
   const all = listOf(rows, 'ours', 'wrote', 'isShared').filter(({ ours }) => here.has(ours))
@@ -1368,16 +1447,17 @@ export const whatCame = () =>
     return all
   }, [])
 
-/** How much would go if everything from there was taken back now, and how much would stay: { favourites, changed, shared, visits }. */
+/** How much would go if everything from there was taken back now, and how much would stay: { favourites, changed, shared, visits }, and
+ * whether the favourites change for that at all (`isTouched`): an empty folder can go too. */
 export const whatGoes = source =>
   recall(
     async memory => {
-      const { favourites, changed, shared } = await whatCanGo(memory, source, await lazy.everythingKept())
+      const { go, favourites, changed, shared } = await whatCanGo(memory, source, await lazy.everythingKept())
       let visits = 0
       for await (const { moments } of visitsFrom(memory, source)) visits += moments.reduce((sum, { mine }) => sum + mine.length, 0)
-      return { favourites, changed, shared, visits }
+      return { favourites, changed, shared, visits, isTouched: go.size > 0 }
     },
-    { favourites: 0, changed: 0, shared: 0, visits: 0 },
+    { favourites: 0, changed: 0, shared: 0, visits: 0, isTouched: false },
   )
 
 /** Takes back what came from there, except for what the person has changed since. After that it can all come again. Whoever closes the
@@ -1403,6 +1483,8 @@ export function takeBack(source) {
 async function takeAllBack(source, signal) {
   // Otherwise it would all be here again tomorrow.
   if (source === LINK) await lazy.disconnect()
+  // Whatever goes here would go in the other browser too. The bridge waits for this memory itself, so that comes before.
+  if (await recall(async memory => (await whatCanGo(memory, source, await lazy.everythingKept())).go.size > 0, false)) await lazy.endBridge()
   return remember(async memory => {
     const { bookmarks } = lazy.PlacesUtils
     const here = await lazy.everythingKept()
@@ -1412,11 +1494,22 @@ async function takeAllBack(source, signal) {
       await bookmarks.remove(top.map(guid => ({ guid })), { source: bookmarks.SOURCES.IMPORT })
       await hideEmptyBar()
     }
-    // Nothing that is gone now may look as if the person had deleted it, even if this ends on the way.
+    // Nothing that is gone now may look as if the person had deleted it, even if this ends on the way. Only what went to another browser over
+    // the bridge does, as long as what is new there still comes here: it would be back at once.
+    const [{ followed }] = listOf(await memory.execute(`SELECT COUNT(*) AS followed FROM sources WHERE follow & ${ALL} AND id <> :source`, { source }), 'followed')
+    const isRead = followed > 0 || (await lazy.linkState()).isOn
     await memory.executeTransaction(async () => {
       await memory.execute('DELETE FROM favourites WHERE source = :source', { source })
+      if (go.size) {
+        const all = [...go].map(ours => ({ ours }))
+        await memory.executeCached(`DELETE FROM favourites WHERE ours = :ours${isRead ? ` AND source NOT IN (${ONLY_NAMES})` : ''}`, all)
+        if (hasAccount()) await memory.executeCached('INSERT OR IGNORE INTO back VALUES (:ours)', all)
+      }
       const left = listOf(await memory.execute('SELECT ours FROM kept WHERE ours NOT IN (SELECT ours FROM favourites)'), 'ours').filter(({ ours }) => !hold.has(ours))
       if (left.length) await memory.executeCached('DELETE FROM kept WHERE ours = :ours', left)
+      // What stayed although nothing brings it any more is the person's own from now on, also when it stands in another browser too.
+      const own = listOf(await memory.execute(`SELECT ours FROM kept WHERE isMade AND ours NOT IN (SELECT ours FROM favourites WHERE source NOT IN (${ONLY_NAMES}))`), 'ours').filter(({ ours }) => !hold.has(ours))
+      if (own.length) await memory.executeCached('UPDATE kept SET isMade = 0, wrote = :never WHERE ours = :ours', own.map(({ ours }) => ({ ours, never: NEVER })))
       await memory.execute("UPDATE sources SET follow = 0, visit = 0, visitTime = 0, visitElsewhere = 0, visitElsewhereTime = 0, favourites = 0, missing = '' WHERE id = :source", { source })
     })
     const visits = await removeVisits(memory, source, signal)

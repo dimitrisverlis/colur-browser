@@ -2,6 +2,8 @@
  * there, finds the file as soon as it is written, brings what is in it when the person says so, and offers to delete it when
  * it holds passwords. */
 
+import { whatLeaves } from './account.mjs'
+import { whatEnds } from './bridge.mjs'
 import { named, quoted } from './browser-names.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { copy, icon, iconTile, make, pictureButton, siteOf, wordButton } from './make.mjs'
@@ -116,6 +118,13 @@ const WORDS = {
     old: ['Κρατήστε τον παλιό', 'Κρατήστε τους παλιούς'],
     new: ['Βάλτε τον καινούριο', 'Βάλτε τους καινούριους'],
     oldStayed: ['Έμεινε ο παλιός', 'Έμειναν οι παλιοί'],
+    ofAccount: {
+      different: (shown, count) => (count === 1 ? 'Για μία σελίδα ο λογαριασμός Mozilla είχε άλλον κωδικό, και ισχύει αυτός' : `Για ${shown} σελίδες ο λογαριασμός Mozilla είχε άλλους κωδικούς, και ισχύουν αυτοί`),
+      old: ['Σωστά', 'Σωστά'],
+      oldStayed: ['Έμεινε αυτός του λογαριασμού', 'Έμειναν αυτοί του λογαριασμού'],
+      new: ['Βάλτε αυτόν που έφερα', 'Βάλτε αυτούς που έφερα'],
+      newIn: ['Μπήκε αυτός που φέρατε, και στις άλλες συσκευές', 'Μπήκαν αυτοί που φέρατε, και στις άλλες συσκευές'],
+    },
     newIn: ['Μπήκε ο καινούριος', 'Μπήκαν οι καινούριοι'],
     noneIn: ['Δεν άλλαξε, γιατί τον αλλάξατε εσείς στο μεταξύ', 'Δεν άλλαξε κανένας, γιατί τους αλλάξατε εσείς στο μεταξύ'],
     notAllIn: 'Κάποιοι δεν μπήκαν. Πατήστε «Αναίρεση» και δοκιμάστε ξανά.',
@@ -229,6 +238,13 @@ const WORDS = {
     old: ['Keep the old one', 'Keep the old ones'],
     new: ['Use the new one', 'Use the new ones'],
     oldStayed: ['The old one has stayed', 'The old ones have stayed'],
+    ofAccount: {
+      different: (shown, count) => (count === 1 ? 'For one site your Mozilla account had another password, and that one counts' : `For ${shown} sites your Mozilla account had other passwords, and those count`),
+      old: ['That is right', 'That is right'],
+      oldStayed: ['The one of the account stayed', 'Those of the account stayed'],
+      new: ['Use the one that I brought', 'Use those that I brought'],
+      newIn: ['The one that you brought is in use, on your other devices too', 'Those that you brought are in use, on your other devices too'],
+    },
     newIn: ['The new one is in use', 'The new ones are in use'],
     noneIn: ['It was not changed, because you changed it yourself meanwhile', 'None was changed, because you changed them yourself meanwhile'],
     notAllIn: 'Some of them are not in use. Press “Undo” and try again.',
@@ -473,7 +489,7 @@ function telling(picture, title, notes) {
 }
 
 /** What came, with a button that takes it back. `undo` gives back how much of it went, and what is to be said about the rest.
- * When more can go than what came this time, `goes` gives how much that will be, and it is said before. */
+ * When more can go than what came this time, `goes` gives how much that will be, and what else has to be said before (`notes`). */
 function result({ kind, count, title, isGood = true, notes, goes, undo }) {
   const { count: names, takeBack, stayed } = words[kind]
   const line = telling(isGood ? 'circle-check' : 'info', count ? words.came(amount(count, names), count) : title, notes)
@@ -489,8 +505,8 @@ function result({ kind, count, title, isGood = true, notes, goes, undo }) {
       line,
       tell: goes
         ? async () => {
-            const { count: all, changed, shared } = await goes()
-            const more = [all > count ? words.willGoHint : null, changed ? words.willStay : null, sentence(words.willShare, shared)]
+            const { count: all, changed, shared, notes: first } = await goes()
+            const more = [...first, all > count ? words.willGoHint : null, changed ? words.willStay : null, sentence(words.willShare, shared)]
             return [telling('circle-help', words.willGo(amount(all, names), all), more), all ? forCount(words.sure, all) : words.offTheList]
           }
         : null,
@@ -554,8 +570,8 @@ async function bringFavourites(name, found, person) {
       isGood: sum > 0 || !(leftOut || others.length),
       notes: [sentence(words.leftOut, leftOut)],
       async goes() {
-        const { favourites: all, changed, shared } = await lazy.whatGoes(id)
-        return { count: all, changed, shared }
+        const { favourites, changed, shared, isTouched } = await lazy.whatGoes(id)
+        return { count: favourites, changed, shared, notes: [isTouched && (await whatEnds()), await whatLeaves({ favourites })] }
       },
       async undo() {
         const back = await lazy.takeBack(id)
@@ -569,23 +585,24 @@ async function bringFavourites(name, found, person) {
   return all
 }
 
-/** For some another password stands here already. `hear` gets to know whether all those from the file are in use now. */
-function whichOne(different, hear) {
+/** For some another password stands here already. `hear` gets to know whether all those from the file are in use now. `said` are the words
+ * for it, in which the old one is the one that counts at this moment. */
+function whichOne(different, hear, said = words) {
   const count = different.length
   const sites = [...new Set(different.map(({ login }) => siteOf(login.origin)))]
   const line = row()
   const ask = () =>
     line.replaceChildren(
-      about('circle-help', words.different(number.format(count), count), firstOf(sites, 8, words.moreSites)),
+      about('circle-help', said.different(number.format(count), count), firstOf(sites, 8, words.moreSites)),
       actions(
-        wordButton(forCount(words.old, count), () => line.replaceChildren(about('circle-check', forCount(words.oldStayed, count)))),
-        wordButton(forCount(words.new, count), async () => {
+        wordButton(forCount(said.old, count), () => line.replaceChildren(about('circle-check', forCount(said.oldStayed, count)))),
+        wordButton(forCount(said.new, count), async () => {
           line.replaceChildren(...waiting().firstChild.childNodes)
           const { count: some, failed, undo } = await lazy.changePasswords(different)
           hear(some === count)
           const notes = [failed ? words.notAllIn : null, some + failed < count ? words.passwords.stayed : null]
           line.replaceChildren(
-            some ? telling(failed ? 'triangle-alert' : 'circle-check', forCount(words.newIn, some), notes) : about('info', failed ? words.failed : forCount(words.noneIn, count)),
+            some ? telling(failed ? 'triangle-alert' : 'circle-check', forCount(said.newIn, some), notes) : about('info', failed ? words.failed : forCount(words.noneIn, count)),
             some
               ? wordButton(text.undo, async ({ target }) => {
                   target.disabled = true
@@ -905,5 +922,9 @@ const bringLater = path => async () => {
   else say(why, { picture: 'info' })
   return Boolean(all)
 }
+
+/** An account at Mozilla had other passwords for some sites than a table that somebody had brought here before (password-file.sys.mjs). Those
+ * of the account count, as long as nobody says something else. */
+export const askAboutAccount = different => showLater('passwords', panel(whichOne(different, () => {}, words.ofAccount)))
 
 hearLate(LATE, ({ result: report, left, path, state }) => showLater('passwords', aboutPasswords(report, left, path ? { path, state, anew: bringLater(path) } : null)))

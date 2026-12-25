@@ -1,3 +1,67 @@
+diff --git a/services/sync/modules/engines/bookmarks.sys.mjs b/services/sync/modules/engines/bookmarks.sys.mjs
+index 3a231a5577..5452eb704b 100644
+--- a/services/sync/modules/engines/bookmarks.sys.mjs
++++ b/services/sync/modules/engines/bookmarks.sys.mjs
+@@ -495,6 +495,28 @@ BookmarksEngine.prototype = {
+     watchdog.start(BOOKMARK_APPLY_TIMEOUT_MS);
+ 
+     try {
++      // Two computers can have the same favourites from another browser. What
++      // this one has never sent must not bring back, on all devices, what
++      // somebody has deleted on another one. When very many of them are gone
++      // there at once, nobody has meant those here, and they stay.
++      await buf.db.execute(
++        `WITH
++         never(guid, isPage, isGone) AS (
++           SELECT guid, type = 1, guid IN (
++             SELECT guid FROM items WHERE isDeleted AND needsMerge
++           )
++           FROM moz_bookmarks WHERE syncStatus <> :normal
++         ),
++         pages(gone, count) AS (
++           SELECT TOTAL(isGone), COUNT(*) FROM never WHERE isPage
++         )
++         UPDATE moz_bookmarks SET syncChangeCounter = 0
++         WHERE guid IN (SELECT guid FROM never WHERE isGone) AND (
++           SELECT gone <= MAX(10, count / 10) AND NOT (gone > 2 AND gone * 2 > count)
++           FROM pages
++         )`,
++        { normal: lazy.PlacesUtils.bookmarks.SYNC_STATUS.NORMAL }
++      );
+       let recordsToUpload = await buf.apply({
+         remoteTimeSeconds: lazy.Resource.serverTime,
+         signal: watchdog.signal,
+diff --git a/services/sync/modules/service.sys.mjs b/services/sync/modules/service.sys.mjs
+index 4f4efe5729..420b20fce1 100644
+--- a/services/sync/modules/service.sys.mjs
++++ b/services/sync/modules/service.sys.mjs
+@@ -1444,6 +1444,26 @@ Sync11Service.prototype = {
+     meta.payload.syncID = this.syncID;
+     meta.payload.storageVersion = STORAGE_VERSION;
+     meta.payload.declined = this.engineManager.getDeclined();
++    // Another Firefox takes whatever is missing here for turned off, and would
++    // stop sending it. So what this browser does not know stands here too.
++    meta.payload.engines = {};
++    const versions = {
++      addons: 1,
++      bookmarks: 2,
++      forms: 1,
++      history: 1,
++      passwords: 1,
++      prefs: 2,
++      tabs: 1,
++    };
++    for (const [name, version] of Object.entries(versions)) {
++      if (
++        !this.engineManager.get(name) &&
++        !meta.payload.declined.includes(name)
++      ) {
++        meta.payload.engines[name] = { version, syncID: Utils.makeGUID() };
++      }
++    }
+     meta.modified = 0;
+     meta.isNew = true;
+ 
 diff --git a/services/sync/modules/stages/enginesync.sys.mjs b/services/sync/modules/stages/enginesync.sys.mjs
 index 8443586339..99ccf11611 100644
 --- a/services/sync/modules/stages/enginesync.sys.mjs

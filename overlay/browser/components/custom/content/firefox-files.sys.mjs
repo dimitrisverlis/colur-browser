@@ -3,8 +3,9 @@
 
 import { ask, inParts, listOf, quietCopy } from './chrome-files.sys.mjs'
 
-/** Its folders that are always there, and where they are here. */
-const PLACES = { toolbar_____: 'bar', menu________: 'other', unfiled_____: 'other', mobile______: 'phone' }
+/** Its folders that are always there, and where they are here. What lies in its menu shows here beside the other ones. But it has to stay in
+ * the menu, or an account at Mozilla that has it there too would have everything twice. */
+const PLACES = { toolbar_____: 'bar', menu________: 'menu', unfiled_____: 'other', mobile______: 'phone' }
 
 export const favouritesIn = async folder => {
   const set = await ask(folder, 'places.sqlite', async database => {
@@ -21,7 +22,7 @@ export const favouritesIn = async folder => {
         return [one.theirs, get('type') === 2 ? { ...one, children: [] } : { ...one, address: get('address') }]
       }),
     )
-    const found = { id: 'firefox', bar: [], other: [], phone: [] }
+    const found = { id: 'firefox', bar: [], menu: [], other: [], phone: [] }
     for (const get of rows) {
       const place = PLACES[get('parent')]
       if (place) found[place].push(all.get(get('guid')))

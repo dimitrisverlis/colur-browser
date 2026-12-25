@@ -67,8 +67,8 @@ test('the installer', { skip: !process.env.INSTALL && 'It installs the browser f
   writeFileSync(path.join(profile, 'user.js'), ['custom.guide.done', 'custom.mail.asked'].map(name => `user_pref("${name}", true);\n`).join('') + 'user_pref("intl.locale.requested", "en-US");\n')
   /** The browser that the installer opens must not touch the pages and passwords of whoever runs this. */
   const env = { ...process.env, XRE_PROFILE_PATH: profile, XRE_PROFILE_LOCAL_PATH: profile, MOZ_CRASHREPORTER_DISABLE: '1' }
-  const run = (file, line, also) => {
-    const child = spawn(...script('hidden', ['-Program', file, '-Line', line, '-Also', also], { env, stdio: ['ignore', 'ignore', 'inherit'] }))
+  const run = (file, line, also, how = env) => {
+    const child = spawn(...script('hidden', ['-Program', file, '-Line', line, '-Also', also], { env: how, stdio: ['ignore', 'ignore', 'inherit'] }))
     return new Promise(resolve => child.on('exit', resolve))
   }
   const data = () => ['APPDATA', 'LOCALAPPDATA'].map(name => path.join(process.env[name], brand.dataFolder)).map(one => (existsSync(one) ? readdirSync(one).join() : ''))
@@ -139,6 +139,39 @@ test('the installer', { skip: !process.env.INSTALL && 'It installs the browser f
       assert.deepEqual(readdirSync(path.dirname(folder)), [brand.name])
       mineIsThere()
       hands('-Do', 'close', '-Kind', 'MozillaWindowClass')
+      assert.equal(await ended, 0)
+    } finally {
+      await web.close()
+    }
+  })
+
+  await t.test('two people have it open: both close, and both are there again with their pages', async () => {
+    // Each of them has a browser of their own, which is told apart by its folder (people.sys.mjs).
+    const web = await site({ '/one': '<!doctype html><title>Page of Maria</title>', '/two': '<!doctype html><title>Page of Nikos</title>' })
+    const others = path.join(base, 'nikos')
+    mkdirSync(others)
+    writeFileSync(path.join(others, 'user.js'), readFileSync(path.join(profile, 'user.js')))
+    const { XRE_PROFILE_PATH: _, XRE_PROFILE_LOCAL_PATH: __, ...plain } = env
+    const windows = () => hands('-Do', 'list', '-Kind', 'MozillaWindowClass').filter(({ title }) => title.startsWith('Page of'))
+    try {
+      const open = [run(program, `--profile "${profile}" ${web.url}one`, brand.exe, plain)]
+      await until('the first one', () => windows().length === 1)
+      open.push(run(program, `--new-instance --profile "${others}" ${web.url}two`, brand.exe, plain))
+      const before = await until('both', () => windows().length === 2 && windows().map(({ process: id }) => id))
+      const ended = run(setup, '/language en', brand.exe, plain)
+      await says('Button: Install again')
+      await press('Install again')
+      await Promise.all(open)
+      const after = await until('both again', () => {
+        const now = windows()
+        return now.length === 2 && now.every(({ process: id }) => !before.includes(id)) && now
+      })
+      assert.deepEqual(after.map(({ title }) => title.slice(0, 13)).sort(), ['Page of Maria', 'Page of Nikos'])
+      await until('the installer goes', () => !own(), 15_000)
+      for (let left = 2; left && windows().length; left--) {
+        hands('-Do', 'close', '-Kind', 'MozillaWindowClass')
+        await wait(1500)
+      }
       assert.equal(await ended, 0)
     } finally {
       await web.close()

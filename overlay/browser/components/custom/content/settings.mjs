@@ -15,7 +15,7 @@ import { about, findSettings, settingRow, watch, words } from './setting-rows.mj
 import { chooseBrowser, opensLinks } from './system.mjs'
 import { brand, text } from './texts.mjs'
 import { versionHead } from './updates.mjs'
-import { openWindow } from './windows.mjs'
+import { openWindow, windowOf } from './windows.mjs'
 
 const LOG = 'custom.settings.changes'
 
@@ -114,7 +114,7 @@ function fillSettings(win) {
         make('div', { className: 'set-row' }, about('folder-open', movingWords.title, movingWords.about), wordButton(text.open, openMoving)),
         canPhone() ? make('div', { className: 'set-row' }, about('smartphone', phoneWords.title, phoneWords.about), wordButton(text.open, openPhone)) : null,
         canPeople() ? make('div', { className: 'set-row' }, about('users', peopleWords.title, peopleWords.about), wordButton(text.open, openPeople)) : null,
-        canAccount() ? make('div', { className: 'set-row' }, about('user-round', accountWords.title, accountWords.about), wordButton(text.open, openAccount)) : null,
+        canAccount() ? make('div', { className: 'set-row' }, about('user-round', accountWords.title, accountWords.about), wordButton(text.open, ({ currentTarget }) => openAccount(windowOf(currentTarget)))) : null,
         make('div', { className: 'set-row' }, about('compass', text.guide.title, text.guide.about), wordButton(text.open, openGuide)),
       ),
     ],

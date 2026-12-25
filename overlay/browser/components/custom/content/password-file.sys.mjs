@@ -218,6 +218,7 @@ export async function keepPasswords(logins, { from, late, ...about } = {}) {
   // In one go the engine leaves out a second one with the same name on the same site, also when it is for another door.
   for (const some of Map.groupBy(fresh.values(), ({ httpRealm }) => httpRealm).values()) report.push(...(await lazy.LoginHelper.maybeImportLogins(some)))
   const added = report.filter(({ result }) => result === 'added').map(({ login }) => login)
+  await noteUndated(added.filter(login => !fresh.get(keyOf(login))?.timePasswordChanged)).catch(console.error)
   const result = {
     added,
     same: same.size,
@@ -266,10 +267,12 @@ async function forEach(all, work) {
  * the person has changed or typed since stays. Gives back how many it are, how many `failed`, and what brings the old ones back. */
 export async function changePasswords(different) {
   const undo = []
+  const changed = []
   const failed = await forEach(different, async ({ login, password }) => {
     const mine = await nowHere(login)
     if (!mine) {
       if (await isTypedAnew(login)) return
+      changed.push(login)
       const fresh = login.clone().QueryInterface(Ci.nsILoginMetaInfo)
       Object.assign(fresh, { guid: null, password, timePasswordChanged: Date.now() })
       const added = await Services.logins.addLoginAsync(fresh)
@@ -279,6 +282,7 @@ export async function changePasswords(different) {
       })
     } else if (isAsItWas(mine, login, login.password)) {
       const { timePasswordChanged } = mine.QueryInterface(Ci.nsILoginMetaInfo)
+      changed.push(login)
       await Services.logins.modifyLoginAsync(mine, lazy.LoginHelper.newPropertyBag({ password, timePasswordChanged: Date.now() }))
       undo.push(async () => {
         const one = await nowHere(login)
@@ -286,6 +290,8 @@ export async function changePasswords(different) {
       })
     }
   })
+  // It counts from today, but nobody knows how old it really is.
+  await noteUndated(changed).catch(console.error)
   if (undo.length === different.length) tellAll(different, false)
   return {
     count: undo.length,
@@ -308,4 +314,66 @@ export async function removePasswords(added) {
   })
   if (count) tellAll(added, true)
   return count
+}
+
+/* ---- Most tables say nothing about how old a password is, and the engine writes that it is from today. With an account at Mozilla the
+ * newer one counts on all devices. So an old one out of a table would replace there one that somebody has changed on their phone since,
+ * and that would be lost for good. Before the first look at an account these count as very old. Afterwards the person is asked about
+ * those that are different there. */
+
+const UNDATED = 'undated-passwords.json'
+const VERY_OLD = Date.UTC(2000, 0)
+
+const undated = () => PathUtils.join(PathUtils.profileDir, UNDATED)
+const read = () => IOUtils.readJSON(undated()).catch(() => null)
+const guidOf = login => login.QueryInterface(Ci.nsILoginMetaInfo).guid
+const timeIn = login => login.QueryInterface(Ci.nsILoginMetaInfo).timePasswordChanged
+const setTime = (login, timePasswordChanged) => Services.logins.modifyLoginAsync(login, lazy.LoginHelper.newPropertyBag({ timePasswordChanged }))
+
+/** Writes down which ones these are, with the time that the engine gave them. No password and no address stands there. */
+async function noteUndated(logins) {
+  if (!logins.length) return
+  const { times = {} } = (await read()) ?? {}
+  const which = new Set(logins.map(keyOf))
+  for (const login of await Services.logins.getAllLogins()) if (which.has(keyOf(login))) times[guidOf(login)] = timeIn(login)
+  await IOUtils.writeJSON(undated(), { times })
+  // Somebody can bring another table while the first look at their account is still to come.
+  if (aged) await ageUndated()
+}
+
+/** Those that count as very old at this moment, as they were. As long as the first look at an account is still to come it is there, also when
+ * nothing is in it. */
+let aged = null
+
+/** Somebody is about to sign in to an account. Or they have, and the browser was closed before it had looked at the passwords there. */
+export async function ageUndated() {
+  aged ??= []
+  const { times } = (await read()) ?? {}
+  if (!times) return
+  const known = new Set(aged.map(guidOf))
+  for (const login of await Services.logins.getAllLogins()) {
+    const time = times[guidOf(login)]
+    // Whatever somebody has changed since is really from that day.
+    if (!time || known.has(guidOf(login)) || ![time, VERY_OLD].includes(timeIn(login))) continue
+    aged.push(login.clone())
+    await setTime(login, VERY_OLD)
+  }
+}
+
+/** The account was looked at (`isOver`), or nobody has signed in after all, and then it can still happen another time. Gives back those for
+ * which the account had another password, as keepPasswords does: { login, password }, of which the first is the one that counts now. */
+export async function settleUndated(isOver) {
+  const before = aged ?? []
+  aged = null
+  const { times } = (await read()) ?? {}
+  if (!times) return []
+  const all = await Services.logins.getAllLogins()
+  for (const login of all) if (timeIn(login) === VERY_OLD) await setTime(login, times[guidOf(login)] ?? Date.now())
+  if (!isOver) return []
+  await IOUtils.remove(undated(), { ignoreAbsent: true })
+  const here = new Map(all.map(login => [keyOf(login), login]))
+  return before.flatMap(old => {
+    const login = here.get(keyOf(old))
+    return login && login.password !== old.password ? [{ login, password: old.password }] : []
+  })
 }

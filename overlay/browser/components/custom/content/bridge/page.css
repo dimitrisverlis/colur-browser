@@ -1,0 +1,81 @@
+/* The only page of the extension. Flat, with one blue, as in the browser to which it belongs. */
+
+:root {
+  --ground: light-dark(#f1f5f9, #0b1220);
+  --surface: light-dark(#ffffff, #131c2e);
+  --rule: light-dark(#cbd5e1, #2b3850);
+  --ink: light-dark(#0f172a, #f1f5f9);
+  --soft: light-dark(#475569, #b6c2d4);
+  --blue: light-dark(#0057f5, #6ea0ff);
+  --on-blue: light-dark(#ffffff, #0b1220);
+
+  color-scheme: light dark;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 16px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+
+/* Such a browser gives every page of an extension small letters. */
+body {
+  margin: 0;
+  font: inherit;
+}
+
+main {
+  box-sizing: border-box;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 64px 24px;
+}
+
+h1 {
+  margin: 0 0 24px;
+  font-size: 30px;
+  line-height: 1.2;
+}
+
+#place {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+p {
+  margin: 0;
+}
+
+.soft {
+  color: var(--soft);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+button {
+  padding: 10px 18px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button.main {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--on-blue);
+}
+
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}

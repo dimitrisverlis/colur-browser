@@ -17,6 +17,8 @@ Mozilla publishes a new Firefox about every two weeks, nearly always with securi
 
 Extensions from the Chrome Web Store lean on inner parts of the engine and on a number that has to be raised now and then: see the end of `docs/webstore.md`.
 
+Several people on one computer and the account at Mozilla put a few functions of the engine in place of others: `prepare` in `people.sys.mjs`, and `replaceHelpers`, `closeNothing`, `keepCleared` and `tameBox` in `account.sys.mjs`. When a new version calls them something else, `tests/people.test.mjs` and `tests/account.test.mjs` say so.
+
 ## Once a year
 
 The long-support line ends about a year after it began, and the next one takes over (after 153 comes 166 or later). Then much more changes at once: name the first release of the new line in `update-engine.mjs <tag> --look`, and plan several days for it.

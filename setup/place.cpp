@@ -8,6 +8,8 @@
 #include <shlwapi.h>
 #include <wrl/client.h>
 
+#include <fstream>
+#include <string>
 #include <vector>
 
 #include "brand.h"
@@ -123,6 +125,24 @@ void RemoveNotes(const std::wstring& path, const std::wstring& program) {
     if (!isOurs || RegDeleteValueW(key, name) != ERROR_SUCCESS) n++;
   }
   RegCloseKey(key);
+}
+
+/** An extension of ours in another browser finds a small program of this one by an entry there (bridge.sys.mjs). It names a file, and in that
+ * stands which copy of the program is meant. */
+void ForgetBridge(const Place& place) {
+  char folder[4 * MAX_PATH] = {};
+  WideCharToMultiByte(CP_UTF8, 0, place.folder.c_str(), -1, folder, sizeof(folder) - 1, nullptr, nullptr);
+  std::string written;
+  for (const char one : std::string(folder) + "\\") written += one == '\\' ? "\\\\" : std::string(1, one);
+  for (const auto* browser : {L"Google\\Chrome", L"Chromium", L"Microsoft\\Edge", L"BraveSoftware\\Brave-Browser", L"Vivaldi"}) {
+    const std::wstring hosts = std::wstring(L"Software\\") + browser + L"\\NativeMessagingHosts", entry = hosts + L"\\custom.browser_bridge", file = Read(HKEY_CURRENT_USER, entry, nullptr);
+    if (file.empty()) continue;
+    std::ifstream in(file, std::ios::binary);
+    const std::string words{std::istreambuf_iterator<char>(in), {}};
+    if (!words.empty() && words.find(written) == std::string::npos) continue;
+    RemoveKey(HKEY_CURRENT_USER, entry);
+    SHDeleteEmptyKeyW(HKEY_CURRENT_USER, hosts.c_str());
+  }
 }
 
 /** The browser keeps a few notes about each copy of itself outside of what a person owns (LauncherRegistryInfo.cpp,
@@ -356,6 +376,7 @@ void Unregister(const Place& place) {
     }
   }
   ForgetCopy(place);
+  ForgetBridge(place);
 }
 
 bool AddIcons(const Place& place, bool onDesktop) {

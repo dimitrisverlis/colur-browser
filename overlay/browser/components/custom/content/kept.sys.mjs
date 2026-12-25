@@ -56,12 +56,32 @@ export async function newestKept(count) {
 /** The pages in a folder, and in all folders inside it. */
 export const pagesIn = ({ children }) => children.flatMap(one => (one.isFolder ? pagesIn(one) : [one]))
 
-const asItWas = ({ guid, title, address, added, isFolder, children }) => ({
+const asItWas = ({ guid, title, address, added, isFolder, children }, here) => ({
   guid,
   title,
   dateAdded: new Date(added || Date.now()),
-  ...(isFolder ? { type: lazy.PlacesUtils.bookmarks.TYPE_FOLDER, children: children.map(asItWas) } : { url: address }),
+  ...(isFolder ? { type: lazy.PlacesUtils.bookmarks.TYPE_FOLDER, children: children.filter(one => !here.has(one.guid)).map(one => asItWas(one, here)) } : { url: address }),
 })
+
+/** Puts these where they were. Those that are `here` again stay as they are: an account, or the bridge to another browser (bridge.sys.mjs),
+ * can have brought them back meanwhile. */
+async function putBack(gone, here) {
+  const { bookmarks } = lazy.PlacesUtils
+  // The first ones first, so that each place is there when its turn comes.
+  for (const one of gone.toSorted((a, b) => a.index - b.index)) {
+    if (here.has(one.guid)) {
+      await putBack(one.children, here)
+      continue
+    }
+    // The folder may have gone meanwhile.
+    const parent = here.has(one.parent) ? one.parent : bookmarks.unfiledGuid
+    await bookmarks.insertTree({ guid: parent, children: [asItWas(one, here)] })
+    if (parent === one.parent) await bookmarks.update({ guid: one.guid, parentGuid: parent, index: one.index })
+    // A folder that lay in it can be here again too, but without what was in it.
+    const again = ({ children }) => children.flatMap(child => (here.has(child.guid) ? [child] : again(child)))
+    for (const { children } of again(one)) await putBack(children, here)
+  }
+}
 
 /** Takes these out. Gives back what brings back the very same ones, to where they were, or null when none of them was there any
  * more. */
@@ -71,15 +91,7 @@ export async function takeOut(guids) {
   const gone = guids.flatMap(guid => all.get(guid) ?? [])
   if (!gone.length) return null
   await bookmarks.remove(gone.map(({ guid }) => ({ guid })))
-  return async () => {
-    // The first ones first, so that each place is there when its turn comes.
-    for (const one of gone.toSorted((a, b) => a.index - b.index)) {
-      // The folder may have gone meanwhile.
-      const parent = (await bookmarks.fetch(one.parent)) ? one.parent : bookmarks.unfiledGuid
-      await bookmarks.insertTree({ guid: parent, children: [asItWas(one)] })
-      if (parent === one.parent) await bookmarks.update({ guid: one.guid, parentGuid: parent, index: one.index })
-    }
-  }
+  return async () => putBack(gone, await everythingKept())
 }
 
 /** Gives one another name or another place. Gives back what makes it as it was. */

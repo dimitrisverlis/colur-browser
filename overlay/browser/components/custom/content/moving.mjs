@@ -2,7 +2,8 @@
  * bring. It is a window of its own and a question of the setup guide. The work itself is done in moving-in.sys.mjs and
  * goes on when nobody looks at it any more. */
 
-import { canAccount, openAccount } from './account.mjs'
+import { canAccount, openAccount, whatLeaves } from './account.mjs'
+import { whatEnds } from './bridge.mjs'
 import { inside, named, quoted } from './browser-names.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { openGoogleFile } from './google-file.mjs'
@@ -489,12 +490,12 @@ export function movingParts(signal, { header, next, first }) {
 
   /** What is said before something is taken back. All that ever came from there goes, and the row may tell only of the last time. */
   async function willGo({ id, first }) {
-    const { favourites, visits, changed, shared } = await moving.whatGoes(id)
+    const { favourites, visits, changed, shared, isTouched } = await moving.whatGoes(id)
     const result = results.get(id)
     const isMore = result && favourites + visits > result.favourites.added + result.history.visits
     // Other browsers keep a history only for a while.
     const isOld = visits > 0 && dayOf(first) < dayOf(Date.now())
-    const notes = [id === LINK && words.linkEnds, isMore && words.willGoHint, changed > 0 && words.willStay, shared > 0 && words.willShare(shared, number.format(shared)), isOld && words.oldVisits].filter(Boolean)
+    const notes = [id === LINK && words.linkEnds, isTouched && (await whatEnds()), await whatLeaves({ favourites, visits }), isMore && words.willGoHint, changed > 0 && words.willStay, shared > 0 && words.willShare(shared, number.format(shared)), isOld && words.oldVisits].filter(Boolean)
     const all = favourites + visits
     const line = about('circle-help', words.willGo(listOf(favourites, visits), all))
     line.querySelector('.set-words').append(...notes.map(note => make('span', { className: 'set-hint' }, note)))
@@ -680,7 +681,7 @@ export function movingParts(signal, { header, next, first }) {
     const way = (picture, title, hint, press) => make('button', { type: 'button', className: 'set-row', on: { click: press } }, about(picture, title, hint), icon('chevron-right'))
     const files = [
       way('download', words.fromAccount, words.fromAccountHint, () => openGoogleFile()),
-      canAccount() ? way('user-round', words.fromMozilla, words.fromMozillaHint, openAccount) : null,
+      canAccount() ? way('user-round', words.fromMozilla, words.fromMozillaHint, () => openAccount(windowOf(element))) : null,
       way('file', words.fromFile, words.fromFileHint, () => openFileSteps('favourites', null)),
     ].filter(Boolean)
     if (!rest.length) return panel(...files)

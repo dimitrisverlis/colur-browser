@@ -13,7 +13,14 @@ The engine does all of the work (`services/fxaccounts`, `services/sync`). `accou
 | No cards | Nobody has asked for it yet |
 | What somebody turns off here is only unknown here (`choose`) | The engine's own switch would delete it at Mozilla for all of their devices. The next long-support version has a choice for each device |
 | Nothing is deleted at Mozilla because a kind is off (`patches/account.patch`) | The same, for a password for all passwords that nobody has typed yet |
-| The other devices see this computer under our name | Firefox takes the name of the person in Windows, and that of the computer |
+| The other devices see this computer under our name | Firefox takes the name of the person in Windows, and that of the computer. What somebody is called under «Άτομα» does not go there either |
+| Kinds that this browser does not know stand in the list of a new account all the same (`patches/account.patch`) | Another Firefox takes a kind that is missing there for turned off, and stops sending it |
+| A deletion elsewhere wins over what this computer has never sent, as long as it is about a few | Two computers can have brought the same favourites from the same Chrome. What was deleted on one would come back from the other. When it is about very many, somebody has taken back there what came from Chrome, and nobody has meant this computer |
+| What somebody takes back here goes on the other devices too, and can still come again | The question before it says so. For Mozilla it is deleted, so this browser remembers which ones it were |
+| What was cleared from the history here does not come back (`keepCleared`) | Another device sends the older visits to a page again each time. What it keeps itself is its own, and the window says so |
+| Passwords from a file without dates count as very old until the first look at an account is over, also when the browser was closed meanwhile or another file came | The newer one counts on all devices, and an old one out of a file would be from today |
+| A page that was private on the other device opens in a private window | The same as in Firefox |
+| This computer does not say that it closes pages for others | Nobody here could take that back |
 | None of the engine's messages, menus and questions | They look like Firefox. Ours stand in their place (`replaceHelpers`, `gSync.init`, and `AccountsGlue` does not start) |
 
 Favourites that came from Chrome have the same names on every computer (`mv-…`), so two computers that have both brought them do not have them twice.

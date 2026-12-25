@@ -3,6 +3,7 @@
  * and the passwords get to the phone. */
 
 import { accountState, accountWords, canAccount, devicesThere, openAccount, pageOf, sendTo } from './account.mjs'
+import { bridgeLine, bridgeWords, canBridge, openBridge } from './bridge.mjs'
 import { inside, named } from './browser-names.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { helpLink, linkRow, linkState } from './google-connect.mjs'
@@ -16,7 +17,7 @@ import { canShare, openShare } from './share.mjs'
 import { canOpenOther, openOther } from './system.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
-import { hearLate, openWindow } from './windows.mjs'
+import { hearLate, openWindow, windowOf } from './windows.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'moving', () => ChromeUtils.importESModule('resource://custom/moving-in.sys.mjs'))
@@ -310,6 +311,7 @@ const row = (...parts) => make('div', { className: 'set-row' }, ...parts)
 const panel = (...rows) => make('div', { className: 'set-panel' }, ...rows.filter(Boolean))
 const LINKED = 'custom-google-link'
 const ACCOUNT = 'custom-account'
+const BRIDGE = 'custom-bridge'
 /** Where Chrome has the switch for it, for the new and for the old kind of sign-in. No other program can open that page. */
 const SWITCHES = { computer: 'chrome://settings/account', old: 'chrome://settings/syncSetup/advanced' }
 /** While something is still missing, whoever has just switched it on there wants to see that here. */
@@ -406,15 +408,17 @@ function fill(win) {
     const { kind, mail } = mozilla ?? {}
     if (!mozilla || (kind === 'off' && isOn)) return null
     const [title, note] = kind === 'on' ? [words.account.on, mail] : (words.account[kind] ?? words.account.off)
-    return row(about(kind === 'again' ? 'triangle-alert' : 'user-round', title, note), wordButton(text.open, openAccount))
+    return row(about(kind === 'again' ? 'triangle-alert' : 'user-round', title, note), wordButton(text.open, ({ currentTarget }) => openAccount(windowOf(currentTarget))))
   }
 
   /** The page that is in front now. Some change their title all the time, and only that is written anew then. */
-  function putToPhone() {
+  async function putToPhone() {
     const { selectedTab: tab } = gBrowser
     const hasPage = canShare([tab])
     const devices = hasPage ? devicesThere() : []
-    put('toPhone', { hasPage, devices }, () =>
+    const favourites = canBridge() ? await bridgeLine() : ''
+    if (signal.aborted || tab !== gBrowser.selectedTab) return
+    put('toPhone', { hasPage, devices, favourites }, () =>
       make(
         'section',
         { className: 'set-group' },
@@ -422,6 +426,7 @@ function fill(win) {
         panel(
           hasPage ? row(about('share-2', words.page, tab.label), wordButton(words.showCode, () => openShare([gBrowser.selectedTab]))) : null,
           ...devices.map(one => row(about('smartphone', words.sendTo(one.name), accountWords.names[one.kind]), wordButton(words.send, () => sendTo(one, [pageOf(gBrowser.selectedTab)])))),
+          favourites ? row(about('star', bridgeWords.title, favourites), wordButton(text.open, openBridge)) : null,
           row(about('key-round', words.passwords, words.passwordsHint), wordButton(words.showHow, openPhonePasswords)),
         ),
       ),
@@ -463,6 +468,7 @@ function fill(win) {
   }
   Services.obs.addObserver(drawAnew, LINKED)
   Services.obs.addObserver(hearAccount, ACCOUNT)
+  Services.obs.addObserver(putToPhone, BRIDGE)
   for (const type of ['TabSelect', 'TabAttrModified']) gBrowser.tabContainer.addEventListener(type, putToPhone, { signal })
   // Chrome can have been opened meanwhile, and while a question stood there nothing was drawn.
   window.addEventListener('activate', drawAnew, { signal })
@@ -475,6 +481,7 @@ function fill(win) {
     Services.obs.removeObserver(hear, lazy.moving.MOVED)
     Services.obs.removeObserver(drawAnew, LINKED)
     Services.obs.removeObserver(hearAccount, ACCOUNT)
+    Services.obs.removeObserver(putToPhone, BRIDGE)
     clearInterval(again)
   })
 

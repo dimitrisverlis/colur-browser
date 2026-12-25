@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtv7aFGWayTTYQO//9p/GNwHfqjTBeh2PAFD3pRmApKS1tGJW3YVNylN5IS+CRbsGbe+pe5B5CZMXAYW2EHr1ZSnJYk9pXhDYAjqgrCfy18zatsNeioiZLcVQO/km279JCMqrDaGGU6vPNIG5UInsM74YCNTnpz7VLVTRQ1NSCS49XYv64wRQJ3wvzE82+NgrrdjdyUgOPoelQUUj5iHUossDN1Pl/7Jq/NLohfSxfFa7bGjKhseKDm0iJPt2PWpzytIe2rsdMB+lwCrEmCb/uo7GGv8ZPsCEJc9TsMf5ULymQ2jejRngaYFiIHUg2UiPlM516wa1W0yIg3gdytlOVwIDAQAB",
+  "name": "__MSG_name__",
+  "description": "__MSG_about__",
+  "version": "1.0",
+  "default_locale": "en",
+  "minimum_chrome_version": "134",
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_title": "__MSG_name__"
+  },
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "alarms",
+    "nativeMessaging",
+    "storage"
+  ],
+  "optional_permissions": [
+    "background",
+    "bookmarks"
+  ],
+  "options_page": "page.html"
+}

@@ -59,6 +59,9 @@ const forget = start =>
     ? lazy.clearSince(start, () => lazy.Sanitizer.sanitize(FORGET, { ignoreTimespan: false, range: [start * 1000, Date.now() * 1000] }))
     : lazy.Sanitizer.sanitize(FORGET, {})
 
+/** The other devices of an account at Mozilla keep the history that they have. */
+const hasAccount = () => Boolean(prefs.get('services.sync.username'))
+
 /* ---- Blocking adverts is the work of an extension that people know and trust. */
 const BLOCKER = {
   id: 'uBlock0@raymondhill.net',
@@ -194,8 +197,9 @@ export const SETTINGS = {
       today: () => forget(new Date().setHours(0, 0, 0, 0)),
       everything: () => forget(),
     },
+    hasMore: hasAccount,
   },
-  forgetOnClose: { section: 'safety', icon: 'log-out', ...onOff('privacy.sanitize.sanitizeOnShutdown') },
+  forgetOnClose: { section: 'safety', icon: 'log-out', ...onOff('privacy.sanitize.sanitizeOnShutdown'), hasMore: hasAccount },
 
   savePasswords: { section: 'passwords', icon: 'key-round', ...onOff('signon.rememberSignons') },
   fillPasswords: { section: 'passwords', icon: 'keyboard', ...onOff('signon.autofillForms') },
