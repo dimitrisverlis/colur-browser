@@ -1,6 +1,7 @@
 /* Puts our own window together: the menu at the side, the bar above the page, the box in the middle,
  * and the glass windows that take the place of Firefox's panels and pages. */
 
+import { buildAccount } from './account.mjs'
 import { buildAddonsButton } from './addons-button.mjs'
 import { buildBackList } from './back-list.mjs'
 import { buildBox, openBox, restBox } from './box.mjs'
@@ -130,6 +131,7 @@ function build() {
   bringWished().catch(console.error)
   buildGoogleFile().catch(console.error)
   buildLink()
+  buildAccount()
   buildBox({ commands: commandsFor({ windows: tools, openWindow, openSettings }) })
   buildPages()
   buildPageBar({ openAddress: () => openBox(), openHere: () => toggleWindow(here) })

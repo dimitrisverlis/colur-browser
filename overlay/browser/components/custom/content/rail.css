@@ -122,10 +122,15 @@
     height: 26px;
   }
 
+  /* Somebody can be called by a whole address. */
   strong {
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
     font-size: 15px;
     font-weight: 700;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .glass-icon {

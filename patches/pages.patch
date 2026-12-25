@@ -1,8 +1,8 @@
 diff --git a/browser/components/BrowserComponents.manifest b/browser/components/BrowserComponents.manifest
-index 8edb9fe210..0dddec39b6 100644
+index 8edb9fe210..5774f141cd 100644
 --- a/browser/components/BrowserComponents.manifest
 +++ b/browser/components/BrowserComponents.manifest
-@@ -9,16 +9,14 @@
+@@ -9,17 +9,14 @@
  
  category app-startup nsBrowserGlue @mozilla.org/browser/browserglue;1 application={ec8030f7-c20a-464f-9b0e-13a3a9e97384} application={aa3c5121-dab2-40e2-81ca-7ea25febc110}
  
@@ -17,10 +17,11 @@ index 8edb9fe210..0dddec39b6 100644
  #endif
  category browser-before-ui-startup moz-src:///browser/components/privatebrowsing/ResetPBMPanel.sys.mjs ResetPBMPanel.init
 -category browser-before-ui-startup resource:///modules/AboutHomeStartupCache.sys.mjs AboutHomeStartupCache.init
- category browser-before-ui-startup resource:///modules/AccountsGlue.sys.mjs AccountsGlue.init
+-category browser-before-ui-startup resource:///modules/AccountsGlue.sys.mjs AccountsGlue.init
  category browser-before-ui-startup moz-src:///browser/modules/ObserverForwarder.sys.mjs ObserverForwarder.init
  
-@@ -37,7 +35,6 @@ category browser-window-domcontentloaded-tabbrowser chrome://browser/content/tab
+ # Browser window lifecycle consumers
+@@ -37,7 +34,6 @@ category browser-window-domcontentloaded-tabbrowser chrome://browser/content/tab
  category browser-window-domcontentloaded resource:///modules/BrowserWindowTracker.sys.mjs BrowserWindowTracker.track
  category browser-window-domcontentloaded moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs CustomizableUI.handleNewBrowserWindow
  category browser-window-domcontentloaded chrome://browser/content/browser-addons.js gUnifiedExtensions.init
@@ -28,7 +29,7 @@ index 8edb9fe210..0dddec39b6 100644
  
  category browser-window-load-before-sessionstore-init chrome://browser/content/browser-captivePortal.js CaptivePortalWatcher.init
  category browser-window-load-before-sessionstore-init resource:///modules/ZoomUI.sys.mjs ZoomUI.init
-@@ -52,32 +49,25 @@ category browser-window-load chrome://browser/content/browser.js#gUIDensity gUID
+@@ -52,32 +48,25 @@ category browser-window-load chrome://browser/content/browser.js#gUIDensity gUID
  category browser-window-load chrome://browser/content/browser.js#Win10TabletModeUpdater Win10TabletModeUpdater.init
  category browser-window-load chrome://browser/content/browser.js#CombinedStopReload CombinedStopReload.ensureInitialized
  category browser-window-load moz-src:///browser/modules/PrivateBrowsingUI.sys.mjs PrivateBrowsingUI.init
@@ -61,7 +62,7 @@ index 8edb9fe210..0dddec39b6 100644
  category browser-window-unload-begin chrome://browser/content/browser.js gUIDensity.uninit
  
  category browser-window-unload chrome://browser/content/downloads/indicator.js DownloadsButton.uninit
-@@ -90,7 +80,6 @@ category browser-window-unload chrome://browser/content/browser-toolbarKeyNav.js
+@@ -90,7 +79,6 @@ category browser-window-unload chrome://browser/content/browser-toolbarKeyNav.js
  category browser-window-unload chrome://browser/content/browser.js#Win10TabletModeUpdater Win10TabletModeUpdater.uninit
  category browser-window-unload chrome://browser/content/browser.js#CombinedStopReload CombinedStopReload.uninit
  category browser-window-unload chrome://browser/content/browser-addons.js gUnifiedExtensions.uninit
@@ -69,7 +70,7 @@ index 8edb9fe210..0dddec39b6 100644
  category browser-window-unload moz-src:///browser/components/tabbrowser/NewTabPagePreloading.sys.mjs NewTabPagePreloading.removePreloadedBrowser
  
  # The category below is specific to Tabbrowser destruction. For consumers that need to uninitialize during
-@@ -108,11 +97,7 @@ category browser-first-window-ready resource://gre/modules/PageThumbs.sys.mjs Pa
+@@ -108,11 +96,7 @@ category browser-first-window-ready resource://gre/modules/PageThumbs.sys.mjs Pa
  category browser-first-window-ready resource://gre/modules/NewTabUtils.sys.mjs NewTabUtils.init
  category browser-first-window-ready resource:///modules/PageActions.sys.mjs PageActions.init
  category browser-first-window-ready moz-src:///toolkit/components/doh/DoHController.sys.mjs DoHController.init
@@ -81,7 +82,7 @@ index 8edb9fe210..0dddec39b6 100644
  category browser-first-window-ready moz-src:///browser/components/customizableui/SearchWidgetTracker.sys.mjs SearchWidgetTracker.init
  #ifdef MOZ_SANDBOX
  #ifdef XP_LINUX
-@@ -122,18 +107,14 @@ category browser-window-delayed-startup resource://gre/modules/SandboxUtils.sys.
+@@ -122,18 +106,14 @@ category browser-window-delayed-startup resource://gre/modules/SandboxUtils.sys.
  category browser-first-window-ready resource://gre/modules/SandboxUtils.sys.mjs SandboxUtils.observeContentSandboxPref
  #endif
  
@@ -101,7 +102,7 @@ index 8edb9fe210..0dddec39b6 100644
  category browser-idle-startup resource://gre/modules/AppServicesTracing.sys.mjs RustLogForwarder.init
  #ifdef MOZ_UPDATER
  category browser-idle-startup resource://gre/modules/UpdateListener.sys.mjs UpdateListener.maybeShowUnsupportedNotification
-@@ -158,17 +139,11 @@ category browser-quit-application-granted moz-src:///browser/components/places/I
+@@ -158,17 +138,11 @@ category browser-quit-application-granted moz-src:///browser/components/places/I
  category browser-quit-application-granted moz-src:///browser/components/pagedata/PageDataService.sys.mjs PageDataService.uninit
  category browser-quit-application-granted resource://gre/modules/PageThumbs.sys.mjs PageThumbs.uninit
  category browser-quit-application-granted resource://gre/modules/NewTabUtils.sys.mjs NewTabUtils.uninit

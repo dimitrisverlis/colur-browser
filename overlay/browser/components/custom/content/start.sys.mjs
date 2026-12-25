@@ -11,6 +11,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
   COPIES: 'resource://custom/chrome-files.sys.mjs',
   forgetPages: 'resource://custom/moving-in.sys.mjs',
   forgetTraces: 'resource://custom/moving-in.sys.mjs',
+  prepareAccount: 'resource://custom/account.sys.mjs',
+  startAccount: 'resource://custom/account.sys.mjs',
   startFollowing: 'resource://custom/follow.sys.mjs',
   startLink: 'resource://custom/google-link.sys.mjs',
   TabStateFlusher: 'resource:///modules/sessionstore/TabStateFlusher.sys.mjs',
@@ -67,6 +69,7 @@ export const Start = {
     handleCrashes()
     askAboutFiles()
     noteEverythingBeforeLeaving()
+    lazy.prepareAccount()
 
     ChromeUtils.registerWindowActor('CustomPage', {
       child: { esModuleURI: 'resource://custom/actors/PageChild.sys.mjs' },
@@ -129,5 +132,6 @@ export const Start = {
     tidyAfterMoving()
     lazy.startFollowing()
     lazy.startLink()
+    lazy.startAccount().catch(console.error)
   },
 }

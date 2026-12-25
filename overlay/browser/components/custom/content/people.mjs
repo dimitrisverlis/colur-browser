@@ -3,6 +3,7 @@
 
 import { inTheMiddle } from './geometry.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
+import { openFileSteps } from './moving-file.mjs'
 import { SETTINGS } from './setting-list.mjs'
 import { about, choiceRow, onceRead, pressOnce, sureButton, switchRow } from './setting-rows.mjs'
 import { language, text } from './texts.mjs'
@@ -12,6 +13,7 @@ import { openWindow } from './windows.mjs'
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'people', () => ChromeUtils.importESModule('resource://custom/people.sys.mjs'))
 ChromeUtils.defineESModuleGetters(lazy, {
+  choicesIn: 'resource://custom/firefox-files.sys.mjs',
   copyInto: 'resource://custom/firefox-files.sys.mjs',
   peopleElsewhere: 'resource://custom/old-browser.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
@@ -53,12 +55,15 @@ const WORDS = {
     bringHint: 'Τα πράγματα άλλου ανθρώπου μόνο αν συμφωνεί.',
     nobody: 'Όχι, να αρχίσει άδειο',
     whole: 'Με τους κωδικούς και τις συνδέσεις σας',
-    came: (name, list) => `Ήρθαν από τον ${name}: ${list}`,
+    came: (name, list) => `Από τον ${name} ήρθαν: ${list}`,
     nothingCame: name => `Δεν ήρθε τίποτα από τον ${name}. Δοκιμάστε με κλειστό τον ${name}`,
-    favourites: count => `${count} αγαπημένα`,
-    passwords: count => `${count} κωδικοί`,
+    favourites: ['αγαπημένο', 'αγαπημένα'],
+    passwords: ['κωδικός', 'κωδικοί'],
+    lacks: 'Οι κωδικοί δεν ήρθαν, γιατί αυτός ο Firefox τους κρατά με καινούριο τρόπο',
+    showHow: 'Δείτε πώς',
     signIns: 'οι συνδέσεις σας',
     make: 'Φτιάξτε το',
+    making: 'Φτιάχνεται…',
     save: 'Αποθήκευση',
     made: name => `Ο browser για το άτομο «${name}» ανοίγει`,
     failed: 'Δεν έγινε. Δοκιμάστε ξανά.',
@@ -109,10 +114,13 @@ const WORDS = {
     whole: 'With your passwords and sign-ins',
     came: (name, list) => `These came from ${name}: ${list}`,
     nothingCame: name => `Nothing came from ${name}. Try again with ${name} closed`,
-    favourites: count => `${count} favourites`,
-    passwords: count => `${count} passwords`,
+    favourites: ['favourite', 'favourites'],
+    passwords: ['password', 'passwords'],
+    lacks: 'The passwords did not come, because this Firefox keeps them in a new way',
+    showHow: 'Show me how',
     signIns: 'your sign-ins',
     make: 'Make it',
+    making: 'Making it…',
     save: 'Save',
     made: name => `The browser for “${name}” is opening`,
     failed: 'That did not work. Please try again.',
@@ -186,6 +194,10 @@ async function pictureOf({ name, look }) {
 /** What the engine does not keep under a name. It is put in place when the new browser opens for the first time (beginNew). */
 const LATER = ['textSize', 'searchEngine', 'adverts']
 
+/** What goes with the settings although no switch of ours names it: how wide the list at the side is, and which exceptions the engine makes
+ * for sites that strict protection would break. */
+const ALSO = ['custom.rail.narrow', 'custom.rail.width', ...['baseline.enabled', 'convenience.enabled', 'hasMigratedCategoryPrefs'].map(name => `privacy.trackingprotection.allow_list.${name}`)]
+
 /** Everything that this person has changed about their browser, for one more of their own. */
 async function mySettings() {
   const names = Object.values(SETTINGS)
@@ -196,6 +208,7 @@ async function mySettings() {
     ...Object.fromEntries(names.map(name => [name, lazy.Preferences.get(name)])),
     'custom.guide.done': true,
     'custom.crashes.asked': prefs.getBoolPref('custom.crashes.asked', false),
+    ...Object.fromEntries(ALSO.filter(name => lazy.Preferences.isSet(name)).map(name => [name, lazy.Preferences.get(name)])),
     [NEW_SETTINGS]: JSON.stringify(others),
   }
 }
@@ -206,17 +219,27 @@ const theirSettings = () => (prefs.prefHasUserValue('intl.locale.requested') ? {
 const NEW_SETTINGS = 'custom.people.settings'
 /** From which browser everything was put in place before this one opened for the first time. */
 const NEW_FROM = 'custom.people.from'
+/** Whether the passwords had to stay there (firefox-files.sys.mjs). */
+const LACKS = 'custom.people.lacks'
+/** The bar with favourites under the address (favourites-bar.mjs). */
+const BAR = 'custom.favourites.bar'
 const isWhole = ({ browser }) => browser.id === 'firefox'
 /** Whether somebody has heard already that there were others here before. */
 const FOUND = 'custom.people.found'
+
+const number = new Intl.NumberFormat(language)
+const amount = (count, [one, many]) => `${number.format(count)} ${count === 1 ? one : many}`
 
 /** Says what came from there, or that nothing did. */
 async function tellWhatCame(name) {
   const database = await lazy.PlacesUtils.promiseDBConnection()
   const [row] = await database.execute("SELECT COUNT(*) AS count FROM moz_bookmarks b JOIN moz_places h ON h.id = b.fk WHERE b.type = 1 AND h.url NOT GLOB 'place:*'")
   const [favourites, passwords] = [row.getResultByName('count'), await Services.logins.countLoginsAsync('', '', '')]
-  const list = [favourites && words.favourites(favourites), passwords && words.passwords(passwords), Services.cookies.cookies.length && words.signIns].filter(Boolean)
-  say(list.length ? words.came(name, new Intl.ListFormat(language).format(list)) : words.nothingCame(name), { picture: list.length ? 'circle-check' : 'triangle-alert', stays: true })
+  const lacks = prefs.getBoolPref(LACKS, false)
+  prefs.clearUserPref(LACKS)
+  const list = [favourites && amount(favourites, words.favourites), passwords && amount(passwords, words.passwords), Services.cookies.cookies.length && words.signIns].filter(Boolean)
+  const sentence = list.length ? words.came(name, new Intl.ListFormat(language).format(list)) : words.nothingCame(name)
+  say(lacks ? `${sentence}. ${words.lacks}` : sentence, { picture: list.length && !lacks ? 'circle-check' : 'triangle-alert', button: lacks ? [words.showHow, () => openFileSteps('passwords', null)] : undefined, stays: true })
 }
 
 /** What a new browser still has to do when it opens for the first time. */
@@ -227,7 +250,10 @@ async function beginNew() {
   const others = prefs.getStringPref(NEW_SETTINGS, '')
   if (!others) return
   prefs.clearUserPref(NEW_SETTINGS)
-  for (const [id, value] of Object.entries(JSON.parse(others))) if ((await SETTINGS[id].read()) !== value) await Promise.resolve(SETTINGS[id].write(value)).catch(console.error)
+  for (const [id, value] of Object.entries(JSON.parse(others))) if ((await SETTINGS[id].read()) !== value) await Promise.resolve(SETTINGS[id].write(value)).catch(error => {
+    console.error(error)
+    SETTINGS[id].failed?.()
+  })
 }
 
 /* ---- The window */
@@ -267,7 +293,8 @@ function looksRow(label, names, draw, choose) {
   }
 }
 
-/** Who somebody is, to be written and chosen: a field for the name, the pictures and the colours. `who` follows what is chosen. */
+/** Who somebody is, to be written and chosen: a field for the name, the pictures and the colours. `who` follows what is chosen. Enter in the
+ * field does the main thing of the window. */
 function whoRows(who, title, note) {
   const field = make('input', { type: 'text', value: who.name, maxlength: 40, spellcheck: 'false', 'aria-label': title })
   const shown = make('span', { className: 'person-shown' })
@@ -288,6 +315,7 @@ function whoRows(who, title, note) {
     who.name = field.value
     show()
   })
+  field.addEventListener('keydown', ({ key, repeat, isComposing }) => key === 'Enter' && !repeat && !isComposing && field.closest('.moving').querySelector('.moving-go').click())
   show()
   return panel(
     row(
@@ -314,9 +342,9 @@ function fill(win, person) {
    * everybody is set anew. */
   let drawn = ''
   let setShared = null
-  function show(name, ...parts) {
+  function show(name, state, ...parts) {
     if (signal.aborted) return
-    if (name !== 'list') drawn = ''
+    drawn = state
     shown = name
     for (const [at, line] of words.heads[name].entries()) head.children[at].textContent = line
     place.replaceChildren(...parts.filter(Boolean))
@@ -335,15 +363,14 @@ function fill(win, person) {
     const more = wordButton(words.add, () => add().catch(failed), { className: 'glass-button primary moving-go', autofocus: true })
     if (all.length < 2) {
       const names = await people.lost()
-      const found = names.length
-        ? panel(row(about('users', words.found(new Intl.ListFormat(language).format(names)), words.foundHint), wordButton(words.findAgain, () => people.findAgain().then(back, failed), { className: 'glass-button primary' })))
-        : null
-      return show('alone', found, more, hint(words.notLocked))
+      const state = JSON.stringify(names)
+      if (state === drawn && shown === 'alone') return
+      if (names.length) return showFound(names, state)
+      return show('alone', state, more, hint(words.notLocked))
     }
     const open = new Set(all.filter(one => !one.isMe && people.isOpen(one)))
     const state = JSON.stringify([all, [...open].map(({ id }) => id)])
     if (state === drawn && shown === 'list') return setShared()
-    drawn = state
     const line = one =>
       row(
         make('span', { className: 'set-about' }, faceOf(one), make('span', { className: 'set-words' }, make('strong', {}, one.name), one.isMe || open.has(one) ? make('span', { className: 'set-hint' }, one.isMe ? words.you : words.isOpenNow) : null)),
@@ -364,20 +391,46 @@ function fill(win, person) {
       usual.show(people.usualOne())
     }
     setShared()
-    return show('list', panel(...all.map(line)), more, make('section', { className: 'set-group' }, make('h4', {}, words.all), panel(asking.element, usual.element), hint(words.notLocked)))
+    return show('list', state, panel(...all.map(line)), more, make('section', { className: 'set-group' }, make('h4', {}, words.all), panel(asking.element, usual.element), hint(words.notLocked)))
+  }
+
+  /** Whoever finds the others again also needs a name now, to be told apart from them. */
+  function showFound(names, state) {
+    const mine = { name: '', look: 'grey' }
+    const bring = wordButton(
+      words.findAgain,
+      async () => {
+        const field = place.querySelector('input')
+        if (!field.value.trim()) return field.focus()
+        try {
+          await people.findAgain({ ...mine, picture: await pictureOf(mine) })
+          await list()
+        } catch (error) {
+          failed(error)
+        }
+      },
+      { className: 'glass-button primary moving-go' },
+    )
+    show('alone', state, panel(row(about('users', words.found(new Intl.ListFormat(language).format(names)), words.foundHint))), whoRows(mine, words.yourName, words.yourNameHint), make('div', { className: 'people-foot' }, wordButton(words.add, () => add().catch(failed)), bring))
   }
 
   async function add() {
     const [all, others] = await Promise.all([people.everybody(), person ? [person] : elsewhere()])
     const mine = { name: '', look: COLOURS[0] }
-    const who = { name: person?.name || words.names.me, look: COLOURS[(all.length || 1) % COLOURS.length] }
+    // Two of them with the same name could hardly be told apart.
+    const taken = new Set(all.map(({ name }) => name))
+    const freeName = kind => {
+      const name = words.names[kind]
+      return name && taken.has(name) ? `${name} ${Array.from({ length: all.length + 1 }, (_, at) => at + 2).find(at => !taken.has(`${name} ${at}`))}` : name
+    }
+    const who = { name: person?.name || freeName('me'), look: COLOURS[(all.length || 1) % COLOURS.length] }
     const place = make('div', { className: 'moving-part' })
     let kind = 'me'
     let from = person?.id ?? ''
     const kinds = choiceRow(null, Object.entries(words.kinds).map(([value, [title, note]]) => ({ value, title, note })), choose, { look: 'cards', label: words.kind })
     const whose = choiceRow(
       about('folder-open', words.bring, words.bringHint),
-      [{ value: '', title: words.nobody }, ...others.map(one => ({ value: one.id, title: one.name || one.browser.name, note: [one.name && one.browser.name, one.mail].filter(Boolean).join(', ') || (isWhole(one) ? words.whole : null) }))],
+      [{ value: '', title: words.nobody }, ...others.map(one => ({ value: one.id, title: one.name || one.browser.name, note: [one.name && one.browser.name, one.mail, isWhole(one) && words.whole].filter(Boolean).join('  ·  ') || null }))],
       value => {
         from = value
         whose.show(value)
@@ -390,32 +443,38 @@ function fill(win, person) {
       onceRead(async () => {
         const field = [...place.parentElement.querySelectorAll('input')].find(one => !one.value.trim())
         if (field) return field.focus()
-        go.disabled = true
+        // From a large Firefox this takes a while, and once it has begun nothing stops it.
+        go.disabled = stop.disabled = true
+        go.textContent = words.making
         try {
           const source = others.find(({ id }) => id === from)
-          const wish = !source ? {} : isWhole(source) ? { [NEW_FROM]: source.browser.name } : { [people.WISHED]: from }
+          const isAll = source && isWhole(source)
+          const wish = !source ? {} : isAll ? { [NEW_FROM]: source.browser.name, ...((await lazy.choicesIn(source.folder)).hasBar && { [BAR]: true }) } : { [people.WISHED]: from }
           const settings = { ...(kind === 'me' ? await mySettings() : theirSettings()), ...wish }
-          const fillFolder = folder => (source && isWhole(source) ? lazy.copyInto(source.folder, folder) : null)
+          const fillFolder = async folder => (isAll && (await lazy.copyInto(source.folder, folder)).lacksPasswords ? { [LACKS]: true } : {})
           const one = await people.add({ ...who, picture: await pictureOf(who), settings, fill: fillFolder }, all.length ? undefined : { ...mine, picture: await pictureOf(mine) })
-          await people.open(one)
           say(words.made(one.name), { picture: 'users' })
-          await list()
+          await people.open(one).catch(failed)
+          // Somebody may be writing something else here by now.
+          if (go.isConnected) await list()
         } catch (error) {
           failed(error)
-          go.disabled = false
+          go.disabled = stop.disabled = false
+          go.textContent = words.make
         }
       }),
       { className: 'glass-button primary moving-go' },
     )
+    const stop = cancel()
     function choose(value) {
       // A name that somebody has written stays.
-      if (!person && Object.values(words.names).includes(who.name)) who.name = words.names[value]
+      if (!person && ['me', 'other'].map(freeName).includes(who.name)) who.name = freeName(value)
       kind = value
       kinds.show(value)
       place.replaceChildren(whoRows(who, words.name))
     }
     choose(person ? 'other' : 'me')
-    show('add', panel(kinds.element), place, all.length ? null : whoRows(mine, words.yourName, words.yourNameHint), others.length ? panel(whose.element) : null, make('div', { className: 'people-foot' }, cancel(), go))
+    show('add', '', panel(kinds.element), place, all.length ? null : whoRows(mine, words.yourName, words.yourNameHint), others.length ? panel(whose.element) : null, make('div', { className: 'people-foot' }, stop, go))
   }
 
   function change(one, all) {
@@ -443,16 +502,24 @@ function fill(win, person) {
       say(words.removed(one.name), { picture: 'trash-2' })
       setTimeout(back)
     }
+    changing = one.folder
     show(
       'change',
+      '',
       whoRows(who, words.name),
       make('div', { className: 'people-foot' }, cancel(), save),
       one.isMe || all.length < 2 ? null : panel(row(about('trash-2', words.remove, words.removeHint(one.name)), sureButton(words.remove, words.removeSure, remove))),
     )
   }
 
-  // Whoever is just writing a name keeps it.
-  const hear = () => (['list', 'alone'].includes(shown) ? back() : null)
+  /** Whose name and picture stand there to be changed. */
+  let changing = ''
+  /** Whoever is just writing a name keeps it, unless that person is not here any more. */
+  async function look() {
+    if (['list', 'alone'].includes(shown)) return list()
+    if (shown === 'change' && !(await people.everybody()).some(({ folder }) => folder === changing)) return list()
+  }
+  const hear = () => look().catch(failed)
   Services.obs.addObserver(hear, people.CHANGED)
   signal.addEventListener('abort', () => Services.obs.removeObserver(hear, people.CHANGED))
   // Somebody's browser may have been opened or closed meanwhile.

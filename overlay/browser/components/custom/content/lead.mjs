@@ -1,5 +1,6 @@
 /* Firefox's own shortcuts, commands, calls and pages lead to our windows. */
 
+import { openAccount } from './account.mjs'
 import { openBox } from './box.mjs'
 import { toggleBar } from './favourites-bar.mjs'
 import { becomeHome, goHome, isHome } from './home.mjs'
@@ -55,7 +56,7 @@ function leadPages(windows) {
 export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
   const showHistory = () => toggleWindow(history)
   const showBookmarks = () => toggleWindow(bookmarks)
-  const openPart = part => (part === 'general-migrate' ? openMoving() : openSettings(SETTINGS_PARTS[part]))
+  const openPart = part => (part === 'general-migrate' ? openMoving() : part === 'sync' ? openAccount() : openSettings(SETTINGS_PARTS[part]))
   leadPages({
     preferences: openPart,
     settings: openPart,
@@ -118,7 +119,7 @@ export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
     if (!document.getElementById(downloads.id)?.checkVisibility()) tell(type)
   }
 
-  window.openPreferences = () => openSettings()
+  window.openPreferences = part => (/sync/i.test(part) ? openAccount() : openSettings())
 
   // Two of its keys and lines still led to its own window for a new favourite: all open pages (Ctrl Shift D), and a part of a
   // page. Pinned pages are open all the time, so they are only meant when there are no others.

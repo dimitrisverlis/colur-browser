@@ -580,7 +580,10 @@ export const TEXTS = {
       more: 'Περισσότερα',
       elsewhere: 'Ο browser είναι ανοιχτός και αλλού',
       elsewhereHint: 'Κλείστε τον εκεί, για να μπει η νέα έκδοση.',
-      closing: names => `Κλείνουν για λίγο και οι browsers για: ${names.join(', ')}. Ανοίγουν ξανά μόνοι τους, με όλες τις σελίδες τους.`,
+      closing: names =>
+        names.length === 1
+          ? `Κλείνει για λίγο και ο browser για το άτομο «${names[0]}». Ανοίγει ξανά μόνος του, με όλες τις σελίδες του.`
+          : `Κλείνουν για λίγο και οι browsers για: ${names.join(', ')}. Ανοίγουν ξανά μόνοι τους, με όλες τις σελίδες τους.`,
       checking: 'Ψάχνουμε για νέα έκδοση…',
       latest: 'Έχετε την τελευταία έκδοση',
       coming: 'Κατεβαίνει η νέα έκδοση',
@@ -1263,7 +1266,10 @@ export const TEXTS = {
       more: 'More',
       elsewhere: 'The browser is open somewhere else too',
       elsewhereHint: 'Close it there, so that the new version can come in.',
-      closing: names => `The browsers for ${names.join(', ')} close for a moment too. They open again by themselves, with all their pages.`,
+      closing: names =>
+        names.length === 1
+          ? `The browser for “${names[0]}” closes for a moment too. It opens again by itself, with all its pages.`
+          : `The browsers for ${names.join(', ')} close for a moment too. They open again by themselves, with all their pages.`,
       checking: 'Looking for a new version…',
       latest: 'You have the latest version',
       coming: 'The new version is on its way',

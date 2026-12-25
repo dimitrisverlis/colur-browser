@@ -1,5 +1,6 @@
 /* The settings window. It lies over the page, so that every change shows at once behind it. */
 
+import { accountWords, canAccount, openAccount } from './account.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { openGuide } from './guide.mjs'
 import { icon, iconTile, make, wordButton } from './make.mjs'
@@ -113,6 +114,7 @@ function fillSettings(win) {
         make('div', { className: 'set-row' }, about('folder-open', movingWords.title, movingWords.about), wordButton(text.open, openMoving)),
         canPhone() ? make('div', { className: 'set-row' }, about('smartphone', phoneWords.title, phoneWords.about), wordButton(text.open, openPhone)) : null,
         canPeople() ? make('div', { className: 'set-row' }, about('users', peopleWords.title, peopleWords.about), wordButton(text.open, openPeople)) : null,
+        canAccount() ? make('div', { className: 'set-row' }, about('user-round', accountWords.title, accountWords.about), wordButton(text.open, openAccount)) : null,
         make('div', { className: 'set-row' }, about('compass', text.guide.title, text.guide.about), wordButton(text.open, openGuide)),
       ),
     ],

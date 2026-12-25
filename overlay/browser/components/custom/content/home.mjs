@@ -32,6 +32,7 @@ export function noteTold() {
 }
 /** Something has come from another browser (moving-in.sys.mjs), or is not worth saying any more. */
 const MOVED = 'custom-moved-in'
+const ACCOUNT = 'custom-account'
 
 export const isHome = browser => HOMES.includes(browser.currentURI.spec.split(/[?#]/)[0])
 
@@ -151,5 +152,11 @@ export function buildHome({ ask, moved, openPhone }) {
     }
   }
   Services.obs.addObserver(renew, MOVED)
-  window.addEventListener('unload', () => Services.obs.removeObserver(renew, MOVED))
+  // Pages of other devices also come with the account at Mozilla (account.sys.mjs).
+  const hear = () => renew(null, '', 'devices').catch(console.error)
+  Services.obs.addObserver(hear, ACCOUNT)
+  window.addEventListener('unload', () => {
+    Services.obs.removeObserver(renew, MOVED)
+    Services.obs.removeObserver(hear, ACCOUNT)
+  })
 }

@@ -11,16 +11,6 @@ import { connect } from './marionette.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-const ELSEWHERE = `
-  const places = Services.dirsvc.QueryInterface(Ci.nsIProperties)
-  for (const name of ['LocalAppData', 'AppData']) {
-    if (places.get(name, Ci.nsIFile).path === args[0]) continue
-    places.undefine(name)
-    const folder = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile)
-    folder.initWithPath(args[0])
-    places.set(name, folder)
-  }`
-
 const HELP = `
   const People = ChromeUtils.importESModule('resource://custom/people.sys.mjs')
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -29,21 +19,30 @@ const HELP = `
   const pages = () => [...Services.wm.getEnumerator('navigator:browser')].flatMap(one => one.gBrowser.tabs.map(({ linkedBrowser }) => linkedBrowser.currentURI.spec))
 `
 
+/** The program reads the name of its folder in the letters of this Windows. Gives back how to write that, and whether it knows these at all. */
+function lettersOfWindows() {
+  const { stdout } = spawnSync('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage', '/v', 'ACP'], { encoding: 'latin1', windowsHide: true })
+  const all = new TextDecoder(`windows-${/REG_SZ\s+(125\d)/.exec(stdout)?.[1] ?? 1252}`).decode(Uint8Array.from({ length: 256 }, (_one, at) => at))
+  return { knows: words => [...words].every(one => all.includes(one)), write: words => Buffer.from([...words].map(one => all.indexOf(one))) }
+}
+
 /** A computer with nobody on it yet. `start` opens the browser as from its icon, or with an address as Windows does it for a link, and
  * gives back what drives it. The `settings` are only for this start. `next` says how the one is reached that the browser itself opens
  * next. `make` fills the folder in which other browsers would keep their data (old-browser.mjs), and `old` is what it gives back. None of
- * these browsers looks at the real ones. */
-export function crowd(t, make = () => null) {
+ * these browsers looks at the real ones. `letters` stand in the names of all their folders, where Windows has them. */
+export function crowd(t, make = () => null, { letters = '' } = {}) {
   const data = mkdtempSync(path.join(os.tmpdir(), 'crowd-'))
   const old = make(data)
-  const name = `ColurTest-${Math.random().toString(36).slice(2, 10)}`
+  const number = Math.random().toString(36).slice(2, 10)
+  const windows = lettersOfWindows()
+  const name = `ColurTest-${windows.knows(letters) ? letters : ''}${number}`
   const kind = process.env.BUILD ?? 'release'
   const program = process.env.PROGRAM ?? programPath(kind)
   const [roaming, local] = [process.env.APPDATA, process.env.LOCALAPPDATA].map(folder => path.join(folder, name))
   // It has to lie beside the parts of the program.
-  const about = path.join(path.dirname(program), 'browser', `${name}.ini`)
+  const about = path.join(path.dirname(program), 'browser', `ColurTest-${number}.ini`)
   const own = readFileSync(path.join(path.dirname(program), 'application.ini'), 'utf8')
-  writeFileSync(about, own.replace(/^Profile=.*$/m, `Profile=${name}`))
+  writeFileSync(about, windows.write(own.replace(/^Profile=.*$/m, `Profile=${name}`)))
   const running = []
   const open = []
 
@@ -61,9 +60,10 @@ export function crowd(t, make = () => null) {
     XUL_APP_FILE: about,
     MOZ_MARIONETTE: '1',
     MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1',
+    // Without this the browser gets settings made for tests and no longer behaves as it does for people. The others come too late for it.
+    MOZ_DEFAULT_PREFS: 'pref("remote.prefs.recommended", false);',
     MOZ_MARIONETTE_PREF_STATE_ACROSS_RESTARTS: JSON.stringify({
       'marionette.port': 0,
-      'remote.prefs.recommended': false,
       'browser.shell.checkDefaultBrowser': false,
       'intl.locale.requested': 'en-US',
       'ui.prefersReducedMotion': 1,
@@ -98,8 +98,6 @@ export function crowd(t, make = () => null) {
     }
     reached.add(found.which)
     const browser = await connect({ port: found.port })
-    // The packed program does not believe that setting. There this comes before anybody opens the window that would look.
-    await browser.chrome(ELSEWHERE, data)
     // Whatever it opens belongs to this test too. Without these it would look into the folder of whoever works here.
     await browser.chrome(`for (const [name, value] of Object.entries(args[0])) Services.env.set(name, value)`, settingsOf())
     open.push(browser)

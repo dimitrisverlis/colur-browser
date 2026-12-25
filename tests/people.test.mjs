@@ -1,12 +1,13 @@
 // Several people on one computer, each with a browser of their own: how somebody is added, what they see of each other, whose browser
 // opens, and what happens when the list of them is lost.
 import assert from 'node:assert/strict'
-import { readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { ago } from './lib/moving.mjs'
 import { oldBrowser, oldFirefox } from './lib/old-browser.mjs'
 import { crowd } from './lib/people.mjs'
+import { site } from './lib/site.mjs'
 
 const WINDOW = `
   const win = () => $('#people')
@@ -20,9 +21,9 @@ const WINDOW = `
 `
 
 /** Somebody with a browser, who makes one more for \`kind\`. Gives back both. */
-async function two(t, { kind = 'For me, separately', name = 'Work', before = '', make } = {}) {
-  const people = crowd(t, make)
-  const first = await people.start({ settings: { 'custom.guide.done': true } })
+async function two(t, { kind = 'For me, separately', name = 'Work', before = '', make, letters, settings, env } = {}) {
+  const people = crowd(t, make, { letters })
+  const first = await people.start({ settings: { 'custom.guide.done': true, ...settings }, env })
   await first.run(before)
   await first.run(
     `${WINDOW} await fromMenu(); await press('Somebody new'); await press(args[0])
@@ -78,7 +79,8 @@ test('whose browser opens for a link: whoever was used last, or the one that som
 
 test('a list that is lost or spoiled is made again from the second one', { timeout: 120_000 }, async t => {
   const { people, first, second } = await two(t)
-  await wait(500)
+  const chosen = await first.run(`const [{ id, name }] = People.others(); await People.setUsualOne(id); await wait(500); return name`)
+  assert.equal(chosen, 'Work')
   second.quit()
   await first.quit()
   await wait(3500)
@@ -88,7 +90,7 @@ test('a list that is lost or spoiled is made again from the second one', { timeo
     for (const part of ['-wal', '-shm']) rmSync(path.join(groups, list + part), { force: true })
     spoil()
     const again = await people.start()
-    assert.deepEqual([name, await again.run(`await until(() => People.others().length); return [People.me()?.name, People.others().map(({ name }) => name)]`)], [name, ['Work', ['Maria']]])
+    assert.deepEqual([name, await again.run(`await until(() => People.others().length); return [People.me()?.name, People.others().map(({ name }) => name), (await People.everybody()).find(({ id }) => String(id) === People.usualOne())?.name]`)], [name, ['Work', ['Maria'], 'Work']])
     await again.quit()
     await wait(2500)
   }
@@ -144,6 +146,22 @@ test('whoever wants it is asked at the start who is there, and can turn that off
   assert.equal(await name(await people.start()), 'Maria')
 })
 
+test('after a crash everybody comes back to their own browser, also with Greek letters in the folder', { skip: SKIP, timeout: 150_000 }, async t => {
+  // Nobody has agreed to send anything, and there is nobody at this address either.
+  const env = { MOZ_CRASHREPORTER_DISABLE: '', MOZ_CRASHREPORTER: '1', MOZ_CRASHREPORTER_URL: 'http://127.0.0.1:9/' }
+  const web = await site({ '/': '<!doctype html><title>What she was reading</title>' })
+  t.after(() => web.close())
+  const { people, first } = await two(t, { letters: 'Μαρία', env, settings: { 'browser.sessionstore.interval': 500 } })
+  const mine = await first.run(`return PathUtils.filename(PathUtils.profileDir)`)
+  assert.ok((await first.run(`return PathUtils.profileDir`)).startsWith(people.roaming))
+  // Links open with the other one, so without a word about whose it is that one would come.
+  await first.run(`await People.setUsualOne(People.others()[0].id); gBrowser.selectedTab = gBrowser.addTrustedTab(args[0]); await wait(3000)`, web.url)
+  first.run(`const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs'); setTimeout(() => { ctypes.cast(ctypes.intptr_t(8), ctypes.PointerType(ctypes.int32_t)).contents.value = 1 }, 100)`).catch(() => {})
+  await wait(1500)
+  const again = await people.reach(mine, 60_000)
+  assert.deepEqual(await again.run(`return [(await until(() => People.me()))?.name, Boolean(await until(() => pages().includes(args[0])))]`, web.url), ['Maria', true])
+})
+
 test('whoever closes their browser leaves the links to the one that is still open', { timeout: 100_000 }, async t => {
   const { people, first, second } = await two(t)
   const [mine, theirs] = [await first.run(`return PathUtils.filename(PathUtils.profileDir)`), await second.run(`return PathUtils.filename(PathUtils.profileDir)`)]
@@ -167,13 +185,106 @@ test('people of whom the browser has lost every trace are found again, and nobod
   const again = await people.start({ settings: { 'custom.guide.done': true } })
   const told = await again.run(`return (await until(() => $('#toast')?.textContent.includes('We found') && $('#toast').textContent)) ?? $('#toast')?.textContent`)
   assert.match(told, /We found the people you had here: Maria and Work/)
-  const seen = await again.run(`${WINDOW} await fromMenu(); const before = head(); await press('Bring them back'); await until(() => names().length > 2); return [before, names(), People.others().map(({ name }) => name)]`)
+  const seen = await again.run(`${WINDOW} await fromMenu(); const before = head(); write(fields()[0], 'Eleni'); await press('Bring them back'); await until(() => names().length > 2); return [before, names(), People.others().map(({ name }) => name)]`)
   assert.deepEqual([seen[0], seen[2]], ['A browser for everybody', ['Maria', 'Work']])
-  assert.equal(seen[1].length, 3)
+  assert.deepEqual([seen[1].toSorted(), await again.run(`${WINDOW} return [brand(), People.me().name]`)], [['Eleni', 'Maria', 'Work'], ['Eleni', 'Eleni']])
   // Hers is as she left it.
   const folder = await again.run(`const maria = People.others().find(({ name }) => name === 'Maria'); await People.open(maria); return PathUtils.filename(maria.folder)`)
   const maria = await people.reach(folder)
   assert.deepEqual(await maria.run(`await until(() => People.others().length === 2); const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs'); return [People.me()?.name, Boolean(await PlacesUtils.bookmarks.fetch({ url: 'https://hers.test/' }))]`), ['Maria', true])
+})
+
+test('everybody is found again by the program in another folder, and its icon opens whoever was there last', { timeout: 150_000 }, async t => {
+  const { people, first, second } = await two(t)
+  second.quit()
+  await first.quit()
+  await wait(3500)
+  // The engine knows a copy of the program by the folder in which it lies.
+  const rewrite = (file, ...swaps) => existsSync(file) && writeFileSync(file, swaps.reduce((all, [from, to]) => all.replace(from, to), readFileSync(file, 'utf8')))
+  for (const name of ['profiles.ini', 'installs.ini']) rewrite(path.join(people.roaming, name), [/^\[(Install)?[0-9A-F]{16}\]/m, '[$1AAAAAAAAAAAAAAAA]'])
+  for (const one of readdirSync(path.join(people.roaming, 'Profiles'))) rewrite(path.join(people.roaming, 'Profiles', one, 'compatibility.ini'), [/^(Last(?:Platform|App)Dir)=.*$/gm, '$1=C:\\Elsewhere'])
+
+  const again = await people.start({ settings: { 'custom.guide.done': true } })
+  assert.match(await again.run(`return (await until(() => $('#toast')?.textContent.includes('We found') && $('#toast').textContent)) ?? $('#toast')?.textContent`), /Maria and Work/)
+  await again.run(`${WINDOW} await fromMenu(); write(fields()[0], 'Eleni'); await press('Bring them back'); await until(() => names().length > 2)`)
+  const folder = await again.run(`const maria = People.others().find(({ name }) => name === 'Maria'); await People.open(maria); return PathUtils.filename(maria.folder)`)
+  const maria = await people.reach(folder)
+  // The empty browser was only made for a moment, so whoever has their own back deletes it.
+  await again.quit()
+  await maria.run(`await until(() => People.others().length === 2); const eleni = People.others().find(({ name }) => name === 'Eleni'); await until(() => !People.isOpen(eleni)); await People.remove(eleni)`)
+  await maria.quit()
+  await wait(3500)
+  assert.equal(people.list().usual, `Profiles/${folder}`)
+  const last = await people.start()
+  assert.deepEqual(await last.run(`return [(await until(() => People.me()))?.name, (await until(() => People.others().length && People.others())).map(({ name }) => name)]`), ['Maria', ['Work']])
+})
+
+test('two windows that show everybody do not ask each other without end', { timeout: 100_000 }, async t => {
+  const { first, second } = await two(t)
+  await second.run(`${WINDOW} await fromMenu(); await until(() => names().length === 2)`)
+  await wait(1500)
+  const told = browser => browser.run(`let count = 0; const hear = () => count++; for (const name of [People.CHANGED, 'sps-profiles-updated']) Services.obs.addObserver(hear, name); await wait(3000); for (const name of [People.CHANGED, 'sps-profiles-updated']) Services.obs.removeObserver(hear, name); return count`)
+  const counts = await Promise.all([told(first), told(second)])
+  assert.ok(counts.every(count => count < 4), `told ${counts.join(' and ')} times`)
+})
+
+test('what was answered in the guide is the last word about things from another browser', { timeout: 100_000 }, async t => {
+  const make = data => {
+    const old = oldBrowser(data, { Default: { name: 'Nikos', gaia_name: 'Nikos K.', user_name: 'nikos@mail.test', gaia_id: '2', active_time: 2 } })
+    old.people.Default.favourites({ bar: [{ title: 'Boats', address: 'https://boats.test/', added: ago(3) }] })
+    return old
+  }
+  const { second } = await two(t, { kind: 'For somebody else', name: 'Nikos', make, before: `window.chosen = 'Nikos K.'` })
+  assert.equal(await second.run(`return Services.prefs.getStringPref('custom.people.wished', '')`), 'chrome/Default')
+  const seen = await second.run(`
+    await until(() => $('#guide .guide-page')); $('#guide .glass-close').click(); await wait(500)
+    const next = OpenBrowserWindow(); await new Promise(resolve => next.addEventListener('load', resolve, { once: true })); await next.delayedStartupPromise; await wait(2500)
+    const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs')
+    const { children = [] } = await PlacesUtils.promiseBookmarksTree(PlacesUtils.bookmarks.toolbarGuid)
+    return [Services.prefs.prefHasUserValue('custom.people.wished'), Boolean(next.document.querySelector('#moving')), children.length]`)
+  assert.deepEqual(seen, [false, false, 0])
+})
+
+test('a browser that could not be made leaves nothing behind, and nobody is taken for somebody else', { timeout: 100_000 }, async t => {
+  const { people, first } = await two(t)
+  const folders = () => readdirSync(path.join(people.roaming, 'Profiles')).length
+  const before = folders()
+  const seen = await first.run(`
+    const picture = new File([new Uint8Array(4)], 'face.png', { type: 'image/png' })
+    const failed = await People.add({ name: 'Nobody', look: 'red', picture, fill: () => { throw new Error('No room') } }).then(() => '', String)
+    const [work] = People.others()
+    // The engine gives the number of somebody who was deleted to the next one.
+    const other = await People.remove({ ...work, folder: work.folder + 'x' }).then(() => 'deleted', String)
+    return [failed, other, (await People.everybody()).length]`)
+  assert.deepEqual(seen, ['Error: No room', 'Error: This person is not here any more', 2])
+  assert.equal(folders(), before)
+})
+
+test('no browser closes for a new version while something there would be lost', { timeout: 150_000 }, async t => {
+  const { first, second } = await two(t)
+  // A page that asks before it closes. Nobody answers for whoever writes in it.
+  await second.run(`Services.prefs.setBoolPref('dom.require_user_interaction_for_beforeunload', false); gBrowser.selectedTab = gBrowser.addTrustedTab('data:text/html,<title>Letter</title><script>addEventListener("beforeunload", event => event.preventDefault())</script>'); await until(() => gBrowser.selectedTab.label === 'Letter'); await wait(500)`)
+  const isClosed = first.run(`return People.closeOthers()`)
+  await wait(6000)
+  assert.equal(await first.run(`return People.isOpen(People.others()[0])`), true)
+  assert.equal(await isClosed, false)
+  // It was asked once, and that request is over.
+  await first.run(`await People.comeBack()`)
+  assert.equal(await second.run(`return gBrowser.tabs.some(({ label }) => label === 'Letter')`), true)
+})
+
+test('reports about crashes go only from the browser in which they happened', { timeout: 100_000 }, async t => {
+  const { people, first } = await two(t)
+  const mine = await first.run(`return PathUtils.profileDir`)
+  const pending = path.join(people.roaming, 'Crash Reports', 'pending')
+  mkdirSync(pending, { recursive: true })
+  for (const [id, folder] of [['hers', mine], ['his', `${mine}x`]]) writeFileSync(path.join(pending, `${id}.extra`), JSON.stringify({ ProfileDirectory: folder }))
+  const sent = await first.run(`
+    const { CrashSubmit } = ChromeUtils.importESModule('resource://gre/modules/CrashSubmit.sys.mjs')
+    const { UnsubmittedCrashHandler } = ChromeUtils.importESModule('resource:///modules/ContentCrashHandlers.sys.mjs')
+    const sent = []; CrashSubmit.submit = async id => sent.push(id)
+    await UnsubmittedCrashHandler.submitReports(['hers', 'his'], CrashSubmit.SUBMITTED_FROM_AUTO); await wait(300); return sent`)
+  assert.deepEqual(sent, ['hers'])
 })
 
 test('each of them says for themselves whether reports about crashes may be sent', { timeout: 100_000 }, async t => {
@@ -197,7 +308,7 @@ test('all of them close for a moment when a new version comes in, and are there 
   // Here the first one would start again. The quick build does that on the desktop that everybody sees, so this test only goes on with
   // what comes after that.
   const [asked] = await first.run(`return JSON.parse(Services.prefs.getStringPref('custom.people.reopen'))`)
-  assert.equal(asked, (await first.run(`return People.others()`))[0].id)
+  assert.deepEqual(asked, await first.run(`const [{ id, folder }] = People.others(); return { id, folder }`))
   await first.run(`await People.comeBack()`)
   // With what was open in it.
   const other = await people.reach(theirs)
@@ -218,6 +329,22 @@ test('somebody can be deleted with everything of theirs, but not while their bro
   // Alone again: our own name stands there, and nothing speaks of people any more.
   assert.deepEqual(await first.run(`${WINDOW} await until(() => [...win().querySelectorAll('button')].some(one => one.textContent === 'Delete')); ${remove}; await until(() => !People.me()); return [head(), brand(), People.others().length]`), ['A browser for everybody', await first.run(`return Services.strings.createBundle('chrome://branding/locale/brand.properties').GetStringFromName('brandShortName')`), 0])
   assert.equal(people.exists(`Profiles/${folder}`), false)
+})
+
+test('after the one with whom links open was deleted the browser still opens', { timeout: 150_000 }, async t => {
+  const { people, first, second } = await two(t)
+  const [mine, theirs] = [await first.run(`return PathUtils.filename(PathUtils.profileDir)`), await second.run(`return PathUtils.filename(PathUtils.profileDir)`)]
+  await first.run(`await People.setUsualOne(People.others()[0].id); await People.askAtStart(true); await wait(500)`)
+  assert.deepEqual(people.list(), { usual: `Profiles/${theirs}`, asks: true })
+  second.quit()
+  await wait(4000)
+  await first.run(`await People.remove(People.others()[0]); await wait(500)`)
+  // Whoever is alone is not asked who they are either.
+  assert.deepEqual(people.list(), { usual: `Profiles/${mine}`, asks: false })
+  await first.quit()
+  await wait(3500)
+  const again = await people.start()
+  assert.equal(await again.run(`return PathUtils.filename(PathUtils.profileDir)`), mine)
 })
 
 test('from a Firefox everything comes into a new browser, the passwords and sign-ins too, but not its account', { timeout: 120_000 }, async t => {
@@ -245,7 +372,7 @@ test('from a Firefox everything comes into a new browser, the passwords and sign
     const said = await until(() => { const words = $('#toast:not([hidden])')?.textContent; return words?.includes('Firefox') ? words : null })
     return [(await PlacesUtils.bookmarks.search('Kept there')).length, logins.map(({ origin, password }) => origin + ' ' + password), Services.cookies.cookies.map(({ host }) => host), said]`)
   assert.deepEqual(seen.slice(0, 3), [1, ['https://bank.test very secret'], ['shop.test']])
-  assert.match(seen[3], /^These came from Firefox: .*favourites?, 1 passwords,? and your sign-ins/)
+  assert.match(seen[3], /^These came from Firefox: .*favourites?, 1 password,? and your sign-ins/)
 })
 
 test('a second account of Chrome comes into a browser of its own', { timeout: 120_000 }, async t => {

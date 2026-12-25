@@ -75,8 +75,23 @@ pref("browser.discovery.enabled", false);
 pref("browser.uitour.enabled", false);
 pref("extensions.htmlaboutaddons.recommendations.enabled", false);
 
-// Sync goes through an account at Mozilla. We have no sync of our own yet.
-pref("identity.fxaccounts.enabled", false);
+// Whoever has an account at Mozilla can have the same favourites, history, passwords and addresses on their phone and on other
+// computers, with Firefox there or with this browser (account.sys.mjs). Nobody is asked to make one, and without one nothing of
+// it runs. To turn this off again would sign everybody out.
+pref("identity.fxaccounts.enabled", true);
+// No settings travel: ours and those of Firefox would overwrite each other, also the answer about crash reports. No extensions:
+// the one against adverts that somebody chose here would come into their Firefox. No cards.
+pref("services.sync.registerEngines", "Password,Bookmarks,Form,History,Tab,Addresses");
+pref("services.sync.engine.addresses.available", true);
+pref("services.sync.engine.creditcards.available", false);
+// None of Firefox's own windows and buttons for it, and nothing that would tell Mozilla more than the account needs.
+pref("identity.fxaccounts.toolbar.enabled", false);
+pref("identity.fxaccounts.toolbar.defaultVisible", false);
+pref("identity.fxaccounts.toolbar.pxiToolbarEnabled", false);
+pref("identity.fxaccounts.telemetry.clientAssociationPing.enabled", false);
+pref("identity.fxaccounts.pairing.enabled", false);
+pref("identity.fxaccounts.commands.remoteTabManagement.enabled", false);
+pref("services.sync.syncedTabs.showRemoteIcons", false);
 
 // The button that turns a website into a program looks like the one for downloads.
 pref("browser.taskbarTabs.enabled", false);

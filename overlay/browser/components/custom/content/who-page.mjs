@@ -44,6 +44,7 @@ byId('people').addEventListener('keydown', ({ key }) => {
   const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[key]
   if (step) faces.at((faces.indexOf(document.activeElement) + step) % faces.length)?.focus()
 })
+addEventListener('keydown', ({ key }) => key === 'Escape' && window.close())
 // Without anybody to choose from it goes on as if nobody had asked.
 if (!people.length) goOn(usual)
 else (faces[people.indexOf(usual)] ?? faces[0]).focus()

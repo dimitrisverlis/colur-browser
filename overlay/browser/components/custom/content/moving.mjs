@@ -2,6 +2,7 @@
  * bring. It is a window of its own and a question of the setup guide. The work itself is done in moving-in.sys.mjs and
  * goes on when nobody looks at it any more. */
 
+import { canAccount, openAccount } from './account.mjs'
 import { inside, named, quoted } from './browser-names.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { openGoogleFile } from './google-file.mjs'
@@ -23,6 +24,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   peopleElsewhere: 'resource://custom/old-browser.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
   stateOf: 'resource://custom/follow.sys.mjs',
+  me: 'resource://custom/people.sys.mjs',
   WISHED: 'resource://custom/people.sys.mjs',
 })
 
@@ -60,6 +62,8 @@ const WORDS = {
     looked: time => `Κοιτάξαμε τελευταία φορά στις ${time}.`,
     bring: 'Φέρτε τα',
     others: 'Από άλλον λογαριασμό ή browser',
+    fromMozilla: 'Από λογαριασμό Mozilla',
+    fromMozillaHint: 'Όσα έχει ο Firefox σας στο κινητό ή σε άλλον υπολογιστή.',
     fromFile: 'Από αρχείο με αγαπημένα',
     fromFileHint: 'Κάθε browser μπορεί να βγάλει ένα τέτοιο αρχείο.',
     fromAccount: 'Από τον λογαριασμό Google',
@@ -155,6 +159,8 @@ const WORDS = {
     looked: time => `We last looked at ${time}.`,
     bring: 'Bring them',
     others: 'From another account or browser',
+    fromMozilla: 'From a Mozilla account',
+    fromMozillaHint: 'What your Firefox has on your phone or on another computer.',
     fromFile: 'From a file with favourites',
     fromFileHint: 'Every browser can write such a file.',
     fromAccount: 'From your Google account',
@@ -355,7 +361,7 @@ const wished = () => prefs.getStringPref(lazy.WISHED, '')
 /** Everything about moving in, for as long as the signal lasts. `header` is what stands above it, with the question. The
  * guide says with `next(label, isMain)` what its button for going on is called, and whether it is the main one. It asks for
  * one thing after the other, so there the passwords come only once the rest is here. */
-export function movingParts(signal, { header, next }) {
+export function movingParts(signal, { header, next, first }) {
   const { moving } = lazy
   const places = Object.fromEntries(PARTS.map(name => [name, make('div', { className: 'moving-part', 'aria-live': 'off' })]))
   /** Only what came is read out by itself. */
@@ -372,7 +378,7 @@ export function movingParts(signal, { header, next }) {
   /** Whose these are. */
   let moreOf = ''
   let chosen = null
-  let isOpen = false
+  let isOpen = Boolean(lazy.me()) && !(first ?? wished())
   /** The other browser has somebody else now: { person, before, how }. */
   let stranger = null
   /** Whose things could not come at all. */
@@ -672,7 +678,11 @@ export function movingParts(signal, { header, next }) {
   /** Everybody else, behind one line. */
   function others(rest) {
     const way = (picture, title, hint, press) => make('button', { type: 'button', className: 'set-row', on: { click: press } }, about(picture, title, hint), icon('chevron-right'))
-    const files = [way('download', words.fromAccount, words.fromAccountHint, () => openGoogleFile()), way('file', words.fromFile, words.fromFileHint, () => openFileSteps('favourites', null))]
+    const files = [
+      way('download', words.fromAccount, words.fromAccountHint, () => openGoogleFile()),
+      canAccount() ? way('user-round', words.fromMozilla, words.fromMozillaHint, openAccount) : null,
+      way('file', words.fromFile, words.fromFileHint, () => openFileSteps('favourites', null)),
+    ].filter(Boolean)
     if (!rest.length) return panel(...files)
     const line = person =>
       make(
@@ -743,7 +753,8 @@ export function movingParts(signal, { header, next }) {
     const isNew = !came.length && !work
     // They, or somebody else of the same browser, may have come in another window.
     if (chosen && (cameFrom(chosen) || isTaken(chosen))) chosen = null
-    if (isNew && !failed) chosen ??= people.find(({ id }) => id === wished()) ?? people[0] ?? null
+    // When several people are here, nobody can say which of the others is this one.
+    if (isNew && !failed) chosen ??= people.find(({ id }) => id === (first ?? wished())) ?? (lazy.me() ? null : people[0]) ?? null
     const rest = people.filter(person => person.id !== chosen?.id && !cameFrom(person))
     const whose = chosen ? [chosen] : came.length ? owners() : [work?.person].filter(one => one?.id)
 
@@ -828,13 +839,15 @@ export function movingParts(signal, { header, next }) {
 /** Whether there is anybody whose things could come, so that the guide asks for them. */
 export const hasOthers = async () => (await lazy.peopleElsewhere()).length > 0
 
+export const forgetWish = () => prefs.clearUserPref(lazy.WISHED)
+
 /* ---- The window */
 
 /** With `archives`, the paths of files from Google, it begins with those, and with `id` with somebody of another browser (`how` as in
  * bringFrom). */
 function fill(win, { archives = [], id, how } = {}) {
   const header = make('header', {}, iconTile('folder-open'), make('div', {}, make('h3'), make('p')))
-  const { element, ready, bring, bringArchive } = movingParts(win.closed.signal, { header: () => header })
+  const { element, ready, bring, bringArchive } = movingParts(win.closed.signal, { header: () => header, first: id })
   win.body.classList.add('moving-body')
   win.body.append(header, element)
   ready.then(() => {
@@ -860,6 +873,8 @@ export const askBefore = (id, how) => openWindow({ ...moving, fill: win => fill(
 export async function bringWished() {
   const id = wished()
   if (!id || !prefs.getBoolPref('custom.guide.done', false)) return
+  // Once, and not in every window.
+  forgetWish()
   await delayedStartupPromise
   openWindow({ ...moving, fill: win => fill(win, { id }) }, { anew: true })
 }

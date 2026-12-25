@@ -13,9 +13,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
 })
 
-/** A test has other browsers of its own, also for a browser that opens by itself, and never looks at those of whoever works here. Never in
- * what people get. */
-const forTests = AppConstants.MOZ_REQUIRE_SIGNING ? '' : Services.prefs.getStringPref('custom.elsewhere.test', '')
+/** A test has other browsers of its own, from the first moment on, and never looks at those of whoever works here. What people get believes
+ * that too, but only while another program drives it (Marionette): that one can do anything here anyway. */
+const isTest = !AppConstants.MOZ_REQUIRE_SIGNING || Services.env.exists('MOZ_MARIONETTE')
+const forTests = isTest ? Services.prefs.getStringPref('custom.elsewhere.test', '') : ''
 if (forTests) {
   const places = Services.dirsvc.QueryInterface(Ci.nsIProperties)
   for (const name of ['LocalAppData', 'AppData']) {

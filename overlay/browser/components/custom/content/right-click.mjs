@@ -5,6 +5,7 @@
  * Firefox that does the work. They are there only when that line is, press it, and take its place. */
 
 import { nameOf } from './hints.mjs'
+import { pageOf, toDevices } from './account.mjs'
 import { deeper, entry, head, lineOf, noteBeside, part, xul } from './list.mjs'
 import { copy, make, siteOf } from './make.mjs'
 import { inWords, isAsleep, memoryOf } from './memory.mjs'
@@ -111,6 +112,7 @@ function linkPart({ onLink, onPlainTextLink, onMailtoLink, onTelLink, linkURL, l
     ],
     lines: [
       { from: 'context-openlinkprivate', icon: 'eye-off', words: words.openPrivate },
+      ...toDevices(site && !isPrivate() ? [{ address: linkURL, title: linkTextStr.trim() || site }] : []),
       ...asOthers(site && !isPrivate() ? [linkURL] : []),
       { from: 'context-bookmarklink', icon: 'star', words: text.keepPage, press: () => keep({ url: linkURL, title: linkTextStr.trim() || site }, { only: true }) },
       { from: 'context-copylink', icon: 'link', words: text.work.address, press: pressAndSay(text.addressCopied) },
@@ -293,6 +295,7 @@ function tabParts() {
           },
         },
         canShare(tabs) && { icon: 'share-2', words: `${text.work.share}…`, press: () => openShare(tabs) },
+        ...toDevices(isPrivate() || !canShare(tabs) ? [] : tabs.map(pageOf)),
         ...asOthers(isPrivate() ? [] : tabs.map(({ linkedBrowser }) => uriOf(linkedBrowser).spec).filter(one => /^https?:/.test(one))),
         gBrowser.visibleTabs.length > tabs.length && pageLine('context_openTabInWindow', 'app-window', words.toNewWindow, { press: () => gBrowser.replaceTabsWithWindow(tab) }),
         tabs.every(canSleep) && pageLine('context_unloadTab', 'moon', isOne ? words.sleep : words.sleepThese, { keys: isOne ? words.frees() : words.freeThese, press: () => sleep(tabs), made: line => isOne && tellWhatItFrees(line, tab) }),
@@ -437,6 +440,8 @@ function takeOver(popup, parts) {
 }
 
 export function buildRightClick(open) {
+  // The engine would add a line of its own for everybody else here, also in private windows. Ours stand in `asOthers`.
+  gProfiles.populateMoveTabMenu = async () => {}
   const inPage = document.getElementById('contentAreaContextMenu')
   const inList = document.getElementById('tabContextMenu')
   takeOver(inPage, signal => {

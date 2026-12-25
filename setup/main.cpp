@@ -16,6 +16,7 @@
 #include <atomic>
 #include <cmath>
 #include <thread>
+#include <vector>
 
 #include "archive.h"
 #include "brand.h"
@@ -354,6 +355,7 @@ class Setup {
     isWorking_ = true;
     // Also after a first try that closed it and then did not work.
     wasOpen_ = wasOpen_ || ((isRemoval_ || isInstalled_) && IsOpen(wanted_.place));
+    if (const auto lines = LinesOfOpen(wanted_.place); !lines.empty()) lines_ = lines;
     const bool needsRights = wanted_.place.isForAll && !IsAdministrator();
     step_ = needsRights ? Asking : static_cast<int>(isRemoval_ ? Step::Finish : Step::Unpack);
     window_.Show(WorkScene(NameOf(step_)));
@@ -425,7 +427,7 @@ class Setup {
   void Leave() {
     if (!isWorking_) {
       // It was promised that the browser opens again. That is also true when the update did not work.
-      if (!isRemoval_ && wasOpen_ && !IsOpen(wanted_.place)) CloseHandle(Start(wanted_.place.Program(), L"-os-restarted"));
+      if (!isRemoval_ && wasOpen_ && !IsOpen(wanted_.place)) StartAll();
       window_.Close();
     }
     else if (!isRemoval_ && step_ == static_cast<int>(Step::Unpack)) {
@@ -434,11 +436,19 @@ class Setup {
     }
   }
 
+  /** Whoever had the browser open has it again, with their pages. */
+  void StartAll() {
+    if (!wasOpen_) lines_ = {L""};
+    else if (lines_.empty()) lines_ = {L"-os-restarted"};
+    for (const auto& line : lines_) {
+      if (const HANDLE process = Start(wanted_.place.Program(), line)) CloseHandle(process);
+    }
+  }
+
   /** Opens it and stays until its window is there, so nobody looks at an empty screen. */
   void OpenBrowser() {
     AllowSetForegroundWindow(ASFW_ANY);
-    const HANDLE process = Start(wanted_.place.Program(), wasOpen_ ? L"-os-restarted" : L"");
-    if (process) CloseHandle(process);
+    StartAll();
     wasOpen_ = false;
     if (worker_.joinable()) worker_.join();
     worker_ = std::thread([this, to = window_.Handle(), program = wanted_.place.Program()] {
@@ -517,6 +527,7 @@ class Setup {
   Asked asked_;
   bool isRemoval_, isInstalled_ = false, isWorking_ = false, wasOpen_ = false;
   Wanted wanted_;
+  std::vector<std::wstring> lines_;
   Window window_;
   std::thread worker_;
   std::atomic<bool> isStopped_{false};

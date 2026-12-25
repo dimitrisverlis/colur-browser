@@ -10,6 +10,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   devicesNow: 'resource://custom/follow.sys.mjs',
   newestKept: 'resource://custom/kept.sys.mjs',
   notCleared: 'resource://custom/moving-in.sys.mjs',
+  pagesThere: 'resource://custom/account.sys.mjs',
   timesElsewhere: 'resource://custom/moving-in.sys.mjs',
   wasClearedElsewhere: 'resource://custom/moving-in.sys.mjs',
   NewTabUtils: 'resource://gre/modules/NewTabUtils.sys.mjs',
@@ -104,7 +105,8 @@ const isPhone = ({ kind }) => kind === 'phone' || kind === 'tablet'
  * come. Without any from a phone they are those of another device. `isAny` says whether anything came from there at all, also when it was
  * cleared here since. */
 export async function lastElsewhere(count) {
-  const there = lazy.devicesNow().flatMap(({ pages, kind }) => pages.map(page => ({ ...page, kind })))
+  const devices = [...lazy.devicesNow(), ...(await lazy.pagesThere().catch(() => []))]
+  const there = devices.flatMap(({ pages, kind }) => pages.map(page => ({ ...page, kind })))
   const open = await lazy.notCleared(there)
   const pages = [...(await lazy.pagesElsewhere(60)), ...open].sort((a, b) => b.when - a.when)
   const theirs = pages.some(isPhone) ? pages.filter(isPhone) : pages
@@ -113,7 +115,7 @@ export async function lastElsewhere(count) {
     count,
     [],
   )
-  return { pages: good, isAny: [...pages, ...there].some(isPhone) || (await lazy.wasClearedElsewhere()) }
+  return { pages: good, isAny: [...pages, ...there].some(isPhone) || (devices.some(isPhone) && (await lazy.wasClearedElsewhere())) }
 }
 
 /** The pages this person looked at last on this computer. What they opened on the phone since then is somewhere else (lastElsewhere). */

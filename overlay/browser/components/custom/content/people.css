@@ -79,6 +79,14 @@
 
   &[aria-checked="true"] {
     border-color: var(--look-accent);
+    background: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+
+  /* The chosen one has a line already, so where the keyboard is stands a little further out. */
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 2px;
   }
 
   > .glass-icon {

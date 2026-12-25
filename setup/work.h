@@ -2,6 +2,7 @@
 #pragma once
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "place.h"
 
@@ -22,6 +23,10 @@ struct Wanted {
 
 /** Whether a window of this browser is open. */
 bool IsOpen(const Place& place);
+
+/** The words with which each open browser wants to be started again. Several people can have their own one open, and the words name whose it
+ * is. */
+std::vector<std::wstring> LinesOfOpen(const Place& place);
 
 /** The room that the browser needs while it is put there, and what is free, in bytes. */
 uint64_t RoomNeeded();

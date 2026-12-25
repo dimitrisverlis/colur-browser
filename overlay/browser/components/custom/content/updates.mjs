@@ -11,6 +11,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AppMenuNotifications: 'resource://gre/modules/AppMenuNotifications.sys.mjs',
   AppUpdater: 'resource://gre/modules/AppUpdater.sys.mjs',
   closeOthers: 'resource://custom/people.sys.mjs',
+  comeBack: 'resource://custom/people.sys.mjs',
   othersOpen: 'resource://custom/people.sys.mjs',
   UpdateListener: 'resource://gre/modules/UpdateListener.sys.mjs',
 })
@@ -29,19 +30,30 @@ const KINDS = {
 
 const waiting = () => lazy.AppMenuNotifications.notifications.find(({ id }) => Object.hasOwn(KINDS, id))
 
+/** A browser that has closed its windows still has some work of its own. */
+const LAST_WORK = 20_000
+
+async function isAloneSoon(lock) {
+  for (const end = Date.now() + LAST_WORK; lock.isOtherInstanceRunning(); await new Promise(resolve => setTimeout(resolve, 250))) if (Date.now() > end) return false
+  return true
+}
+
 /** The new version comes in at a start, and only when the browser is open nowhere else (nsAppRunner.cpp). The others who have theirs open
- * here close it for a moment. Nobody can ask whoever else is signed in to this computer. */
+ * here close it for a moment, and whenever nothing comes of it they open again. Nobody can ask whoever else is signed in to this computer. */
 async function changeOver() {
   const lock = Cc['@mozilla.org/updates/update-sync-manager;1'].getService(Ci.nsIUpdateSyncManager)
   if (lock.isOtherInstanceRunning()) {
     const others = await lazy.othersOpen()
     if (others.length) say(words.closing(others.map(({ name }) => name)), { picture: 'hourglass', stays: true })
-    if (!(await lazy.closeOthers()) || lock.isOtherInstanceRunning()) {
+    if (!(await lazy.closeOthers()) || !(await isAloneSoon(lock))) {
+      await lazy.comeBack()
       say(`${words.elsewhere}. ${words.elsewhereHint}`, { picture: 'app-window' })
       return
     }
   }
   lazy.UpdateListener.requestRestart()
+  // A page here can want to stay. Then the others are not away for nothing.
+  if (!Services.startup.attemptingQuit) await lazy.comeBack()
 }
 
 const press = (note, isFromCard) => (note.id === 'update-restart' ? changeOver() : lazy.AppMenuNotifications.callMainAction(window, note, isFromCard))

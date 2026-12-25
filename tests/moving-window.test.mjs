@@ -60,7 +60,7 @@ test('the window for moving in', { timeout: 100_000 }, async t => {
       const chosen = lines(win()), keyboard = document.activeElement.textContent
       await press('#moving .moving-more'); await press([...win().querySelectorAll('button.set-row')].find(one => one.textContent.includes('Maria')))
       return { others, chosen: chosen.map(([name]) => name), keyboard, back: lines(win())[0][0] }`)
-    assert.deepEqual(seen, { others: ['Person 1', 'Nikos', 'From your Google account', 'From a file with favourites'], chosen: ['Person 1', 'Passwords', 'From another account or browser'], keyboard: 'Bring them', back: 'Maria P.' })
+    assert.deepEqual(seen, { others: ['Person 1', 'Nikos', 'From your Google account', 'From a Mozilla account', 'From a file with favourites'], chosen: ['Person 1', 'Passwords', 'From another account or browser'], keyboard: 'Bring them', back: 'Maria P.' })
   })
 
   await t.test('afterwards it says what came and what did not, and offers what is still missing', async () => {

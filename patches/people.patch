@@ -1,8 +1,41 @@
+diff --git a/toolkit/crashreporter/nsExceptionHandler.cpp b/toolkit/crashreporter/nsExceptionHandler.cpp
+index 317f2049d3..1952ec9869 100644
+--- a/toolkit/crashreporter/nsExceptionHandler.cpp
++++ b/toolkit/crashreporter/nsExceptionHandler.cpp
+@@ -2762,6 +2762,28 @@ nsresult SetServerURL(const nsACString& aServerURL) {
+ nsresult SetRestartArgs(int argc, char** argv) {
+   if (!gExceptionHandler) return NS_OK;
+ 
++#ifdef XP_WIN
++  // The words can name a folder, and that can have letters that the code page
++  // of this computer does not know. PR_SetEnv() would spoil them.
++  nsAutoString name;
++  int n;
++  for (n = 1; n < argc; n++) {
++    name.AssignLiteral(u"MOZ_CRASHREPORTER_RESTART_ARG_");
++    name.AppendInt(n);
++    ::SetEnvironmentVariableW(name.get(), NS_ConvertUTF8toUTF16(argv[n]).get());
++  }
++  name.AssignLiteral(u"MOZ_CRASHREPORTER_RESTART_ARG_");
++  name.AppendInt(n);
++  ::SetEnvironmentVariableW(name.get(), nullptr);
++  WCHAR file[MAX_PATH + 1];
++  const DWORD length =
++      ::GetEnvironmentVariableW(L"XUL_APP_FILE", file, std::size(file));
++  if (length && length < std::size(file)) {
++    ::SetEnvironmentVariableW(L"MOZ_CRASHREPORTER_RESTART_XUL_APP_FILE", file);
++  }
++  return NS_OK;
++#endif
++
+   int i;
+   nsAutoCString envVar;
+   char* env;
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 6153d33b8e..c501b86b44 100644
+index 6153d33b8e..87d8144309 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
-@@ -2292,6 +2292,44 @@ nsresult XRE_GetBinaryPath(nsIFile** aResult) {
+@@ -2292,6 +2292,38 @@ nsresult XRE_GetBinaryPath(nsIFile** aResult) {
  
  typedef BOOL(WINAPI* SetProcessDEPPolicyFunc)(DWORD dwFlags);
  
@@ -15,7 +48,7 @@ index 6153d33b8e..c501b86b44 100644
 + * Windows starts again what was open, everybody wants their own one back. So
 + * this start gets the words that name it, unless it already had them.
 + */
-+static void RememberWhoseThisIs(nsIFile* aProfD, nsIToolkitProfile* aProfile) {
++static void RememberWhoseThisIs(nsIFile* aProfD) {
 +  for (int i = 1; i < gRestartArgc; ++i) {
 +    const char* arg = gRestartArgv[i];
 +    while (*arg == '-' || *arg == '/') {
@@ -25,13 +58,7 @@ index 6153d33b8e..c501b86b44 100644
 +      return;
 +    }
 +  }
-+  if (aProfile) {
-+    nsAutoCString storeID;
-+    // Nobody else has ever been here.
-+    if (NS_FAILED(aProfile->GetStoreID(storeID)) || storeID.IsEmpty()) {
-+      return;
-+    }
-+  }
++  // Also for whoever is alone here: somebody else can be added at any time.
 +  nsAutoString path;
 +  if (NS_FAILED(aProfD->GetPath(path))) {
 +    return;
@@ -47,7 +74,7 @@ index 6153d33b8e..c501b86b44 100644
  static void RegisterApplicationRestartChanged(const char* aPref, void* aData) {
    DWORD cchCmdLine = 0;
    HRESULT rc = ::GetApplicationRestartSettings(::GetCurrentProcess(), nullptr,
-@@ -2306,17 +2344,17 @@ static void RegisterApplicationRestartChanged(const char* aPref, void* aData) {
+@@ -2306,17 +2338,17 @@ static void RegisterApplicationRestartChanged(const char* aPref, void* aData) {
      // Make the command line to use when restarting.
      // Excludes argv[0] because RegisterApplicationRestart adds the
      // executable name, replace that temporarily with -os-restarted
@@ -73,7 +100,7 @@ index 6153d33b8e..c501b86b44 100644
      }
  
      if (restartCommandLine) {
-@@ -4941,29 +4979,33 @@ Maybe<ShouldNotProcessUpdatesReason> ShouldNotProcessUpdates(
+@@ -4941,29 +4973,33 @@ Maybe<ShouldNotProcessUpdatesReason> ShouldNotProcessUpdates(
        NS_WARNING("ShouldNotProcessUpdates(): NotAnUpdatingTask");
        return Some(ShouldNotProcessUpdatesReason::NotAnUpdatingTask);
      }
@@ -94,7 +121,8 @@ index 6153d33b8e..c501b86b44 100644
 +  // Mozilla asks this only for tasks in the background (bug 1480452). But
 +  // somebody else can have their browser open now, and a new version must not
 +  // take its files away from under it. It comes with the next start.
-+
+ 
+-    auto updateSyncManager = new nsUpdateSyncManager(anAppFile);
 +  // At this point we have a dir provider but no XPCOM directory service.  We
 +  // launch the update sync manager using that information so that it doesn't
 +  // need to ask for (and fail to find) the directory service.
@@ -107,15 +135,14 @@ index 6153d33b8e..c501b86b44 100644
 +    return Nothing();
 +  }
  
--    auto updateSyncManager = new nsUpdateSyncManager(anAppFile);
-+  auto updateSyncManager = new nsUpdateSyncManager(anAppFile);
- 
 -    bool otherInstance = false;
 -    updateSyncManager->IsOtherInstanceRunning(&otherInstance);
 -    if (otherInstance) {
 -      NS_WARNING("ShouldNotProcessUpdates(): OtherInstanceRunning");
 -      return Some(ShouldNotProcessUpdatesReason::OtherInstanceRunning);
 -    }
++  auto updateSyncManager = new nsUpdateSyncManager(anAppFile);
++
 +  bool otherInstance = false;
 +  updateSyncManager->IsOtherInstanceRunning(&otherInstance);
 +  if (otherInstance) {
@@ -126,12 +153,12 @@ index 6153d33b8e..c501b86b44 100644
  
    return Nothing();
  }
-@@ -5675,6 +5717,10 @@ int XREMain::XRE_mainStartup(bool* aExitFlag,
+@@ -5675,6 +5711,10 @@ int XREMain::XRE_mainStartup(bool* aExitFlag,
  
    //////////////////////// NOW WE HAVE A PROFILE ////////////////////////
  
 +#ifdef XP_WIN
-+  RememberWhoseThisIs(mProfD, profile);
++  RememberWhoseThisIs(mProfD);
 +#endif
 +
    mozilla::Telemetry::SetProfileDir(mProfD);

@@ -68,6 +68,12 @@ export async function trial(t, { settings = {}, pages = {}, args = [], ...option
       await web.close()
     }
   })
+  // The engine does not always take the size of the window off the line before it looks for addresses there. Then it opens the number.
+  await browser.chrome(`
+    const { selectedBrowser: page } = gBrowser
+    if (!/1320|0\\.0\\.5\\.40/.test([page.currentURI.spec, page.userTypedValue, page.webProgress.documentRequest?.name].join(' '))) return
+    window.resizeTo(1320, 860); page.stop(); page.fixupAndLoadURIString('about:blank', { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })
+    await new Promise(resolve => setTimeout(resolve, 800))`)
   await browser.goto(web.url)
   const hands = (code, ...args) => browser.chrome(HANDS + code, ...args)
   await hands(

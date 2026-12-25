@@ -63,6 +63,9 @@ function describe({ type, source, payload, heuristic }) {
       const note = heuristic ? `${text.searchOn} ${payload.engine}` : ''
       return { group: 'searches', title, note, icon: source === SOURCE.HISTORY ? 'history' : 'search' }
     }
+    // It is open on another device (account.sys.mjs).
+    case TYPE.REMOTE_TAB:
+      return { group: 'visited', title: payload.title || payload.url, note: `${payload.device}  ·  ${siteOf(payload.url)}`, side: icon('smartphone'), image: `page-icon:${payload.url}` }
     case TYPE.TAB_SWITCH:
       return { group: 'pages', title: payload.title || payload.url, note: siteOf(payload.url), image: payload.icon ?? `page-icon:${payload.url}` }
     case TYPE.URL:

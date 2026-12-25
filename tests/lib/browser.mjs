@@ -57,6 +57,8 @@ export async function launch({
       'browser.shell.checkDefaultBrowser': false,
       // Windows that lie behind another one stop drawing. Tests that run at the same time cover each other.
       'widget.windows.window_occlusion_tracking.enabled': false,
+      // No test ever looks at the other browsers of whoever works here, not even for their list of names (old-browser.sys.mjs).
+      'custom.elsewhere.test': path.join(profile, 'nobody'),
       ...settings,
     }),
   )
@@ -82,6 +84,8 @@ export async function launch({
     {
       env: {
         ...process.env,
+        // The same as the first word of the line, but it counts from the first moment on (old-browser.sys.mjs).
+        MOZ_MARIONETTE: '1',
         // Quick builds would send crashes to Mozilla, so sending is off unless a test turns it on.
         MOZ_CRASHREPORTER_DISABLE: '1',
         // Our builds read files from these folders. Without this the sandbox around web pages

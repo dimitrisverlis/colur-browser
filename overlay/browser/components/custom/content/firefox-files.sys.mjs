@@ -100,18 +100,25 @@ const PASSWORDS = 'logins.json'
 /** The account at Mozilla stands among the passwords. Two browsers with one sign-in would throw each other out. */
 const ACCOUNT = 'chrome://FirefoxAccounts'
 
+/** Newer ones keep the passwords in another file (`logins.db`), which our engine cannot read. What still lies in the old one is from the day
+ * on which that began. */
+const KEPT_ELSEWHERE = /"signon\.storage\.rust\.active", true/
+
 async function isPlain(path) {
   const beginning = await IOUtils.read(path, { maxBytes: BEGINNING.length }).catch(() => new Uint8Array())
   return new TextDecoder().decode(beginning) === BEGINNING
 }
 
+/** Puts everything of a Firefox into the folder of a new browser. Gives back { lacksPasswords } when those had to stay there. */
 export async function copyInto(folder, target) {
   for (const name of WHOLE) {
     const from = PathUtils.join(folder, name)
     if (await isPlain(from)) await quietCopy(from, PathUtils.join(target, name))
   }
   // They open only with the key that lies beside them.
-  if (!(await IOUtils.exists(PathUtils.join(target, 'key4.db')))) return
+  if (!(await IOUtils.exists(PathUtils.join(target, 'key4.db')))) return {}
+  if (KEPT_ELSEWHERE.test(await IOUtils.readUTF8(PathUtils.join(folder, 'prefs.js')).catch(() => ''))) return { lacksPasswords: true }
   const all = await IOUtils.readJSON(PathUtils.join(folder, PASSWORDS)).catch(() => null)
   if (all) await IOUtils.writeJSON(PathUtils.join(target, PASSWORDS), { ...all, logins: (all.logins ?? []).filter(({ hostname }) => hostname !== ACCOUNT) })
+  return {}
 }

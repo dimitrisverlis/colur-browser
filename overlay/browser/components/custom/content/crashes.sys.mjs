@@ -50,6 +50,14 @@ function endLoading({ selected, linkedBrowser, documentGlobal: { gBrowser } }) {
   gBrowser._callProgressListeners(null, 'onStateChange', [linkedBrowser.webProgress, null, STATE_STOP | STATE_IS_NETWORK, 0], true, false)
 }
 
+/** Whether this report tells of the browser of this person. The engine writes into each of them in which folder that was. That stays on this
+ * computer and is never sent. */
+async function isOwn(id) {
+  const { path } = Services.dirsvc.get('UAppData', Ci.nsIFile)
+  const { ProfileDirectory: folder } = await IOUtils.readJSON(PathUtils.join(path, 'Crash Reports', 'pending', `${id}.extra`)).catch(() => ({}))
+  return !folder || folder.toLowerCase() === PathUtils.profileDir.toLowerCase()
+}
+
 /* ---- How often it happens. This is kept in memory only, and only for as long as it matters. */
 
 const LATELY = 10 * 60_000
@@ -177,10 +185,12 @@ export function handleCrashes() {
     return false
   }
 
-  // This is how reports go out by themselves. One about which a page still asks has to wait for the answer.
+  // This is how reports go out by themselves. One about which a page still asks has to wait for the answer. And several people can have a
+  // browser here (people.sys.mjs), with one folder for all of their reports: each says for themselves whether theirs may go.
   const { submitReports } = UnsubmittedCrashHandler
-  UnsubmittedCrashHandler.submitReports = function (ids, ...how) {
-    submitReports.call(this, ids.filter(id => !keptBack.has(id) && !isAsked(id)), ...how)
+  UnsubmittedCrashHandler.submitReports = async function (ids, ...how) {
+    const own = await Promise.all(ids.map(isOwn))
+    submitReports.call(this, ids.filter((id, at) => own[at] && !keptBack.has(id) && !isAsked(id)), ...how)
   }
 
   // A part of a page that stopped says so in its own place, and here as well nobody is asked about a report.

@@ -1,0 +1,17 @@
+diff --git a/services/sync/modules/stages/enginesync.sys.mjs b/services/sync/modules/stages/enginesync.sys.mjs
+index 8443586339..99ccf11611 100644
+--- a/services/sync/modules/stages/enginesync.sys.mjs
++++ b/services/sync/modules/stages/enginesync.sys.mjs
+@@ -354,8 +354,10 @@ EngineSynchronizer.prototype = {
+       // failed (see above re master-password) then wipe server data and
+       // disable it everywhere.
+       if (!engine.enabled) {
+-        this._log.trace("Wiping data for " + engineName + " engine.");
+-        await engine.wipeServer();
++        // Firefox would delete it at Mozilla here, for all devices of this
++        // person. What is not wanted in this browser only stays away from it.
++        this._log.trace("Forgetting the " + engineName + " engine.");
++        await engine.resetClient();
+         delete meta.payload.engines[engineName];
+         meta.changed = true; // the new enabled state must propagate
+         // We also here mark the engine as declined, because the pref

@@ -56,7 +56,7 @@ test('the window for the phone', { timeout: 120_000 }, async t => {
 
   await t.test('at first it leads to moving in', async () => {
     const seen = await run(`await openPhone(); const before = [head(), rows()]; await push('Open', phone()); await until(() => win()); return [...before, heading(win())]`)
-    assert.deepEqual(seen, ['Together with your phone', ['Bring your things first', 'This page on your phone', 'The same passwords here and on your phone'], 'Shall we bring your things over?'])
+    assert.deepEqual(seen, ['Together with your phone', ['Bring your things first', 'Is Firefox on your phone?', 'This page on your phone', 'The same passwords here and on your phone'], 'Shall we bring your things over?'])
   })
 
   await t.test('one switch brings what is open on the phone, and what was seen there', async () => {
@@ -67,7 +67,7 @@ test('the window for the phone', { timeout: 120_000 }, async t => {
       await until(() => lists().length === 3)
       return { before, head: head(), lists: lists(), on: phone().querySelector('[role="switch"]').ariaChecked, rows: rows(), followed: Services.prefs.getBoolPref('custom.follow') }`)
     assert.deepEqual(seen, {
-      before: ['Together with your phone', ['Bring what I open on my phone', 'This page on your phone', 'The same passwords here and on your phone']],
+      before: ['Together with your phone', ['Bring what I open on my phone', 'Is Firefox on your phone?', 'This page on your phone', 'The same passwords here and on your phone']],
       head: 'From your phone',
       lists: [
         ['Open now: Pixel 9', 'Open 0', 'Open 1', 'Open 2', 'Open 3', 'Open 4', 'Open 5'],

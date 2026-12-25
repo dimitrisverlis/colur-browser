@@ -244,6 +244,22 @@ bool CloseBrowser(const Place& place) {
 
 bool IsOpen(const Place& place) { return !WindowsOf(RunningFrom(place.folder)).empty(); }
 
+std::vector<std::wstring> LinesOfOpen(const Place& place) {
+  std::vector<std::wstring> lines;
+  for (const HWND window : OneOfEach(WindowsOf(RunningFrom(place.folder)))) {
+    DWORD id = 0;
+    GetWindowThreadProcessId(window, &id);
+    // Each has told Windows, for the case that it has to start again (nsAppRunner.cpp).
+    const HANDLE process = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, id);
+    wchar_t line[RESTART_MAX_CMD_LINE + 1] = L"";
+    DWORD size = ARRAYSIZE(line);
+    const bool isKnown = process && SUCCEEDED(GetApplicationRestartSettings(process, line, &size, nullptr)) && *line;
+    if (process) CloseHandle(process);
+    lines.push_back(isKnown ? line : L"-os-restarted");
+  }
+  return lines;
+}
+
 uint64_t RoomNeeded() {
   static const uint64_t size = [] {
     Archive archive;

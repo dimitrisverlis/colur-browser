@@ -318,7 +318,9 @@ async function compare(memory, source, sets, { withPrograms, again }) {
   function likeOf({ isFolder, title, address, added }, folder, set) {
     const isFree = one => one.isFolder === isFolder && !set.taken.has(one.guid)
     const isLike = one => isFree(one) && (isFolder ? one.title === title : one.address === address)
-    const children = here.get(folder.guid)?.children ?? []
+    // Whatever came with a whole Firefox (people.mjs) can lie in the folder of its menu, which others do not have.
+    const beside = folder.guid === bookmarks.unfiledGuid ? here.get(bookmarks.menuGuid)?.children : null
+    const children = [...(here.get(folder.guid)?.children ?? []), ...(beside ?? [])]
     const renamed = isFolder && added ? children.filter(one => isFree(one) && kept.get(one.guid)?.isMade && secondOf(one) === secondOf({ added })) : []
     const like = children.find(isLike) ?? coming.get(folder.name)?.find(one => one.set !== set && isLike(one)) ?? (renamed.length === 1 ? renamed[0] : null)
     if (like) set.taken.add(like.guid)
@@ -646,8 +648,9 @@ async function visitsHere(visits) {
   if (!visits.length) return new Map()
   const rows = await askWriter(
     `SELECT v.id AS id, v.visit_date / 1000 AS time, h.url AS address FROM moz_historyvisits v JOIN moz_places h ON h.id = v.place_id
-     WHERE v.visit_date IN (${visits.map(() => '?').join()})`,
-    visits.map(({ time }) => time * 1000),
+     WHERE v.visit_date IN (${visits.map(() => '?, ?').join()})`,
+    // Firefox calls each visit by its time, more exactly than others tell it. A whole one can have come from there (people.mjs).
+    visits.flatMap(({ time, number = 0 }) => [time * 1000, number]),
   )
   const wanted = new Set(visits.map(keyOf))
   return new Map(listOf(rows, 'id', 'time', 'address').map(visit => [keyOf(visit), visit]).filter(([key]) => wanted.has(key)))

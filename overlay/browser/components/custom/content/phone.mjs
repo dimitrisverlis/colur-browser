@@ -2,6 +2,7 @@
  * this computer hears of them, and there we read it (follow.sys.mjs). This window also says what is needed for that, and how a page
  * and the passwords get to the phone. */
 
+import { accountState, accountWords, canAccount, devicesThere, openAccount, pageOf, sendTo } from './account.mjs'
 import { inside, named } from './browser-names.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { helpLink, linkRow, linkState } from './google-connect.mjs'
@@ -25,6 +26,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   isOpen: 'resource://custom/old-browser.sys.mjs',
   lookNow: 'resource://custom/follow.sys.mjs',
   lookSoon: 'resource://custom/follow.sys.mjs',
+  pagesThere: 'resource://custom/account.sys.mjs',
   peopleElsewhere: 'resource://custom/old-browser.sys.mjs',
   PrivateBrowsingUtils: 'resource://gre/modules/PrivateBrowsingUtils.sys.mjs',
   stateOf: 'resource://custom/follow.sys.mjs',
@@ -80,7 +82,14 @@ const WORDS = {
     firstHint: where => `Βρήκαμε τον λογαριασμό σας ${where}.`,
     nobody: 'Χρειάζεται το Chrome και σε αυτόν τον υπολογιστή',
     nobodyHint: 'Συνδεθείτε εκεί με τον λογαριασμό που έχετε στο κινητό, και ανοίξτε ξανά αυτό το παράθυρο.',
+    account: {
+      off: ['Έχετε τον Firefox στο κινητό;', 'Με λογαριασμό Mozilla έρχονται όσα έχει, και πάνε και εκεί όσα έχετε εδώ.'],
+      on: 'Και από τον λογαριασμό σας στη Mozilla',
+      again: ['Η Mozilla ζητά να συνδεθείτε ξανά', 'Ως τότε δεν έρχεται τίποτα από εκεί.'],
+    },
     toPhone: 'Προς το κινητό',
+    sendTo: name => `Αυτή η σελίδα στη συσκευή «${name}»`,
+    send: 'Αποστολή',
     page: 'Αυτή η σελίδα στο κινητό',
     showCode: 'Κωδικός QR',
     passwords: 'Οι ίδιοι κωδικοί εδώ και στο κινητό',
@@ -140,7 +149,14 @@ const WORDS = {
     firstHint: where => `We found your account ${where}.`,
     nobody: 'This needs Chrome on this computer too',
     nobodyHint: 'Sign in there with the account that you have on your phone, and open this window again.',
+    account: {
+      off: ['Is Firefox on your phone?', 'With a Mozilla account everything it has comes here, and what you have here goes there too.'],
+      on: 'From your account at Mozilla too',
+      again: ['Mozilla asks you to sign in again', 'Until then nothing comes from there.'],
+    },
     toPhone: 'To your phone',
+    sendTo: name => `This page on “${name}”`,
+    send: 'Send',
     page: 'This page on your phone',
     showCode: 'QR code',
     passwords: 'The same passwords here and on your phone',
@@ -227,12 +243,20 @@ function whoseIn(people, sources) {
 /** Whose phone it is, what came from it, and what stands in the way. */
 async function look() {
   const { moving } = lazy
-  const [people, sources, seen, google, wasCleared] = await Promise.all([lazy.peopleElsewhere(), moving.whatCame(), moving.pagesElsewhere(20), linkState(), moving.wasClearedElsewhere()])
+  const [people, sources, seen, google, wasCleared, mozilla, firefoxes] = await Promise.all([
+    lazy.peopleElsewhere(),
+    moving.whatCame(),
+    moving.pagesElsewhere(20),
+    linkState(),
+    moving.wasClearedElsewhere(),
+    canAccount() ? accountState() : null,
+    lazy.pagesThere().catch(() => []),
+  ])
   const { person, source } = whoseIn(people, sources)
   const { hears = false, obstacles = {}, isOther = false, why, isUnread = false, lacks = [] } = (person && lazy.stateOf(person.id)) ?? {}
   const isOn = Boolean(source?.phone && source.goesOn && !isOther)
   // What somebody has cleared here does not stand here either.
-  const there = lazy.devicesNow()
+  const there = [...lazy.devicesNow(), ...firefoxes]
   const all = await Promise.all(there.map(async device => ({ ...device, pages: await moving.notCleared(device.pages) })))
   // Those that are phones come first.
   const devices = all.filter(({ pages }) => pages.length).sort((a, b) => isPhone(b) - isPhone(a))
@@ -244,13 +268,14 @@ async function look() {
     person,
     source,
     google,
+    mozilla: mozilla && { kind: mozilla.kind, mail: mozilla.mail },
     isOn,
     stopped: isOther ? why : '',
     devices,
     lately,
     hasPhone: [...devices, ...lately].some(isPhone),
-    // Only here nothing of it is to be seen any more.
-    wasCleared: wasCleared || there.some(one => isPhone(one) && one.pages.length),
+    // Only here nothing of it is to be seen any more. What was cleared can also have come from another computer, so there has to be a phone.
+    wasCleared: there.some(one => isPhone(one) && (wasCleared || one.pages.length)),
     phones: all.filter(isPhone),
     isClosed: isOn && !(await lazy.isOpen(person)),
     // What is open there, or what was looked at.
@@ -284,6 +309,7 @@ async function turn({ id }, { follow }, isWanted) {
 const row = (...parts) => make('div', { className: 'set-row' }, ...parts)
 const panel = (...rows) => make('div', { className: 'set-panel' }, ...rows.filter(Boolean))
 const LINKED = 'custom-google-link'
+const ACCOUNT = 'custom-account'
 /** Where Chrome has the switch for it, for the new and for the old kind of sign-in. No other program can open that page. */
 const SWITCHES = { computer: 'chrome://settings/account', old: 'chrome://settings/syncSetup/advanced' }
 /** While something is still missing, whoever has just switched it on there wants to see that here. */
@@ -343,15 +369,16 @@ function fill(win) {
   }
 
   /** From where it comes, and what is missing for that. */
-  function source({ person, source: from, google, isOn, stopped, isClosed, isUnread, isPaused, onlyOpen }) {
-    const link = linkRow(google)
-    if (!person) return panel(row(about('circle-help', words.nobody, words.nobodyHint)), link)
+  function source({ person, source: from, google, mozilla, isOn, stopped, isClosed, isUnread, isPaused, onlyOpen }) {
+    const link = [linkRow(google), accountRow(mozilla, isOn)]
+    // Whoever has their phone's pages from Mozilla does not need Chrome for them.
+    if (!person) return panel(mozilla?.kind === 'on' ? null : row(about('circle-help', words.nobody, words.nobodyHint)), ...link)
     const { name } = person.browser
-    if (!from) return panel(row(about('folder-open', words.first, words.firstHint(inside(name))), wordButton(text.open, openMoving, { className: 'glass-button primary' })), link)
+    if (!from) return panel(row(about('folder-open', words.first, words.firstHint(inside(name))), wordButton(text.open, openMoving, { className: 'glass-button primary' })), ...link)
     const open = canOpenOther(person) ? wordButton(text.open, () => openOther(person)) : null
-    if (stopped === 'nobody') return panel(row(about('users', words.stopped.nobody(name)), open), link)
+    if (stopped === 'nobody') return panel(row(about('users', words.stopped.nobody(name)), open), ...link)
     // The question about somebody else stands in the window for moving in.
-    if (stopped) return panel(row(about('users', words.stopped[stopped](name)), wordButton(text.open, openMoving)), link)
+    if (stopped) return panel(row(about('users', words.stopped[stopped](name)), wordButton(text.open, openMoving)), ...link)
     const { element, show } = switchRow(
       about('smartphone', words.bring, words.bringHint(named(name))),
       value => {
@@ -370,21 +397,31 @@ function fill(win) {
       isPaused ? row(about('triangle-alert', words.paused, words.pausedHint), open) : isClosed ? row(about('info', words.closed(named(name)), google.isOn ? words.closedLinked : words.closedHint), open) : null,
       isUnread ? row(about('triangle-alert', words.unread(named(name)), words.unreadHint)) : null,
       onlyOpen ? row(about('lock', words[onlyOpen], words.onlyOpen)) : null,
-      link,
+      ...link,
     )
+  }
+
+  /** The way to the account at Mozilla, for whoever has Firefox on their phone. With Chrome on it nobody is asked about that. */
+  function accountRow(mozilla, isOn) {
+    const { kind, mail } = mozilla ?? {}
+    if (!mozilla || (kind === 'off' && isOn)) return null
+    const [title, note] = kind === 'on' ? [words.account.on, mail] : (words.account[kind] ?? words.account.off)
+    return row(about(kind === 'again' ? 'triangle-alert' : 'user-round', title, note), wordButton(text.open, openAccount))
   }
 
   /** The page that is in front now. Some change their title all the time, and only that is written anew then. */
   function putToPhone() {
     const { selectedTab: tab } = gBrowser
     const hasPage = canShare([tab])
-    put('toPhone', { hasPage }, () =>
+    const devices = hasPage ? devicesThere() : []
+    put('toPhone', { hasPage, devices }, () =>
       make(
         'section',
         { className: 'set-group' },
         make('h4', {}, words.toPhone),
         panel(
           hasPage ? row(about('share-2', words.page, tab.label), wordButton(words.showCode, () => openShare([gBrowser.selectedTab]))) : null,
+          ...devices.map(one => row(about('smartphone', words.sendTo(one.name), accountWords.names[one.kind]), wordButton(words.send, () => sendTo(one, [pageOf(gBrowser.selectedTab)])))),
           row(about('key-round', words.passwords, words.passwordsHint), wordButton(words.showHow, openPhonePasswords)),
         ),
       ),
@@ -399,14 +436,14 @@ function fill(win) {
     const { devices, lately, hasPhone, wasCleared, phones, isOn, isOldKind, hears, lacksHistory, lacksDevices, isPaused, ...rest } = await look()
     if (signal.aborted || mine !== turnOf) return
     const lacks = isOn && !hasPhone && !wasCleared && !lacksDevices
-    const { person, source: from, google, stopped, isClosed } = rest
+    const { person, source: from, google, mozilla, stopped, isClosed } = rest
     isLacking = lacks || lacksHistory || isPaused || isClosed
     // From here on the home page does not have to say it.
     if (lacks) noteTold()
     setHead(hasPhone ? 'pages' : devices.length + lately.length ? 'others' : !isOn ? 'off' : lacks ? 'silent' : lacksDevices ? 'unread' : 'quiet')
     putLists(devices, lately)
     // Only what shows there counts, and not when that browser was used last, or how much has come from it.
-    const shown = { id: person?.id, browser: person?.browser.name, hasSource: Boolean(from), follow: from?.follow, google, isOn, stopped, isClosed, isUnread: rest.isUnread, isPaused, onlyOpen: rest.onlyOpen }
+    const shown = { id: person?.id, browser: person?.browser.name, hasSource: Boolean(from), follow: from?.follow, google, mozilla, isOn, stopped, isClosed, isUnread: rest.isUnread, isPaused, onlyOpen: rest.onlyOpen }
     put('source', shown, () => source({ ...rest, isOn, isPaused }))
     const silent = phones.find(one => one.isSilent)
     const needed = { silent: silent && nameOf(silent), hasPhones: phones.length > 0, lacks, isOldKind, hears, lacksHistory }
@@ -420,7 +457,12 @@ function fill(win) {
     else if (what && what !== 'looked' && !lazy.moving.now.work) drawAnew()
   }
   Services.obs.addObserver(hear, lazy.moving.MOVED)
+  const hearAccount = () => {
+    drawAnew()
+    putToPhone()
+  }
   Services.obs.addObserver(drawAnew, LINKED)
+  Services.obs.addObserver(hearAccount, ACCOUNT)
   for (const type of ['TabSelect', 'TabAttrModified']) gBrowser.tabContainer.addEventListener(type, putToPhone, { signal })
   // Chrome can have been opened meanwhile, and while a question stood there nothing was drawn.
   window.addEventListener('activate', drawAnew, { signal })
@@ -432,6 +474,7 @@ function fill(win) {
   signal.addEventListener('abort', () => {
     Services.obs.removeObserver(hear, lazy.moving.MOVED)
     Services.obs.removeObserver(drawAnew, LINKED)
+    Services.obs.removeObserver(hearAccount, ACCOUNT)
     clearInterval(again)
   })
 

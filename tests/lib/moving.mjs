@@ -82,7 +82,7 @@ export async function beside(t, make = () => null, { settings = {}, key: given, 
   for (const folder of [data, documents, downloads]) mkdirSync(folder)
   const old = make(data)
   const clean = () => rmSync(where, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
-  const browser = await trial(t, { settings: { 'browser.download.folderList': 2, 'browser.download.dir': downloads, 'custom.secret.name': key, ...settings }, ...options }).catch(error => {
+  const browser = await trial(t, { settings: { 'browser.download.folderList': 2, 'browser.download.dir': downloads, 'custom.secret.name': key, 'custom.elsewhere.test': data, ...settings }, ...options }).catch(error => {
     clean()
     throw error
   })

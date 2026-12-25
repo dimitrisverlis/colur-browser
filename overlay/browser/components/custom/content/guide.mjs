@@ -4,7 +4,7 @@
 import { inTheMiddle } from './geometry.mjs'
 import { isHome } from './home.mjs'
 import { icon, iconTile, make, wordButton } from './make.mjs'
-import { hasOthers, movingParts } from './moving.mjs'
+import { forgetWish, hasOthers, movingParts } from './moving.mjs'
 import { SETTINGS } from './setting-list.mjs'
 import { about, choiceRow, settingRow, switchRow, watch } from './setting-rows.mjs'
 import { addIcon, chooseBrowser, isOnePress, lacksIcon, opensLinks } from './system.mjs'
@@ -166,6 +166,12 @@ async function firstAnswers(isFirst) {
   return { adverts: await SETTINGS.adverts.read(), crashes: SETTINGS.crashReports.read(), icon: false }
 }
 
+/** Whatever was answered here is the last word, also about the things from another browser. */
+function end() {
+  prefs.setBoolPref(DONE, true)
+  forgetWish()
+}
+
 async function fillGuide(win) {
   const { signal } = win.closed
   const isFirst = !prefs.getBoolPref(DONE, false)
@@ -249,13 +255,13 @@ async function fillGuide(win) {
       await go(now + 1)
       return
     }
-    prefs.setBoolPref(DONE, true)
+    end()
     win.close()
   }
 
   signal.addEventListener('abort', () => {
     if (prefs.getBoolPref(DONE, false) || signal.reason === 'unload') return
-    prefs.setBoolPref(DONE, true)
+    end()
     say(words.later, { picture: 'compass', button: [text.open, openGuide] })
   })
   await go(0)
