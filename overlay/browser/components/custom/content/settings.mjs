@@ -13,7 +13,7 @@ import { fillFiles } from './setting-files.mjs'
 import { fillPasswords, fillSites } from './setting-lists.mjs'
 import { fillEngines } from './setting-engines.mjs'
 import { change, changedSettings, isHere, putBack, recentChanges, SECTIONS, SETTINGS, takeBack } from './setting-list.mjs'
-import { about, findSettings, settingRow, watch, words } from './setting-rows.mjs'
+import { about, findSettings, fits, settingRow, watch, words } from './setting-rows.mjs'
 import { fillShortcuts } from './setting-shortcuts.mjs'
 import { chooseBrowser, opensLinks } from './system.mjs'
 import { brand, text, version } from './texts.mjs'
@@ -27,6 +27,20 @@ const group = (title, ...rows) =>
 
 /** So many stand in a list at first. */
 const FEW = 5
+
+/** What has a window of its own, or a whole section, stands in the settings as one line, and the search finds it too. */
+const DOORS = [
+  { section: 'help', icon: 'message-square-warning', title: text.report.row, hint: text.report.rowHint, words: text.commandWords.report, isHere: canReport, open: () => openReport() },
+  { section: 'help', icon: 'folder-open', title: movingWords.title, hint: movingWords.about, words: text.commandWords.moving, open: () => openMoving() },
+  { section: 'help', icon: 'smartphone', title: phoneWords.title, hint: phoneWords.about, words: text.commandWords.phone, isHere: canPhone, open: () => openPhone() },
+  { section: 'help', icon: 'users', title: peopleWords.title, hint: peopleWords.about, words: text.commandWords.people, isHere: canPeople, open: () => openPeople() },
+  { section: 'help', icon: 'user-round', title: accountWords.title, hint: accountWords.about, words: text.commandWords.account, isHere: canAccount, open: ({ currentTarget }) => openAccount(windowOf(currentTarget)) },
+  { section: 'help', icon: 'compass', title: text.guide.title, hint: text.guide.about, words: text.commandWords.guide, open: () => openGuide() },
+  // These have no settings of their own that the search could find.
+  ...SECTIONS.filter(({ id }) => ['keys', 'addons'].includes(id)).map(({ id, icon: picture }) => ({ section: id, icon: picture, title: words.sections[id], words: text.commandWords[id] })),
+].filter(({ isHere: has = () => true }) => has())
+
+const doorRow = ({ icon: picture, title, hint, open }) => make('div', { className: 'set-row' }, about(picture, title, hint), wordButton(text.open, open, { 'aria-label': `${text.open}: ${title}` }))
 
 /** One line that opens the rest. */
 const rarerButton = (label, press, properties) => make('button', { type: 'button', className: 'set-rarer', on: { click: press }, ...properties }, icon('chevron-down'), label)
@@ -147,18 +161,7 @@ function fillSettings(win) {
     sites: () => [...rowsOf('sites'), fillSites(shown.signal)],
     downloads: () => [...rowsOf('downloads'), fillFiles()],
     addons: first => [fillAddons(shown.signal, first)],
-    help: () => [
-      versionHead(shown.signal),
-      ...rowsOf(
-        'help',
-        canReport() ? make('div', { className: 'set-row' }, about('message-square-warning', text.report.row, text.report.rowHint), wordButton(text.open, () => openReport())) : null,
-        make('div', { className: 'set-row' }, about('folder-open', movingWords.title, movingWords.about), wordButton(text.open, openMoving)),
-        canPhone() ? make('div', { className: 'set-row' }, about('smartphone', phoneWords.title, phoneWords.about), wordButton(text.open, openPhone)) : null,
-        canPeople() ? make('div', { className: 'set-row' }, about('users', peopleWords.title, peopleWords.about), wordButton(text.open, openPeople)) : null,
-        canAccount() ? make('div', { className: 'set-row' }, about('user-round', accountWords.title, accountWords.about), wordButton(text.open, ({ currentTarget }) => openAccount(windowOf(currentTarget)))) : null,
-        make('div', { className: 'set-row' }, about('compass', text.guide.title, text.guide.about), wordButton(text.open, openGuide)),
-      ),
-    ],
+    help: () => [versionHead(shown.signal), ...rowsOf('help', ...DOORS.filter(({ section }) => section === 'help').map(doorRow))],
   }
 
   /** What was there before stops following its settings. */
@@ -197,12 +200,14 @@ function fillSettings(win) {
       return
     }
     clear()
-    const found = findSettings(wanted)
-    const groups = SECTIONS.map(({ id }) => [id, found.filter(({ section }) => section === id)]).filter(([, rows]) => rows.length)
+    const settings = findSettings(wanted)
+    const doors = DOORS.filter(door => fits(wanted, door.section, door))
+    const rowsIn = id => [...settings.filter(({ section }) => section === id).map(setting => settingRow(setting, shown.signal)), ...doors.filter(({ section }) => section === id).map(door => doorRow({ open: () => go(id), ...door }))]
+    const groups = SECTIONS.map(({ id }) => [words.sections[id], rowsIn(id)]).filter(([, rows]) => rows.length)
     show(
       null,
-      found.length
-        ? groups.map(([id, rows]) => group(words.sections[id], ...rows.map(setting => settingRow(setting, shown.signal))))
+      groups.length
+        ? groups.map(([title, rows]) => group(title, ...rows))
         : [make('div', { className: 'glass-empty' }, icon('search'), make('strong', {}, text.nothingFound), make('p', {}, text.nothingFoundHint))],
     )
   }

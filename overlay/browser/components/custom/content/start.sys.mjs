@@ -31,6 +31,12 @@ function chooseLanguage() {
   if ([...systemLocales, ...regionalPrefsLocales].some(name => GREEK.test(name))) Services.locale.requestedLocales = ['el', 'en-US']
 }
 
+/** Whoever writes Greek writes English too, and both are checked on every page (patches/spelling.patch). A choice in the settings counts
+ * more. */
+function spellBoth() {
+  if (GREEK.test(Services.locale.appLocaleAsBCP47)) Services.prefs.getDefaultBranch('').setStringPref('spellchecker.dictionary', 'el,en-US')
+}
+
 /** What is open, and what somebody writes in it, is noted every fifteen seconds. Windows does not wait when it shuts down,
  * but it asks first, and so does our installer. That is the moment to note the last seconds too. */
 function noteEverythingBeforeLeaving() {
@@ -67,6 +73,7 @@ function tidyAfterMoving() {
 export const Start = {
   beforeWindows() {
     chooseLanguage()
+    spellBoth()
     answerCookieQuestions()
     handleCrashes()
     askAboutFiles()

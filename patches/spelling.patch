@@ -1,0 +1,34 @@
+diff --git a/editor/spellchecker/EditorSpellCheck.cpp b/editor/spellchecker/EditorSpellCheck.cpp
+index 78de73782c..bf65ae270b 100644
+--- a/editor/spellchecker/EditorSpellCheck.cpp
++++ b/editor/spellchecker/EditorSpellCheck.cpp
+@@ -957,6 +957,12 @@ void EditorSpellCheck::SetFallbackDictionary(DictionaryFetcher* aFetcher) {
+   nsAutoCString prefDictionariesAsString;
+   Preferences::GetLocalizedCString("spellchecker.dictionary",
+                                    prefDictionariesAsString);
++  // Nobody has chosen any yet. Then the usual ones of the browser count, and
++  // these are written there as they are, not in a file of a translation.
++  if (prefDictionariesAsString.IsEmpty()) {
++    Preferences::GetCString("spellchecker.dictionary",
++                            prefDictionariesAsString);
++  }
+   nsTArray<nsCString> prefDictionaries;
+   StringToDictionaries(prefDictionariesAsString, prefDictionaries);
+ 
+@@ -1045,6 +1051,16 @@ void EditorSpellCheck::SetFallbackDictionary(DictionaryFetcher* aFetcher) {
+     }
+   }
+ 
++  // Whoever writes in several languages means all of them on every page,
++  // whatever language that page says it has.
++  if (prefDictionaries.Length() > 1) {
++    tryDictList.Clear();
++    for (const auto& dictionary : prefDictionaries) {
++      BuildDictionaryList(dictionary, dictList,
++                          DICT_COMPARE_CASE_INSENSITIVE, tryDictList);
++    }
++  }
++
+   RefPtr<EditorSpellCheck> self = this;
+   RefPtr<DictionaryFetcher> fetcher = aFetcher;
+   RefPtr<GenericPromise> promise;

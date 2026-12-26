@@ -91,6 +91,27 @@ As long as somebody is alone, one line in the menu is all there is to see of it.
 
 As soon as there are several people the browser asks at the start who is there. Whoever does not want that says so below that very question, or in the window, and is not asked again. Links from other programs open where somebody was last, or always with the same person. Nobody is told that this is a lock: whoever opens this computer with the same account of Windows can open all of them, and the window says so. Deleting somebody says first what goes, takes all of it, and waits until their browser is closed. For a new version everybody's browser closes for a moment and comes back with what was open, but not when somebody has something there that they do not want to lose.
 
+## Settings
+
+Each section begins with the few lines that most people look for. Everything else in it waits behind one line, «Περισσότερα», and the search finds it all the same, also by other words for it and in which section it stands. Whatever changes, changes at once behind the window. A setting that needs a new start of the browser says so, with the button for it.
+
+- **What was changed** stands in «Με μια ματιά»: the last few with «Αναίρεση», and below them everything that is different from how it was at first, whenever that was, with a way back for each. Answers that somebody has given, such as the one about crash reports, are no matter of taste and do not stand there.
+- **What cannot be undone** asks once more in the same place. Whatever else would go or stay with it is said before: signing in again after cookies are cleared, or what an account at Mozilla keeps elsewhere.
+- **Keys** can all be changed, also those of extensions. Whoever wants keys that do something already hears what, and has to take them away there first. Wherever we show keys, we show the ones that work now.
+- **What a site keeps here and may do** stands in one place for each site, with how much room it takes. A site can stay signed in when everything else is cleared.
+- **Pages that nobody looks at** go to sleep only if somebody wants that, after the time that they choose. A page with sound, with a call or with words that somebody has typed never does, and neither does one that is pinned.
+- Words from the trade, such as «proxy» or «DNS», stand only in «Για προχωρημένους» or behind «Περισσότερα», with a plain sentence beside them.
+
+## A copy of everything
+
+«Αντίγραφο ασφαλείας» in the settings makes one file. The first thing about it is whether it is locked, and the window begins with yes. Only a locked one has the passwords, the cards and the sign-ins in it, and what password managers and wallets have stored. An open one says that whoever finds it can see what is in it. A password that is lost cannot be found again by anybody, so the window tells people to write it on paper, and asks for it twice. When something could not come into the file, it says what.
+
+Somebody can have a new one every week, in the same folder. That is silent as long as it works, keeps the last two, and says a word when the folder is gone.
+
+Whoever opens the file in any browser sees a page of ours that says when and where it was made, and how to bring it back.
+
+The way back begins with the file. What is in it comes beside what somebody has now, as a browser of its own, or in its place. In a browser with nothing in it the second is ready, otherwise the first. What was here before is deleted only when the other browser has opened, and the button says it first. A wrong password, a damaged file, one from a newer version or from another browser change nothing here.
+
 ## Favourites
 
 A folder opens in place, with the way back above it. The favourites bar is off until somebody wants it, or had one before; the one that came along goes again with what lay on it. An open page can be pulled out of its list onto the bar or into a folder, and stays open. Every change has its «Αναίρεση», also a new name, another order and a new folder.

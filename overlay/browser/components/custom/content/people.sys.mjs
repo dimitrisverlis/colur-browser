@@ -288,14 +288,16 @@ async function beginWith(mine) {
 }
 
 /** Makes a browser for somebody: { name, look, picture }, with the picture as a file. The `settings` are there before it opens for the
- * first time, and `fill` can put more into its folder and give back more settings. Gives back who it is. */
-export async function add({ name, look, picture, settings = {}, fill = () => {} }, mine) {
+ * first time, and `fill` can put more into its folder and give back more settings. One that `isInstead` takes the place of this one here
+ * (takePlace). Gives back who it is. */
+export async function add({ name, look, picture, settings = {}, fill = () => {}, isInstead = false }, mine) {
   await beginWith(mine)
   const folder = await service.createProfileDirs('person')
   let one
   try {
     await service.createProfileInitialFiles(folder, 'people')
-    const more = await fill(folder.path)
+    const { id, path } = service.currentProfile
+    const more = { ...(await fill(folder.path)), ...(isInstead && { [INSTEAD]: JSON.stringify({ id, folder: path }) }) }
     const lines = Object.entries({ ...settings, ...more, [NAME]: nameFrom(name), [LOOK]: look }).map(([key, value]) => `user_pref(${JSON.stringify(key)}, ${JSON.stringify(value)});\n`)
     await IOUtils.writeUTF8(PathUtils.join(folder.path, 'prefs.js'), lines.join(''), { mode: 'append' })
     one = await service.insertProfile({ name: nameFrom(name), avatar: 'star', path: service.getRelativeProfilePath(folder), ...themeOf(look) })
@@ -309,6 +311,28 @@ export async function add({ name, look, picture, settings = {}, fill = () => {} 
   await hear().catch(console.error)
   await service.setShowProfileSelectorWindow()
   return personOf(one)
+}
+
+/** In the settings of somebody who came from a copy: in whose place (copies.mjs). */
+const INSTEAD = 'custom.people.instead'
+let placing = null
+
+/** Deletes whoever was there before, as soon as their browser is closed. Gives back whether that is done. */
+export function takePlace() {
+  const before = JSON.parse(prefs.getStringPref(INSTEAD, 'null'))
+  return before ? (placing ??= replace(before).finally(() => (placing = null))) : false
+}
+
+async function replace(before) {
+  // Something there can still want to stay open. Then the next start looks again.
+  for (let left = PATIENCE; isOpen(before); left -= 500) {
+    if (left <= 0) return false
+    await wait(500)
+  }
+  const isHere = (await everybody()).some(({ id, folder }) => id === before.id && folder === before.folder)
+  if (isHere) await remove(before)
+  prefs.clearUserPref(INSTEAD)
+  return isHere
 }
 
 const pictureAt = avatar => PathUtils.join(groups(), 'avatars', avatar)
@@ -449,10 +473,15 @@ function leaveIfAsked() {
   if (when <= heard || isLate()) return
   heard = when
   // Whoever has thought about an answer for long would close a browser that nobody opens again.
-  if (!mayLeave() || isLate()) return
+  if (mayLeave() && !isLate()) leave()
+}
+
+/** Closes this browser, and does not ask whether several pages may go. Gives back whether it does: a page can want to stay. */
+export function leave() {
   prefs.setBoolPref(PAGES, true)
-  // A page can want to stay.
-  if (!Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit)) prefs.clearUserPref(PAGES)
+  const isLeaving = Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit)
+  if (!isLeaving) prefs.clearUserPref(PAGES)
+  return isLeaving
 }
 
 /** Opens those again that were closed for that. */

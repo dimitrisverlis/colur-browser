@@ -5,6 +5,7 @@
 import { canAccount, openAccount, whatLeaves } from './account.mjs'
 import { whatEnds } from './bridge.mjs'
 import { inside, named, quoted } from './browser-names.mjs'
+import { openCopies } from './copies.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { openGoogleFile } from './google-file.mjs'
 import { openGooglePasswords } from './google-passwords.mjs'
@@ -67,6 +68,8 @@ const WORDS = {
     fromMozillaHint: 'Όσα έχει ο Firefox σας στο κινητό ή σε άλλον υπολογιστή.',
     fromFile: 'Από αρχείο με αγαπημένα',
     fromFileHint: 'Κάθε browser μπορεί να βγάλει ένα τέτοιο αρχείο.',
+    fromCopy: 'Από αντίγραφο ασφαλείας',
+    fromCopyHint: 'Το αρχείο που είχατε φτιάξει με αυτόν τον browser, εδώ ή σε άλλον υπολογιστή.',
     fromAccount: 'Από τον λογαριασμό Google',
     fromAccountHint: 'Ό,τι κρατά για το Chrome από όλες τις συσκευές σας, με ένα αρχείο της Google.',
     phrase: 'Ο λογαριασμός σας έχει δική του φράση κρυπτογράφησης, και η Google δεν μπορεί να γράψει τι έχει μέσα',
@@ -164,6 +167,8 @@ const WORDS = {
     fromMozillaHint: 'What your Firefox has on your phone or on another computer.',
     fromFile: 'From a file with favourites',
     fromFileHint: 'Every browser can write such a file.',
+    fromCopy: 'From a backup',
+    fromCopyHint: 'The file that you had made with this browser, here or on another computer.',
     fromAccount: 'From your Google account',
     fromAccountHint: 'What it keeps for Chrome from all of your devices, in a file from Google.',
     phrase: 'Your account has an encryption phrase of its own, and Google cannot write down what is in it',
@@ -683,6 +688,7 @@ export function movingParts(signal, { header, next, first }) {
       way('download', words.fromAccount, words.fromAccountHint, () => openGoogleFile()),
       canAccount() ? way('user-round', words.fromMozilla, words.fromMozillaHint, () => openAccount(windowOf(element))) : null,
       way('file', words.fromFile, words.fromFileHint, () => openFileSteps('favourites', null)),
+      canPeople() ? way('archive', words.fromCopy, words.fromCopyHint, () => openCopies()) : null,
     ].filter(Boolean)
     if (!rest.length) return panel(...files)
     const line = person =>

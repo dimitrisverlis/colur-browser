@@ -701,7 +701,8 @@
   }
 }
 
-.set-hint.set-first {
+.set-hint.set-first,
+.moving .set-group > .set-hint.set-first {
   margin: 0 0 12px 2px;
 }
 

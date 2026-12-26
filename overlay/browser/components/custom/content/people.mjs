@@ -9,7 +9,7 @@ import { SETTINGS } from './setting-list.mjs'
 import { about, choiceRow, onceRead, pressOnce, sureButton, switchRow } from './setting-rows.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
-import { openWindow } from './windows.mjs'
+import { isUsedLast, openWindow } from './windows.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'people', () => ChromeUtils.importESModule('resource://custom/people.sys.mjs'))
@@ -84,6 +84,7 @@ const WORDS = {
     usualHint: 'Σε ποιον browser ανοίγουν, για παράδειγμα από ένα email.',
     last: 'Στον τελευταίο που χρησιμοποιήσατε',
     notLocked: 'Δεν είναι κλειδωμένα μεταξύ τους: όποιος ανοίγει αυτόν τον υπολογιστή με τον δικό σας λογαριασμό των Windows, τα ανοίγει όλα.',
+    cameBack: 'Όλα είναι εδώ όπως στο αντίγραφο ασφαλείας',
   },
   en: {
     title: 'People',
@@ -143,6 +144,7 @@ const WORDS = {
     usualHint: 'In whose browser they open, for example out of an email.',
     last: 'In the one that you used last',
     notLocked: 'They are not locked from each other: whoever opens this computer with your account of Windows can open all of them.',
+    cameBack: 'Everything is here as in the backup',
   },
 }
 const words = WORDS[language]
@@ -171,7 +173,7 @@ export function faceOf({ name, look }) {
 const SIZE = 96
 
 /** The same picture as a file, for the list that all of them share, and for Windows. */
-async function pictureOf({ name, look }) {
+export async function pictureOf({ name, look }) {
   const { picture } = partsOf(look)
   const canvas = new OffscreenCanvas(SIZE, SIZE)
   const pen = canvas.getContext('2d')
@@ -595,6 +597,8 @@ export async function buildPeople() {
   await delayedStartupPromise
   await beginNew()
   await lazy.people.wake()
+  // In every window, but only one of them says so.
+  if ((await lazy.people.takePlace()) && isUsedLast()) say(words.cameBack, { picture: 'archive' })
   const names = prefs.getBoolPref(FOUND, false) ? [] : await lazy.people.lost()
   if (!names.length) return
   prefs.setBoolPref(FOUND, true)

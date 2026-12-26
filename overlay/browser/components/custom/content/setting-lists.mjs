@@ -134,7 +134,7 @@ const KINDS = {
   'loopback-network': ['router', () => text.thisComputer],
   midi: ['music', () => text.instruments],
   xr: ['eye', () => text.realityGlasses],
-  translations: ['languages', () => text.translating],
+  translations: ['languages', () => text.translations],
 }
 
 /** A page may also open a program, a meeting for example, without asking each time. The engine has a kind for each. */

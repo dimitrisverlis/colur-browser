@@ -3,7 +3,9 @@
  * (AddonsBackupResource.sys.mjs), and what each of them has stored, which that copy leaves out.
  *
  * Password managers and wallets come with nothing of what they have stored: their sign-in in two places is one too many. And one that may
- * use pages in the place of the person asks about that anew (driving/gate.sys.mjs). */
+ * use pages in the place of the person asks about that anew (driving/gate.sys.mjs).
+ *
+ * A copy for safekeeping takes them the same way (copies.sys.mjs), and as a whole when it is locked. */
 
 import { quietCopy } from './chrome-files.sys.mjs'
 
@@ -119,7 +121,7 @@ const uuids = () => JSON.parse(Services.prefs.getStringPref(UUIDS, '{}'))
 const DEFAULTS = ['storage', 'default']
 
 /** What one of them has stored for itself. Several folders can belong to it. */
-async function copyThings(target, { id }) {
+async function copyThings(target, { id }, placeOf) {
   const uuid = uuids()[id]
   await copy(target, 'browser-extension-data', id)
   if (!uuid) return
@@ -127,7 +129,7 @@ async function copyThings(target, { id }) {
   const place = join(profileDir, ...DEFAULTS)
   const folders = (await IOUtils.getChildren(place, { ignoreAbsent: true })).filter(path => filename(path).startsWith(`moz-extension+++${uuid}`))
   for (const from of folders) {
-    const to = join(target, ...DEFAULTS, filename(from))
+    const to = join(target, ...placeOf(filename(from)))
     try {
       await copyStorage(from, to)
     } catch (error) {
@@ -154,10 +156,11 @@ async function settingsFor(own) {
 }
 
 /** Puts them into the folder of a browser that has never been open: { settings, without }. The settings have to stand there too, and
- * `without` has the names of those that come without what they have stored, although they should not. */
-export async function copyExtensions(target) {
+ * `without` has the names of those that come without what they have stored, although they should not. When it `isWhole` nothing is left out
+ * on purpose, and `placeOf` can give the folders of what they have stored another place there. */
+export async function copyExtensions(target, { isWhole = false, placeOf = name => [...DEFAULTS, name] } = {}) {
   const own = await ownExtensions()
-  const [keepers, others] = [own.filter(isKeeper), own.filter(one => !isKeeper(one))]
+  const [keepers, others] = isWhole ? [[], own] : [own.filter(isKeeper), own.filter(one => !isKeeper(one))]
   await copyList(target, own)
   for (const name of [...FILES, ...STORES]) await copy(target, name)
   await copyPermissions(target)
@@ -165,7 +168,7 @@ export async function copyExtensions(target) {
   const without = []
   for (const one of others) {
     try {
-      await copyThings(target, one)
+      await copyThings(target, one, placeOf)
     } catch (error) {
       console.error(error)
       without.push(one.name)

@@ -51,7 +51,7 @@
   }
 
   /* What can be pressed goes under the words when it leaves them little room. */
-  div.set-row {
+  div.set-row:not([many], [data-look="cards"], [data-look="pictures"]) {
     flex-wrap: wrap;
     justify-content: end;
 

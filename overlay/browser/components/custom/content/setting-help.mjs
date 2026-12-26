@@ -1,4 +1,4 @@
-/* Settings: what goes to whoever makes this browser, and beginning anew. */
+/* Settings: a copy of everything, what goes to whoever makes this browser, and beginning anew. */
 
 import { onOff, prefs } from './setting-kinds.mjs'
 
@@ -8,6 +8,7 @@ ChromeUtils.defineESModuleGetters(lazy, { CrashSubmit: 'resource://gre/modules/C
 const REPORTS = 'browser.crashReports.unsubmittedCheck.autoSubmit2'
 
 export const settings = {
+  copies: { icon: 'archive', kind: 'actions', actions: { open: async () => (await import('./copies.mjs')).openCopies() } },
   crashReports: {
     icon: 'bug',
     ...onOff(REPORTS),
@@ -30,6 +31,12 @@ export const settings = {
 
 export const words = {
   el: {
+    copies: {
+      title: 'Αντίγραφο ασφαλείας',
+      hint: 'Ένα αρχείο με όλα όσα έχετε εδώ, και επαναφορά από αυτό.',
+      actions: { open: 'Άνοιγμα' },
+      words: 'backup επαναφορά restore εξαγωγή καινούριος υπολογιστής μεταφορά προφίλ',
+    },
     crashReports: {
       title: 'Αποστολή αναφορών σφαλμάτων',
       hint: 'Όταν ο browser κλείνει ξαφνικά, στέλνει τεχνικές πληροφορίες για να διορθωθεί. Ποτέ διευθύνσεις, κείμενα ή κωδικούς.',
@@ -44,6 +51,12 @@ export const words = {
     },
   },
   en: {
+    copies: {
+      title: 'Backup',
+      hint: 'One file with everything that you have here, and the way back from it.',
+      actions: { open: 'Open' },
+      words: 'copy save restore export new computer move profile',
+    },
     crashReports: {
       title: 'Send crash reports',
       hint: 'When the browser closes suddenly, it sends technical details so that it can be fixed. Never addresses, text or passwords.',

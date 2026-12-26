@@ -92,3 +92,17 @@ test('the right button of the mouse on a page', { timeout: 150_000 }, async t =>
   )
   await end()
 })
+
+// The engine itself has to be another one for this (patches/spelling.patch), so the quick build cannot do it.
+const skip = (process.env.BUILD ?? 'release') === 'quick' && 'only a compiled engine checks every page in all chosen languages'
+
+test('whoever writes in two languages has both checked, whatever language a page says it has', { skip, timeout: 60_000 }, async t => {
+  const field = (title, lines) => page(title, `<textarea id="area" rows="8" cols="50" spellcheck="true">${lines}</textarea>`)
+  const { step, end } = await rightButton(t, { pages: { '/greek': field('greek', 'καλιμέρα'), '/right': field('right', 'θάλασσα'), '/english': field('english', 'houze') }, settings: { 'layout.spellcheckDefault': 2, 'spellchecker.dictionary': 'el,en-US' } })
+  const seen = `const { left, top } = box(gBrowser.selectedBrowser), r = (at('#area'), places['#area']), word = [left + r[0] + 25, top + r[1] + 14]
+    await press(word); await wait(900); await right(word); return [...list().querySelectorAll('[data-part=spelling] .click-tile')].map(line => line.label)`
+  await step('a Greek word that is written wrong, on an English page', `const found = await (async () => { ${seen} })(); return found.includes('καλημέρα')`, true, { at: '/greek' })
+  await step('a Greek word that is right', seen, [], { at: '/right' })
+  await step('an English word that is written wrong', `const found = await (async () => { ${seen} })(); return found.includes('house')`, true, { at: '/english' })
+  await end()
+})

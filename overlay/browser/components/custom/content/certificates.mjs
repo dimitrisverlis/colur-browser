@@ -12,8 +12,8 @@ const WORDS = {
   el: {
     title: 'Πιστοποιητικά',
     own: 'Δικά σας',
-    ownHint: 'Με αυτά κάποιες σελίδες ξέρουν ποιος είστε.',
-    noOwn: 'Κανένα. Όσα έχουν τα Windows χρησιμοποιούνται κι εδώ, χωρίς να φαίνονται.',
+    ownHint: 'Με αυτά κάποιες σελίδες ξέρουν ποιος είστε. Όσα έχουν τα Windows ισχύουν κι εδώ, και τα αλλάζετε εκεί.',
+    noOwn: 'Κανένα',
     added: 'Αρχές που προσθέσατε',
     noAdded: 'Καμία',
     by: name => `Από: ${name}`,
@@ -25,6 +25,7 @@ const WORDS = {
     addOwnHint: 'Αρχείο .p12 ή .pfx, με τον κωδικό του.',
     addTheirs: 'Προσθήκη αρχής',
     addTheirsHint: 'Αρχείο .crt, .cer ή .pem, συνήθως από τη δουλειά ή το σχολείο σας.',
+    choose: 'Επιλογή αρχείου',
     password: 'Ο κωδικός του αρχείου',
     wrongPassword: 'Ο κωδικός δεν ταιριάζει σε αυτό το αρχείο',
     unread: 'Το αρχείο δεν διαβάζεται, ή δεν έχει πιστοποιητικό',
@@ -37,8 +38,8 @@ const WORDS = {
   en: {
     title: 'Certificates',
     own: 'Your own',
-    ownHint: 'Some pages know by them who you are.',
-    noOwn: 'None. Those that Windows has are used here too, without showing.',
+    ownHint: 'Some pages know by them who you are. Those that Windows has count here too, and are changed there.',
+    noOwn: 'None',
     added: 'Authorities that you have added',
     noAdded: 'None',
     by: name => `From: ${name}`,
@@ -50,6 +51,7 @@ const WORDS = {
     addOwnHint: 'A .p12 or .pfx file, with its password.',
     addTheirs: 'Add an authority',
     addTheirsHint: 'A .crt, .cer or .pem file, mostly from your work or your school.',
+    choose: 'Choose the file',
     password: 'The password of the file',
     wrongPassword: 'The password does not fit this file',
     unread: 'The file cannot be read, or has no certificate in it',
@@ -69,6 +71,8 @@ const { ERROR_BAD_PASSWORD, ERROR_PKCS12_CERT_COLLISION, ERROR_PKCS12_DUPLICATE_
 const FOR_PAGES = 'C,,'
 /** Where the engine keeps those that somebody has added, and not those that came with it. */
 const isAdded = cert => cert.certType & CA_CERT && store().isCertTrusted(cert, CA_CERT, TRUSTED_SSL) && !/builtin/i.test(cert.tokenName)
+/** Those of Windows lie in a place that has this name. They are not ours to delete. */
+const isOwn = cert => cert.certType & USER_CERT && !cert.tokenName.startsWith('OS Client Cert')
 
 const day = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', year: 'numeric' })
 const nameOf = cert => cert.displayName || cert.commonName || cert.organization || cert.subjectName
@@ -93,7 +97,7 @@ function fill(win) {
   win.body.classList.add('moving-body')
   win.body.append(place)
   const note = make('p', { className: 'set-hint set-wrong', role: 'status' })
-  const group = (title, hint, ...rows) => make('section', { className: 'set-group' }, make('h4', {}, title), hint ? make('p', { className: 'set-hint' }, hint) : null, make('div', { className: 'set-panel' }, ...rows))
+  const group = (title, hint, ...rows) => make('section', { className: 'set-group' }, make('h4', {}, title), hint ? make('p', { className: 'set-hint set-first' }, hint) : null, make('div', { className: 'set-panel' }, ...rows))
   const asked = make('div', { className: 'set-panel', hidden: true })
 
   function row(cert) {
@@ -110,16 +114,16 @@ function fill(win) {
       }),
     )
   }
-  const nothing = sentence => make('div', { className: 'set-row' }, make('span', { className: 'set-hint' }, sentence))
+  const nothing = sentence => make('div', { className: 'set-row' }, make('span', { className: 'set-about set-hint' }, sentence))
 
   function show() {
     const all = store().getCerts()
-    const [own, added] = [all.filter(({ certType }) => certType & USER_CERT), all.filter(isAdded)]
+    const [own, added] = [all.filter(isOwn), all.filter(isAdded)]
     place.replaceChildren(
       asked,
       note,
-      group(words.own, words.ownHint, ...(own.length ? own.map(row) : [nothing(words.noOwn)]), make('div', { className: 'set-row' }, about('plus', words.addOwn, words.addOwnHint), wordButton(text.choose, addOwn))),
-      group(words.added, null, ...(added.length ? added.map(row) : [nothing(words.noAdded)]), make('div', { className: 'set-row' }, about('plus', words.addTheirs, words.addTheirsHint), wordButton(text.choose, addTheirs))),
+      group(words.own, words.ownHint, ...(own.length ? own.map(row) : [nothing(words.noOwn)]), make('div', { className: 'set-row' }, about('plus', words.addOwn, words.addOwnHint), wordButton(words.choose, addOwn))),
+      group(words.added, null, ...(added.length ? added.map(row) : [nothing(words.noAdded)]), make('div', { className: 'set-row' }, about('plus', words.addTheirs, words.addTheirsHint), wordButton(words.choose, addTheirs))),
     )
   }
 

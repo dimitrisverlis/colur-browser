@@ -13,9 +13,8 @@ export { words }
 /** Small words such as «κάθε» and «που» say nothing about what a setting is for. */
 const telling = title => title.split(' ').filter(word => word.length > 4).join(' ')
 
-/** 2 when the name of a setting or another word for it begins like this, 1 when its texts have it somewhere. */
-function fits(search, { id, section }) {
-  const { title, hint = '', options = {}, words: others = '' } = words[id]
+/** 2 when the name of something in the settings or another word for it begins like this, 1 when its texts have it somewhere. */
+export function fits(search, section, { title, hint = '', options = {}, words: others = '' }) {
   const names = Object.values(options).join(' ')
   if (begins(search, `${telling(title)} ${names} ${others}`)) return 2
   return matches(search, [title, hint, others, names, words.sections[section]].join(' ')) ? 1 : 0
@@ -25,7 +24,7 @@ function fits(search, { id, section }) {
 export const findSettings = (search, { onlyBest = false } = {}) =>
   Object.values(SETTINGS)
     .filter(isHere)
-    .map(setting => [setting, fits(search, setting)])
+    .map(setting => [setting, fits(search, setting.section, words[setting.id])])
     .filter(([, fit]) => fit > (onlyBest ? 1 : 0))
     .sort(([, a], [, b]) => b - a)
     .map(([setting]) => setting)

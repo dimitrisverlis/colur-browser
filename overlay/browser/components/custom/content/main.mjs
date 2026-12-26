@@ -8,6 +8,7 @@ import { buildDriven } from './driven.mjs'
 import { buildBackList } from './back-list.mjs'
 import { buildBox, openBox, restBox } from './box.mjs'
 import { commandsFor, reopenFrom } from './commands.mjs'
+import { buildCopies } from './copies.mjs'
 import { buildFavouritesBar } from './favourites-bar.mjs'
 import { fillFavourites } from './favourites.mjs'
 import { buildFields } from './fields.mjs'
@@ -131,6 +132,7 @@ function build() {
   buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone })
   buildPhone()
   buildPeople().catch(console.error)
+  buildCopies()
   bringWished().catch(console.error)
   buildGoogleFile().catch(console.error)
   buildLink()
