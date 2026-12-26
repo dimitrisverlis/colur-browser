@@ -106,7 +106,7 @@ export function fillEdit(place, item, { signal, done }) {
     const usual = FIELDS[kind] ?? FIELDS.login
     const names = new Set(usual.map(name => name.replace('*', '')))
     // What other programs have added can be changed here as well.
-    const more = Object.entries(known).filter(([name, { value }]) => value && !names.has(name) && !name.startsWith('KP2A_URL') && name !== 'URL')
+    const more = Object.entries(known).filter(([name, { value }]) => value && !names.has(name) && !/^(KP2A_URL|KP.._PASSKEY_)/.test(name) && name !== 'URL')
     const valueOf = name => (name === 'URL' ? (item.sites ?? []).join('\n') : (known[name]?.value ?? ''))
     form.append(make('h3', {}, isNew ? words.new[kind] : words.edit), ...usual.map(name => fieldFor(name, valueOf(name.replace('*', '')))), ...more.map(([name, { value, isSecret }]) => fieldFor(name + (isSecret ? '*' : ''), value)), wrong, foot)
     place.replaceChildren(form)

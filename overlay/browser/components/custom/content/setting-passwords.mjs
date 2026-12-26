@@ -4,6 +4,7 @@ import { list, onOff } from './setting-kinds.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
+ChromeUtils.defineLazyGetter(lazy, 'passkeys', () => ChromeUtils.importESModule('resource://custom/vault-passkeys.sys.mjs'))
 
 const isOn = () => lazy.vault.isOn() && lazy.vault.isThere()
 const windows = () => import('./vault-open.mjs')
@@ -24,6 +25,7 @@ export const settings = {
     read: async () => (await now()).hello.on,
     write: async value => (value ? (await windows()).askForHello() : lazy.vault.ask('helloOff')),
   }),
+  vaultPasskeys: { icon: 'fingerprint', isHere: () => isOn() && lazy.passkeys.canKeep, ...onOff('custom.vault.passkeys') },
   vaultKeys: ofVault({
     icon: 'keyboard',
     kind: 'switch',
@@ -72,6 +74,7 @@ export const words = {
     },
     vaultLock: { title: 'Κλείδωμα των κωδικών', hint: 'Όταν δεν αγγίζετε τον υπολογιστή. Κλειδώνουν και μαζί με τα Windows.', options: { 5: 'Μετά από 5 λεπτά', 15: 'Μετά από 15 λεπτά', 60: 'Μετά από 1 ώρα', 240: 'Μετά από 4 ώρες', 0: 'Μόνο μαζί με τα Windows' }, words: 'password κύριος ώρα' },
     vaultHello: { title: 'Άνοιγμα με δάχτυλο, πρόσωπο ή PIN', hint: 'Αντί για τον κύριο κωδικό, όπως ανοίγετε τα Windows.', words: 'windows hello δακτυλικό αποτύπωμα βιομετρικά' },
+    vaultPasskeys: { title: 'Passkeys', hint: 'Με αυτά μπαίνετε σε σελίδες χωρίς κωδικό. Μένουν κι αυτά στο κλειδωμένο αρχείο, αν το θέλετε κάθε φορά.', words: 'webauthn fido κλειδί χωρίς κωδικό' },
     vaultKeys: { title: 'Ctrl Shift Space, από παντού', hint: 'Γράφει έναν κωδικό και σε άλλα προγράμματα, όπως το Steam. Διαλέγετε εσείς ποιον.', words: 'πλήκτρα προγράμματα autotype shortcut hotkey' },
     vaultSsh: { title: 'Κλειδιά SSH', hint: 'Τα δίνει στο ssh, στο Git και στο PuTTY, αφού σας ρωτήσει κάθε φορά ποιο πρόγραμμα το ζητά.', words: 'ssh git putty winscp github κλειδί agent' },
     vaultGit: { title: 'Ρύθμιση του Git', hint: 'Για να παίρνει τα κλειδιά από εδώ και να υπογράφει τις αλλαγές σας.', actions: { open: 'Δείτε την' }, words: 'commit github gpg υπογραφή' },
@@ -112,6 +115,7 @@ export const words = {
     },
     vaultLock: { title: 'Lock the passwords', hint: 'When you do not touch the computer. They lock together with Windows, too.', options: { 5: 'After 5 minutes', 15: 'After 15 minutes', 60: 'After 1 hour', 240: 'After 4 hours', 0: 'Only together with Windows' }, words: 'main time' },
     vaultHello: { title: 'Open with a finger, a face or a PIN', hint: 'Instead of the main password, as you open Windows.', words: 'windows hello fingerprint biometric' },
+    vaultPasskeys: { title: 'Passkeys', hint: 'With these you sign in to pages without a password. They stay in the locked file too, if you say so each time.', words: 'webauthn fido key without password' },
     vaultKeys: { title: 'Ctrl Shift Space, from anywhere', hint: 'Types a password into other programs too, such as Steam. You choose which one.', words: 'keys programs autotype shortcut hotkey' },
     vaultSsh: { title: 'SSH keys', hint: 'Gives them to ssh, Git and PuTTY, after asking you each time which program wants one.', words: 'git putty winscp github agent' },
     vaultGit: { title: 'Set up Git', hint: 'So that it takes the keys from here and signs your changes.', actions: { open: 'Look at it' }, words: 'commit github gpg sign' },
