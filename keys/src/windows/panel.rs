@@ -415,8 +415,8 @@ impl Panel<'_> {
                         let width = (self.painter.size(&button.words, NAME, 1000.0).0 + 36.0).max(90.0);
                         self.put(control, area(right - width, place.top + 4.0, right, place.bottom));
                         right -= width + 10.0;
-                        used.push(id);
                     }
+                    used.extend(all.iter().map(|button| FIRST_BUTTON + button.id as i32));
                 }
                 _ => {}
             }
@@ -450,7 +450,9 @@ impl Panel<'_> {
     }
 
     fn take_keyboard(&self) {
-        let first = [EDIT, LIST].into_iter().find_map(|id| self.control(id)).or_else(|| self.controls.borrow().last().map(|(_, control)| *control));
+        // In a question the first button is the one that changes nothing.
+        let harmless = self.parts.borrow().iter().find_map(|part| if let Part::Buttons(all) = part { all.first().map(|one| FIRST_BUTTON + one.id as i32) } else { None });
+        let first = [Some(EDIT), Some(LIST), harmless].into_iter().flatten().find_map(|id| self.control(id));
         if let Some(control) = first {
             let _ = unsafe { SetFocus(Some(control)) };
         }

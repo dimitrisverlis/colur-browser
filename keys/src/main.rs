@@ -9,7 +9,7 @@
 //! all that belongs to it. The file with the passwords stays where somebody has put it.
 #![windows_subsystem = "windows"]
 
-use keys::desk::{Bare, Desk, Machine};
+use keys::desk::{Desk, Machine};
 use keys::keeper::Keeper;
 use keys::room::Room;
 use keys::windows::{agent, guard, machine, pick, pipe, tray};
@@ -125,7 +125,7 @@ fn stay(way: &Way) -> io::Result<()> {
     // A test neither brings the question of Windows Hello onto the screen of whoever sits there nor puts something on their clipboard.
     let machine: Box<dyn Machine> = match &way.person {
         Some(person) => Box::new(windows_of(person)),
-        None => Box::new(Bare),
+        None => Box::new(machine::ForTests),
     };
     let desk = Desk::new(Keeper::new(&way.home), machine);
     let room = Arc::new(Room::new(desk));

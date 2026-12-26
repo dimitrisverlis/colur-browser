@@ -244,6 +244,12 @@ pub fn is_taken() -> bool {
     IS_TAKEN.load(Ordering::Relaxed)
 }
 
+static PIPE: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn pipe_now() -> Option<String> {
+    locked(&PIPE).clone()
+}
+
 /// Begins or ends listening. Asked again and again, with whatever the settings say now.
 pub fn follow(room: &Arc<Room>, name: &str, is_wanted: bool) {
     IS_WANTED.store(is_wanted, Ordering::SeqCst);
@@ -260,6 +266,7 @@ pub fn follow(room: &Arc<Room>, name: &str, is_wanted: bool) {
     }
     let (room, name) = (room.clone(), name.to_string());
     std::thread::spawn(move || {
+        *locked(&PIPE) = Some(name.clone());
         let mut is_first = true;
         while IS_WANTED.load(Ordering::SeqCst) {
             match pipe::wait(&name, is_first) {
@@ -283,6 +290,7 @@ pub fn follow(room: &Arc<Room>, name: &str, is_wanted: bool) {
                 room.tell();
             }
         }
+        *locked(&PIPE) = None;
         IS_RUNNING.store(false, Ordering::SeqCst);
     });
 }
