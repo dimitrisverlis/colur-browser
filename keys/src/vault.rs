@@ -367,11 +367,6 @@ impl Vault {
         self.file.tree.child_mut("Root").child_mut("Group")
     }
 
-    /// The number of the outermost folder.
-    pub(crate) fn first(&self) -> Option<Id> {
-        self.root().map(id_of)
-    }
-
     /// The number of the folder for what was deleted, if there is one.
     fn bin(&self) -> Option<Id> {
         let meta = self.file.tree.child("Meta")?;

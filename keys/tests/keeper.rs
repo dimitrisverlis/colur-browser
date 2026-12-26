@@ -250,3 +250,38 @@ fn a_file_that_is_too_large_is_not_even_read() {
     assert_eq!(keys::keeper::read_file(&folder.0.join("large.kdbx")), Err(Trouble::TooLarge));
     drop(keeper);
 }
+
+/// A phone that knows only the state from which it began, and writes over whatever lies there.
+fn on_the_phone(from: &[u8], path: &Path, work: impl FnOnce(&mut Vault)) {
+    let key = Composite::from_password("one");
+    let mut vault = Vault::open(from, &key).unwrap();
+    work(&mut vault);
+    std::fs::write(path, vault.file.write(&key).unwrap()).unwrap();
+}
+
+#[test]
+fn what_lost_against_a_later_change_is_still_there_after_locking() {
+    let folder = Folder::new("later");
+    let mut keeper = begin(&folder);
+    keys::time::stop_at(Some(1_800_000_000));
+    let (id, other) = keeper.change(|vault| (vault.add(&word(PASSWORD, "at first")), vault.add(&word(TITLE, "to be deleted")))).unwrap();
+    let first = std::fs::read(folder.file()).unwrap();
+    keys::time::stop_at(Some(1_800_000_010));
+    keeper.change(|vault| (vault.change(&id, &word(PASSWORD, "from here")), vault.erase(&other))).unwrap();
+    // The phone changes the same thing a little later, and has not heard of any of this.
+    keys::time::stop_at(Some(1_800_000_020));
+    on_the_phone(&first, &folder.file(), |vault| assert!(vault.change(&id, &word(PASSWORD, "from the phone"))));
+    assert_eq!(keeper.look(), Ok(true));
+    keeper.lock();
+    keeper.unlock(Composite::from_password("one")).unwrap();
+    let vault = keeper.vault().unwrap();
+    assert_eq!(vault.fields(&id).unwrap()[PASSWORD].value, "from the phone");
+    let earlier: Vec<_> = vault.earlier(&id).iter().map(|(_, fields)| fields[PASSWORD].value.clone()).collect();
+    assert_eq!(earlier, ["from here", "at first"]);
+    assert!(vault.items().iter().all(|item| item.id != other), "what was deleted for good stays away");
+    // And then there is nothing left to say.
+    let written = std::fs::read(folder.file()).unwrap();
+    assert_eq!(keeper.look(), Ok(false));
+    assert_eq!(std::fs::read(folder.file()).unwrap(), written);
+    keys::time::stop_at(None);
+}
