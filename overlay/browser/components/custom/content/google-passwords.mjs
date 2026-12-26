@@ -4,7 +4,7 @@
 import { named } from './browser-names.mjs'
 import { firstPlace } from './geometry.mjs'
 import { iconTile, make, wordButton } from './make.mjs'
-import { askByItself, bringPasswords, bringPath, openFileSteps, waitForFile, workIn } from './moving-file.mjs'
+import { askByItself, bringPath, openFileSteps, readTable, waitForFile, workIn } from './moving-file.mjs'
 import { pressOnce } from './setting-rows.mjs'
 import { language } from './texts.mjs'
 import { openWindow } from './windows.mjs'
@@ -13,7 +13,6 @@ const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   GOOGLE: 'resource://custom/actors/PasswordsParent.sys.mjs',
   keepOut: 'resource://custom/driving/closed.sys.mjs',
-  passwordsInFile: 'resource://custom/password-file.sys.mjs',
   waitForTable: 'resource://custom/actors/PasswordsParent.sys.mjs',
 })
 
@@ -152,13 +151,13 @@ function fill(win, person, after) {
     })
 
     async function bringTable(table) {
-      let found = null
+      let bringIt = null
       try {
-        found = lazy.passwordsInFile(table)
+        bringIt = readTable(table)
       } catch {
         // It is no table at all.
       }
-      return found ? { all: await bringPasswords(found) } : { why: words.nothing }
+      return bringIt ? bringIt() : { why: words.nothing }
     }
 
     /** Whether somebody looks at another page now. Beside that one the steps would say that it is Google's. */

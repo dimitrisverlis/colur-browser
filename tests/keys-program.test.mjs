@@ -1,9 +1,10 @@
 // The program that keeps the passwords, from outside: it stays when whoever has started it goes, answers several at once, and lets nobody in who
 // is not the browser. What it does with the file itself is tried where it is written (keys/tests).
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
+import { brand } from '../scripts/lib/brand.mjs'
 import { keys, skip } from './lib/keys.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -57,7 +58,7 @@ test('large files go through, and nonsense ends nothing', { skip, timeout: 60_00
   const one = place.talk()
   await one.ask('create', { file: path.join(place.folder, 'a.kdbx'), password: 'one', name: 'Passwords' })
   const bytes = Buffer.alloc(3_000_000, 'κάτι').toString('base64')
-  const [id] = await one.ask('add', { all: [{ fields: { Title: { value: 'Large' } }, files: [['large.bin', bytes]] }] })
+  const { added: [id] } = await one.ask('takeIn', { all: [{ fields: { Title: { value: 'Large' } }, files: [['large.bin', bytes]] }] })
   assert.equal(await one.ask('file', { id, name: 'large.bin' }), bytes)
   for (const what of ['nothing', '', '__proto__']) assert.deepEqual(await one.ask(what), { wrong: 'unknown' })
   one.child.stdin.write('this is no JSON\n\n[]\n')
@@ -71,4 +72,22 @@ test('whoever is not the browser gets no answer', { skip, timeout: 30_000 }, asy
   assert.deepEqual(await stranger.ask('state'), { wrong: 'gone' })
   assert.deepEqual(stranger.news, [])
   assert.equal(place.end(), 0, 'to end it is allowed: it only locks')
+})
+
+test('whoever is deleted takes along what the program has kept for them, and nothing else', { skip, timeout: 30_000 }, t => {
+  const place = keys(t)
+  const all = path.join(place.folder, brand.dataFolder, 'Keys')
+  const [maria, nikos] = ['a'.repeat(32), 'b'.repeat(32)].map(name => path.join(all, name))
+  for (const home of [maria, nikos, path.join(all, 'Not one of ours')]) {
+    mkdirSync(path.join(home, 'copies'), { recursive: true })
+    writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ file: path.join(place.folder, 'mine.kdbx'), lockAfter: 5 }))
+  }
+  writeFileSync(path.join(place.folder, 'mine.kdbx'), 'locked')
+  assert.equal(place.forPerson('--forget', '--person', '..\\..'), 0)
+  assert.equal(place.forPerson('--forget'), 0, 'somebody has to be named')
+  assert.deepEqual([maria, nikos].map(existsSync), [true, true])
+  assert.equal(place.forPerson('--forget', '--person', path.basename(maria)), 0)
+  assert.deepEqual([maria, nikos].map(existsSync), [false, true])
+  assert.equal(place.forPerson('--forget', '--everybody'), 0)
+  assert.deepEqual([nikos, path.join(all, 'Not one of ours'), path.join(place.folder, 'mine.kdbx')].map(existsSync), [false, true, true])
 })

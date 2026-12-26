@@ -160,7 +160,8 @@ function fillSettings(win) {
     start: () => [...rowsOf('start'), fillEngines(shown.signal)],
     keys: () => [fillShortcuts(shown.signal)],
     passwords: () => [
-      ...rowsOf('passwords', isVaultOn() ? doorRow({ icon: 'key-round', title: vaultWords.title, hint: vaultWords.settings.open, open: openVault }) : null, make('div', { className: 'set-row' }, about('folder-open', movingWords.bringPasswords), wordButton(text.open, openMoving))),
+      isVaultOn() ? group(null, doorRow({ icon: 'key-round', title: vaultWords.title, hint: vaultWords.settings.open, open: openVault })) : '',
+      ...rowsOf('passwords', make('div', { className: 'set-row' }, about('folder-open', movingWords.bringPasswords), wordButton(text.open, openMoving))),
       ...(isVaultOn() ? [] : [fillPasswords(shown.signal)]),
     ],
     sites: () => [...rowsOf('sites'), fillSites(shown.signal)],

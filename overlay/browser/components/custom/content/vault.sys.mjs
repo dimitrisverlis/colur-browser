@@ -1,10 +1,12 @@
-/* The locked file with everybody's passwords, seen from here. A small program beside the browser holds it (keys/), also when the browser is
- * closed. This is the only place that talks with it, in lines of JSON (keys/src/desk.rs). */
+/* The locked file with somebody's passwords, seen from here. A small program beside the browser holds it (keys/), also when the browser is
+ * closed. This is the only place that talks with it, in lines of JSON (keys/src/desk.rs). Each person who uses the browser (people.sys.mjs) has
+ * a file and a lock of their own. */
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: 'resource://gre/modules/AsyncShutdown.sys.mjs',
   BrowserWindowTracker: 'resource:///modules/BrowserWindowTracker.sys.mjs',
+  me: 'resource://custom/people.sys.mjs',
   Subprocess: 'resource://gre/modules/Subprocess.sys.mjs',
 })
 
@@ -16,6 +18,16 @@ export const CHANGED = 'custom-vault'
 export const ON = 'custom.vault.on'
 /** Only in tests: another folder for the program. */
 const HOME = 'custom.vault.test'
+/** The word by which the program knows this person. It stays with their things, wherever these go. */
+const PERSON = 'custom.vault.person'
+
+function person() {
+  if (!prefs.prefHasUserValue(PERSON)) prefs.setStringPref(PERSON, Services.uuid.generateUUID().toString().replace(/[^0-9a-f]/g, ''))
+  return ['--person', prefs.getStringPref(PERSON)]
+}
+
+/** What the picture beside the clock says, and whose window opens from there. */
+const whose = () => ({ language: Services.locale.appLocaleAsBCP47, name: lazy.me()?.name ?? '', profile: PathUtils.profileDir })
 
 export const isOn = () => prefs.getBoolPref(ON, false)
 
@@ -45,7 +57,7 @@ let now = null
 
 async function begin() {
   const home = prefs.getStringPref(HOME, '')
-  const { stdin, stdout, stderr, exitPromise } = await lazy.Subprocess.call({ command: program().path, arguments: ['--talk', ...(home ? ['--home', home] : [])], stderr: 'pipe' })
+  const { stdin, stdout, stderr, exitPromise } = await lazy.Subprocess.call({ command: program().path, arguments: ['--talk', ...(home ? ['--home', home] : person())], stderr: 'pipe' })
   const waiting = new Map()
   let last = 0
   let rest = ''
@@ -84,7 +96,7 @@ async function begin() {
       waiting.set(n, { resolve, reject })
       stdin.write(`${JSON.stringify({ n, do: what, ...more })}\n`).catch(() => reject(new Trouble({ wrong: 'gone' })))
     })
-  await say('speak', { language: Services.locale.appLocaleAsBCP47 })
+  await say('speak', whose())
   return { mine, say }
 }
 
@@ -113,6 +125,27 @@ export async function ask(what, more) {
     if (way === mine) way = null
     return ask(what, more)
   }
+}
+
+// Somebody has another name now, or is not alone here any more.
+obs.addObserver(() => way && ask('speak', whose()).catch(console.error), 'custom-people')
+
+/** Ends the program for this person, for example before a new version takes its place. With the next question it is there again. */
+export async function end() {
+  if (!isThere() || !(way || prefs.prefHasUserValue(PERSON))) return
+  const home = prefs.getStringPref(HOME, '')
+  const { exitPromise } = await lazy.Subprocess.call({ command: program().path, arguments: ['--end', ...(home ? ['--home', home] : person())] })
+  await exitPromise
+}
+
+/** Somebody is deleted (people.sys.mjs), whose things lie in this folder. What the program has kept for them goes too, and gives back where
+ * their file with the passwords is, which stays there. */
+export async function forgetPerson(folder) {
+  const words = await IOUtils.readUTF8(PathUtils.join(folder, 'prefs.js')).catch(() => '')
+  const [, theirs] = new RegExp(`^user_pref\\("${PERSON}", "([0-9a-f]{32})"\\);$`, 'm').exec(words) ?? []
+  if (!theirs || !isThere()) return
+  const { exitPromise } = await lazy.Subprocess.call({ command: program().path, arguments: ['--forget', '--person', theirs] })
+  await exitPromise
 }
 
 function learn(state) {

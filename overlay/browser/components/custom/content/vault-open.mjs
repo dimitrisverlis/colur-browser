@@ -87,7 +87,7 @@ function fillLock(win, done) {
 /** Asks for the main password. Resolves with whether the passwords are open afterwards. */
 export const askToOpen = () =>
   new Promise(resolve => {
-    openWindow({ id: 'vault-lock', title: words.unlock.title, icon: 'lock', size: { width: 480, height: 300 }, place: inTheMiddle, isSimple: true, fill: win => fillLock(win, resolve) }, { anew: true })
+    openWindow({ id: 'vault-lock', title: words.unlock.title, icon: 'lock', size: { width: 480, height: 330 }, place: inTheMiddle, isSimple: true, fill: win => fillLock(win, resolve) }, { anew: true })
   })
 
 /* ---- The beginning */

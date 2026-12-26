@@ -5,7 +5,7 @@ use super::wide;
 use crate::kdbx::sha256;
 use std::path::{Path, PathBuf};
 use windows::core::{Owned, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, WAIT_TIMEOUT};
 use windows::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SetSecurityInfo, SDDL_REVISION_1, SE_KERNEL_OBJECT,
 };
@@ -17,8 +17,9 @@ use windows::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALE
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows::Win32::System::ErrorReporting::{WerSetFlags, WER_FAULT_REPORTING_FLAG_NOHEAP};
 use windows::Win32::System::Threading::{
-    CreateProcessW, GetCurrentProcess, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, CREATE_BREAKAWAY_FROM_JOB, DETACHED_PROCESS,
-    PROCESS_INFORMATION, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOW,
+    CreateProcessW, GetCurrentProcess, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+    CREATE_BREAKAWAY_FROM_JOB, DETACHED_PROCESS, PROCESS_INFORMATION, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    PROCESS_TERMINATE, STARTUPINFOW,
 };
 
 /// The number by which Windows knows this person.
@@ -40,11 +41,14 @@ pub fn who() -> windows::core::Result<String> {
     }
 }
 
+/// All names of ways in begin like this.
+pub const PIPES: &str = r"\\.\pipe\keys.";
+
 /// The name of the way in. Each folder with settings has one of its own, and so has each person.
 pub fn name_of_pipe(home: &Path) -> String {
     let sum = sha256(&[who().unwrap_or_default().as_bytes(), home.to_string_lossy().to_lowercase().as_bytes()]);
     let short: String = sum[..12].iter().map(|byte| format!("{byte:02x}")).collect();
-    format!(r"\\.\pipe\keys.{short}")
+    format!("{PIPES}{short}")
 }
 
 /// Rules for who may do what, from the short way in which Windows writes them.
@@ -62,8 +66,9 @@ pub fn hide() {
     unsafe {
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
         let _ = WerSetFlags(WER_FAULT_REPORTING_FLAG_NOHEAP);
-        // PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE and SYNCHRONIZE for this person, everything for Windows itself.
-        let Ok(rules) = who().and_then(|who| rules(&format!("D:P(A;;0x101001;;;{who})(A;;GA;;;SY)"))) else { return };
+        // PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE and SYNCHRONIZE for this person and for whoever may install programs here,
+        // everything for Windows itself.
+        let Ok(rules) = who().and_then(|who| rules(&format!("D:P(A;;0x101001;;;{who})(A;;0x101001;;;BA)(A;;GA;;;SY)"))) else { return };
         let (mut list, mut is_there, mut is_usual) = (std::ptr::null_mut::<ACL>(), windows::core::BOOL(0), windows::core::BOOL(0));
         if GetSecurityDescriptorDacl(PSECURITY_DESCRIPTOR(rules.0), &mut is_there, &mut list, &mut is_usual).is_ok() && is_there.as_bool() {
             let _ = SetSecurityInfo(
@@ -132,11 +137,32 @@ fn is_same(one: &Path, other: &Path) -> bool {
     one.as_os_str().eq_ignore_ascii_case(other.as_os_str())
 }
 
+/// Whether this is our own program.
+pub fn is_own(process: u32) -> bool {
+    program_of(process).is_some_and(|path| std::env::current_exe().is_ok_and(|own| is_same(&path, &own)))
+}
+
+/// Whether it was our own program before a new version took its place. The updater puts such a file aside, in the same folder or in one below it.
+pub fn is_older(process: u32) -> bool {
+    let folder = std::env::current_exe().ok().and_then(|own| own.parent().map(|folder| format!("{}\\", folder.to_string_lossy().to_lowercase())));
+    folder.is_some_and(|folder| program_of(process).is_some_and(|path| path.to_string_lossy().to_lowercase().starts_with(&folder)))
+}
+
+/// Waits until it has gone, and does not wait longer than that.
+pub fn end(process: u32, most: std::time::Duration) {
+    unsafe {
+        let Ok(process) = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_TERMINATE, false, process) else { return };
+        if WaitForSingleObject(process, most.as_millis() as u32) == WAIT_TIMEOUT {
+            let _ = TerminateProcess(process, 0);
+            WaitForSingleObject(process, 1000);
+        }
+        let _ = CloseHandle(process);
+    }
+}
+
 /// Whether this is our own program, started by the browser that lies beside it.
 pub fn is_from_browser(process: u32) -> bool {
-    let Ok(own) = std::env::current_exe() else { return false };
-    let is_ours = program_of(process).is_some_and(|path| is_same(&path, &own));
-    is_ours && parent_of(process).and_then(program_of).is_some_and(|path| browser().is_some_and(|browser| is_same(&path, &browser)))
+    is_own(process) && parent_of(process).and_then(program_of).is_some_and(|path| browser().is_some_and(|browser| is_same(&path, &browser)))
 }
 
 /// The browser beside this program: `colur.exe` beside `colur-keys.exe`.

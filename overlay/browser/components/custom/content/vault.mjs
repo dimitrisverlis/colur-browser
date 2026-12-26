@@ -6,7 +6,7 @@ import { inTheMiddle } from './geometry.mjs'
 import { icon, iconTile, make, pictureButton, siteOf, wordButton } from './make.mjs'
 import { sureButton } from './setting-rows.mjs'
 import { openUnder, part } from './list.mjs'
-import { language, text } from './texts.mjs'
+import { language } from './texts.mjs'
 import { say } from './toast.mjs'
 import { fillEdit } from './vault-edit.mjs'
 import { askToOpen, openBegin } from './vault-open.mjs'
@@ -42,6 +42,11 @@ function pictureOf({ kind, sites }) {
 
 const nameOf = ({ title, sites }) => title || siteOf(sites[0] ?? '') || sites[0] || words.unnamed
 
+const bring = async () => (await import('./vault-bring.mjs')).openBring()
+
+/** In a narrow window one thing takes the place of the list. */
+const backButton = leave => pictureButton('arrow-left', words.back, leave, { className: 'glass-control vault-back' })
+
 /* ---- One thing with everything that belongs to it */
 
 /** Fields that this window has a name for. All others show under the name that somebody has given them. */
@@ -49,7 +54,7 @@ const ORDER = ['UserName', 'Password', 'otp', 'Number', 'Expiry', 'CVV', 'PIN']
 const HIDDEN = '••••••••••'
 const labelOf = (name, kind) => words.fields[kind === 'card' && name === 'UserName' ? 'holder' : name] ?? name
 
-function fillThing(place, item, { signal, change }) {
+function fillThing(place, item, { signal, change, leave }) {
   const { ask } = lazy.vault
   const copy = async field => ((await ask('copy', { id: item.id, field })) ? say(words.copied, { picture: 'copy' }) : null)
   const line = (label, value, ...buttons) => make('div', { className: 'vault-line' }, make('span', { className: 'vault-label' }, label), value, make('span', { className: 'glass-actions' }, ...buttons.filter(Boolean)))
@@ -110,6 +115,7 @@ function fillThing(place, item, { signal, change }) {
   const top = make(
     'header',
     { className: 'vault-head' },
+    backButton(leave),
     pictureOf(item),
     make('h3', { tabindex: '-1' }, nameOf(item)),
     item.isGone
@@ -178,7 +184,10 @@ function fillVault(win) {
   signal.addEventListener('abort', () => shown.abort())
 
   const add = pictureButton('plus', words.add, () =>
-    openUnder(add, [part({ id: 'choices', lines: Object.entries(words.kinds).map(([kind, title]) => ({ icon: KINDS[kind], words: title, press: () => change({ kind }) })) })]),
+    openUnder(add, [
+      part({ id: 'choices', lines: Object.entries(words.kinds).map(([kind, title]) => ({ icon: KINDS[kind], words: title, press: () => change({ kind }) })) }),
+      part({ id: 'elsewhere', lines: [{ icon: 'download', words: words.bring, press: bring }] }),
+    ]),
   )
   const nav = make(
     'nav',
@@ -188,9 +197,8 @@ function fillVault(win) {
       { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': words.title },
       ...Object.entries(GROUPS).map(([id, picture]) => make('button', { type: 'button', role: 'tab', title: words.groups[id], dataset: { group: id }, on: { click: () => go(id) } }, iconTile(picture), make('span', {}, words.groups[id]))),
     ),
-    wordButton(words.lock, () => ask('lock').catch(failed), { className: 'glass-button vault-lock' }),
+    make('button', { type: 'button', className: 'glass-button vault-lock', title: words.lock, on: { click: () => ask('lock').catch(failed) } }, icon('lock'), make('span', {}, words.lock)),
   )
-  nav.querySelector('.vault-lock').prepend(icon('lock'))
   const board = make('div', { className: 'vault-board' }, make('div', { className: 'vault-side' }, make('div', { className: 'vault-find' }, make('label', { className: 'glass-search' }, icon('search'), search), add), list), place)
   win.body.classList.add('set-body', 'vault-body')
   win.body.append(nav, board)
@@ -223,7 +231,11 @@ function fillVault(win) {
         ),
       ),
     )
-    if (!found.length) list.append(nothing(search.value ? 'search' : GROUPS[group], words.nothing[search.value ? 'found' : group === 'all' || group === 'gone' ? group : 'other']))
+    if (found.length) return
+    const empty = nothing(search.value ? 'search' : GROUPS[group], words.nothing[search.value ? 'found' : group === 'all' || group === 'gone' ? group : 'other'])
+    // Most people have theirs somewhere already.
+    if (!search.value && group === 'all') empty.append(wordButton(words.bringThem, bring))
+    list.append(empty)
   }
 
   function choose(id) {
@@ -236,7 +248,7 @@ function fillVault(win) {
     const mine = fresh()
     const item = all.find(one => one.id === chosen)
     board.toggleAttribute('open', Boolean(item))
-    if (item) fillThing(place, item, { signal: mine, change })
+    if (item) fillThing(place, item, { signal: mine, change, leave: () => choose(null) })
     else place.replaceChildren(nothing('key-round', words.choose))
   }
 

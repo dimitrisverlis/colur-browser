@@ -1,7 +1,7 @@
 //! What somebody keeps, seen as a list of things and not as a tree: passwords, cards, notes and keys. Everything stands in the file the way that
 //! KeePass and its relatives write it, so they show it too.
 
-use crate::kdbx::{Binary, Cipher, Composite, Element, File, Kdf, Part};
+use crate::kdbx::{sha256, Binary, Cipher, Composite, Element, File, Kdf, Part};
 use crate::time;
 use base64::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,8 @@ const USUAL: [&str; 5] = [TITLE, USER, PASSWORD, SITE, NOTES];
 
 /// What only this program knows of a thing stands here.
 const OURS: &str = "keys.item";
+
+const NUMBER: &str = "Number";
 
 /// The number of a thing, as letters that can stand in an address.
 pub type Id = String;
@@ -84,6 +86,45 @@ pub struct Change {
     pub sites: Option<Vec<String>>,
     pub tags: Option<Vec<String>>,
     pub ours: Option<Ours>,
+}
+
+/// Something from another program, with what that one knew about its past.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Coming {
+    #[serde(flatten)]
+    pub change: Change,
+    /// Files beside it.
+    pub files: Vec<(String, Bytes)>,
+    pub created: Option<i64>,
+    pub changed: Option<i64>,
+    /// Passwords that it had before, and until when.
+    pub earlier: Vec<(i64, String)>,
+}
+
+/// They stand in the questions as letters.
+#[derive(Clone, PartialEq)]
+pub struct Bytes(pub Zeroizing<Vec<u8>>);
+
+impl std::fmt::Debug for Bytes {
+    fn fmt(&self, to: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(to, "{} bytes", self.0.len())
+    }
+}
+
+impl<'de> Deserialize<'de> for Bytes {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        let words = Zeroizing::new(String::deserialize(from)?);
+        BASE64_STANDARD.decode(words.as_bytes()).map(|bytes| Bytes(Zeroizing::new(bytes))).map_err(serde::de::Error::custom)
+    }
+}
+
+/// What came of all of these: which ones are new, how many that were here have got something more, and how many were here as they are.
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
+pub struct Came {
+    pub added: Vec<Id>,
+    pub more: usize,
+    pub same: usize,
 }
 
 #[derive(Clone)]
@@ -490,15 +531,17 @@ impl Vault {
     /// Puts a file beside something, in the place of one with the same name.
     pub fn attach(&mut self, id: &str, name: &str, bytes: &[u8]) -> bool {
         let at = self.file.binaries.len();
-        let is_there = self.work_on(id, |entry| {
-            entry.take(|one| one.name == "Binary" && one.words("Key") == name);
-            let mut value = Element::new("Value");
-            value.set_attribute("Ref", &at.to_string());
-            let mut binary = Element::new("Binary");
-            binary.push(Element::with("Key", name));
-            binary.push(value);
-            put_into(entry, binary);
-        });
+        let is_there = self.work_on(id, |entry| set_file(entry, name, at));
+        if is_there {
+            self.file.binaries.push(Binary { is_secret: true, bytes: Zeroizing::new(bytes.to_vec()) });
+        }
+        is_there
+    }
+
+    /// The same for something that nobody has seen without it yet, so that is not a change of it.
+    fn attach_as_new(&mut self, id: &str, name: &str, bytes: &[u8]) -> bool {
+        let at = self.file.binaries.len();
+        let is_there = self.entry_mut(id).map(|entry| set_file(entry, name, at)).is_some();
         if is_there {
             self.file.binaries.push(Binary { is_secret: true, bytes: Zeroizing::new(bytes.to_vec()) });
         }
@@ -508,6 +551,71 @@ impl Vault {
     pub fn detach(&mut self, id: &str, name: &str) -> bool {
         self.entry(id).is_some_and(|entry| entry.all("Binary").any(|one| one.words("Key") == name))
             && self.work_on(id, |entry| drop(entry.take(|one| one.name == "Binary" && one.words("Key") == name)))
+    }
+
+    /// Takes in what another program has written. A thing that is here already does not come a second time: it only gets what it did not have,
+    /// such as a note or the key for its codes.
+    pub fn take_in(&mut self, all: &[Coming]) -> Came {
+        let mut came = Came::default();
+        let mut known: HashMap<[u8; 32], Vec<Id>> = HashMap::new();
+        for item in self.items().into_iter().filter(|item| !item.is_gone) {
+            known.entry(self.face_of(&item)).or_default().push(item.id);
+        }
+        for one in all {
+            let kind = one.change.ours.as_ref().map(|ours| ours.kind).unwrap_or_default();
+            let value = |name: &str| one.change.fields.get(name).map_or("", |field| field.value.as_str());
+            let face = face(kind, value, one.files.iter().map(|(name, bytes)| (name.as_str(), &bytes.0[..])));
+            let same = known.get(&face).into_iter().flatten().find_map(|id| Some((id.clone(), missing(self.entry(id)?, kind, one)?)));
+            let Some((id, (change, files))) = same else {
+                let id = self.add(&one.change);
+                for (name, bytes) in &one.files {
+                    self.attach_as_new(&id, name, &bytes.0);
+                }
+                past(self.entry_mut(&id).expect("it was added a moment ago"), one);
+                known.entry(face).or_default().push(id.clone());
+                came.added.push(id);
+                continue;
+            };
+            let is_same = change.is_nothing() && files.is_empty();
+            if is_same {
+                came.same += 1;
+                continue;
+            }
+            self.change(&id, &change);
+            for (name, bytes) in files {
+                self.attach(&id, name, &bytes.0);
+            }
+            // One that is new itself and stands there twice does not count twice.
+            came.more += usize::from(!came.added.contains(&id));
+        }
+        came
+    }
+
+    fn face_of(&self, item: &Item) -> [u8; 32] {
+        let fields = self.fields(&item.id).unwrap_or_default();
+        let files: Vec<_> = item.files.iter().filter_map(|name| Some((name.as_str(), self.attachment(&item.id, name)?))).collect();
+        face(item.kind, |name| fields.get(name).map_or("", |field| field.value.as_str()), files.iter().map(|(name, bytes)| (*name, &bytes[..])))
+    }
+
+    /// Everything came out of another file of this kind (merge.rs), and `before` was here. What the browser has saved for the same name on the same
+    /// site is not needed beside it any more. Gives back how many these were.
+    pub fn fold(&mut self, before: &HashSet<Id>) -> usize {
+        let (old, new): (Vec<_>, Vec<_>) =
+            self.items().into_iter().filter(|item| !item.is_gone && item.kind == Kind::Login).partition(|item| before.contains(&item.id));
+        let mut faces: HashMap<[u8; 32], Vec<&Item>> = HashMap::new();
+        new.iter().for_each(|item| faces.entry(self.face_of(item)).or_default().push(item));
+        let mut count = 0;
+        for item in old {
+            let Some(same) = faces.get(&self.face_of(&item)).into_iter().flatten().find(|one| shares_site(&one.sites, &item.sites)) else { continue };
+            if !self.entry(&item.id).is_some_and(is_plain) {
+                continue;
+            }
+            let ours = (same.ours == Ours::default()).then(|| item.ours.clone());
+            self.change(&same.id, &Change { sites: Some(all_sites(&same.sites, &item.sites)), ours, ..Default::default() });
+            self.erase(&item.id);
+            count += 1;
+        }
+        count
     }
 
     /// Files to which nothing leads any more go, also from the history, and the others get new numbers.
@@ -535,6 +643,145 @@ impl Vault {
                 }
             }
         });
+    }
+}
+
+fn set_file(entry: &mut Element, name: &str, at: usize) {
+    entry.take(|one| one.name == "Binary" && one.words("Key") == name);
+    let mut value = Element::new("Value");
+    value.set_attribute("Ref", &at.to_string());
+    let mut binary = Element::new("Binary");
+    binary.push(Element::with("Key", name));
+    binary.push(value);
+    put_into(entry, binary);
+}
+
+impl Change {
+    fn is_nothing(&self) -> bool {
+        self.fields.is_empty() && self.sites.is_none() && self.tags.is_none() && self.ours.is_none()
+    }
+}
+
+/* ---- Whether two things are the same one */
+
+/// Only the name of a site, without what stands before and behind it.
+fn host_of(site: &str) -> String {
+    let rest = site.trim().split_once("://").map_or(site.trim(), |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default().rsplit('@').next().unwrap_or_default().to_lowercase();
+    host.strip_prefix("www.").map(String::from).unwrap_or(host)
+}
+
+/// `mail.example.org` and `example.org` have the same accounts. Whoever asks knows already that the name and the password are the same.
+fn is_same_site(one: &str, other: &str) -> bool {
+    let (one, other) = (host_of(one), host_of(other));
+    let is_below = |long: &str, short: &str| short.contains('.') && long.strip_suffix(short).is_some_and(|before| before.ends_with('.'));
+    !one.is_empty() && (one == other || is_below(&one, &other) || is_below(&other, &one))
+}
+
+fn shares_site(one: &[String], other: &[String]) -> bool {
+    one.iter().any(|site| other.iter().any(|there| is_same_site(site, there)))
+}
+
+/// The first ones, and those of the second ones that are nowhere among them.
+fn all_sites(first: &[String], second: &[String]) -> Vec<String> {
+    let mut all = first.to_vec();
+    for site in second {
+        if !all.iter().any(|known| host_of(known) == host_of(site)) {
+            all.push(site.clone());
+        }
+    }
+    all
+}
+
+/// The same for two things that could be the same one: the name and the password, the number of a card, or all of a note.
+fn face<'a>(kind: Kind, value: impl Fn(&str) -> &'a str, files: impl Iterator<Item = (&'a str, &'a [u8])>) -> [u8; 32] {
+    let digits: String = value(NUMBER).chars().filter(char::is_ascii_digit).collect();
+    let mut sums: Vec<_> = files.filter(|(name, _)| *name != "KeeAgent.settings").map(|(_, bytes)| sha256(&[bytes])).collect();
+    sums.sort();
+    let words = match kind {
+        Kind::Login => vec!["login", value(USER), value(PASSWORD)],
+        Kind::Card if !digits.is_empty() => vec!["card", &digits],
+        Kind::Ssh => vec!["ssh"],
+        _ => vec!["note", value(TITLE), value(NOTES), &digits],
+    };
+    let mut all = Vec::new();
+    // With its length before each part no two different lists look the same.
+    for part in words.iter().map(|part| part.as_bytes()).chain(if kind == Kind::Ssh { &sums[..] } else { &[] }.iter().map(|sum| &sum[..])) {
+        all.extend((part.len() as u64).to_le_bytes());
+        all.extend(part);
+    }
+    sha256(&[&Zeroizing::new(all)])
+}
+
+/// Nothing stands there but what the browser itself writes for a password that it has saved.
+fn is_plain(entry: &Element) -> bool {
+    strings(entry).all(|(key, value)| [TITLE, USER, PASSWORD, SITE].contains(&key.as_str()) || key.starts_with(MORE_SITES) || value.text().is_empty())
+        && entry.child("Binary").is_none()
+        && entry.child("History").is_none_or(|history| history.elements().next().is_none())
+        && tags(entry).is_empty()
+}
+
+type Files<'a> = Vec<&'a (String, Bytes)>;
+
+/// What `entry` does not have of this one, or nothing when they are two different things after all.
+fn missing<'a>(entry: &Element, kind: Kind, new: &'a Coming) -> Option<(Change, Files<'a>)> {
+    let has = |name: &str| field(entry, name).unwrap_or_default();
+    let (here, there) = (sites(entry), new.change.sites.clone().unwrap_or_default());
+    let title = new.change.fields.get(TITLE).map_or("", |field| field.value.as_str());
+    let is_same_title = has(TITLE).to_lowercase() == title.to_lowercase();
+    // Without a site on one of the sides only its name says what it is for.
+    if kind == Kind::Login && !shares_site(&here, &there) && !(is_same_title && (here.is_empty() || there.is_empty())) {
+        return None;
+    }
+    let mut change = Change::default();
+    for (name, value) in new.change.fields.iter().filter(|(_, field)| !field.value.is_empty()) {
+        let old = has(name);
+        let next = match name.as_str() {
+            _ if old == value.value => continue,
+            _ if old.is_empty() => value.value.clone(),
+            // The browser calls everything by its site.
+            TITLE if here.iter().any(|site| host_of(site) == old.to_lowercase()) => value.value.clone(),
+            TITLE => continue,
+            NOTES if old.contains(&value.value) => continue,
+            NOTES => format!("{old}\n\n{}", value.value),
+            NUMBER => continue,
+            _ => return None,
+        };
+        change.fields.insert(name.clone(), Field { value: next, is_secret: value.is_secret });
+    }
+    let all = all_sites(&here, &there);
+    change.sites = (all != here).then_some(all);
+    let mut all = tags(entry);
+    let count = all.len();
+    for tag in new.change.tags.iter().flatten() {
+        if !all.contains(tag) {
+            all.push(tag.clone());
+        }
+    }
+    change.tags = (all.len() > count).then_some(all);
+    let files = new.files.iter().filter(|(name, _)| entry.all("Binary").all(|one| one.words("Key") != *name)).collect();
+    Some((change, files))
+}
+
+/// Gives something new the times and the older passwords that it had in the other program.
+fn past(entry: &mut Element, one: &Coming) {
+    let now = time::now();
+    let is_real = |when: &i64| (1..=now).contains(when);
+    let changed = one.changed.filter(is_real).unwrap_or(now);
+    set_time(entry, "CreationTime", one.created.filter(is_real).unwrap_or(changed).min(changed));
+    set_time(entry, "LastModificationTime", changed);
+    let mut earlier: Vec<_> = one.earlier.iter().filter(|(when, password)| is_real(when) && !password.is_empty()).collect();
+    earlier.sort();
+    if earlier.is_empty() {
+        return;
+    }
+    let like = entry.clone();
+    let history = entry.child_mut("History");
+    for (when, password) in earlier.iter().rev().take(10).rev() {
+        let mut before = like.clone();
+        set_field(&mut before, PASSWORD, password, true);
+        set_time(&mut before, "LastModificationTime", *when);
+        history.push(before);
     }
 }
 

@@ -1,8 +1,15 @@
 //! Keeps the passwords of whoever wants that, beside the browser and also when it is closed. `--stay` is the one that holds the file. `--talk`
-//! carries lines between it and whoever has started that, which is the browser (vault.sys.mjs). `--end` closes it, for a new version.
+//! carries lines between it and whoever has started that, which is the browser (vault.sys.mjs). `--end` closes it, or all of them when it does
+//! not say which one: for a new version, and before the browser is removed (setup/work.cpp).
+//!
+//! Several people can use the same browser (people.sys.mjs). Each has a file, a lock and a picture beside the clock of their own, so there is one
+//! of these for each `--person`. A test names a folder instead, with `--home`.
+//!
+//! `--forget` takes away what this program itself has kept for a person who was deleted, or for `--everybody` when the browser is removed with
+//! all that belongs to it. The file with the passwords stays where somebody has put it.
 #![windows_subsystem = "windows"]
 
-use keys::desk::Desk;
+use keys::desk::{Bare, Desk, Machine};
 use keys::keeper::Keeper;
 use keys::room::Room;
 use keys::windows::{guard, machine, pipe, tray};
@@ -27,18 +34,26 @@ const LONGEST: u64 = 64 << 20;
 
 struct Way {
     home: PathBuf,
-    /// The one of the person, and not one of a test.
-    is_usual: bool,
+    /// The word by which the browser knows this person. A test has none.
+    person: Option<String>,
     /// Only the browser may ask. A test asks for itself, except in the one about this.
     is_strict: bool,
 }
 
+/// It becomes the name of a folder.
+fn is_word(person: &str) -> bool {
+    (8..=64).contains(&person.len()) && person.bytes().all(|letter| letter.is_ascii_digit() || letter.is_ascii_lowercase())
+}
+
 impl Way {
-    fn read(words: &[String]) -> Way {
-        let given = words.iter().position(|word| word == "--home").and_then(|at| words.get(at + 1)).map(PathBuf::from);
-        let is_usual = given.is_none();
-        let usual = || PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join(FOLDER).join("Keys");
-        Way { home: given.unwrap_or_else(usual), is_usual, is_strict: is_usual || words.iter().any(|word| word == "--strict") }
+    /// Nothing when nobody has said whose it is.
+    fn read(words: &[String]) -> Option<Way> {
+        let after = |name: &str| words.iter().position(|word| word == name).and_then(|at| words.get(at + 1)).cloned();
+        if let Some(home) = after("--home") {
+            return Some(Way { home: home.into(), person: None, is_strict: words.iter().any(|word| word == "--strict") });
+        }
+        let person = after("--person").filter(|person| is_word(person))?;
+        Some(Way { home: all_homes()?.join(&person), person: Some(person), is_strict: true })
     }
 
     fn pipe(&self) -> String {
@@ -47,8 +62,9 @@ impl Way {
 
     fn words(&self, what: &str) -> Vec<std::ffi::OsString> {
         let mut all = vec![what.into()];
-        if !self.is_usual {
-            all.extend(["--home".into(), self.home.clone().into_os_string()]);
+        match &self.person {
+            Some(person) => all.extend(["--person".into(), person.into()]),
+            None => all.extend(["--home".into(), self.home.clone().into_os_string()]),
         }
         if self.is_strict {
             all.push("--strict".into());
@@ -57,22 +73,37 @@ impl Way {
     }
 }
 
+/// The folder in which each person has one of their own.
+fn all_homes() -> Option<PathBuf> {
+    Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(FOLDER).join("Keys"))
+}
+
 fn main() {
     guard::hide();
     let words: Vec<String> = std::env::args().skip(1).collect();
-    let way = Way::read(&words);
     let has = |word: &str| words.iter().any(|one| one == word);
-    let result = if has("--talk") {
-        talk(&way)
-    } else if has("--end") {
-        close(&way)
-    } else {
-        stay(&way)
+    let result = match Way::read(&words) {
+        Some(Way { person: Some(person), .. }) if has("--forget") => forget(&person),
+        None if has("--forget") && has("--everybody") => forget_all(),
+        Some(way) if has("--end") => close(&way.pipe()),
+        Some(way) if has("--talk") => talk(&way),
+        Some(way) if has("--stay") => stay(&way),
+        None if has("--end") => {
+            pipe::all().iter().for_each(|name| drop(close(name)));
+            Ok(())
+        }
+        // Somebody has only pressed on it. The browser starts it when it is needed.
+        _ => Ok(()),
     };
     if let Err(error) = &result {
         eprintln!("{error}");
     }
     exit(i32::from(result.is_err()));
+}
+
+/// Each person has a key of their own there.
+fn windows_of(person: &str) -> machine::Windows {
+    machine::Windows { name: format!("{NAME} keys {person}") }
 }
 
 /* ---- The one that stays */
@@ -88,7 +119,12 @@ fn note_falls(way: &Way) {
 
 fn stay(way: &Way) -> io::Result<()> {
     note_falls(way);
-    let desk = Desk::new(Keeper::new(&way.home), Box::new(machine::Windows { name: format!("{NAME} keys") }));
+    // A test neither brings the question of Windows Hello onto the screen of whoever sits there nor puts something on their clipboard.
+    let machine: Box<dyn Machine> = match &way.person {
+        Some(person) => Box::new(windows_of(person)),
+        None => Box::new(Bare),
+    };
+    let desk = Desk::new(Keeper::new(&way.home), machine);
     let room = Arc::new(Room::new(desk));
     let (name, is_strict) = (way.pipe(), way.is_strict);
     let others = room.clone();
@@ -107,7 +143,7 @@ fn stay(way: &Way) -> io::Result<()> {
             }
         }
     });
-    Ok(tray::run(room, NAME, way.is_usual)?)
+    Ok(tray::run(room, NAME, way.person.is_some())?)
 }
 
 /// One line, or nothing when the other side has gone.
@@ -129,8 +165,7 @@ fn say(to: &mut impl Write, line: &str) -> io::Result<()> {
 
 fn serve(pipe: File, room: &Room, is_strict: bool) -> io::Result<()> {
     let who = pipe::who_asks(&pipe);
-    let is_ours =
-        who.and_then(guard::program_of).is_some_and(|path| std::env::current_exe().is_ok_and(|own| own.as_os_str().eq_ignore_ascii_case(path.as_os_str())));
+    let is_ours = who.is_some_and(guard::is_own);
     let mut to = pipe.try_clone()?;
     let mut from = BufReader::new(pipe);
     while let Some(words) = line(&mut from)? {
@@ -172,20 +207,31 @@ fn listen(to: &mut File, room: &Room) -> io::Result<()> {
 /// Whoever answers has to be this very program.
 fn reach(name: &str) -> io::Result<File> {
     let pipe = pipe::reach(name)?;
-    let is_own = pipe::who_answers(&pipe)
-        .and_then(guard::program_of)
-        .is_some_and(|path| std::env::current_exe().is_ok_and(|own| own.as_os_str().eq_ignore_ascii_case(path.as_os_str())));
-    if is_own {
+    if pipe::who_answers(&pipe).is_some_and(guard::is_own) {
         Ok(pipe)
     } else {
         Err(io::ErrorKind::PermissionDenied.into())
     }
 }
 
+/// A new version has taken the place of this program while an older one was still running. Windows lets it run on under another name in the same
+/// folder, and there it would answer until the computer starts anew.
+fn end_older(name: &str) {
+    let Ok(mut pipe) = pipe::reach(name) else { return };
+    let Some(process) = pipe::who_answers(&pipe).filter(|&process| guard::is_older(process)) else { return };
+    let _ = say(&mut pipe, "{\"do\":\"end\"}");
+    drop(pipe);
+    guard::end(process, Duration::from_secs(3));
+}
+
 /// Starts the one that stays, unless it is there.
 fn reach_or_start(way: &Way) -> io::Result<File> {
     let name = way.pipe();
-    let first = reach(&name);
+    let mut first = reach(&name);
+    if first.as_ref().is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied) {
+        end_older(&name);
+        first = reach(&name);
+    }
     if first.as_ref().err().is_none_or(|error| error.kind() != io::ErrorKind::NotFound) {
         return first;
     }
@@ -225,10 +271,39 @@ fn talk(way: &Way) -> io::Result<()> {
     Ok(())
 }
 
-/// Without one that stays there is nothing to end.
-fn close(way: &Way) -> io::Result<()> {
-    let Ok(mut pipe) = reach(&way.pipe()) else { return Ok(()) };
+fn forget(person: &str) -> io::Result<()> {
+    let Some(way) = Way::read(&["--person".into(), person.into()]) else { return Ok(()) };
+    close(&way.pipe())?;
+    let was_with_hello = Keeper::new(&way.home).settings.hello.is_some();
+    if was_with_hello {
+        windows_of(person).forget_hello();
+    }
+    match std::fs::remove_dir_all(&way.home) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+fn forget_all() -> io::Result<()> {
+    let Some(all) = all_homes() else { return Ok(()) };
+    for one in std::fs::read_dir(&all).into_iter().flatten().flatten() {
+        if let Some(person) = one.file_name().to_str().filter(|name| is_word(name)) {
+            forget(person)?;
+        }
+    }
+    // Whatever somebody else has put there stays.
+    let _ = std::fs::remove_dir(&all);
+    Ok(())
+}
+
+/// Without one that stays there is nothing to end. Gives it a moment, so that its file can be taken away afterwards.
+fn close(name: &str) -> io::Result<()> {
+    let Ok(mut pipe) = reach(name) else { return Ok(()) };
+    let process = pipe::who_answers(&pipe);
     say(&mut pipe, "{\"do\":\"end\"}")?;
     let _ = pipe.read(&mut [0; 64]);
+    if let Some(process) = process {
+        guard::end(process, Duration::from_secs(3));
+    }
     Ok(())
 }

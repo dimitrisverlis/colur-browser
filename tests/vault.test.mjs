@@ -1,52 +1,17 @@
 // The locked passwords in the browser: how somebody begins with them, that pages get their passwords from there and nowhere else, that nothing of
 // it is near a page while they are locked, and the way back. The program behind it is tried in keys-program.test.mjs.
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { keysPath, skip } from './lib/keys.mjs'
-import { complaints, trial } from './lib/window.mjs'
+import { skip } from './lib/keys.mjs'
+import { begin, MADE, PASSWORD } from './lib/vault.mjs'
 
 const FORM = `<!doctype html><title>Page sign in</title><body style="margin:0"><form action="/in" style="padding:40px"><p><input id="user" name="user" autocomplete="username" style="width:300px;height:30px"></p>
   <p><input id="pass" name="pass" type="password" autocomplete="current-password" style="width:300px;height:30px"></p><button id="go">Sign in</button></form>`
-
-const HELP = `
-  const vault = ChromeUtils.importESModule('resource://custom/vault.sys.mjs')
-  const until = async (test, ms = 8000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await wait(40) } }
-  const button = (words, from) => [...from.querySelectorAll('button')].find(one => one.checkVisibility() && !one.disabled && (one.textContent.trim() === words || one.ariaLabel === words))
-  const push = async (words, from = document) => { const one = await until(() => button(words, from)); if (!one) throw new Error('No button: ' + words + ' among ' + [...from.querySelectorAll('button')].map(one => one.textContent.trim() || one.ariaLabel).join(' | ')); one.scrollIntoView({ block: 'center' }); await press(one) }
-  const said = () => $('#toast:not([hidden]) span:not(.glass-icon)')?.textContent ?? ''
-  const login = (origin, name, words) => { const one = Cc['@mozilla.org/login-manager/loginInfo;1'].createInstance(Ci.nsILoginInfo); one.init(origin, origin, null, name, words, 'user', 'pass'); return one }
-  const pageAt = (x, y) => { const { left, top } = box(gBrowser.selectedBrowser); return [left + x, top + y] }
-  const popup = () => document.getElementById('PopupAutoComplete')
-  const lines = () => (popup().popupOpen ? [...popup().querySelectorAll('.field-row')].filter(one => one.checkVisibility()).map(one => one.querySelector('.field-title').textContent) : [])
-  const begin = async () => { window.openPreferences(); await until(() => $('.set-nav')); await press($('.set-nav [data-section="passwords"]')); await push('Begin', $('[data-setting="vaultBegin"]')); await until(() => $('#vault-begin .vault-words')?.textContent); await wait(1100); $('#settings .glass-close').click(); return $('#vault-begin') }
-  const unlock = async words => { const card = await until(() => $('#vault-lock')); card.querySelector('input').value = words; await push('Unlock', card); await until(() => !$('#vault-lock')) }
-`
-
-async function begin(t, options = {}) {
-  const folder = mkdtempSync(path.join(os.tmpdir(), 'vault-'))
-  const home = path.join(folder, 'home')
-  const browser = await trial(t, { pages: { '/signin': FORM, '/in': '<!doctype html><title>Page inside</title>' }, settings: { 'custom.vault.test': home, 'security.dialog_enable_delay': 100, ...options.settings } })
-  t.after(() => {
-    spawnSync(keysPath(), ['--end', '--home', home])
-    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-  })
-  const run = (code, ...args) => browser.hands(HELP + code, ...args)
-  // Nobody may be touching this computer while the tests run, and then it would lock at once.
-  await run(`await vault.ask('lockAfter', { minutes: 0 })`)
-  return { ...browser, run, home, sound: async () => assert.deepEqual(await complaints(browser), []) }
-}
-
-const PASSWORD = 'pears on a warm roof'
-
-/** The quick way for tests about something else. */
-const MADE = `await vault.ask('create', { file: PathUtils.join(args[0], 'a.kdbx'), password: args[1], name: 'Passwords' }); const { moveIn } = ChromeUtils.importESModule('resource://custom/vault-move.sys.mjs'); await moveIn();`
+const PAGES = { '/signin': FORM, '/in': '<!doctype html><title>Page inside</title>' }
 
 test('somebody begins with six words, and what the browser had comes along', { skip, timeout: 90_000 }, async t => {
-  const { run, sound, web } = await begin(t)
+  const { run, sound, web } = await begin(t, { pages: PAGES })
   const site = web.url.slice(0, -1)
   const seen = await run(
     `await Services.logins.addLogins([login(args[0], 'maria', 'first secret'), login('https://other.test', 'nikos', 'second secret')])
@@ -73,7 +38,7 @@ test('somebody begins with six words, and what the browser had comes along', { s
 })
 
 test('a page gets its password only after a press, and nothing while they are locked', { skip, timeout: 90_000 }, async t => {
-  const { home, page, run, sound, web } = await begin(t)
+  const { home, page, run, sound, web } = await begin(t, { pages: PAGES })
   const site = web.url.slice(0, -1)
   await run(`await Services.logins.addLogins([login(args[2], 'maria', 'first secret')]); ${MADE} gBrowser.selectedBrowser.fixupAndLoadURIString(args[2] + '/signin', { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }); await until(() => gBrowser.selectedTab.label === 'Page sign in'); await wait(800)`, home, PASSWORD, site)
   const typed = () => page(`return [document.getElementById('user').value, document.getElementById('pass').value]`)
@@ -91,7 +56,7 @@ test('a page gets its password only after a press, and nothing while they are lo
 })
 
 test('what somebody signs in with is kept there, also when it was locked at that moment', { skip, timeout: 90_000 }, async t => {
-  const { home, page, run, sound, web } = await begin(t)
+  const { home, page, run, sound, web } = await begin(t, { pages: PAGES })
   const site = web.url.slice(0, -1)
   await run(`${MADE} await vault.ask('lock')`, home, PASSWORD)
   const signIn = async (user, password) => {
@@ -110,7 +75,7 @@ test('what somebody signs in with is kept there, also when it was locked at that
 })
 
 test('everything in the window: a new thing, its secrets, a change, how it was before, the bin', { skip, timeout: 120_000 }, async t => {
-  const { home, run, sound } = await begin(t)
+  const { home, run, sound } = await begin(t, { pages: PAGES })
   const seen = await run(
     `${MADE}
      window.openTrustedLinkIn('about:logins', 'tab'); const card = await until(() => $('#vault .vault-find') && $('#vault')); const empty = (await until(() => card.querySelector('.vault-list .glass-empty strong'))).textContent
@@ -140,7 +105,7 @@ test('everything in the window: a new thing, its secrets, a change, how it was b
 })
 
 test('and all of them go back into the browser', { skip, timeout: 90_000 }, async t => {
-  const { home, run, sound } = await begin(t)
+  const { home, run, sound } = await begin(t, { pages: PAGES })
   const seen = await run(
     `await Services.logins.addLogins([login('https://one.test', 'maria', 'first'), login('https://two.test', 'nikos', 'second')]); ${MADE}
      await Services.logins.addLogins([login('https://three.test', 'eleni', 'third')]); const { file } = await vault.ask('state'); const { endVault } = await import('chrome://custom/content/vault-open.mjs'); await endVault()

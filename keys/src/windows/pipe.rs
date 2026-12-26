@@ -84,6 +84,17 @@ pub fn reach(name: &str) -> io::Result<File> {
     }
 }
 
+/// All ways in that there are now, also those of other people and of other copies of this program.
+pub fn all() -> Vec<String> {
+    let list = std::fs::read_dir(r"\\.\pipe\");
+    list.into_iter()
+        .flatten()
+        .flatten()
+        .map(|one| format!(r"\\.\pipe\{}", one.file_name().to_string_lossy()))
+        .filter(|name| name.starts_with(guard::PIPES))
+        .collect()
+}
+
 fn handle(pipe: &File) -> HANDLE {
     HANDLE(pipe.as_raw_handle())
 }

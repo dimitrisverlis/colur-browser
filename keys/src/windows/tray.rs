@@ -111,13 +111,18 @@ fn picture() -> HICON {
 }
 
 fn show(window: HWND, is_new: bool) {
-    let is_open = ROOM.get().is_some_and(|room| room.desk().keeper.is_open());
+    let (is_open, person) = ROOM.get().map_or((false, String::new()), |room| {
+        let desk = room.desk();
+        (desk.keeper.is_open(), desk.keeper.settings.name.clone())
+    });
     let words = words();
     let mut all = data(window);
     all.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
     all.uCallbackMessage = PRESSED;
     all.hIcon = picture();
-    let tip = format!("{}: {}", NAME.get().map_or("", String::as_str), if is_open { words.open } else { words.locked });
+    // When several people use this browser each of them has a picture here.
+    let whose = if person.is_empty() { String::new() } else { format!(" ({person})") };
+    let tip = format!("{}{whose}: {}", NAME.get().map_or("", String::as_str), if is_open { words.open } else { words.locked });
     for (place, letter) in all.szTip.iter_mut().take(127).zip(tip.encode_utf16()) {
         *place = letter;
     }
@@ -162,11 +167,14 @@ fn menu(window: HWND) {
     }
 }
 
-/// The window with all of them belongs to the browser (vault.mjs).
+/// The window with all of them belongs to the browser (vault.mjs), and to that of this person.
 fn browse() {
-    if let Some(path) = guard::browser() {
-        let _ = std::process::Command::new(path).arg("about:logins").spawn();
+    let Some(path) = guard::browser() else { return };
+    let mut browser = std::process::Command::new(path);
+    if let Some(profile) = ROOM.get().and_then(|room| room.desk().keeper.settings.profile.clone()).filter(|profile| profile.is_dir()) {
+        browser.arg("--profile").arg(profile);
     }
+    let _ = browser.args(["-new-tab", "about:logins"]).spawn();
 }
 
 fn end(window: HWND) -> ! {

@@ -41,6 +41,13 @@ impl Machine for Windows {
         self.sign(question, is_new).inspect_err(|error| eprintln!("Windows Hello: {error}")).ok().flatten()
     }
 
+    fn forget_hello(&self) {
+        begin();
+        if let Ok(asked) = KeyCredentialManager::DeleteAsync(&HSTRING::from(&self.name)) {
+            let _ = asked.join();
+        }
+    }
+
     fn copy(&self, words: &str) -> bool {
         let Some(number) = put(words) else { return false };
         LAST.store(number, Ordering::SeqCst);

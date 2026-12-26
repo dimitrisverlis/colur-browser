@@ -31,6 +31,8 @@
   flex: 1;
   margin: 0;
   padding: 0 10px 14px;
+  border: 0;
+  background: none;
   overflow: auto;
   scrollbar-width: thin;
 }
@@ -57,6 +59,17 @@
 .vault-picture {
   flex: none;
   margin: 4px;
+  /* The one for pages without a picture has no colour of its own. */
+  -moz-context-properties: fill;
+  fill: currentColor;
+}
+
+.set-nav [role="tab"][hidden] {
+  display: none;
+}
+
+.own .vault-back {
+  display: none;
 }
 
 .set-nav > .vault-lock {
@@ -213,7 +226,17 @@
   user-select: text;
 }
 
-@container (max-width: 720px) {
+@container (width < 640px) {
+  .set-nav > .vault-lock > span:last-child {
+    display: none;
+  }
+}
+
+@container (width < 760px) {
+  .own .vault-back {
+    display: grid;
+  }
+
   .vault-board {
     grid-template-columns: minmax(0, 1fr);
 

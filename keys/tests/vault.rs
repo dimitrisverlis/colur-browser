@@ -1,7 +1,7 @@
 //! What somebody keeps: adding, changing, deleting and bringing back, and that nothing of another program is lost on the way.
 
 use keys::kdbx::{Composite, Element, Kdf};
-use keys::vault::{Change, Field, Kind, Ours, Vault, CODES, NOTES, PASSWORD, SITE, TITLE, USER};
+use keys::vault::{Change, Coming, Field, Kind, Ours, Vault, CODES, NOTES, PASSWORD, SITE, TITLE, USER};
 
 fn change(fields: &[(&str, &str)]) -> Change {
     Change {
@@ -144,4 +144,87 @@ fn whatever_another_program_has_put_there_stays() {
     let mut vault = again(&vault);
     // The entry stands in its own history now as well, with its times.
     assert_eq!(find(&mut vault), before + 2);
+}
+
+/// One from another program, with a site.
+fn coming(fields: &[(&str, &str)], sites: &[&str]) -> Coming {
+    Coming { change: Change { sites: Some(sites.iter().map(|site| site.to_string()).collect()), ..change(fields) }, ..Default::default() }
+}
+
+#[test]
+fn what_is_here_already_only_gets_what_it_did_not_have() {
+    let (mut vault, id) = sample();
+    let maria = [(TITLE, "Another name"), (USER, "maria"), (PASSWORD, "one")];
+    let come = |vault: &mut Vault, one: Coming| {
+        let came = vault.take_in(&[one]);
+        (came.added.len(), came.more, came.same)
+    };
+    assert_eq!(come(&mut vault, coming(&maria, &["http://www.shop.gr/in?a=b"])), (0, 0, 1), "the same site, written otherwise");
+    assert_eq!(come(&mut vault, coming(&maria, &["my.shop.test"])), (0, 1, 0), "a part of the same site");
+    assert_eq!(vault.items()[0].sites.last().unwrap(), "my.shop.test");
+    assert_eq!(vault.items()[0].title, "Shop", "somebody has given it this name");
+    let with_code = [&maria[..], &[(CODES, "JBSWY3DPEHPK3PXP"), (NOTES, "one\ntwo")]].concat();
+    assert_eq!(come(&mut vault, coming(&with_code, &["shop.eu"])), (0, 1, 0));
+    assert_eq!(come(&mut vault, coming(&with_code, &["shop.eu"])), (0, 0, 1));
+    let fields = vault.fields(&id).unwrap();
+    assert_eq!((fields[CODES].value.as_str(), fields[NOTES].value.as_str()), ("JBSWY3DPEHPK3PXP", "one\ntwo"));
+    // Each of these is something else.
+    for (fields, site) in [
+        (vec![(TITLE, "Shop"), (USER, "maria"), (PASSWORD, "two")], "shop.test"),
+        (vec![(TITLE, "Shop"), (USER, "nikos"), (PASSWORD, "one")], "shop.test"),
+        (vec![(TITLE, "Shop"), (USER, "maria"), (PASSWORD, "one")], "myshop.test"),
+        (vec![(TITLE, "Shop"), (USER, "maria"), (PASSWORD, "one"), (CODES, "AAAAAAAAAAAAAAAA")], "shop.test"),
+    ] {
+        assert_eq!(come(&mut vault, coming(&fields, &[site])), (1, 0, 0), "{fields:?} {site}");
+    }
+    // Without a site it is known by its name, and only when one side has none.
+    assert_eq!(come(&mut vault, coming(&[(TITLE, "Steam"), (USER, "maria"), (PASSWORD, "three")], &[])), (1, 0, 0));
+    assert_eq!(come(&mut vault, coming(&[(TITLE, "steam"), (USER, "maria"), (PASSWORD, "three")], &["store.steampowered.com"])), (0, 1, 0));
+    assert_eq!(come(&mut vault, coming(&[(TITLE, "Epic"), (USER, "maria"), (PASSWORD, "three")], &[])), (1, 0, 0));
+    again(&vault);
+    // One in the bin does not count.
+    let (mut vault, id) = sample();
+    assert!(vault.remove(&id, "Bin"));
+    assert_eq!(come(&mut vault, coming(&maria, &["shop.test"])), (1, 0, 0));
+}
+
+#[test]
+fn cards_and_notes_are_known_too() {
+    let mut vault = Vault::new("a");
+    let of =
+        |kind, fields: &[(&str, &str)]| Coming { change: Change { ours: Some(Ours { kind, ..Default::default() }), ..change(fields) }, ..Default::default() };
+    let all = [
+        of(Kind::Card, &[(TITLE, "Card"), ("Number", "4111 1111 1111 1111")]),
+        of(Kind::Card, &[(TITLE, "The card"), ("Number", "4111111111111111"), ("CVV", "123")]),
+        of(Kind::Card, &[(TITLE, "Card"), ("Number", "5555 5555 5555 4444")]),
+        of(Kind::Note, &[(TITLE, "Wi-Fi"), (NOTES, "first")]),
+        of(Kind::Note, &[(TITLE, "Wi-Fi"), (NOTES, "second")]),
+        of(Kind::Note, &[(TITLE, "Wi-Fi"), (NOTES, "first")]),
+    ];
+    let came = vault.take_in(&all);
+    assert_eq!((came.added.len(), came.more, came.same), (4, 0, 1));
+    let items = vault.items();
+    assert_eq!(items.iter().map(|item| item.title.as_str()).collect::<Vec<_>>(), ["Card", "Card", "Wi-Fi", "Wi-Fi"]);
+    assert_eq!(vault.fields(&items[0].id).unwrap()["CVV"].value, "123");
+}
+
+#[test]
+fn what_the_browser_had_saved_makes_room_for_the_one_from_keepass() {
+    let (mut vault, plain) = sample();
+    let kept = vault
+        .add(&Change { sites: Some(vec!["https://bank.test".into()]), ..change(&[(TITLE, "bank.test"), (USER, "maria"), (PASSWORD, "b"), (NOTES, "mine")]) });
+    vault.change(
+        &plain,
+        &Change { tags: Some(vec![]), ours: Some(Ours { login: Some(serde_json::json!({ "form": "x" })), ..Default::default() }), ..Default::default() },
+    );
+    // Its own history counts as something that only it has.
+    vault.file.tree.walk(&mut |one| drop(one.take(|inside| inside.name == "History")));
+    let before = vault.items().into_iter().map(|item| item.id).collect();
+    let shop = vault.add(&Change { sites: Some(vec!["shop.test".into()]), ..change(&[(TITLE, "Theirs"), (USER, "maria"), (PASSWORD, "one")]) });
+    let bank = vault.add(&Change { sites: Some(vec!["bank.test".into()]), ..change(&[(TITLE, "Theirs"), (USER, "maria"), (PASSWORD, "b")]) });
+    assert_eq!(vault.fold(&before), 1);
+    let items = vault.items();
+    assert_eq!(items.iter().map(|item| item.id.clone()).collect::<Vec<_>>(), [kept, shop, bank]);
+    assert_eq!(items[1].ours.login.as_ref().unwrap()["form"], "x");
+    assert_eq!(items[1].sites, ["shop.test", "https://shop.gr", "https://shop.eu"]);
 }

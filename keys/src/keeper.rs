@@ -59,6 +59,12 @@ pub struct Settings {
     pub lock_after: u32,
     /// In which language the picture beside the clock speaks.
     pub language: String,
+    /// What this person is called in the browser, when several use it, and the folder with their things: whoever presses on that picture gets
+    /// their own window.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<PathBuf>,
     /// The key of the file, locked with what only Windows Hello can say (windows/hello.rs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hello: Option<Hello>,
@@ -72,7 +78,7 @@ pub struct Hello {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { file: None, lock_after: 15, language: "en".into(), hello: None }
+        Settings { file: None, lock_after: 15, language: "en".into(), name: String::new(), profile: None, hello: None }
     }
 }
 

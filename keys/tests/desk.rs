@@ -67,11 +67,12 @@ fn a_day_with_passwords() {
     assert_eq!(room.ask(json!({ "do": "state" }))["hasFile"], false);
     assert_eq!(room.create(), true);
     let new = json!({ "do": "add", "all": [
-        { "fields": { "Title": { "value": "Shop" }, "UserName": { "value": "maria" }, "Password": { "value": "first", "isSecret": true }, "otp": { "value": "otpauth://totp/a?secret=JBSWY3DPEHPK3PXP", "isSecret": true } }, "sites": ["https://shop.test"], "files": [["a.txt", "aGk="]] },
+        { "fields": { "Title": { "value": "Shop" }, "UserName": { "value": "maria" }, "Password": { "value": "first", "isSecret": true }, "otp": { "value": "otpauth://totp/a?secret=JBSWY3DPEHPK3PXP", "isSecret": true } }, "sites": ["https://shop.test"] },
         { "fields": { "Title": { "value": "Σημείωση" }, "Notes": { "value": "δύο γραμμές\nεδώ" } }, "ours": { "kind": "note" } },
     ] });
     let ids = room.ask(new);
     let shop = ids[0].clone();
+    assert_eq!(room.ask(json!({ "do": "attach", "id": shop, "name": "a.txt", "bytes": "aGk=" })), true);
     let items = room.ask(json!({ "do": "items" }));
     assert_eq!(
         (items[0]["title"].as_str(), items[0]["has"].to_string(), items[1]["kind"].as_str()),
@@ -130,11 +131,43 @@ fn another_file_comes_in_once() {
     room.create();
     let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/files/test_db_with_password.kdbx");
     assert_eq!(room.ask(json!({ "do": "bring", "file": file, "password": "nothing" }))["wrong"], "password");
-    let count = room.ask(json!({ "do": "bring", "file": file, "password": "demopass" }));
-    assert!(count.as_u64().unwrap() > 0, "{count}");
-    assert_eq!(room.ask(json!({ "do": "bring", "file": file, "password": "demopass" })), 0);
+    let came = room.ask(json!({ "do": "bring", "file": file, "password": "demopass" }));
+    let added = came["added"].as_array().unwrap().clone();
+    assert!(!added.is_empty(), "{came}");
+    assert_eq!(came["more"], 0);
+    let again = room.ask(json!({ "do": "bring", "file": file, "password": "demopass" }));
+    assert_eq!(again, json!({ "added": [], "more": 0, "same": added.len() }));
     let items = room.ask(json!({ "do": "items" }));
-    assert_eq!(items.as_array().unwrap().len() as u64, count.as_u64().unwrap());
+    assert_eq!(items.as_array().unwrap().iter().filter(|item| item["isGone"] == false).count(), added.len());
+}
+
+#[test]
+fn things_from_another_program() {
+    let mut room = Room::new("things");
+    room.create();
+    let mine = json!({ "fields": { "Title": { "value": "shop.test" }, "UserName": { "value": "maria" }, "Password": { "value": "first", "isSecret": true } }, "sites": ["https://shop.test"], "ours": { "kind": "login", "login": { "form": "https://shop.test" } } });
+    let id = room.ask(json!({ "do": "add", "all": [mine] }))[0].clone();
+    let theirs = json!([
+        { "fields": { "Title": { "value": "The shop" }, "UserName": { "value": "maria" }, "Password": { "value": "first", "isSecret": true }, "Notes": { "value": "Behind the station" } }, "sites": ["https://www.shop.test/login"], "tags": ["Home"], "files": [["bill.txt", "aGk="]] },
+        { "fields": { "Title": { "value": "Bank" }, "UserName": { "value": "maria" }, "Password": { "value": "new", "isSecret": true } }, "sites": ["bank.test"], "created": 1_500_000_000, "changed": 1_600_000_000, "earlier": [[1_550_000_000, "older"], [1_540_000_000, "oldest"]] },
+    ]);
+    let came = room.ask(json!({ "do": "takeIn", "all": theirs }));
+    assert_eq!((came["added"].as_array().unwrap().len(), &came["more"], &came["same"]), (1, &json!(1), &json!(0)), "{came}");
+    assert_eq!(room.ask(json!({ "do": "takeIn", "all": theirs })), json!({ "added": [], "more": 0, "same": 2 }));
+    let items = room.ask(json!({ "do": "items" }));
+    let shop = items.as_array().unwrap().iter().find(|item| item["id"] == id).unwrap();
+    assert_eq!(
+        (&shop["title"], &shop["tags"], &shop["files"], &shop["sites"]),
+        (&json!("The shop"), &json!(["Home"]), &json!(["bill.txt"]), &json!(["https://shop.test"]))
+    );
+    assert_eq!(shop["ours"]["login"]["form"], "https://shop.test", "the browser still knows its form");
+    let bank = items.as_array().unwrap().iter().find(|item| item["title"] == "Bank").unwrap();
+    assert_eq!((&bank["created"], &bank["changed"]), (&json!(1_500_000_000), &json!(1_600_000_000)));
+    let earlier = room.ask(json!({ "do": "earlier", "id": bank["id"] }));
+    assert_eq!((&earlier[0]["fields"]["Password"]["value"], &earlier[1]["fields"]["Password"]["value"]), (&json!("older"), &json!("oldest")));
+    // A file that is no letters at all, and nothing of the rest comes either.
+    assert_eq!(room.ask(json!({ "do": "takeIn", "all": [{ "fields": { "Title": { "value": "a" } } }, { "files": [["a", "?"]] }] }))["wrong"], "unknown");
+    assert_eq!(room.ask(json!({ "do": "items" })).as_array().unwrap().len(), 2);
 }
 
 #[test]

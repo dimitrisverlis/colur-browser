@@ -2,7 +2,6 @@
  * presses the button for it. */
 
 import { make, pictureButton, wordButton } from './make.mjs'
-import { icon } from './make.mjs'
 import { language, text } from './texts.mjs'
 import { why, words } from './vault-words.mjs'
 import { say } from './toast.mjs'
@@ -45,29 +44,17 @@ export function fillEdit(place, item, { signal, done }) {
       : make('input', { ...properties, type: isSecret ? 'password' : 'text', placeholder: name === 'Expiry' ? words.expiryExample : undefined })
     field.value = value
     fields.set(name, { field, isSecret })
-    const buttons = []
-    if (isSecret) {
-      const eye = pictureButton('eye', `${words.show}: ${label}`, () => {
-        const isShown = field.type === 'text'
-        field.type = isShown ? 'password' : 'text'
-        eye.replaceChildren(icon(isShown ? 'eye' : 'eye-off'))
-        eye.title = eye.ariaLabel = `${isShown ? words.show : words.hide}: ${label}`
-      })
-      buttons.push(eye)
-      if (name === 'Password')
-        buttons.push(
-          pictureButton('wand-sparkles', words.make, async () => {
-            field.value = await ask('password', { length: 20 }).catch(() => field.value)
-            if (field.type === 'password') eye.click()
-          }),
-        )
-    }
+    // The eye in a secret field comes from the engine.
+    const maker = pictureButton('wand-sparkles', words.make, async () => {
+      field.value = await ask('password', { length: 20 }).catch(() => field.value)
+      field.revealPassword = true
+    })
     const hint = { URL: words.sitesHint, otp: words.otpHint, Password: isNew ? words.makeHint : null }[name]
     return make(
       'label',
       { className: 'vault-field' },
       make('span', { className: 'vault-label' }, label),
-      make('span', { className: 'vault-input' }, make('span', { className: 'glass-search' }, field), ...buttons),
+      make('span', { className: 'vault-input' }, make('span', { className: 'glass-search' }, field), name === 'Password' ? maker : null),
       hint ? make('small', { className: 'set-hint' }, hint) : null,
     )
   }

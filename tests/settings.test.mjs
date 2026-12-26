@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { complaints, trial } from './lib/window.mjs'
 
 /** These need the internet, another program or a restart, depend on this computer, or only open something. */
-const ELSEWHERE = ['adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'siteData', 'engine', 'certificates', 'startOver', 'copies', 'usualBrowser', 'withWindows', 'alwaysTranslate', 'neverTranslate', 'voice']
+const ELSEWHERE = ['adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'siteData', 'engine', 'certificates', 'startOver', 'copies', 'usualBrowser', 'withWindows', 'alwaysTranslate', 'neverTranslate', 'voice', 'vaultBegin', 'vaultLock', 'vaultHello', 'vaultBring', 'vaultPassword', 'vaultFile', 'vaultEnd']
 /** What somebody writes into the fields. */
 const WRITTEN = { startPage: 'www.start.test/page', dnsOwn: 'https://dns.test/query', proxyServer: 'proxy.test:8080', proxySocks: 'socks.test:1080', proxyFile: 'http://proxy.test/proxy.pac', proxyNot: 'localhost, .home.test' }
 

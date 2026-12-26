@@ -50,8 +50,9 @@ export async function compileKeys(bin) {
   const target = path.join(out, 'target')
   execFileSync(compiler.CARGO, ['rustc', '--quiet', '--release', '--locked', '--bin', 'keys', '--', '-C', `link-arg=${made}`, '-C', 'link-arg=/MANIFEST:NO', '-C', 'link-arg=/DEPENDENTLOADFLAG:0x800'], {
     cwd: path.join(root, 'keys'),
-    // Nothing of Microsoft's own libraries has to be on the computer for it, and nothing is loaded from the folder in which it lies.
-    env: { ...process.env, RUSTC: compiler.RUSTC, CARGO_TARGET_DIR: target, RUSTFLAGS: '-C target-feature=+crt-static -C control-flow-guard=yes', KEYS_NAME: brand.name, KEYS_FOLDER: brand.dataFolder },
+    // Nothing of Microsoft's own libraries has to be on the computer for it, and nothing is loaded from the folder in which it lies. The packages
+    // that it is made of are kept apart from the user's own, as in build.mjs.
+    env: { ...process.env, CARGO_HOME: path.join(os.homedir(), '.mozbuild', 'cargo'), RUSTC: compiler.RUSTC, CARGO_TARGET_DIR: target, RUSTFLAGS: '-C target-feature=+crt-static -C control-flow-guard=yes', KEYS_NAME: brand.name, KEYS_FOLDER: brand.dataFolder },
     stdio: 'inherit',
   })
   const program = path.join(bin, `${brand.exe}-keys.exe`)

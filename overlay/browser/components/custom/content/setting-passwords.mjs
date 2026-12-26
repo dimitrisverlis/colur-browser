@@ -24,6 +24,7 @@ export const settings = {
     read: async () => (await now()).hello.on,
     write: async value => (value ? (await windows()).askForHello() : lazy.vault.ask('helloOff')),
   }),
+  vaultBring: ofVault({ icon: 'download', kind: 'actions', actions: { bring: async () => (await import('./vault-bring.mjs')).openBring() } }),
   vaultPassword: ofVault({ icon: 'key-round', kind: 'actions', actions: { change: async () => (await windows()).openChange() } }),
   savedDetails: {
     icon: 'map-pin',
@@ -49,6 +50,7 @@ export const words = {
     },
     vaultLock: { title: 'Κλείδωμα των κωδικών', hint: 'Όταν δεν αγγίζετε τον υπολογιστή. Κλειδώνουν και μαζί με τα Windows.', options: { 5: 'Μετά από 5 λεπτά', 15: 'Μετά από 15 λεπτά', 60: 'Μετά από 1 ώρα', 240: 'Μετά από 4 ώρες', 0: 'Μόνο μαζί με τα Windows' }, words: 'password κύριος ώρα' },
     vaultHello: { title: 'Άνοιγμα με δάχτυλο, πρόσωπο ή PIN', hint: 'Αντί για τον κύριο κωδικό, όπως ανοίγετε τα Windows.', words: 'windows hello δακτυλικό αποτύπωμα βιομετρικά' },
+    vaultBring: { title: 'Από άλλο πρόγραμμα', hint: 'Φέρτε εδώ ό,τι έχετε στο 1Password, στο Bitwarden, στο KeePass ή σε άλλο.', actions: { bring: 'Φέρτε τα' }, words: 'εισαγωγή import lastpass dashlane csv 1pux kdbx' },
     vaultPassword: { title: 'Κύριος κωδικός', hint: 'Αυτός που ανοίγει το κλειδωμένο αρχείο.', actions: { change: 'Αλλαγή' }, words: 'password master' },
     vaultFile: { title: 'Το αρχείο με τους κωδικούς', hint: 'Κλειδωμένο. Το ανοίγουν και προγράμματα σαν το KeePass, με τον κύριο κωδικό.', actions: { show: 'Δείτε το' }, words: 'kdbx keepass φάκελος' },
     vaultEnd: { title: 'Πίσω στον browser', hint: 'Οι κωδικοί για σελίδες γυρίζουν στον browser. Το αρχείο μένει εκεί που είναι, με ό,τι άλλο έχει.', actions: { back: 'Επιστροφή' }, words: 'κλείσιμο διακοπή' },
@@ -83,6 +85,7 @@ export const words = {
     },
     vaultLock: { title: 'Lock the passwords', hint: 'When you do not touch the computer. They lock together with Windows, too.', options: { 5: 'After 5 minutes', 15: 'After 15 minutes', 60: 'After 1 hour', 240: 'After 4 hours', 0: 'Only together with Windows' }, words: 'main time' },
     vaultHello: { title: 'Open with a finger, a face or a PIN', hint: 'Instead of the main password, as you open Windows.', words: 'windows hello fingerprint biometric' },
+    vaultBring: { title: 'From another program', hint: 'Bring here what you have in 1Password, Bitwarden, KeePass or another one.', actions: { bring: 'Bring them' }, words: 'import lastpass dashlane csv 1pux kdbx' },
     vaultPassword: { title: 'Main password', hint: 'The one that opens the locked file.', actions: { change: 'Change' }, words: 'master' },
     vaultFile: { title: 'The file with the passwords', hint: 'It is locked. Programs such as KeePass open it too, with the main password.', actions: { show: 'Show it' }, words: 'kdbx keepass folder' },
     vaultEnd: { title: 'Back to the browser', hint: 'The passwords for pages go back to the browser. The file stays where it is, with everything else in it.', actions: { back: 'Go back' }, words: 'stop end' },

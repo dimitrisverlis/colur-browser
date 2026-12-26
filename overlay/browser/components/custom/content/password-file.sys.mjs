@@ -188,6 +188,84 @@ export function passwordsInFile(words) {
   return { logins: [...logins.values()], left }
 }
 
+/* ---- The same table for whoever has a locked file (vault.sys.mjs). There is room for all of it there. */
+
+const MORE_COLUMNS = {
+  title: ['title', 'name', 'account'],
+  folder: ['folder', 'group', 'grouping', 'category', 'tags', 'vault'],
+  holder: ['cardholdername'],
+  number: ['cardnumber'],
+  expiry: ['expirydate'],
+  cvv: ['cvc', 'cvv'],
+}
+/** What LastPass writes in the place of an address when it is only a note. */
+const ONLY_NOTE = 'http://sn'
+
+const hostOf = address => URL.parse(address.includes('://') ? address : `https://${address}`)?.hostname.replace(/^www\./, '') || address
+
+/** Everything in it as things for the locked file (Coming in keys/src/vault.rs): { from, things, aside, left }, or null when it is some other
+ * table. It throws like passwordsInFile. A column that nobody here knows becomes a field with its name. */
+export function thingsInTable(words) {
+  const { names, plain, rows } = tableIn(words)
+  const all = { ...COLUMNS, ...MORE_COLUMNS }
+  const columns = Object.fromEntries(Object.entries(all).map(([kind, some]) => [kind, some.flatMap(one => plain.flatMap((name, at) => (name === one ? at : [])))]))
+  if (names.length > MOST.columns || !columns.password.length || !(columns.address.length || columns.title.length)) return null
+  const known = new Set([...Object.values(all).flat(), ...HARMLESS])
+  const others = plain.flatMap((name, at) => (known.has(name) ? [] : at))
+  const last = names.length - 1
+  const isOpenEnd = others.includes(last) || columns.note.includes(last)
+  const things = []
+  let without = 0
+  for (const row of rows) {
+    if (things.length >= MOST.rows) throw tooLarge()
+    const longer = row.slice(names.length).filter(field => field.trim())
+    if (longer.length && !isOpenEnd) throw new Error('A row that is longer than the table')
+    /** Whatever has no place of its own keeps the name of its column. */
+    const more = others.flatMap(at => (isNothing(row[at]) ? [] : [[names[at] || String(at + 1), row[at], true]]))
+    for (const field of longer) more.push([names[last] || String(last + 1), field, true])
+    /** The first of these columns that holds something. */
+    const take = (kind, isSecret = false) => {
+      const [first, ...next] = columns[kind].filter(at => !isNothing(row[at]))
+      for (const at of next) if (row[at].trim() !== row[first].trim()) more.push([names[at], row[at], isSecret])
+      return row[first] ?? ''
+    }
+    const [note, code, number, title] = [take('note'), take('code', true), take('number', true), take('title').trim()]
+    const [username, password, holder, folder] = [take('username').trim(), take('password', true), take('holder').trim(), take('folder').trim()]
+    const sites = [...new Set(columns.address.flatMap(at => ((row[at] ?? '').trim() === ONLY_NOTE ? [] : addressesOf(row[at] ?? ''))))]
+    if (![note, code, number, username, password].some(Boolean) && !more.length) {
+      without++
+      continue
+    }
+    const kind = number ? 'card' : note && !code && !username && !password && !sites.length ? 'note' : 'login'
+    const usual = { Title: title || (sites[0] ? hostOf(sites[0]) : ''), UserName: username || holder, Notes: note, Expiry: take('expiry').trim() }
+    const secret = { Password: password, otp: code, Number: number, CVV: take('cvv', true) }
+    const fields = new Map()
+    for (const [name, value] of Object.entries(usual)) if (value) fields.set(name, { value, isSecret: false })
+    for (const [name, value] of Object.entries(secret)) if (value) fields.set(name, { value, isSecret: true })
+    if (username && holder) more.push(['Name', holder, false])
+    for (const [name, value, isSecret] of more) {
+      for (let count = 1; ; count++) {
+        const free = count === 1 ? name : `${name} ${count}`
+        if (fields.get(free)?.value === value) break
+        if (fields.has(free)) continue
+        fields.set(free, { value, isSecret })
+        break
+      }
+    }
+    const [realm, form] = [take('httpRealm') || null, take('formActionOrigin')]
+    const seconds = name => Math.floor((timeOf(take(name)) ?? 0) / 1000) || null
+    things.push({
+      fields: Object.fromEntries(fields),
+      sites,
+      tags: folder ? [folder] : [],
+      ours: { kind, ...((realm || form) && { login: { form, realm } }) },
+      created: seconds('timeCreated'),
+      changed: seconds('timePasswordChanged'),
+    })
+  }
+  return { from: 'table', things, aside: [], left: { without, files: [] } }
+}
+
 /* ---- The passwords here */
 
 /** Puts them among those that are here: { added, same, twice, different, refused }. `different` are those for which another

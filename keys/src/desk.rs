@@ -2,16 +2,16 @@
 //! `{"n": 1, "wrong": "locked"}` when it cannot be done. Everything that is not about passwords, such as Windows Hello, comes from the machine.
 
 use crate::kdbx::Composite;
-use crate::keeper::{Hello, Keeper, Trouble};
+use crate::keeper::{Hello, Keeper, Settings, Trouble};
 use crate::make::{self, Wish};
 use crate::merge::merge;
 use crate::otp::Codes;
 use crate::time;
-use crate::vault::{Change, Vault, CODES, PASSWORD, USER};
+use crate::vault::{Came, Change, Coming, Vault, CODES, PASSWORD, USER};
 use base64::prelude::*;
 use serde::de::DeserializeOwned;
-use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use zeroize::Zeroizing;
 
@@ -25,6 +25,8 @@ pub trait Machine: Send {
     fn hello(&self, _question: &[u8], _is_new: bool) -> Option<Zeroizing<[u8; 32]>> {
         None
     }
+    /// Nobody needs that key any more.
+    fn forget_hello(&self) {}
     /// Puts something secret on the clipboard, from where it goes again by itself.
     fn copy(&self, _words: &str) -> bool {
         false
@@ -50,16 +52,6 @@ fn part<T: DeserializeOwned>(ask: &Value, name: &str) -> Result<T, Trouble> {
 
 fn words(ask: &Value, name: &str) -> Result<Zeroizing<String>, Trouble> {
     part::<String>(ask, name).map(Zeroizing::new)
-}
-
-/// One change of several (`many`).
-#[derive(Deserialize)]
-struct New {
-    #[serde(flatten)]
-    change: Change,
-    /// Files beside it, as letters.
-    #[serde(default)]
-    files: Vec<(String, String)>,
 }
 
 impl Desk {
@@ -138,6 +130,7 @@ impl Desk {
             "helloOff" => {
                 keeper.settings.hello = None;
                 keeper.keep_settings()?;
+                self.machine.forget_hello();
                 Ok(json!(true))
             }
             "lock" => {
@@ -153,10 +146,16 @@ impl Desk {
                 keeper.change_password(&words(ask, "old")?, &words(ask, "new")?)?;
                 Ok(json!(true))
             }
+            // Whose browser this is.
             "speak" => {
-                let language = part::<String>(ask, "language")?;
-                if keeper.settings.language != language {
-                    keeper.settings.language = language;
+                let settings = Settings {
+                    language: part(ask, "language")?,
+                    name: part::<Option<String>>(ask, "name")?.unwrap_or_default(),
+                    profile: part(ask, "profile")?,
+                    ..keeper.settings.clone()
+                };
+                if keeper.settings != settings {
+                    keeper.settings = settings;
                     keeper.keep_settings()?;
                 }
                 Ok(json!(true))
@@ -167,6 +166,7 @@ impl Desk {
                 keeper.settings.file = None;
                 keeper.settings.hello = None;
                 keeper.keep_settings()?;
+                self.machine.forget_hello();
                 Ok(json!(true))
             }
             "look" => keeper.look().map(|is_new| json!(is_new)),
@@ -210,26 +210,13 @@ impl Desk {
             "password" => Ok(json!(make::password(&serde_json::from_value::<Wish>(ask.clone()).map_err(|_| Trouble::Unknown)?))),
 
             "add" => {
-                let new = part::<Vec<New>>(ask, "all")?;
-                // One that cannot be read must not be found out only when half of them are in.
-                let files = new
-                    .iter()
-                    .map(|one| one.files.iter().map(|(name, bytes)| Some((name.clone(), BASE64_STANDARD.decode(bytes).ok()?))).collect::<Option<Vec<_>>>())
-                    .collect::<Option<Vec<_>>>()
-                    .ok_or(Trouble::Unknown)?;
-                keeper.change(|vault| {
-                    json!(new
-                        .iter()
-                        .zip(&files)
-                        .map(|(one, files)| {
-                            let id = vault.add(&one.change);
-                            for (name, bytes) in files {
-                                vault.attach(&id, name, bytes);
-                            }
-                            id
-                        })
-                        .collect::<Vec<_>>())
-                })
+                let all = part::<Vec<Change>>(ask, "all")?;
+                keeper.change(|vault| json!(all.iter().map(|one| vault.add(one)).collect::<Vec<_>>()))
+            }
+            // From another program: whatever is here already does not come twice.
+            "takeIn" => {
+                let all = part::<Vec<Coming>>(ask, "all")?;
+                keeper.change(|vault| json!(vault.take_in(&all)))
             }
             "change" => {
                 let all = part::<Vec<(String, Change)>>(ask, "all")?;
@@ -256,7 +243,7 @@ impl Desk {
                 let (id, name) = (id()?, words(ask, "name")?);
                 keeper.change(|vault| json!(vault.detach(&id, &name)))
             }
-            // Everything out of another file of KeePass. What has come once does not come twice.
+            // Everything out of another file of KeePass, with its folders and its history. What has come once does not come twice.
             "bring" => {
                 let password = part::<Option<String>>(ask, "password")?.map(Zeroizing::new);
                 let key_file = part::<Option<PathBuf>>(ask, "keyFile")?.map(std::fs::read).transpose()?;
@@ -264,10 +251,14 @@ impl Desk {
                 let mut theirs = Vault::open(&std::fs::read(part::<PathBuf>(ask, "file")?)?, &key)?;
                 // What counts for that file as a whole does not count here.
                 theirs.file.tree.take(|one| one.name == "Meta");
-                let before = keeper.vault()?.items().len();
+                let before: HashSet<_> = keeper.vault()?.items().into_iter().map(|item| item.id).collect();
+                let count = theirs.items().iter().filter(|item| !item.is_gone).count();
                 keeper.change(|vault| {
                     merge(&mut vault.file, &theirs.file);
-                    json!(vault.items().len().saturating_sub(before))
+                    let more = vault.fold(&before);
+                    let added: Vec<_> = vault.items().into_iter().filter(|item| !item.is_gone && !before.contains(&item.id)).map(|item| item.id).collect();
+                    let same = count.saturating_sub(added.len());
+                    json!(Came { added, more, same })
                 })
             }
             _ => Err(Trouble::Unknown),

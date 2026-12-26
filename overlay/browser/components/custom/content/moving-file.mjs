@@ -14,6 +14,7 @@ import { say } from './toast.mjs'
 import { closeWindow, hearAll, hearLate, openWindow } from './windows.mjs'
 
 const lazy = {}
+ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
 ChromeUtils.defineESModuleGetters(lazy, {
   beginsLikeFavourites: 'resource://custom/favourites-file.sys.mjs',
   bringFile: 'resource://custom/moving-in.sys.mjs',
@@ -28,6 +29,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   passwordsInFile: 'resource://custom/password-file.sys.mjs',
   removePasswords: 'resource://custom/password-file.sys.mjs',
   takeBack: 'resource://custom/moving-in.sys.mjs',
+  thingsInTable: 'resource://custom/password-file.sys.mjs',
   whatGoes: 'resource://custom/moving-in.sys.mjs',
 })
 
@@ -69,6 +71,8 @@ const WORDS = {
       stayed: 'Όσοι άλλαξαν εδώ έμειναν.',
     },
     google: { any: 'Διαλέξτε το αρχείο από την Google', kind: 'Αρχείο από την Google', take: ['Φέρτε τα', 'Φέρτε τα'] },
+    vault: { title: 'Από άλλο πρόγραμμα', any: 'Διαλέξτε το αρχείο από το άλλο πρόγραμμα', kind: 'Αρχείο με κωδικούς', take: ['Φέρτε τα', 'Φέρτε τα'] },
+    keyFile: { any: 'Διαλέξτε το αρχείο κλειδιού', kind: 'Αρχείο κλειδιού' },
     open: name => `Ανοίξτε ${name}`,
     openHint: 'Θα αντιγράψουμε και τη διεύθυνση που χρειάζεται.',
     openRight: 'Θα ανοίξει κατευθείαν στους κωδικούς.',
@@ -190,6 +194,8 @@ const WORDS = {
       stayed: 'Those that have changed here have stayed.',
     },
     google: { any: 'Choose the file from Google', kind: 'File from Google', take: ['Bring them', 'Bring them'] },
+    vault: { title: 'From another program', any: 'Choose the file from the other program', kind: 'File with passwords', take: ['Bring them', 'Bring them'] },
+    keyFile: { any: 'Choose the key file', kind: 'Key file' },
     open: name => `Open ${name}`,
     openHint: 'We also copy the address that you need there.',
     openRight: 'It opens right at the passwords.',
@@ -309,8 +315,10 @@ const isLikely = {
   favourites: name => /\.html?$/i.test(name),
   passwords: name => /\.csv$/i.test(name),
   google: name => lazy.isArchive(name),
+  // One of KeePass has always been there, and nobody waits for it.
+  vault: name => /\.(1pux|csv)$|^bitwarden.*\.(json|zip)$/i.test(name),
 }
-const PATTERNS = { favourites: '*.html; *.htm', passwords: '*.csv', google: '*.zip' }
+const PATTERNS = { favourites: '*.html; *.htm', passwords: '*.csv', google: '*.zip', vault: '*.1pux; *.json; *.zip; *.csv; *.kdbx', keyFile: '*.keyx; *.key' }
 const PLACES = ['Docs', 'DfltDwnld', 'Desk']
 const EVERY = 1200
 
@@ -326,7 +334,7 @@ const MOST_OFFERED = 50_000
 const MOST_SPENT = 2000
 
 /** Its size, and a word from which one sees later whether it is still the same file. */
-async function measure(path) {
+export async function measure(path) {
   const { size, lastModified } = await IOUtils.stat(path)
   return { size, state: `${size} ${lastModified}` }
 }
@@ -353,18 +361,25 @@ const countIn = {
   passwords: ({ logins }) => logins.length,
 }
 
-/** What is in a file that was only found, or null. One with nothing in it for us is as good as some other one. It throws only
- * when another program does not let it be opened yet. */
-/** Whether this browser itself has downloaded the file, and not from Google. */
-async function isStranger(path) {
-  const list = await lazy.Downloads.getList(lazy.Downloads.ALL)
-  const found = (await list.getAll()).findLast(({ target }) => target.path === path)
-  return Boolean(found) && !lazy.isFromGoogle(found.source.url, 'archive')
+/** The pages from which such a file really comes. */
+const FROM = {
+  google: address => lazy.isFromGoogle(address, 'archive'),
+  vault: address => /^(blob:)?https:\/\/vault\.bitwarden\.(com|eu)\//.test(address),
 }
 
+/** Whether this browser itself has downloaded the file, and from another page. */
+async function isStranger(path, kind) {
+  const list = await lazy.Downloads.getList(lazy.Downloads.ALL)
+  const found = (await list.getAll()).findLast(({ target }) => target.path === path)
+  return Boolean(found) && !FROM[kind](found.source.url)
+}
+
+/** What is in a file that was only found, or null. One with nothing in it for us is as good as some other one. It throws only
+ * when another program does not let it be opened yet. */
 async function lookInto(path, kind, size) {
-  // Of a file from Google only the names in it are looked at before somebody says yes. It can hold the history of many years.
-  if (kind === 'google') return !(await isStranger(path)) && (await lazy.isOfChrome(path)) ? { size } : null
+  // Of these only the names, or not even those, are looked at before somebody says yes. One from Google can hold the history of many years.
+  if (kind === 'google') return !(await isStranger(path, kind)) && (await lazy.isOfChrome(path)) ? { size } : null
+  if (kind === 'vault') return (await isStranger(path, kind)) ? null : { size }
   if (size > MOST_FOUND[kind]) return null
   if (kind === 'favourites') {
     const beginning = new TextDecoder().decode(await IOUtils.read(path, { maxBytes: 200 }))
@@ -466,7 +481,7 @@ export async function chooseFile(kind) {
   picker.appendFilter(words[kind].kind, PATTERNS[kind])
   picker.appendFilters(Ci.nsIFilePicker.filterAll)
   try {
-    picker.displayDirectory = Services.dirsvc.get(kind === 'passwords' ? 'Docs' : 'DfltDwnld', Ci.nsIFile)
+    picker.displayDirectory = Services.dirsvc.get(['passwords', 'keyFile'].includes(kind) ? 'Docs' : 'DfltDwnld', Ci.nsIFile)
   } catch {
     // Then it opens where it was open last.
   }
@@ -517,7 +532,7 @@ function result({ kind, count, title, isGood = true, notes, goes, undo }) {
 }
 
 /** A question about some of them. `take` brings them too, and draws all of it anew. `leave` hears that nobody wants them. */
-function whetherToo(title, hint, count, take, leave, bringThem = words.bringToo) {
+export function whetherToo(title, hint, count, take, leave, bringThem = words.bringToo) {
   const line = row(
     about('circle-help', title, hint),
     actions(
@@ -619,11 +634,24 @@ function whichOne(different, hear, said = words) {
   return line
 }
 
-/** Puts these passwords among the others, and gives a panel that says what came of it. Also for those from Google's page
- * (google-passwords.mjs), which come without a file. When there is one it can be deleted: `file` is its path, its state when it
- * was read, and `anew` for one that has changed since. */
-export const bringPasswords = async ({ logins, left }, file) =>
+/** Puts these passwords among the others, and gives a panel that says what came of it. When they come from a file that can be deleted:
+ * `file` is its path, its state when it was read, and `anew` for one that has changed since. */
+const bringPasswords = async ({ logins, left }, file) =>
   aboutPasswords(await lazy.keepPasswords(logins, { from: window, late: LATE, left, path: file?.path, state: file?.state }), left, file)
+
+/** Whoever has the locked file gets everything there, also what has no place in the browser (vault-bring.mjs). */
+const hasVault = () => lazy.vault.isOn() && lazy.vault.isThere()
+
+/** For a table that comes without a file, from Google's page (google-passwords.mjs). Gives back what brings it, as `work` for workIn, or null
+ * when it is none. */
+export function readTable(table) {
+  if (!hasVault()) {
+    const found = lazy.passwordsInFile(table)
+    return found && (async () => ({ all: await bringPasswords(found) }))
+  }
+  const found = lazy.thingsInTable(table)
+  return found && (async () => (await import('./vault-bring.mjs')).bringThings(found))
+}
 
 /** For every question about a file: what to do when passwords go out again. Then the file may be the only place where they are,
  * whichever result they belonged to, and in whichever window that stands. */
@@ -678,7 +706,7 @@ function aboutPasswords({ added, same, twice, different, refused }, left, file) 
 
 /** A file full of passwords lies open to everybody. It is deleted for good, and not put into the bin. When something is in it
  * that is nowhere else (`warn`), that is said first, and the button is not the main one. */
-function deleting({ path, state, anew }) {
+export function deleting({ path, state, anew }) {
   const isInCloud = /onedrive/i.test(path)
   /** It asks for the same file once more. What came before keeps its way back, but no question about a file any more. */
   const again = async ({ target }) => {
@@ -719,6 +747,7 @@ function deleting({ path, state, anew }) {
  * read now, also when somebody has looked into it before: it may be another one since. `anew` does the same once more, and gives
  * back whether something came. */
 export async function bringPath(kind, path, { person, anew }) {
+  if (kind === 'passwords' && hasVault()) return (await import('./vault-bring.mjs')).bringVaultPath(path, { anew })
   const { none, unreadable } = words[kind]
   const { size, state } = await measure(path)
   if (size > MOST_CHOSEN[kind]) return { why: words.tooLarge }
@@ -838,7 +867,7 @@ function steps(kind, person, choose) {
   )
 }
 
-const pictureOf = kind => (kind === 'passwords' ? 'key-round' : 'star')
+const pictureOf = kind => (kind === 'favourites' ? 'star' : 'key-round')
 
 function fill(win, kind, person) {
   const { signal } = win.closed
