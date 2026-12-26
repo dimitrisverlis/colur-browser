@@ -2,6 +2,8 @@
 
 pub mod kdbx;
 pub mod keeper;
+pub mod make;
 pub mod merge;
+pub mod otp;
 pub mod time;
 pub mod vault;
