@@ -97,6 +97,8 @@ fn a_day_with_passwords() {
     assert_eq!(room.ask(json!({ "do": "unlock", "password": "one two" }))["wrong"], "password");
     assert_eq!(room.ask(json!({ "do": "unlock", "password": "one two three" })), true);
     assert_eq!(room.ask(json!({ "do": "items" })).as_array().unwrap().len(), 1);
+    assert_eq!(room.ask(json!({ "do": "check", "password": "one two three" })), true);
+    assert_eq!(room.ask(json!({ "do": "check", "password": "one" }))["wrong"], "password");
     // New passwords are there also while it is locked.
     assert_eq!(room.ask(json!({ "do": "password", "length": 30 })).as_str().unwrap().len(), 30);
 }

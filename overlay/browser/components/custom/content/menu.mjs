@@ -12,7 +12,7 @@ import { settingRow } from './setting-rows.mjs'
 import { keysOf } from './shown-keys.mjs'
 import { brand, text } from './texts.mjs'
 import { updateLine } from './updates.mjs'
-import { isVaultOn, openVault } from './vault.mjs'
+import { hasVault, openVault } from './vault.mjs'
 
 const tile = (picture, label, press, keys) => make('button', { type: 'button', className: 'tile', title: keys || undefined, on: { click: press } }, iconTile(picture), make('span', {}, label))
 
@@ -63,7 +63,7 @@ export const toggleMenu = (button, open) =>
           closed ? line('undo-2', `${text.reopen}: ${closed}`, after(() => reopen()), keysOf('key_restoreLastClosedTabOrWindowOrSession')) : null,
           canPhone() ? line('smartphone', phoneWords.title, after(openPhone)) : null,
           canPeople() ? line('users', peopleWords.title, after(openPeople)) : null,
-          line('key-round', text.passwords, after(() => (isVaultOn() ? openVault() : open.settings('passwords')))),
+          line('key-round', text.passwords, after(() => (hasVault() ? openVault() : open.settings('passwords')))),
           line('puzzle', text.addons, after(() => open.settings('addons'))),
           line('settings', text.settings, after(() => open.settings())),
           line('circle-help', text.help, after(() => open.settings('help'))),

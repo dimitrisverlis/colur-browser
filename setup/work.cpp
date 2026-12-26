@@ -211,12 +211,20 @@ void Run(std::wstring line, DWORD most) {
 /** Asks the browser to go, with the words that Windows uses when it shuts down. It keeps its open pages then, and what
  * somebody was writing in them. */
 bool CloseBrowser(const Place& place) {
+  const std::wstring keys = place.folder + L"\\" KEYS;
+  bool areKeysAsked = false;
   for (int n = 0; n < 80; n++) {
     const auto processes = RunningFrom(place.folder);
     if (processes.empty()) return true;
     // Nobody can ask that other person from here, and nobody may take their pages away.
     if (!std::all_of(processes.begin(), processes.end(), IsHere)) return false;
     const auto windows = OneOfEach(WindowsOf(processes));
+    // The program that keeps passwords stays when the browser goes, and an open browser would start it again. It ends by itself when it is asked.
+    if (windows.empty() && !areKeysAsked && Exists(keys)) {
+      areKeysAsked = true;
+      Run(L"\"" + keys + L"\" --end", 10'000);
+      continue;
+    }
     if (n % 20 == 0 && !windows.empty()) {
       // Everybody is asked first. When one of them has to stay open the others do too.
       for (const HWND window : windows) {
@@ -401,12 +409,27 @@ Outcome Remove(const Place& place, const Tell& tell, std::wstring& detail) {
   return Outcome::Done;
 }
 
-void RemoveData() {
+/** It knows what it has kept for each person, also in Windows itself, and is needed for that once more when the browser is gone. */
+std::wstring KeepKeys(const Place& place) {
+  wchar_t folder[MAX_PATH + 1];
+  if (!GetTempPathW(ARRAYSIZE(folder), folder)) return L"";
+  const std::wstring to = std::wstring(folder) + BRAND L"-" + std::to_wstring(GetCurrentProcessId()) + L"-keys.exe";
+  return CopyFileW((place.folder + L"\\" KEYS).c_str(), to.c_str(), FALSE) ? to : L"";
+}
+
+bool HasKeys() { return Exists(Known(FOLDERID_LocalAppData) + L"\\" DATA_FOLDER L"\\Keys"); }
+
+void RemoveData(const std::wstring& keys) {
+  if (!keys.empty()) {
+    Run(L"\"" + keys + L"\" --forget --everybody", 20'000);
+    Patiently([&] { return DeleteFileW(keys.c_str()) || !Exists(keys); }, 4);
+  }
   // Other programs may use the folders around these, so only what the browser itself makes is taken away.
   const std::wstring roaming = Known(FOLDERID_RoamingAppData) + L"\\" DATA_FOLDER, local = Known(FOLDERID_LocalAppData) + L"\\" DATA_FOLDER;
   for (const auto* name : {L"Profiles", L"Crash Reports", L"Pending Pings", L"Profile Groups", L"Background Tasks Profiles", L"Bridge"}) RemoveTree(roaming + L"\\" + name);
   for (const auto* name : {L"profiles.ini", L"installs.ini"}) DeleteFileW((roaming + L"\\" + name).c_str());
   RemoveTree(local + L"\\Profiles");
+  RemoveTree(local + L"\\Keys");
   RemoveDirectoryW(roaming.c_str());
   RemoveDirectoryW(local.c_str());
 }

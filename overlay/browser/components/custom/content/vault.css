@@ -255,3 +255,24 @@
     }
   }
 }
+
+/* A sheet of paper, as it will be printed (vault-sheet.mjs). */
+.vault-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.vault-sheet {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--look-rule);
+  border-radius: var(--look-radius-panel);
+  background: #fff;
+  color-scheme: light;
+}
+
+/* From which program something comes (vault-bring.mjs). */
+.vault-which {
+  margin-bottom: 12px;
+}

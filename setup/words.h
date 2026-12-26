@@ -25,7 +25,7 @@ struct Words {
   const wchar_t *retry, *onlyMe, *leave, *code;
 
   // Taking it away
-  const wchar_t *askRemove, *staysHere, *goesToo, *closesNow, *alsoData, *alsoDataNote, *remove, *no, *removing, *takingAway, *removed, *stayed, *gone;
+  const wchar_t *askRemove, *staysHere, *goesToo, *keysStay, *closesNow, *alsoData, *alsoDataNote, *remove, *no, *removing, *takingAway, *removed, *stayed, *gone;
 
   // Buttons of the window
   const wchar_t *minimise, *yes, *notSo;

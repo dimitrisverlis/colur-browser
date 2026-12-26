@@ -17,6 +17,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   choicesIn: 'resource://custom/firefox-files.sys.mjs',
   copyExtensions: 'resource://custom/own-extensions.sys.mjs',
   copyInto: 'resource://custom/firefox-files.sys.mjs',
+  vaultOf: 'resource://custom/vault.sys.mjs',
   ownExtensions: 'resource://custom/own-extensions.sys.mjs',
   peopleElsewhere: 'resource://custom/old-browser.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
@@ -75,6 +76,7 @@ const WORDS = {
     remove: 'Διαγραφή',
     removeHint: name => `Σβήνονται όλα όσα έχει εδώ το άτομο «${name}»: αγαπημένα, ιστορικό, κωδικοί και συνδέσεις. Δεν γυρίζουν πίσω.`,
     removeSure: 'Ναι, να σβηστούν όλα',
+    fileStays: 'Μόνο το κλειδωμένο αρχείο με τους κωδικούς του μένει εκεί που είναι.',
     isOpen: name => `Κλείστε πρώτα τον browser για το άτομο «${name}», και δοκιμάστε ξανά`,
     removed: name => `Το άτομο «${name}» διαγράφηκε`,
     all: 'Για όλα τα άτομα',
@@ -135,6 +137,7 @@ const WORDS = {
     remove: 'Delete',
     removeHint: name => `Everything that “${name}” has here is deleted: favourites, history, passwords and sign-ins. It cannot be brought back.`,
     removeSure: 'Yes, delete all of it',
+    fileStays: 'Only the locked file with their passwords stays where it is.',
     isOpen: name => `Close the browser of “${name}” first, and try again`,
     removed: name => `“${name}” was deleted`,
     all: 'For everybody',
@@ -529,13 +532,15 @@ function fill(win, person) {
       say(words.removed(one.name), { picture: 'trash-2' })
       setTimeout(back)
     }
+    const removing = about('trash-2', words.remove, words.removeHint(one.name))
+    lazy.vaultOf(one.folder).then(({ isOn }) => isOn && removing.querySelector('.set-words').append(make('span', { className: 'set-hint' }, words.fileStays)), console.error)
     changing = one.folder
     show(
       'change',
       '',
       whoRows(who, words.name),
       make('div', { className: 'people-foot' }, cancel(), save),
-      one.isMe || all.length < 2 ? null : panel(row(about('trash-2', words.remove, words.removeHint(one.name)), sureButton(words.remove, words.removeSure, remove))),
+      one.isMe || all.length < 2 ? null : panel(row(removing, sureButton(words.remove, words.removeSure, remove))),
     )
   }
 

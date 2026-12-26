@@ -267,7 +267,7 @@ function fill(win) {
   }
 
   body.classList.add('moving-body')
-  body.append(make('header', {}, iconTile('download'), make('div', {}, make('h3', {}, words.head[0]), make('p', {}, words.head[1]))), problem, panel(which.element), place)
+  body.append(make('header', {}, iconTile('download'), make('div', {}, make('h3', {}, words.head[0]), make('p', {}, words.head[1]))), problem, Object.assign(panel(which.element), { className: 'set-panel vault-which' }), place)
   draw()
   waitForFile('vault', body, { ask: found => askByItself(win, place, found), take: bring, back: draw, isBusy: work.isBusy }, AbortSignal.any([signal, done.signal]))
 }

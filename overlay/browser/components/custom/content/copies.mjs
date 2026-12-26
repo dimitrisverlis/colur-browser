@@ -8,6 +8,7 @@ import { canPeople, pictureOf } from './people.mjs'
 import { about, choiceRow, onceRead, pressOnce, sureButton, switchRow } from './setting-rows.mjs'
 import { brand, language, text } from './texts.mjs'
 import { say } from './toast.mjs'
+import { isVaultOn } from './vault.mjs'
 import { hearLate, openWindow } from './windows.mjs'
 
 const lazy = {}
@@ -27,6 +28,7 @@ const WORDS = {
     make: 'Καινούριο αντίγραφο',
     lock: ['Κλειδωμένο με κωδικό', 'Μαζί με τους κωδικούς, τις κάρτες και τις συνδέσεις σας.'],
     open: 'Χωρίς κωδικό μπαίνουν μόνο αγαπημένα, ιστορικό, ρυθμίσεις, πρόσθετα και ανοιχτές σελίδες. Όποιος βρει το αρχείο μπορεί να τα δει.',
+    vault: ['Και το κλειδωμένο αρχείο με τους κωδικούς', 'Όπως είναι. Ανοίγει μόνο με τον δικό του κύριο κωδικό.'],
     password: ['Ένας κωδικός για το αντίγραφο', 'Γράψτε τον και σε χαρτί. Χωρίς αυτόν δεν το ανοίγει κανείς, ούτε εμείς.'],
     first: 'Κωδικός',
     second: 'Ο ίδιος ξανά',
@@ -48,6 +50,7 @@ const WORDS = {
       credentials_and_security: 'κωδικοί',
       cookies: 'συνδέσεις',
       ours: 'όσα ήρθαν από άλλον browser',
+      vault: 'το κλειδωμένο αρχείο με τους κωδικούς',
     },
     things: name => `όσα κρατά το πρόσθετο «${name}»`,
     notMade: 'Δεν γράφτηκε. Δείτε αν υπάρχει χώρος, ή διαλέξτε άλλον φάκελο.',
@@ -94,6 +97,7 @@ const WORDS = {
     make: 'A new one',
     lock: ['Locked with a password', 'With your passwords, cards and sign-ins in it.'],
     open: 'Without a password it has only favourites, history, settings, extensions and open pages. Whoever finds the file can see them.',
+    vault: ['The locked file with your passwords too', 'As it is. It opens only with its own main password.'],
     password: ['A password for the backup', 'Write it on paper too. Without it nobody can open the backup, and neither can we.'],
     first: 'Password',
     second: 'The same again',
@@ -115,6 +119,7 @@ const WORDS = {
       credentials_and_security: 'passwords',
       cookies: 'sign-ins',
       ours: 'what came from another browser',
+      vault: 'the locked file with your passwords',
     },
     things: name => `what the extension “${name}” has stored`,
     notMade: 'It could not be written. See whether there is room, or choose another folder.',
@@ -274,7 +279,8 @@ function fill(win, path) {
       { className: 'glass-button primary moving-go' },
     )
     for (const field of [one, two]) field.addEventListener('keydown', ({ key, isComposing }) => key === 'Enter' && !isComposing && go.click())
-    return [group(words.make, lock.element, password, without, weekly?.element), make('div', { className: 'people-foot' }, go)]
+    const vault = isVaultOn() ? row(about('file-lock', ...words.vault)) : null
+    return [group(words.make, lock.element, password, without, vault, weekly?.element), make('div', { className: 'people-foot' }, go)]
   }
 
   async function first() {

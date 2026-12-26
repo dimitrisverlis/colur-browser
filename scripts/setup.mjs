@@ -38,7 +38,7 @@ function versionOf(folder) {
 async function prepare(version) {
   mkdirSync(path.join(out, 'pictures'), { recursive: true })
   const wide = text => `L${JSON.stringify(text)}`
-  const names = { BRAND: brand.name, VENDOR: brand.vendor, EXE: `${brand.exe}.exe`, DATA_FOLDER: brand.dataFolder, WEBSITE: real(brand.website), VERSION: version, MESSAGES: brand.exe[0].toUpperCase() + brand.exe.slice(1), UPDATES: `${brand.dataFolder}-7f0b6c52-93c4-4d0e-a5f7-2f1f6a1d8e94` }
+  const names = { BRAND: brand.name, VENDOR: brand.vendor, EXE: `${brand.exe}.exe`, KEYS: `${brand.exe}-keys.exe`, DATA_FOLDER: brand.dataFolder, WEBSITE: real(brand.website), VERSION: version, MESSAGES: brand.exe[0].toUpperCase() + brand.exe.slice(1), UPDATES: `${brand.dataFolder}-7f0b6c52-93c4-4d0e-a5f7-2f1f6a1d8e94` }
   writeFileSync(path.join(out, 'brand.h'), `// Made by scripts/setup.mjs out of brand.json\n#pragma once\n${Object.entries(names).map(([name, value]) => `#define ${name} ${wide(value)}\n`).join('')}`)
 
   const logo = fill(readFileSync(path.join(root, 'overlay', 'browser', 'branding', 'custom', 'icon.svg'), 'utf8'))

@@ -13,20 +13,21 @@ export const keysPath = () => process.env.KEYS ?? path.join(path.dirname(process
 
 export const skip = !existsSync(keysPath()) && 'this build has no program for passwords'
 
-export function keys(t) {
+/** `program` is another copy of it, by what gives back its path in the folder of the test. */
+export function keys(t, program = keysPath) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'keys-'))
   const home = path.join(folder, 'home')
   const open = []
   t.after(async () => {
     for (const one of open) one.child.kill()
-    spawnSync(keysPath(), ['--end', '--home', home])
+    spawnSync(program(folder), ['--end', '--home', home])
     await new Promise(resolve => setTimeout(resolve, 200))
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   })
 
   /** One who asks. `ask` gives back what the answer holds, or `{ wrong }`, and `news` everything that came by itself. */
   function talk(...more) {
-    const child = spawn(keysPath(), ['--talk', '--home', home, ...more], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true })
+    const child = spawn(program(folder), ['--talk', '--home', home, ...more], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true })
     const waiting = new Map()
     const news = []
     let last = 0

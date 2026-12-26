@@ -77,7 +77,7 @@ impl Desk {
         let what = ask.get("do").and_then(Value::as_str).unwrap_or_default().to_string();
         let result = self.work(&what, &ask);
         let is_new = result.is_ok()
-            && !["state", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
+            && !["state", "check", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
             && !(what == "look" && result == Ok(json!(false)));
         let mut answer = match result {
             Ok(value) => json!({ "is": value }),
@@ -131,6 +131,13 @@ impl Desk {
                 keeper.settings.hello = None;
                 keeper.keep_settings()?;
                 self.machine.forget_hello();
+                Ok(json!(true))
+            }
+            // Whoever wants to print it, or to do something that cannot be undone, has to know it.
+            "check" => {
+                if !keeper.key()?.is(&Composite::from_password(&words(ask, "password")?)) {
+                    return Err(Trouble::Password);
+                }
                 Ok(json!(true))
             }
             "lock" => {

@@ -36,6 +36,7 @@ export const settings = {
     },
   },
   makePasswords: { icon: 'wand-sparkles', isRare: true, ...onOff('signon.generation.enabled') },
+  vaultSheet: ofVault({ icon: 'printer', kind: 'actions', actions: { print: async () => (await windows()).openSheetAgain() } }),
   vaultFile: ofVault({ icon: 'folder-open', isRare: true, kind: 'actions', actions: { show: async () => (await windows()).showFile() } }),
   vaultEnd: ofVault({ icon: 'undo-2', isRare: true, kind: 'actions', actions: { back: async () => (await windows()).endVault() } }),
 }
@@ -52,6 +53,7 @@ export const words = {
     vaultHello: { title: 'Άνοιγμα με δάχτυλο, πρόσωπο ή PIN', hint: 'Αντί για τον κύριο κωδικό, όπως ανοίγετε τα Windows.', words: 'windows hello δακτυλικό αποτύπωμα βιομετρικά' },
     vaultBring: { title: 'Από άλλο πρόγραμμα', hint: 'Φέρτε εδώ ό,τι έχετε στο 1Password, στο Bitwarden, στο KeePass ή σε άλλο.', actions: { bring: 'Φέρτε τα' }, words: 'εισαγωγή import lastpass dashlane csv 1pux kdbx' },
     vaultPassword: { title: 'Κύριος κωδικός', hint: 'Αυτός που ανοίγει το κλειδωμένο αρχείο.', actions: { change: 'Αλλαγή' }, words: 'password master' },
+    vaultSheet: { title: 'Φύλλο για το συρτάρι', hint: 'Σε χαρτί: ο κύριος κωδικός, πού είναι το αρχείο και πώς ανοίγει.', actions: { print: 'Εκτύπωση' }, words: 'χαρτί εκτύπωση emergency kit ξέχασα' },
     vaultFile: { title: 'Το αρχείο με τους κωδικούς', hint: 'Κλειδωμένο. Το ανοίγουν και προγράμματα σαν το KeePass, με τον κύριο κωδικό.', actions: { show: 'Δείτε το' }, words: 'kdbx keepass φάκελος' },
     vaultEnd: { title: 'Πίσω στον browser', hint: 'Οι κωδικοί για σελίδες γυρίζουν στον browser. Το αρχείο μένει εκεί που είναι, με ό,τι άλλο έχει.', actions: { back: 'Επιστροφή' }, words: 'κλείσιμο διακοπή' },
     savePasswords: {
@@ -87,6 +89,7 @@ export const words = {
     vaultHello: { title: 'Open with a finger, a face or a PIN', hint: 'Instead of the main password, as you open Windows.', words: 'windows hello fingerprint biometric' },
     vaultBring: { title: 'From another program', hint: 'Bring here what you have in 1Password, Bitwarden, KeePass or another one.', actions: { bring: 'Bring them' }, words: 'import lastpass dashlane csv 1pux kdbx' },
     vaultPassword: { title: 'Main password', hint: 'The one that opens the locked file.', actions: { change: 'Change' }, words: 'master' },
+    vaultSheet: { title: 'A sheet for the drawer', hint: 'On paper: the main password, where the file lies and how it opens.', actions: { print: 'Print' }, words: 'paper emergency kit forgot' },
     vaultFile: { title: 'The file with the passwords', hint: 'It is locked. Programs such as KeePass open it too, with the main password.', actions: { show: 'Show it' }, words: 'kdbx keepass folder' },
     vaultEnd: { title: 'Back to the browser', hint: 'The passwords for pages go back to the browser. The file stays where it is, with everything else in it.', actions: { back: 'Go back' }, words: 'stop end' },
     savePasswords: {

@@ -12,7 +12,7 @@ import { takePicture } from './picture.mjs'
 import { openSettings } from './settings.mjs'
 import { text } from './texts.mjs'
 import { say } from './toast.mjs'
-import { isVaultOn, openVault } from './vault.mjs'
+import { hasVault, openVault } from './vault.mjs'
 import { openWindow, toggleWindow } from './windows.mjs'
 
 /** Parts of Firefox that have no place in this browser. */
@@ -60,7 +60,7 @@ export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
   const showHistory = () => toggleWindow(history)
   const showBookmarks = () => toggleWindow(bookmarks)
   /** Whoever has the locked file finds all of them there (vault.mjs). */
-  const openPasswords = () => (isVaultOn() ? openVault() : openSettings('passwords'))
+  const openPasswords = () => (hasVault() ? openVault() : openSettings('passwords'))
   const openPart = part => (part === 'general-migrate' ? openMoving() : part === 'sync' ? openAccount() : openSettings(SETTINGS_PARTS[part]))
   leadPages({
     preferences: openPart,

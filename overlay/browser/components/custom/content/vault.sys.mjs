@@ -31,6 +31,9 @@ const whose = () => ({ language: Services.locale.appLocaleAsBCP47, name: lazy.me
 
 export const isOn = () => prefs.getBoolPref(ON, false)
 
+/** What the locked file is called among somebody's things when a copy of everything has brought it here (copies.sys.mjs). */
+export const BROUGHT = 'passwords.kdbx'
+
 /** It lies beside the browser (scripts/keys.mjs). */
 function program() {
   const file = dirsvc.get('GreBinD', Ci.nsIFile)
@@ -76,7 +79,7 @@ async function begin() {
       for (const line of lines) if (line) hear(line)
     }
   }
-  const end = () => {
+  const close = () => {
     if (way === mine) way = null
     for (const { reject } of waiting.values()) reject(new Trouble({ wrong: 'gone' }))
     learn(null)
@@ -85,8 +88,11 @@ async function begin() {
     for (let words; (words = await stderr.readString()); ) console.error(`Passwords: ${words}`)
   }
   complain().catch(console.error)
-  const mine = listen().catch(console.error).finally(end)
-  const leave = () => stdin.close().catch(() => {})
+  const mine = listen().catch(console.error).finally(close)
+  const leave = async () => {
+    await stdin.close().catch(() => {})
+    if (await isNewVersionWaiting()) await end()
+  }
   lazy.AsyncShutdown.profileChangeTeardown.addBlocker('Passwords: the conversation ends', leave)
   exitPromise.then(() => lazy.AsyncShutdown.profileChangeTeardown.removeBlocker(leave))
 
@@ -101,7 +107,7 @@ async function begin() {
 }
 
 /** Whatever else is asked can change what lies there. */
-const ONLY_LOOKS = ['state', 'items', 'fields', 'passwords', 'earlier', 'file', 'code', 'password', 'copies', 'copy', 'speak']
+const ONLY_LOOKS = ['state', 'check', 'items', 'fields', 'passwords', 'earlier', 'file', 'code', 'password', 'copies', 'copy', 'speak']
 
 /** Asks the program, which begins with the first question. Gives back what it says, or throws a Trouble. */
 export async function ask(what, more) {
@@ -127,6 +133,14 @@ export async function ask(what, more) {
   }
 }
 
+/** One that was fetched comes in with the next start. The program has to be closed then, or an older one would go on answering until the next
+ * question ends it (keys/src/main.rs). */
+const isNewVersionWaiting = () =>
+  Cc['@mozilla.org/updates/update-manager;1']
+    .getService(Ci.nsIUpdateManager)
+    .getReadyUpdate()
+    .then(Boolean, () => false)
+
 // Somebody has another name now, or is not alone here any more.
 obs.addObserver(() => way && ask('speak', whose()).catch(console.error), 'custom-people')
 
@@ -138,14 +152,20 @@ export async function end() {
   await exitPromise
 }
 
-/** Somebody is deleted (people.sys.mjs), whose things lie in this folder. What the program has kept for them goes too, and gives back where
- * their file with the passwords is, which stays there. */
-export async function forgetPerson(folder) {
+/** What somebody else here has of all this, whose things lie in `folder` (people.sys.mjs): whether it `isOn`, and `forget` for the moment when
+ * they are deleted. Their file with the passwords stays where they have put it. */
+export async function vaultOf(folder) {
   const words = await IOUtils.readUTF8(PathUtils.join(folder, 'prefs.js')).catch(() => '')
-  const [, theirs] = new RegExp(`^user_pref\\("${PERSON}", "([0-9a-f]{32})"\\);$`, 'm').exec(words) ?? []
-  if (!theirs || !isThere()) return
-  const { exitPromise } = await lazy.Subprocess.call({ command: program().path, arguments: ['--forget', '--person', theirs] })
-  await exitPromise
+  const valueOf = name => new RegExp(`^user_pref\\("${name}", (.*)\\);$`, 'm').exec(words)?.[1]
+  const [theirs] = /[0-9a-f]{32}/.exec(valueOf(PERSON) ?? '') ?? []
+  return {
+    isOn: valueOf(ON) === 'true',
+    async forget() {
+      if (!theirs || !isThere()) return
+      const { exitPromise } = await lazy.Subprocess.call({ command: program().path, arguments: ['--forget', '--person', theirs] })
+      await exitPromise
+    },
+  }
 }
 
 function learn(state) {

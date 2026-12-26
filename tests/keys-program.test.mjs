@@ -1,11 +1,11 @@
 // The program that keeps the passwords, from outside: it stays when whoever has started it goes, answers several at once, and lets nobody in who
 // is not the browser. What it does with the file itself is tried where it is written (keys/tests).
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { brand } from '../scripts/lib/brand.mjs'
-import { keys, skip } from './lib/keys.mjs'
+import { keys, keysPath, skip } from './lib/keys.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const until = async (test, ms = 5000) => {
@@ -90,4 +90,21 @@ test('whoever is deleted takes along what the program has kept for them, and not
   assert.deepEqual([maria, nikos].map(existsSync), [false, true])
   assert.equal(place.forPerson('--forget', '--everybody'), 0)
   assert.deepEqual([nikos, path.join(all, 'Not one of ours'), path.join(place.folder, 'mine.kdbx')].map(existsSync), [false, true, true])
+})
+
+test('a new version takes the place of one that still runs', { skip, timeout: 30_000 }, async t => {
+  const own = folder => path.join(folder, path.basename(keysPath()))
+  const place = keys(t, own)
+  copyFileSync(keysPath(), own(place.folder))
+  const first = place.talk()
+  await first.ask('create', { file: path.join(place.folder, 'a.kdbx'), password: 'one', name: 'Passwords' })
+  first.child.stdin.end()
+  await first.ended
+  // As the updater does it with a file that is in use.
+  mkdirSync(path.join(place.folder, 'tobedeleted'))
+  renameSync(own(place.folder), path.join(place.folder, 'tobedeleted', 'moz1234'))
+  copyFileSync(keysPath(), own(place.folder))
+  const { isOpen, hasFile } = await place.talk().ask('state')
+  assert.deepEqual({ isOpen, hasFile }, { isOpen: false, hasFile: true }, 'the older one would still have it open')
+  rmSync(path.join(place.folder, 'tobedeleted', 'moz1234'), { maxRetries: 10, retryDelay: 100 })
 })

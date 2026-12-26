@@ -9,6 +9,7 @@ import { canShare } from './share.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { uriOf } from './uri.mjs'
+import { isVaultOn } from './vault.mjs'
 import { hearLate, openWindow } from './windows.mjs'
 
 const lazy = {}
@@ -56,6 +57,7 @@ const WORDS = {
       addresses: ['map-pin', 'Διευθύνσεις για φόρμες'],
       pages: ['app-window', 'Ανοιχτές σελίδες', 'Για να τις βρίσκετε από τη μία συσκευή στην άλλη.'],
     },
+    inVault: 'Είναι στο δικό τους κλειδωμένο αρχείο, και δεν περνούν από τον λογαριασμό.',
     offThere: 'Είναι κλειστό στον λογαριασμό σας, για όλες τις συσκευές. Αν το ανάψετε εδώ, ανάβει και στους άλλους Firefox σας.',
     devices: 'Οι συσκευές σας',
     this: 'Αυτός ο υπολογιστής',
@@ -130,6 +132,7 @@ const WORDS = {
       addresses: ['map-pin', 'Addresses for forms'],
       pages: ['app-window', 'Open pages', 'So that you find them on your other devices.'],
     },
+    inVault: 'They are in a locked file of their own, and do not go through the account.',
     offThere: 'It is off in your account, for all devices. If you turn it on here, it also turns on in your other Firefoxes.',
     devices: 'Your devices',
     this: 'This computer',
@@ -287,6 +290,8 @@ function fill(win) {
   /** One of the kinds of things that travel. */
   function kindRow(kind, without, offThere) {
     const [picture, title, note] = words.kinds[kind]
+    // They go wherever that file goes.
+    if (kind === 'passwords' && isVaultOn()) return row(about(picture, title, words.inVault))
     const isOffThere = offThere.includes(kind)
     const { element, show: turn } = switchRow(about(picture, title, isOffThere ? words.offThere : note), value => account.choose(kind, value), { failed: () => failed(new Error(`Choosing ${kind}`)) })
     turn(!without.includes(kind) && !isOffThere)

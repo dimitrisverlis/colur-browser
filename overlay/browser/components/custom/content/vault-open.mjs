@@ -6,6 +6,7 @@ import { iconTile, make, wordButton } from './make.mjs'
 import { about, choiceRow, onceRead, pressOnce, switchRow, words as settingWords } from './setting-rows.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
+import { openSheet } from './vault-sheet.mjs'
 import { why, words } from './vault-words.mjs'
 import { openWindow } from './windows.mjs'
 
@@ -13,7 +14,12 @@ const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
 ChromeUtils.defineESModuleGetters(lazy, {
   moveBack: 'resource://custom/vault-move.sys.mjs',
+  leaveWaiting: 'resource://custom/vault-move.sys.mjs',
+  me: 'resource://custom/people.sys.mjs',
   moveIn: 'resource://custom/vault-move.sys.mjs',
+  noteAsked: 'resource://custom/vault-move.sys.mjs',
+  takeWaiting: 'resource://custom/vault-move.sys.mjs',
+  waiting: 'resource://custom/vault-move.sys.mjs',
   waitingIn: 'resource://custom/vault-move.sys.mjs',
 })
 
@@ -29,6 +35,23 @@ const onEnter = (field, press) => field.addEventListener('keydown', ({ key, repe
 const headOf = (picture, [title, hint]) => make('header', {}, iconTile(picture), make('div', {}, make('h3', {}, title), make('p', {}, hint)))
 
 /* ---- The lock */
+
+/** Somebody may type a large letter or an accent where there is none, and more than one space. */
+const plainly = typed => typed.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ')
+
+/** Does something with a main password, and once more with how the six words stand in a new one when that was not right. Gives back the password
+ * that was. */
+async function asTyped(password, work) {
+  try {
+    await work(password)
+    return password
+  } catch (error) {
+    const plain = plainly(password)
+    if (error.wrong !== 'password' || plain === password) throw error
+    await work(plain)
+    return plain
+  }
+}
 
 /** `done` hears whether it is open when the window goes. */
 function fillLock(win, done) {
@@ -47,7 +70,7 @@ function fillLock(win, done) {
       go.disabled = true
       wrong.textContent = ''
       try {
-        await ask('unlock', { password: field.value })
+        await asTyped(field.value, password => ask('unlock', { password }))
         return finish()
       } catch (error) {
         console.error(error)
@@ -95,9 +118,6 @@ export const askToOpen = () =>
 const SHORTEST = 10
 const WORDS = 6
 
-/** Somebody may type a large letter or an accent where there is none, and more than one space. */
-const plainly = typed => typed.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ')
-
 const { filterAll, modeOpen, modeSave, returnCancel } = Ci.nsIFilePicker
 async function choose(mode, name) {
   const picker = Cc['@mozilla.org/filepicker;1'].createInstance(Ci.nsIFilePicker)
@@ -108,8 +128,20 @@ async function choose(mode, name) {
   return (await new Promise(resolve => picker.open(resolve))) === returnCancel ? null : picker.file.path
 }
 
-/** In the documents, where people look for what is theirs, and which many of them keep in a cloud already. */
-const usualPlace = () => PathUtils.join(Services.dirsvc.get('Docs', Ci.nsIFile).path, `${words.title}.kdbx`)
+/** What the file is called, with the name of this person when several use this browser. */
+const usualName = () => `${[words.title, lazy.me()?.name.replace(/[\\/:*?"<>|]/g, ' ').trim()].filter(Boolean).join(' ')}.kdbx`
+
+/** In the documents, where people look for what is theirs, and which many of them keep in a cloud already: a `free` name there, and the newest
+ * one that is `there` from before. */
+async function usualPlace() {
+  const folder = Services.dirsvc.get('Docs', Ci.nsIFile).path
+  const name = usualName().slice(0, -'.kdbx'.length)
+  for (let count = 1, there = null; ; count++) {
+    const free = PathUtils.join(folder, `${count === 1 ? name : `${name} ${count}`}.kdbx`)
+    if (count > 99 || !(await IOUtils.exists(free))) return { free, there }
+    there = free
+  }
+}
 
 async function fillBegin(win) {
   const { ask, state } = lazy.vault
@@ -117,12 +149,14 @@ async function fillBegin(win) {
   const { signal } = win.closed
   win.body.classList.add('moving-body')
   await ask('state')
-  const [count, ready] = await Promise.all([lazy.waitingIn(), ask('password', { words: WORDS, language })])
+  const [count, ready, usual] = await Promise.all([lazy.waitingIn(), ask('password', { words: WORDS, language }), usualPlace()])
   if (signal.aborted) return
+  /** A copy of everything has brought it along, and it only needs its password. */
+  const brought = lazy.waiting()
 
   let way = 'words'
   let shown = ready
-  let path = usualPlace()
+  let path = usual.free
   let isTaken = false
   let wantsHello = Boolean(state()?.hello.can)
   const wrong = wrongLine()
@@ -155,19 +189,25 @@ async function fillBegin(win) {
     { className: 'set-row' },
     where,
     wordButton(text.choose, async () => {
-      const chosen = await choose(modeSave, `${words.title}.kdbx`)
+      const chosen = await choose(modeSave, usualName())
       if (chosen) setPath(chosen)
     }),
   )
   const have = make(
     'div',
     { className: 'set-row' },
-    about('file-lock', begin.have, begin.haveHint),
-    wordButton(text.open, async () => {
-      const chosen = await choose(modeOpen)
-      if (chosen) openOld(chosen)
-    }),
+    about('file-lock', begin.have, usual.there ? begin.haveThere(PathUtils.filename(usual.there)) : begin.haveHint),
+    make(
+      'span',
+      { className: 'set-actions' },
+      usual.there ? wordButton(begin.haveOther, openOther) : null,
+      wordButton(text.open, () => (usual.there ? openOld(usual.there) : openOther())),
+    ),
   )
+  async function openOther() {
+    const chosen = await choose(modeOpen)
+    if (chosen) openOld(chosen)
+  }
   const hello = switchRow(about('fingerprint', ...begin.hello), value => (wantsHello = value))
   hello.show(wantsHello)
 
@@ -189,13 +229,17 @@ async function fillBegin(win) {
       go.disabled = true
       go.textContent = begin.making
       try {
-        await ask(isTaken ? 'take' : 'create', { file: path, password: word, name: words.title })
+        const right = isTaken
+          ? await asTyped(word, password => (brought ? lazy.takeWaiting(password, usual.free) : ask('take', { file: path, password })))
+          : await ask('create', { file: path, password: word, name: words.title }).then(() => word)
         await lazy.moveIn()
-        if (wantsHello) await ask('helloOn', { password: word }).catch(console.error)
+        if (wantsHello) await ask('helloOn', { password: right }).catch(console.error)
         say(begin.done, { picture: 'circle-check' })
         win.close()
         const { openVault } = await import('./vault.mjs')
-        openVault()
+        await openVault()
+        // Nobody can help when it is forgotten.
+        if (!isTaken) openSheet(right)
       } catch (error) {
         console.error(error)
         go.disabled = false
@@ -212,7 +256,18 @@ async function fillBegin(win) {
   const parts = pressOnce(make('div', { className: 'moving' }), signal)
   const foot = make('div', { className: 'people-foot' }, go)
   parts.append(...[panel(ways.element, ready_, typed), panel(place, state()?.hello.can ? hello.element : null, have), count ? make('p', { className: 'set-hint' }, begin.come(count)) : null, foot].filter(Boolean))
-  win.body.append(headOf('key-round', begin.about), parts)
+  win.body.append(headOf('key-round', brought ? begin.brought : begin.about), parts)
+  if (brought) {
+    openOld(brought.file)
+    lazy.noteAsked()
+    foot.prepend(
+      wordButton(begin.anew, async () => {
+        await lazy.leaveWaiting(usual.free)
+        say(begin.kept(PathUtils.filename(usual.free)), { picture: 'file-lock', stays: true })
+        openBegin()
+      }),
+    )
+  }
 
   /** One that is there already needs only its password. */
   function openOld(file) {
@@ -220,7 +275,7 @@ async function fillBegin(win) {
     first.parentElement.hidden = true
     wrong.textContent = ''
     typed.querySelector('strong').textContent = words.unlock.field
-    typed.querySelector('.set-hint').textContent = file
+    typed.querySelector('.set-hint').textContent = brought ? '' : file
     again.placeholder = again.ariaLabel = words.unlock.field
     parts.replaceChildren(...[panel(typed), state()?.hello.can ? panel(hello.element) : null, count ? make('p', { className: 'set-hint' }, begin.come(count)) : null, foot].filter(Boolean))
     again.focus()
@@ -269,7 +324,7 @@ const askWords = ({ title, hint, picture, labels, go: label, work }) =>
 /** Only whoever knows the main password can let a finger open it. */
 export async function askForHello() {
   const { title, hint } = settingWords.vaultHello
-  const isOn = await askWords({ title, hint, picture: 'fingerprint', labels: [words.unlock.field], go: words.begin.go, work: password => lazy.vault.ask('helloOn', { password }).then(() => '') })
+  const isOn = await askWords({ title, hint, picture: 'fingerprint', labels: [words.unlock.field], go: words.begin.go, work: typed => asTyped(typed, password => lazy.vault.ask('helloOn', { password })).then(() => '') })
   if (!isOn) throw new Error('Nobody has confirmed it')
 }
 
@@ -285,11 +340,30 @@ export function openChange() {
       if (next.length < SHORTEST) return begin.short
       if (next !== again) return begin.different
       if (!(await lazy.vault.open())) return words.unlock.locked
-      await lazy.vault.ask('changePassword', { old, new: next })
-      say(change.done, { picture: 'circle-check' })
+      await asTyped(old, password => lazy.vault.ask('changePassword', { old: password, new: next }))
+      say(change.done, { picture: 'circle-check', button: [change.sheet, () => openSheet(next)] })
       return ''
     },
   })
+}
+
+/** The sheet for the drawer, for whoever knows what stands on it. */
+export async function openSheetAgain() {
+  if (!(await lazy.vault.open())) return
+  const { title, hint } = settingWords.vaultSheet
+  let right = ''
+  const isRight = await askWords({
+    title,
+    hint,
+    picture: 'printer',
+    labels: [words.unlock.field],
+    go: words.next,
+    async work(typed) {
+      right = await asTyped(typed, password => lazy.vault.ask('check', { password }))
+      return ''
+    },
+  })
+  if (isRight) openSheet(right)
 }
 
 /** In its folder, where somebody can copy it. */

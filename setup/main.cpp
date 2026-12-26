@@ -259,16 +259,17 @@ class Setup {
     return scene;
   }
 
-  Scene AskScene() {
+  Scene AskScene(bool hasKeys = HasKeys()) {
     Scene scene;
     // Whoever has it open is told that it closes. Everything stands a little higher then.
     const bool isOpen = IsOpen(wanted_.place);
     scene.logo = isOpen ? RectF(MIDDLE - 36, 44, MIDDLE + 36, 116) : RectF(MIDDLE - 40, 64, MIDDLE + 40, 144);
     const auto& w = words();
     const float top = Write(scene, w.askRemove, isOpen ? 134 : 164, TITLE, Colour::Ink, 400) + 10;
-    Write(scene, asked_.hasData ? w.goesToo : w.staysHere, top, NOTE, Colour::Soft, 370);
+    const std::wstring goes = std::wstring(w.goesToo) + (hasKeys ? w.keysStay : L"");
+    Write(scene, asked_.hasData ? goes : w.staysHere, top, NOTE, Colour::Soft, 370);
     // The switch stays where it is, whichever of the two sentences stands above it.
-    float end = top + std::max(window_.HeightOf(w.staysHere, NOTE, 370), window_.HeightOf(w.goesToo, NOTE, 370));
+    float end = top + std::max(window_.HeightOf(w.staysHere, NOTE, 370), window_.HeightOf(goes, NOTE, 370));
     if (isOpen) end = Write(scene, w.closesNow, end + 8, SMALL, Colour::Accent, 370);
     scene.panel = RectF(36, end + 22, WIDE - 36, end + 22 + 76);
     // From above to below, also for the keyboard and for screen readers.
@@ -366,6 +367,7 @@ class Setup {
         PostMessageW(to, WM_FAR, static_cast<WPARAM>(std::lround(part * 1000)), static_cast<LPARAM>(step));
         return !isStopped_;
       };
+      const std::wstring keys = isRemoval_ && asked_.hasData ? KeepKeys(wanted_.place) : L"";
       const Outcome outcome = needsRights ? WorkWithRights(to) : isRemoval_ ? Remove(wanted_.place, tell, detail) : Install(wanted_, tell, detail);
       // The rights can come from another account, which does not reach what Windows knows for this person.
       if (isRemoval_ && outcome == Outcome::Done && needsRights) {
@@ -373,7 +375,8 @@ class Setup {
         Unregister(wanted_.place);
       }
       // What a person kept belongs to them, so this never happens under the name of an administrator.
-      if (isRemoval_ && outcome == Outcome::Done && asked_.hasData) RemoveData();
+      if (isRemoval_ && outcome == Outcome::Done && asked_.hasData) RemoveData(keys);
+      else if (!keys.empty()) DeleteFileW(keys.c_str());
       detail_ = detail;
       PostMessageW(to, WM_ENDED, static_cast<WPARAM>(outcome), 0);
       if (SUCCEEDED(ready)) CoUninitialize();
@@ -515,7 +518,8 @@ class Setup {
         save(L"9-stayed", EndScene());
         save(L"9-not-removed", TroubleScene(Outcome::Failed));
         asked_.hasData = true;
-        save(L"7-ask-data", AskScene());
+        save(L"7-ask-data", AskScene(false));
+        save(L"7-ask-data-keys", AskScene(true));
         save(L"8-removing", WorkScene(words().finish), 0.7);
         save(L"9-gone", EndScene());
       }
@@ -571,8 +575,10 @@ int Quietly(const Asked& asked) {
   }
   std::wstring detail;
   const Tell tell = [](double, Step) { return true; };
+  const std::wstring keys = asked.isRemoval && asked.hasData ? KeepKeys(place) : L"";
   const Outcome outcome = asked.isRemoval ? Remove(place, tell, detail) : Install({place, !isInstalled && asked.hasIcon}, tell, detail);
-  if (asked.isRemoval && asked.hasData && outcome == Outcome::Done) RemoveData();
+  if (asked.isRemoval && asked.hasData && outcome == Outcome::Done) RemoveData(keys);
+  else if (!keys.empty()) DeleteFileW(keys.c_str());
   return static_cast<int>(outcome);
 }
 

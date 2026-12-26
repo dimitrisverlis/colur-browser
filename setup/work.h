@@ -42,9 +42,16 @@ bool IsAllowed(const std::wstring& folder);
  * browser. `detail` gets a number for whoever has to find out what happened. */
 Outcome Install(const Wanted& wanted, const Tell& tell, std::wstring& detail);
 
-/** Takes the browser away. With `withData` also everything that this person kept in it. */
+/** Takes the browser away, but nothing that this person kept in it. */
 Outcome Remove(const Place& place, const Tell& tell, std::wstring& detail);
-void RemoveData();
+
+/** Everything that this person kept in the browser. `keys` is what KeepKeys has given back before the browser went. The locked file with the
+ * passwords stays where somebody has put it (keys/src/main.rs). */
+std::wstring KeepKeys(const Place& place);
+void RemoveData(const std::wstring& keys);
+
+/** Whether somebody has such a file at all. */
+bool HasKeys();
 
 /** Removes a folder with everything in it, but never follows a link that leads somewhere else. */
 bool RemoveTree(const std::wstring& folder);

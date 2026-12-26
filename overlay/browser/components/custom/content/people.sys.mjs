@@ -12,6 +12,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: 'resource://gre/modules/Timer.sys.mjs',
   Sqlite: 'resource://gre/modules/Sqlite.sys.mjs',
   SelectableProfileService: 'resource:///modules/profiles/SelectableProfileService.sys.mjs',
+  vaultOf: 'resource://custom/vault.sys.mjs',
 })
 ChromeUtils.defineLazyGetter(lazy, 'store', () => ChromeUtils.importESModule('moz-src:///toolkit/profile/ProfilesDatastoreService.sys.mjs').ProfilesDatastoreService)
 
@@ -357,6 +358,8 @@ export async function open(person, addresses = []) {
 export async function remove({ id, folder }) {
   const one = await find({ id, folder })
   const { avatar, hasCustomAvatar } = one
+  // Where the program for passwords keeps something for them stands in there.
+  const vault = await lazy.vaultOf(folder)
   // A browser that was closed only now still writes for a moment, and nothing of it can be deleted before that.
   for (let left = 20; ; left--) {
     try {
@@ -368,6 +371,7 @@ export async function remove({ id, folder }) {
     }
   }
   if (hasCustomAvatar) await IOUtils.remove(pictureAt(avatar), { ignoreAbsent: true })
+  await vault.forget().catch(console.error)
   // Their favourites can also have been the same as those of another browser.
   await lazy.forgetBox(folder).catch(console.error)
   if (usualOne() === String(id)) prefs.clearUserPref(USUAL)

@@ -22,11 +22,13 @@ import { SiteSettingsBackupResource } from 'resource:///modules/backup/SiteSetti
 import { me } from './people.sys.mjs'
 
 const lazy = {}
+ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
 ChromeUtils.defineESModuleGetters(lazy, {
   copyExtensions: 'resource://custom/own-extensions.sys.mjs',
   NetUtil: 'resource://gre/modules/NetUtil.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
   SearchUtils: 'moz-src:///toolkit/components/search/SearchUtils.sys.mjs',
+  waitFor: 'resource://custom/vault-move.sys.mjs',
 })
 
 const ZipReader = Components.Constructor('@mozilla.org/libjar/zip-reader;1', 'nsIZipReader', 'open')
@@ -119,9 +121,31 @@ class Ours extends BackupResource {
   }
 }
 
+/** The locked file with the passwords, for whoever has one. It goes into every copy as it is, because without its main password nobody opens it. */
+class Vault extends BackupResource {
+  static get key() {
+    return 'vault'
+  }
+  static get requiresEncryption() {
+    return false
+  }
+  static get canBackupResource() {
+    return lazy.vault.isOn() && lazy.vault.isThere()
+  }
+  async backup(place) {
+    const { file } = await lazy.vault.ask('state')
+    await IOUtils.copy(file, join(place, lazy.vault.BROUGHT))
+    return { file }
+  }
+  async recover(_entry, place, folder) {
+    await copyFiles(place, folder, [lazy.vault.BROUGHT])
+    return null
+  }
+}
+
 /** The names of all of them are those of the engine. */
 const PARTS = Object.fromEntries(
-  [PlacesBackupResource, BookmarksBackupResource, Settings, Extensions, SessionStoreBackupResource, SiteSettingsBackupResource, FormHistoryBackupResource, CredentialsAndSecurityBackupResource, SignIns, Ours].map(part => [
+  [PlacesBackupResource, BookmarksBackupResource, Settings, Extensions, SessionStoreBackupResource, SiteSettingsBackupResource, FormHistoryBackupResource, CredentialsAndSecurityBackupResource, SignIns, Vault, Ours].map(part => [
     part.key,
     part,
   ]),
@@ -380,6 +404,7 @@ export async function look(path) {
 
 /** Whether this person has nothing here yet that they could miss. */
 export async function hasNothing() {
+  if (lazy.vault.isOn()) return false
   const database = await lazy.PlacesUtils.promiseDBConnection()
   const [row] = await database.execute("SELECT (SELECT COUNT(*) FROM moz_bookmarks b JOIN moz_places h ON h.id = b.fk WHERE b.type = 1 AND h.url NOT GLOB 'place:*') AS kept, (SELECT COUNT(*) FROM moz_historyvisits) AS seen")
   return !row.getResultByName('kept') && row.getResultByName('seen') < FEW && !(await logins.countLoginsAsync('', '', ''))
@@ -389,7 +414,7 @@ const FEW = 10
 
 /** These belong to one folder or to one computer: who somebody is here, and what is tied to another program or to an account. The first ones
  * the new folder has already. */
-const NOT_THESE = /^user_pref\("(toolkit\.profiles\.|browser\.profiles\.|custom\.(person|people|bridge)\.|services\.sync\.|identity\.fxaccounts\.)/
+const NOT_THESE = /^user_pref\("(toolkit\.profiles\.|browser\.profiles\.|custom\.(person|people|bridge|vault)\.|services\.sync\.|identity\.fxaccounts\.)/
 const COPIES = /^user_pref\("custom\.copies\./
 const isLine = line => line.startsWith('user_pref(')
 const linesOf = async path => (await IOUtils.readUTF8(path)).split(/\r?\n/).filter(isLine)
@@ -440,8 +465,12 @@ export async function unpack(path, password) {
         // What needs a lock did not come from us when it lies in a file without one.
         if (part && (isLocked || !part.requiresEncryption)) await new part().recover(entry, join(all, key), folder)
       }
-      const settings = (await linesOf(join(folder, 'prefs.js'))).filter(line => !NOT_THESE.test(line) && (isHere || !COPIES.test(line)))
-      await IOUtils.writeUTF8(join(folder, 'prefs.js'), `${[prefs.prefsJsPreamble, ...settings, ...ofFolder].join('\n')}\n`)
+      const brought = await linesOf(join(folder, 'prefs.js'))
+      const settings = brought.filter(line => !NOT_THESE.test(line) && (isHere || !COPIES.test(line)))
+      // The locked file waits until somebody opens it there, and until then it is as if they had none.
+      const { [Vault.key]: vault } = resources
+      const waiting = vault ? lazy.waitFor(vault.file, brought) : null
+      await IOUtils.writeUTF8(join(folder, 'prefs.js'), `${[prefs.prefsJsPreamble, ...settings.filter(line => !waiting?.isOver(line)), ...ofFolder].join('\n')}\n`)
       if (!isHere) await IOUtils.remove(join(folder, LOCK), { ignoreAbsent: true })
       await withoutAccount(folder)
       const favourites = join(all, BookmarksBackupResource.key, FAVOURITES)
@@ -449,7 +478,7 @@ export async function unpack(path, password) {
         await IOUtils.copy(favourites, join(folder, FAVOURITES))
         await IOUtils.writeJSON(join(folder, BackupService.POST_RECOVERY_FILE_NAME), { [BookmarksBackupResource.key]: { bookmarksBackupPath: join(folder, FAVOURITES) } })
       }
-      return { [PAGES]: true }
+      return { [PAGES]: true, ...waiting?.settings }
     }
     return { ...resources[Ours.key], fill, end }
   } catch (error) {

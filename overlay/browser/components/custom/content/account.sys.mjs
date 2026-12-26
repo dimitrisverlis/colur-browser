@@ -68,6 +68,9 @@ export const kinds = Object.keys(KINDS)
 const WITHOUT = 'custom.account.without'
 const withoutNow = () => prefs.getStringPref(WITHOUT, '').split(',').filter(kind => kind in KINDS)
 
+/** Whether somebody wants this kind to travel, also as long as there is no account. */
+export const isWanted = kind => !withoutNow().includes(kind)
+
 /** Has to be there before the engine makes its list, which it does once at the start. */
 function setKinds() {
   const without = withoutNow()
@@ -78,17 +81,17 @@ function setKinds() {
 }
 
 /** Turns one kind on or off, for this computer. */
-export async function choose(kind, isWanted) {
-  prefs.setStringPref(WITHOUT, [...withoutNow().filter(one => one !== kind), ...(isWanted ? [] : [kind])].join())
+export async function choose(kind, isOn) {
+  prefs.setStringPref(WITHOUT, [...withoutNow().filter(one => one !== kind), ...(isOn ? [] : [kind])].join())
   setKinds()
   if (!(await hasAccount())) return
   const { Service } = lazy.Weave
   await Service.promiseInitialized
   const { engineManager } = Service
-  if (kind === 'passwords' && isWanted) await lazy.ageUndated()
+  if (kind === 'passwords' && isOn) await lazy.ageUndated()
   for (const [part, file, name] of Object.values(KINDS[kind])) {
     const known = engineManager.get(part)
-    if (isWanted && !known?.enabled) {
+    if (isOn && !known?.enabled) {
       if (!known) await engineManager.register(ChromeUtils.importESModule(file.includes(':') ? file : `resource://services-sync/engines/${file}`)[name])
       const engine = engineManager.get(part)
       engine.enabled = true
@@ -98,7 +101,7 @@ export async function choose(kind, isWanted) {
       // Nobody has noted what changed meanwhile, so both sides are compared.
       await engine.resetClient()
       engine._tracker.start()
-    } else if (!isWanted && known) {
+    } else if (!isOn && known) {
       // What was open here would stand on the other devices for weeks.
       if (part === 'tabs') await known.removeClientData().catch(console.error)
       await engineManager.unregister(part)

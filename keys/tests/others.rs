@@ -47,7 +47,8 @@ fn another_library_reads_ours() {
         (entry.get_title(), entry.get_username(), entry.get_password(), entry.get("Notes"), entry.get("Card number")),
         (Some("Shop"), Some("maria"), Some(ODD), Some(ODD), Some("4111 1111"))
     );
-    assert_eq!(entry.history.as_ref().unwrap().get_entries().len(), 1);
+    // Before the other password, and before the file beside it.
+    assert_eq!(entry.history.as_ref().unwrap().get_entries().len(), 2);
 }
 
 /// Asks KeePassXC. The password goes in as somebody would type it.
@@ -117,7 +118,7 @@ fn keepassxc_and_we_read_each_other() {
     let bank = back.items().into_iter().find(|one| one.title == "Bank").unwrap();
     assert_eq!((back.fields(&bank.id).unwrap()[PASSWORD].value.as_str(), bank.sites.join("")), ("from there too", "https://bank.test".into()));
     let shop = back.items().into_iter().find(|one| one.title == "Shop").unwrap();
-    assert_eq!((shop.ours.login, shop.tags.len(), back.earlier(&shop.id).len()), (Some(serde_json::json!({ "guid": "{abc}" })), 2, 1));
+    assert_eq!((shop.ours.login, shop.tags.len(), back.earlier(&shop.id).len()), (Some(serde_json::json!({ "guid": "{abc}" })), 2, 2));
 
     // Changed here once more: KeePassXC sees that change, and otherwise the same as before.
     let before = exported(&program, &ours);

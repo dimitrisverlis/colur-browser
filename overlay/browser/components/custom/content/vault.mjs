@@ -11,7 +11,7 @@ import { say } from './toast.mjs'
 import { fillEdit } from './vault-edit.mjs'
 import { askToOpen, openBegin } from './vault-open.mjs'
 import { why, words } from './vault-words.mjs'
-import { openWindow } from './windows.mjs'
+import { isUsedLast, openWindow } from './windows.mjs'
 import { matches } from './words.mjs'
 
 const lazy = {}
@@ -19,6 +19,7 @@ ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('re
 ChromeUtils.defineESModuleGetters(lazy, {
   BIN: 'resource://custom/vault-logins.sys.mjs',
   originOf: 'resource://custom/vault-logins.sys.mjs',
+  waiting: 'resource://custom/vault-move.sys.mjs',
 })
 
 const GROUPS = { all: 'layout-grid', login: 'globe', card: 'credit-card', note: 'file-text', ssh: 'file-lock', gone: 'trash-2' }
@@ -315,11 +316,19 @@ function fillVault(win) {
 export function buildVault() {
   if (!lazy.vault.isThere()) return
   lazy.vault.setAsker(window, askToOpen)
-  delayedStartupPromise.then(() => lazy.vault.wake())
+  delayedStartupPromise.then(() => {
+    lazy.vault.wake()
+    // A copy of everything has brought a locked file along (copies.sys.mjs). Somebody is asked for its password once by itself.
+    if (Services.prefs.prefHasUserValue(WAITS) && !lazy.waiting().isAsked && isUsedLast()) openBegin()
+  })
 }
 
 /** Whether passwords lie there at all, and not in the engine's own store. */
 export const isVaultOn = () => lazy.vault.isOn() && lazy.vault.isThere()
+
+const WAITS = 'custom.vault.waits'
+/** The same, or a copy of everything has brought such a file along, and it only waits for its password. */
+export const hasVault = () => isVaultOn() || (lazy.vault.isThere() && Services.prefs.prefHasUserValue(WAITS))
 
 const vault = { id: 'vault', title: words.title, icon: 'key-round', size: { width: 1000, height: 660 }, place: inTheMiddle, fill: fillVault }
 

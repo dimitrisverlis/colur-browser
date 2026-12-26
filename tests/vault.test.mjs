@@ -2,6 +2,7 @@
 // it is near a page while they are locked, and the way back. The program behind it is tried in keys-program.test.mjs.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import { test } from 'node:test'
 import { skip } from './lib/keys.mjs'
 import { begin, MADE, PASSWORD } from './lib/vault.mjs'
@@ -11,7 +12,7 @@ const FORM = `<!doctype html><title>Page sign in</title><body style="margin:0"><
 const PAGES = { '/signin': FORM, '/in': '<!doctype html><title>Page inside</title>' }
 
 test('somebody begins with six words, and what the browser had comes along', { skip, timeout: 90_000 }, async t => {
-  const { run, sound, web } = await begin(t, { pages: PAGES })
+  const { home, run, sound, web } = await begin(t, { pages: PAGES })
   const site = web.url.slice(0, -1)
   const seen = await run(
     `await Services.logins.addLogins([login(args[0], 'maria', 'first secret'), login('https://other.test', 'nikos', 'second secret')])
@@ -23,6 +24,18 @@ test('somebody begins with six words, and what the browser had comes along', { s
     site,
   )
   const { file, ...rest } = seen
+  // The sheet for the drawer, which would come out of a printer.
+  const paper = path.join(path.dirname(home), 'sheet.pdf')
+  const sheet = await run(
+    `const card = await until(() => $('#vault-sheet')); const inside = card.querySelector('browser').contentDocument; const written = () => inside.querySelector('.word').textContent; const words = written(); const says = inside.body.textContent
+     const turn = async () => { card.querySelector('[role="switch"]').click(); await wait(50) }; await turn(); const empty = written(); await turn()
+     PrintUtils.handleSystemPrintDialog = async (_window, _selection, settings) => { Object.assign(settings, { outputDestination: Ci.nsIPrintSettings.kOutputDestinationFile, outputFormat: Ci.nsIPrintSettings.kOutputFormatPDF, toFileName: args[0] }); return true }
+     await push('Print', card); await until(() => !$('#vault-sheet')); return { words, empty, isNamed: says.includes(args[1]), kept: SessionStore.getBrowserState().includes(words.split(' ')[0] + ' ' + words.split(' ')[1]), opens: await vault.ask('check', { password: words }) }`,
+    paper,
+    file,
+  )
+  assert.deepEqual({ ...sheet, words: sheet.words.split(' ').length }, { words: 6, empty: '', isNamed: true, kept: false, opens: true })
+  assert.equal(readFileSync(paper).subarray(0, 5).toString(), '%PDF-')
   assert.deepEqual(rest, {
     count: 6,
     wrong: 'It is not the same.',
@@ -114,5 +127,32 @@ test('and all of them go back into the browser', { skip, timeout: 90_000 }, asyn
     PASSWORD,
   )
   assert.deepEqual(seen, { on: false, all: ['https://one.test maria first', 'https://three.test eleni third', 'https://two.test nikos second'], isThere: true, fills: true, state: false })
+  await sound()
+})
+
+test('a copy of everything has the locked file in it, and only its main password opens it there', { skip, timeout: 120_000 }, async t => {
+  const { home, run, sound } = await begin(t)
+  const place = path.dirname(home)
+  const seen = await run(
+    `await Services.logins.addLogins([login('https://one.test', 'maria', 'first')]); ${MADE}
+     const { make, unpack } = ChromeUtils.importESModule('resource://custom/copies.sys.mjs'); const lacks = await make(PathUtils.join(args[0], 'copy.html'), null)
+     const folder = PathUtils.join(args[0], 'new'); await IOUtils.makeDirectory(folder); await IOUtils.writeUTF8(PathUtils.join(folder, 'prefs.js'), ''); const { fill, end } = await unpack(PathUtils.join(args[0], 'copy.html')); const settings = await fill(folder, { isHere: false }); await end()
+     const left = (await IOUtils.readUTF8(PathUtils.join(folder, 'prefs.js'))).split('\\n').filter(line => /custom\\.vault|autofillForms/.test(line)); return { lacks: lacks.parts, settings, lines: left, isThere: await IOUtils.exists(PathUtils.join(folder, 'passwords.kdbx')) }`,
+    place,
+    PASSWORD,
+  )
+  assert.deepEqual(seen, { lacks: [], settings: { 'browser.sessionstore.resume_session_once': true, 'custom.vault.waits': JSON.stringify({ file: path.join(place, 'a.kdbx') }), 'signon.autofillForms': true }, lines: [], isThere: true })
+
+  // As if this was the new browser, on another computer: nothing lies where the file was.
+  const there = await run(
+    `const { ON } = vault; await vault.ask('lock'); await vault.ask('forget'); Services.prefs.clearUserPref(ON); await IOUtils.move(PathUtils.join(args[0], 'a.kdbx'), PathUtils.join(args[0], 'elsewhere.kdbx'))
+     await IOUtils.copy(PathUtils.join(args[0], 'new', 'passwords.kdbx'), PathUtils.join(PathUtils.profileDir, 'passwords.kdbx')); Services.prefs.setStringPref('custom.vault.waits', JSON.stringify({ file: PathUtils.join(args[0], 'a.kdbx') }))
+     window.openTrustedLinkIn('about:logins', 'tab'); const card = await until(() => $('#vault-begin .people-foot') && $('#vault-begin')); const title = card.querySelector('h3').textContent; const field = [...card.querySelectorAll('input')].find(one => one.checkVisibility()); field.value = 'nothing'; await wait(1100); await push('Done', card); await until(() => card.querySelector('.set-wrong').textContent); const wrong = card.querySelector('.set-wrong').textContent
+     const before = await IOUtils.exists(PathUtils.join(Services.dirsvc.get('Docs', Ci.nsIFile).path, 'Passwords.kdbx')); field.value = '  ' + args[1].toUpperCase(); await push('Done', card); await until(() => $('#vault .vault-row'), 15000); const { file } = await vault.ask('state')
+     return { title, wrong, before, isInDocuments: file === PathUtils.join(Services.dirsvc.get('Docs', Ci.nsIFile).path, 'Passwords.kdbx'), found: (await Services.logins.searchLoginsAsync({ origin: 'https://one.test' })).map(({ password }) => password), waits: Services.prefs.prefHasUserValue('custom.vault.waits'), left: await IOUtils.exists(PathUtils.join(PathUtils.profileDir, 'passwords.kdbx')), sheet: Boolean($('#vault-sheet')) }`,
+    place,
+    PASSWORD,
+  )
+  assert.deepEqual(there, { title: 'Your passwords came with the backup', wrong: 'This is not the password.', before: false, isInDocuments: true, found: ['first'], waits: false, left: false, sheet: false })
   await sound()
 })
