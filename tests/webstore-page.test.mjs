@@ -575,7 +575,7 @@ test('once it is here', { skip, timeout: 120_000 }, async t => {
       on: 'true',
       off: ['false', false],
       again: true,
-      places: ['Mozilla', 'Chrome Web Store'],
+      places: ['Extensions from another browser', 'Mozilla', 'Chrome Web Store'],
     })
   })
 
@@ -643,13 +643,13 @@ test('once it is here', { skip, timeout: 120_000 }, async t => {
     const seen = await run(`
       const { offersFor } = ChromeUtils.importESModule('resource://custom/webstore.sys.mjs')
       const offers = await offersFor(args)
-      return offers.map(({ add, ...more }) => ({ ...more, add: typeof add }))`, painter.id, twin.id, small.id, plain.id, 'something else')
+      return offers.map(({ fetch, ...more }) => ({ ...more, fetch: typeof fetch }))`, painter.id, twin.id, small.id, plain.id, 'something else')
     assert.deepEqual(seen, [
-      { id: painter.id, from: 'chrome', here: true, covered: false, name: null, twin: null, isOther: false, add: 'function' },
-      { id: twin.id, from: 'firefox', here: false, covered: false, name: 'uBlock Origin', twin: 'uBlock0@raymondhill.net', isOther: false, add: 'function' },
-      { id: small.id, from: 'firefox', here: false, covered: false, name: 'uBlock Origin', twin: 'uBlock0@raymondhill.net', isOther: true, add: 'function' },
-      { id: plain.id, from: 'chrome', here: false, covered: false, name: null, twin: null, isOther: false, add: 'function' },
-      { id: 'something else', from: null, here: false, covered: false, name: null, twin: null, isOther: false, add: 'function' },
+      { id: painter.id, from: 'chrome', here: true, covered: false, name: null, twin: null, isOther: false, fetch: 'function' },
+      { id: twin.id, from: 'firefox', here: false, covered: false, name: 'uBlock Origin', twin: 'uBlock0@raymondhill.net', isOther: false, fetch: 'function' },
+      { id: small.id, from: 'firefox', here: false, covered: false, name: 'uBlock Origin', twin: 'uBlock0@raymondhill.net', isOther: true, fetch: 'function' },
+      { id: plain.id, from: 'chrome', here: false, covered: false, name: null, twin: null, isOther: false, fetch: 'function' },
+      { id: 'something else', from: null, here: false, covered: false, name: null, twin: null, isOther: false, fetch: 'function' },
     ])
     // Neither the store nor Mozilla hears which extensions somebody had.
     assert.deepEqual([store.asked(), internet.asked.filter(address => /google|addons/.test(address))], [[], []])
@@ -657,11 +657,11 @@ test('once it is here', { skip, timeout: 120_000 }, async t => {
 
   await t.test('what is offered there can be added, and says why it cannot', async () => {
     const seen = await run(`
-      const { offersFor } = ChromeUtils.importESModule('resource://custom/webstore.sys.mjs')
+      const { askAbout, offersFor } = ChromeUtils.importESModule('resource://custom/webstore.sys.mjs')
       const [good, bad] = await offersFor(args)
-      const yes = good.add(gBrowser.selectedBrowser)
+      const yes = askAbout(await good.fetch(), gBrowser.selectedBrowser)
       await answer(true)
-      const no = await bad.add(gBrowser.selectedBrowser).catch(({ reason }) => reason)
+      const no = await bad.fetch().catch(({ reason }) => reason)
       return [await yes, no, Boolean(await here(args[0]))]`, plain.id, gone.id)
     assert.deepEqual(seen, [true, 'gone', true])
   })

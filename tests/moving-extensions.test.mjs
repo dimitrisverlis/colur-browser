@@ -200,6 +200,10 @@ test('whoever closes the window, says no, or does something else meanwhile', { s
   const { answer: pack } = slow
   const waiting = []
   slow.answer = response => waiting.push(response)
+  const arrives = async time => {
+    while (waiting.length < time) await new Promise(resolve => setTimeout(resolve, 50))
+    waiting.at(-1).writeHead(200, { 'content-type': 'application/x-chrome-extension' }).end(pack)
+  }
   const { browser, run } = await begin(t, [plain, slow])
 
   await t.test('closed while they come: nothing is added, and it can be asked for again', async () => {
@@ -215,17 +219,18 @@ test('whoever closes the window, says no, or does something else meanwhile', { s
     assert.ok(waiting.every(({ destroyed, closed }) => destroyed || closed))
     // This time it comes.
     const again = run(`await look(); await go('Bring these 2'); await is(MAY); await go('Add these 2'); await is(DONE); return rows().map(about)`)
-    while (waiting.length < 2) await new Promise(resolve => setTimeout(resolve, 50))
-    waiting.at(-1).writeHead(200, { 'content-type': 'application/x-chrome-extension' }).end(pack)
+    await arrives(2)
     assert.deepEqual(await again, [['Plain', 'Added', null], ['Slow', 'Added', null]])
     await run(`for (const id of args) await (await AddonManager.getAddonByID(inStore(id))).uninstall()`, plain.id, slow.id)
   })
 
   await t.test('no is no, and the question waits for whoever has put the window away', async () => {
+    await run(`await look(); await only('Slow'); await go('Bring it'); board().querySelector('.glass-minimise').click(); await until(() => board().hasAttribute('away'))`)
+    await arrives(3)
     const seen = await run(
-      `await look(); await only('Plain'); await go('Bring it'); board().querySelector('.glass-minimise').click(); const words = await until(() => said()); const isAway = board().hasAttribute('away'); await push('Open', $('#toast')); await until(() => !board().hasAttribute('away')); await is(MAY)
+      `const words = await until(() => said()); const isAway = board().hasAttribute('away'); await push('Open', $('#toast')); await until(() => !board().hasAttribute('away')); await is(MAY)
        await go('No'); await until(() => !board()); await wait(500); return { words, isAway, isHere: await here(inStore(args[0])) }`,
-      plain.id,
+      slow.id,
     )
     assert.deepEqual(seen, { words: 'The extensions wait for your answer', isAway: true, isHere: false })
   })

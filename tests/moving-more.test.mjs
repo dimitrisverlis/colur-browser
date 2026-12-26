@@ -37,9 +37,10 @@ test('settings, addresses and extensions of the other browser', { timeout: 60_00
     const seen = await run(`
       const asked = [], hear = one => asked.push(one.QueryInterface(Ci.nsIHttpChannel).URI.host); Services.obs.addObserver(hear, 'http-on-modify-request')
       await open(); await push('Bring them', win()); await came(win()); await until(() => panelOf('Settings') && panelOf('Extensions'))
-      await push('Look at them', panelOf('Extensions')); await wait(500); Services.obs.removeObserver(hear, 'http-on-modify-request')
-      return { hint: panelOf('Extensions').querySelector('.set-hint').textContent, names: [...panelOf('Extensions').querySelectorAll('.set-row strong')].slice(1).map(one => one.textContent), asked: asked.filter(host => /google|addons/.test(host)) }`)
-    assert.deepEqual(seen, { hint: 'There are 2 that you can ask for here too.', names: ['Block it', 'Other thing'], asked: [] })
+      await push('Look at them', panelOf('Extensions')); await until(() => $('#extensions [role="switch"]')); await wait(500); Services.obs.removeObserver(hear, 'http-on-modify-request')
+      const found = all('#extensions .set-row strong').map(one => one.textContent); await press('#extensions .glass-close')
+      return { hint: panelOf('Extensions').querySelector('.set-hint').textContent, names: found, asked: asked.filter(host => /google|addons/.test(host)) }`)
+    assert.deepEqual(seen, { hint: 'There are 2 that can come here too.', names: ['Block it', 'Other thing'], asked: [] })
   })
 
   await t.test('what was different there stands line by line, and nothing changes before the person says so', async () => {
@@ -115,29 +116,22 @@ test('settings, addresses and extensions of the other browser', { timeout: 60_00
     assert.deepEqual(await browser.page(`return ['name', 'street', 'town', 'code'].map(id => document.getElementById(id).value)`), ['Μαρία Παπαδοπούλου', 'Ερμού 5 2ος όροφος', 'Αθήνα', '105 63'])
   })
 
-  await t.test('extensions come one by one, each with a button of its own', async () => {
-    const seen = await run(
-      `const { Store } = ChromeUtils.importESModule('resource://custom/old-extensions.sys.mjs')
-       const added = window.added = []
-       Store.open = () => ({ offersFor: async ids => ids.map(id => id.startsWith('a') ? { id, from: 'firefox', here: false, name: 'Block it for Firefox', add: async browser => { added.push([id[0], browser === gBrowser.selectedBrowser]); if (added.length === 1) throw Object.assign(new Error('Not now'), { reason: 'gone' }); return true } } : { id, from: null, here: false, name: null, add() {} }) })
-       $('#moving .glass-close')?.click(); await open(); await until(() => panelOf('Extensions'))
-       const hint = panelOf('Extensions').querySelector('.set-hint').textContent
-       await push('Look at them', panelOf('Extensions'))
-       const shown = [...panelOf('Extensions').querySelectorAll('.set-row')].slice(1).map(one => [one.querySelector('strong').textContent, one.querySelector('.set-hint').textContent, one.querySelector('button')?.textContent ?? null, Boolean(one.querySelector('img'))])
-       // The first time the store says no, and why.
-       await push('Add', panelOf('Extensions')); await wait(200); const no = panelOf('Extensions').querySelectorAll('.set-hint')[1].textContent
-       await push('Add', panelOf('Extensions')); await wait(200)
-       return { hint, lines: shown, no, added, after: panelOf('Extensions').querySelectorAll('.set-row')[1].textContent }`,
-    )
+  // How they come stands in moving-extensions.test.mjs.
+  await t.test('an extension that cannot come stands apart, and why another one did not come is said', async () => {
+    const seen = await run(`
+      const { Store } = ChromeUtils.importESModule('resource://custom/old-extensions.sys.mjs')
+      Store.open = () => ({ offersFor: async ids => ids.map(id => id.startsWith('a') ? { id, from: 'firefox', here: false, name: 'Block it for Firefox', fetch: async () => { throw Object.assign(new Error('Not now'), { reason: 'gone' }) } } : { id, from: null, here: false, name: null }) })
+      $('#moving .glass-close')?.click(); await open(); await until(() => panelOf('Extensions')); const hint = panelOf('Extensions').querySelector('.set-hint').textContent
+      await push('Look at them', panelOf('Extensions')); await until(() => $('#extensions [role="switch"]')); const rows = () => all('#extensions .moving .set-row')
+      const shown = rows().map(one => [one.querySelector('strong').textContent, one.querySelector('.set-hint').textContent, one.ariaChecked, Boolean(one.querySelector('img'))])
+      await push('Bring it', $('#extensions')); await until(() => button('Try again', $('#extensions'))); return { hint, shown, no: rows()[0].querySelector('.set-hint').textContent }`)
     assert.deepEqual(seen, {
-      hint: 'There is one that you can ask for here too.',
-      lines: [
-        ['Block it for Firefox', 'Its version for Firefox', 'Add', true],
+      hint: 'There is one that can come here too.',
+      shown: [
+        ['Block it for Firefox', 'Its version for Firefox', 'true', true],
         ['Other thing', 'It cannot come here  ·  it was turned off there', null, false],
       ],
       no: 'The Chrome Web Store does not offer this extension at the moment.',
-      added: [['a', true], ['a', true]],
-      after: 'Block it for FirefoxYou have it alreadyDone',
     })
   })
 
