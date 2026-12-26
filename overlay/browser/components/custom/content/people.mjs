@@ -3,6 +3,7 @@
 
 import { inTheMiddle } from './geometry.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
+import { extensionsThere, offerExtensions } from './moving-extensions.mjs'
 import { openFileSteps } from './moving-file.mjs'
 import { SETTINGS } from './setting-list.mjs'
 import { about, choiceRow, onceRead, pressOnce, sureButton, switchRow } from './setting-rows.mjs'
@@ -14,7 +15,9 @@ const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'people', () => ChromeUtils.importESModule('resource://custom/people.sys.mjs'))
 ChromeUtils.defineESModuleGetters(lazy, {
   choicesIn: 'resource://custom/firefox-files.sys.mjs',
+  copyExtensions: 'resource://custom/own-extensions.sys.mjs',
   copyInto: 'resource://custom/firefox-files.sys.mjs',
+  ownExtensions: 'resource://custom/own-extensions.sys.mjs',
   peopleElsewhere: 'resource://custom/old-browser.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
   Preferences: 'resource://gre/modules/Preferences.sys.mjs',
@@ -55,6 +58,8 @@ const WORDS = {
     bringHint: 'Τα πράγματα άλλου ανθρώπου μόνο αν συμφωνεί.',
     nobody: 'Όχι, να αρχίσει άδειο',
     whole: 'Με τους κωδικούς και τις συνδέσεις σας',
+    extensions: ['Μαζί με τα πρόσθετά μου', 'Όπως τα έχετε εδώ. Διαχειριστές κωδικών και πορτοφόλια έρχονται χωρίς τη σύνδεσή τους.'],
+    without: names => `Χωρίς τις ρυθμίσεις τους ήρθαν: ${names}`,
     came: (name, list) => `Από τον ${name} ήρθαν: ${list}`,
     nothingCame: name => `Δεν ήρθε τίποτα από τον ${name}. Δοκιμάστε με κλειστό τον ${name}`,
     favourites: ['αγαπημένο', 'αγαπημένα'],
@@ -112,6 +117,8 @@ const WORDS = {
     bringHint: 'Those of somebody else only if they agree.',
     nobody: 'No, let it begin empty',
     whole: 'With your passwords and sign-ins',
+    extensions: ['With my extensions', 'As you have them here. Password managers and wallets come without their sign-in.'],
+    without: names => `These came without their settings: ${names}`,
     came: (name, list) => `These came from ${name}: ${list}`,
     nothingCame: name => `Nothing came from ${name}. Try again with ${name} closed`,
     favourites: ['favourite', 'favourites'],
@@ -217,21 +224,22 @@ async function mySettings() {
 const theirSettings = () => (prefs.prefHasUserValue('intl.locale.requested') ? { 'intl.locale.requested': prefs.getStringPref('intl.locale.requested') } : {})
 
 const NEW_SETTINGS = 'custom.people.settings'
-/** From which browser everything was put in place before this one opened for the first time. */
+/** From which browser everything was put in place before this one opened for the first time, and who that was there (old-browser.sys.mjs). */
 const NEW_FROM = 'custom.people.from'
+const NEW_WHOSE = 'custom.people.from.person'
 /** Whether the passwords had to stay there (firefox-files.sys.mjs). */
 const LACKS = 'custom.people.lacks'
 /** The bar with favourites under the address (favourites-bar.mjs). */
 const BAR = 'custom.favourites.bar'
-const isWhole = ({ browser }) => browser.id === 'firefox'
+const isWhole = ({ browser }) => browser.isLikeFirefox
 /** Whether somebody has heard already that there were others here before. */
 const FOUND = 'custom.people.found'
 
 const number = new Intl.NumberFormat(language)
 const amount = (count, [one, many]) => `${number.format(count)} ${count === 1 ? one : many}`
 
-/** Says what came from there, or that nothing did. */
-async function tellWhatCame(name) {
+/** Says what came from there, or that nothing did, and then that the extensions of this person can come too. */
+async function tellWhatCame(name, whose) {
   const database = await lazy.PlacesUtils.promiseDBConnection()
   const [row] = await database.execute("SELECT COUNT(*) AS count FROM moz_bookmarks b JOIN moz_places h ON h.id = b.fk WHERE b.type = 1 AND h.url NOT GLOB 'place:*'")
   const [favourites, passwords] = [row.getResultByName('count'), await Services.logins.countLoginsAsync('', '', '')]
@@ -239,14 +247,21 @@ async function tellWhatCame(name) {
   prefs.clearUserPref(LACKS)
   const list = [favourites && amount(favourites, words.favourites), passwords && amount(passwords, words.passwords), Services.cookies.cookies.length && words.signIns].filter(Boolean)
   const sentence = list.length ? words.came(name, new Intl.ListFormat(language).format(list)) : words.nothingCame(name)
-  say(lacks ? `${sentence}. ${words.lacks}` : sentence, { picture: list.length && !lacks ? 'circle-check' : 'triangle-alert', button: lacks ? [words.showHow, () => openFileSteps('passwords', null)] : undefined, stays: true })
+  const person = (await lazy.peopleElsewhere()).find(({ id }) => id === whose)
+  const count = person ? await extensionsThere(person) : 0
+  const next = () => count && offerExtensions(person, count)
+  const showHow = () => {
+    openFileSteps('passwords', null)
+    next()
+  }
+  say(lacks ? `${sentence}. ${words.lacks}` : sentence, { picture: list.length && !lacks ? 'circle-check' : 'triangle-alert', button: lacks ? [words.showHow, showHow] : undefined, gone: next, stays: true })
 }
 
 /** What a new browser still has to do when it opens for the first time. */
 async function beginNew() {
-  const from = prefs.getStringPref(NEW_FROM, '')
-  prefs.clearUserPref(NEW_FROM)
-  if (from) await tellWhatCame(from).catch(console.error)
+  const [from, whose] = [NEW_FROM, NEW_WHOSE].map(name => prefs.getStringPref(name, ''))
+  for (const name of [NEW_FROM, NEW_WHOSE]) prefs.clearUserPref(name)
+  if (from) await tellWhatCame(from, whose).catch(console.error)
   const others = prefs.getStringPref(NEW_SETTINGS, '')
   if (!others) return
   prefs.clearUserPref(NEW_SETTINGS)
@@ -415,7 +430,7 @@ function fill(win, person) {
   }
 
   async function add() {
-    const [all, others] = await Promise.all([people.everybody(), person ? [person] : elsewhere()])
+    const [all, others, own] = await Promise.all([people.everybody(), person ? [person] : elsewhere(), lazy.ownExtensions()])
     const mine = { name: '', look: COLOURS[0] }
     // Two of them with the same name could hardly be told apart.
     const taken = new Set(all.map(({ name }) => name))
@@ -438,6 +453,9 @@ function fill(win, person) {
       { look: 'cards', label: words.bring },
     )
     whose.show(from)
+    let isWithExtensions = own.length > 0
+    const extensions = switchRow(about('puzzle', ...words.extensions), value => (isWithExtensions = value))
+    extensions.show(isWithExtensions)
     const go = wordButton(
       words.make,
       onceRead(async () => {
@@ -449,11 +467,18 @@ function fill(win, person) {
         try {
           const source = others.find(({ id }) => id === from)
           const isAll = source && isWhole(source)
-          const wish = !source ? {} : isAll ? { [NEW_FROM]: source.browser.name, ...((await lazy.choicesIn(source.folder)).hasBar && { [BAR]: true }) } : { [people.WISHED]: from }
+          const wish = !source ? {} : isAll ? { [NEW_FROM]: source.browser.name, [NEW_WHOSE]: from, ...((await lazy.choicesIn(source.folder)).hasBar && { [BAR]: true }) } : { [people.WISHED]: from }
           const settings = { ...(kind === 'me' ? await mySettings() : theirSettings()), ...wish }
-          const fillFolder = async folder => (isAll && (await lazy.copyInto(source.folder, folder)).lacksPasswords ? { [LACKS]: true } : {})
+          const lack = []
+          const fillFolder = async folder => {
+            const { lacksPasswords } = isAll ? await lazy.copyInto(source.folder, folder) : {}
+            const { settings: more, without = [] } = kind === 'me' && isWithExtensions ? await lazy.copyExtensions(folder) : {}
+            lack.push(...without)
+            return { ...more, ...(lacksPasswords && { [LACKS]: true }) }
+          }
           const one = await people.add({ ...who, picture: await pictureOf(who), settings, fill: fillFolder }, all.length ? undefined : { ...mine, picture: await pictureOf(mine) })
-          say(words.made(one.name), { picture: 'users' })
+          const isLess = lack.length > 0
+          say(isLess ? `${words.made(one.name)}. ${words.without(new Intl.ListFormat(language).format(lack))}` : words.made(one.name), { picture: isLess ? 'triangle-alert' : 'users', stays: isLess })
           await people.open(one).catch(failed)
           // Somebody may be writing something else here by now.
           if (go.isConnected) await list()
@@ -471,7 +496,7 @@ function fill(win, person) {
       if (!person && ['me', 'other'].map(freeName).includes(who.name)) who.name = freeName(value)
       kind = value
       kinds.show(value)
-      place.replaceChildren(whoRows(who, words.name))
+      place.replaceChildren(...[whoRows(who, words.name), value === 'me' && own.length && panel(extensions.element)].filter(Boolean))
     }
     choose(person ? 'other' : 'me')
     show('add', '', panel(kinds.element), place, all.length ? null : whoRows(mine, words.yourName, words.yourNameHint), others.length ? panel(whose.element) : null, make('div', { className: 'people-foot' }, stop, go))

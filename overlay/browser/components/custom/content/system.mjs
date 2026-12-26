@@ -90,7 +90,7 @@ function start(program, words) {
   process.runwAsync(words, words.length)
 }
 
-const PROGRAMS = { chrome: 'chrome.exe', edge: 'msedge.exe', brave: 'brave.exe', firefox: 'firefox.exe', opera: 'opera.exe', vivaldi: 'vivaldi.exe' }
+const PROGRAMS = { chrome: 'chrome.exe', edge: 'msedge.exe', brave: 'brave.exe', firefox: 'firefox.exe', floorp: 'floorp.exe', librewolf: 'librewolf.exe', opera: 'opera.exe', vivaldi: 'vivaldi.exe', waterfox: 'waterfox.exe', zen: 'zen.exe' }
 
 const otherProgram = ({ browser }) => (Object.hasOwn(PROGRAMS, browser.id) ? programNamed(PROGRAMS[browser.id]) : null)
 
@@ -99,10 +99,10 @@ export const canOpenOther = person => Boolean(otherProgram(person))
 /** Opens a page of the internet in another browser, as this person. */
 export const openInOther = (person, address) => start(otherProgram(person), [`--profile-directory=${PathUtils.filename(person.folder)}`, address])
 
-/** Opens another browser with the pages of this person (old-browser.sys.mjs). Firefox also goes to a page of its own, like
+/** Opens another browser with the pages of this person (old-browser.sys.mjs). Firefox and its relatives also go to a page of their own, like
  * `about:logins`. All the others refuse that from outside. */
 export const openOther = (person, address) =>
-  start(otherProgram(person), person.browser.id === 'firefox' ? ['-profile', person.folder, '-new-tab', address] : [`--profile-directory=${PathUtils.filename(person.folder)}`])
+  start(otherProgram(person), person.browser.isLikeFirefox ? ['-profile', person.folder, '-new-tab', address] : [`--profile-directory=${PathUtils.filename(person.folder)}`])
 
 /* ---- The list of Windows with the people and programs to whom something can be given. */
 

@@ -6,44 +6,10 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { ago } from './lib/moving.mjs'
 import { oldBrowser, oldFirefox } from './lib/old-browser.mjs'
-import { crowd } from './lib/people.mjs'
+import { crowd, KINDS, two, WINDOW } from './lib/people.mjs'
 import { site } from './lib/site.mjs'
 
-const WINDOW = `
-  const win = () => $('#people')
-  const press = async words => { const one = await until(() => [...win().querySelectorAll('button')].find(button => button.checkVisibility() && !button.disabled && [button.textContent, button.ariaLabel].includes(words))); if (!one) throw new Error('No button: ' + words + ' among ' + [...win().querySelectorAll('button')].map(button => button.textContent || button.ariaLabel).join(' | ')); one.click(); await wait(200) }
-  const head = () => win().querySelector('header h3').textContent
-  const fields = () => [...win().querySelectorAll('input')]
-  const write = (field, words) => { field.value = words; field.dispatchEvent(new Event('input')) }
-  const fromMenu = async () => { all('.rail-brand').find(one => one.checkVisibility()).click(); const line = await until(() => all('#menu .menu-line').find(one => one.textContent === 'People')); line.click(); await until(() => win()?.querySelector('.moving button')) }
-  const names = () => [...win().querySelectorAll('.set-about:has(.person-face) strong')].map(one => one.textContent)
-  const brand = () => all('.rail-brand strong').find(one => one.checkVisibility()).textContent
-`
-
-/** Somebody with a browser, who makes one more for \`kind\`. Gives back both. As soon as there are two, the browser asks at the start who
- * is there. Whoever has to press nothing there says no to that first, except in the tests about that question (\`asks\`). */
-async function two(t, { kind = 'For me, separately', name = 'Work', before = '', make, letters, settings, env, asks = false } = {}) {
-  const people = crowd(t, make, { letters })
-  const first = await people.start({ settings: { 'custom.guide.done': true, ...settings }, env })
-  await first.run(before)
-  await first.run(
-    `${WINDOW} await fromMenu(); await press('Somebody new'); await press(args[0])
-     const [who, mine] = fields(); write(who, args[1]); write(mine, 'Maria'); if (window.chosen) [...win().querySelectorAll('.set-choice')].find(one => one.textContent.startsWith(window.chosen)).click(); await wait(1100); await press('Make it'); await until(() => names().length === 2)`,
-    [...KINDS].find(one => one.startsWith(kind)),
-    name,
-  )
-  const second = await people.reach()
-  await second.run(`await until(() => People.me())`)
-  // Whoever says something last also counts as the one who was there last. The other one hears of it a moment later, and until then would
-  // write down that it still asks.
-  if (!asks) {
-    await second.run(`await People.askAtStart(false)`)
-    await first.run(`const { currentProfile: mine } = Cc['@mozilla.org/toolkit/profile-service;1'].getService(Ci.nsIToolkitProfileService); await until(() => !mine.showProfileSelector)`)
-  }
-  return { people, first, second }
-}
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-const KINDS = ['For me, separatelyFor work, or for a second account. Everything looks as it does here.', 'For somebody elseIt begins with their own questions and settings.']
 
 test('one more browser for the same person, beside this one and with nothing of it', { timeout: 100_000 }, async t => {
   const { people, first, second } = await two(t, { asks: true, before: `Services.prefs.setBoolPref('custom.easy', true); const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs'); await PlacesUtils.history.insert({ url: 'https://mine.test/', visits: [{}] })` })
@@ -369,7 +335,7 @@ test('from a Firefox everything comes into a new browser, the passwords and sign
       const { peopleElsewhere } = ChromeUtils.importESModule('resource://custom/old-browser.sys.mjs')
       const root = Services.dirsvc.get('AppData', Ci.nsIFile).path
       const there = (await IOUtils.getChildren(PathUtils.join(root, 'Mozilla', 'Firefox', 'Profiles')))[0]
-      for (const name of ['places.sqlite', 'favicons.sqlite', 'cookies.sqlite', 'cookies.sqlite-wal', 'cert9.db', 'key4.db', 'logins.json']) await IOUtils.copy(PathUtils.join(PathUtils.profileDir, name), PathUtils.join(there, name)).catch(() => {})
+      for (const name of ['places.sqlite', 'favicons.sqlite', 'cookies.sqlite', 'cookies.sqlite-wal', 'cert9.db', 'key4.db', 'logins.json']) if (await IOUtils.exists(PathUtils.join(PathUtils.profileDir, name))) await IOUtils.copy(PathUtils.join(PathUtils.profileDir, name), PathUtils.join(there, name))
       if ((await peopleElsewhere()).map(({ browser }) => browser.id).join() !== 'firefox') throw new Error('No Firefox there')
       window.chosen = 'Firefox'`,
   })

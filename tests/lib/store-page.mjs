@@ -116,3 +116,19 @@ export async function storePage(items) {
     },
   }
 }
+
+/** The place where Mozilla keeps the newest version of each extension. `items` is { page: package }, and there is nothing else. */
+export async function mozillaStore(t, items) {
+  const asked = []
+  const server = http.createServer((request, response) => {
+    const [, page] = /^\/firefox\/downloads\/latest\/([^/]+)\/latest\.xpi$/.exec(request.url) ?? []
+    const name = decodeURIComponent(page ?? '')
+    asked.push(name)
+    if (!Object.hasOwn(items, name)) return response.writeHead(404).end()
+    return response.writeHead(200, { 'content-type': 'application/x-xpinstall' }).end(items[name])
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  t.after(() => server.close())
+  // These packages are signed by nobody.
+  return { asked: () => asked.splice(0), settings: { 'custom.webstore.test.mozilla': `http://127.0.0.1:${server.address().port}`, 'xpinstall.signatures.required': false } }
+}

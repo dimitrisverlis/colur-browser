@@ -55,6 +55,8 @@ What came stands there in numbers, with one button that takes it back, for thirt
 
 Two people never get mixed up: of each browser one account comes here, another one gets a browser of its own («Άτομα»), and if somebody else is signed in there later, we ask before anything of theirs is even looked at. After a yes it goes on as it was wanted before.
 
+**Extensions** come all at once, from another browser or from somebody else here. The window lists them with a switch each, all on but those that were off there, and says where each would come from. They are fetched, and then one question says of each what it will be able to do, names the sites, and says what it cannot do here. Nothing is added before that answer. One that wants to use pages in the place of the person still asks on its own. Whether the settings came along is said only of those for which they did. Whoever has put the window away hears that it waits, and the welcome pages of extensions open behind the page in front.
+
 Small programs among the favourites of a file come only with a yes of their own, because any page can save such a file.
 
 For Google nothing here is called «sync», because it is not. We say «κάθε λίγα λεπτά» or «μία φορά τη μέρα», and when something came last.
@@ -83,7 +85,7 @@ None of the engine's own messages, menus and names show. Its page and its emails
 
 ## Several people, or several accounts
 
-«Άτομα» / "People" in the menu: everybody has a browser of their own, with their own favourites, history, passwords, sign-ins, extensions and looks. The word «προφίλ» stands nowhere. Whoever adds somebody says for whom it is. «Για μένα, χωριστά», for work or a second account, begins with the looks and the settings of this one. «Για άλλο άτομο» begins with the guide, and nothing of this one goes along. In both cases things from another browser can come at once.
+«Άτομα» / "People" in the menu: everybody has a browser of their own, with their own favourites, history, passwords, sign-ins, extensions and looks. The word «προφίλ» stands nowhere. Whoever adds somebody says for whom it is. «Για μένα, χωριστά», for work or a second account, begins with the looks and the settings of this one, and with its extensions as they are here, unless somebody turns that off. Password managers and wallets come without their sign-in, and the window says so. «Για άλλο άτομο» begins with the guide, and nothing of this one goes along. In both cases things from another browser can come at once. Whoever got everything from there hears once that the extensions can come too.
 
 As long as somebody is alone, one line in the menu is all there is to see of it. After that every window says whose it is, with a name and a round picture in the place of our own name, and with both on its button in the taskbar. The others stand at the top of the menu, one press away, and a page or a link can be opened as one of them with the right button.
 

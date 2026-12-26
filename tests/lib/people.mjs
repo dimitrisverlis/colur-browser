@@ -122,3 +122,41 @@ export function crowd(t, make = () => null, { letters = '' } = {}) {
       }),
   }
 }
+
+/** What a person reads and presses in the window about people. */
+export const WINDOW = `
+  const win = () => $('#people')
+  const press = async words => { const one = await until(() => [...win().querySelectorAll('button')].find(button => button.checkVisibility() && !button.disabled && [button.textContent, button.ariaLabel].includes(words))); if (!one) throw new Error('No button: ' + words + ' among ' + [...win().querySelectorAll('button')].map(button => button.textContent || button.ariaLabel).join(' | ')); one.click(); await wait(200) }
+  const head = () => win().querySelector('header h3').textContent
+  const fields = () => [...win().querySelectorAll('input')]
+  const write = (field, words) => { field.value = words; field.dispatchEvent(new Event('input')) }
+  const fromMenu = async () => { all('.rail-brand').find(one => one.checkVisibility()).click(); const line = await until(() => all('#menu .menu-line').find(one => one.textContent === 'People')); line.click(); await until(() => win()?.querySelector('.moving button')) }
+  const names = () => [...win().querySelectorAll('.set-about:has(.person-face) strong')].map(one => one.textContent)
+  const brand = () => all('.rail-brand strong').find(one => one.checkVisibility()).textContent
+`
+
+/** What somebody new can be for. */
+export const KINDS = ['For me, separatelyFor work, or for a second account. Everything looks as it does here.', 'For somebody elseIt begins with their own questions and settings.']
+
+/** Somebody with a browser, who makes one more for `kind`. Gives back both. As soon as there are two, the browser asks at the start who
+ * is there. Whoever has to press nothing there says no to that first, except in the tests about that question (`asks`). */
+export async function two(t, { kind = 'For me, separately', name = 'Work', before = '', make, letters, settings, env, asks = false } = {}) {
+  const people = crowd(t, make, { letters })
+  const first = await people.start({ settings: { 'custom.guide.done': true, ...settings }, env })
+  await first.run(before)
+  await first.run(
+    `${WINDOW} await fromMenu(); await press('Somebody new'); await press(args[0])
+     const [who, mine] = fields(); write(who, args[1]); write(mine, 'Maria'); if (window.chosen) [...win().querySelectorAll('.set-choice')].find(one => one.textContent.startsWith(window.chosen)).click(); await wait(1100); await press('Make it'); await until(() => names().length === 2)`,
+    [...KINDS].find(one => one.startsWith(kind)),
+    name,
+  )
+  const second = await people.reach()
+  await second.run(`await until(() => People.me())`)
+  // Whoever says something last also counts as the one who was there last. The other one hears of it a moment later, and until then would
+  // write down that it still asks.
+  if (!asks) {
+    await second.run(`await People.askAtStart(false)`)
+    await first.run(`const { currentProfile: mine } = Cc['@mozilla.org/toolkit/profile-service;1'].getService(Ci.nsIToolkitProfileService); await until(() => !mine.showProfileSelector)`)
+  }
+  return { people, first, second }
+}

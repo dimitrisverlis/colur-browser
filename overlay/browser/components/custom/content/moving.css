@@ -89,6 +89,93 @@
   display: contents;
 }
 
+/* Several extensions: how far they are, and what each of them will be able to do (moving-extensions.mjs). Only the list of them moves, and
+ * what to press stays in sight. */
+.several {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+
+  > header {
+    margin: 0;
+    padding: 22px 24px 18px;
+  }
+
+  > .moving {
+    flex: 1;
+    min-height: 0;
+    align-content: start;
+    padding: 0 24px 24px;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+
+  > .people-foot {
+    flex: none;
+    flex-wrap: wrap;
+    padding: 14px 24px;
+    border-top: 1px solid var(--look-rule);
+
+    &:empty {
+      display: none;
+    }
+  }
+}
+
+/* The sites that one sentence is about. */
+.several-sites {
+  display: block;
+  max-height: 5.8em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--look-ink);
+  scrollbar-width: thin;
+}
+
+.several-progress {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+
+  progress {
+    flex: 1;
+  }
+}
+
+.several-may {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0 16px 14px 62px;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--look-ink-soft);
+
+  li {
+    display: grid;
+    grid-template-columns: 15px minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .glass-icon {
+    width: 15px;
+    height: 15px;
+    margin-block-start: 2px;
+  }
+
+  [data-lacks] {
+    color: var(--tone-amber);
+  }
+}
+
+/* One that stays out does not matter any more. */
+.several-one:has([aria-checked="false"]) > .several-may {
+  opacity: 0.5;
+}
+
 /* What came is also said to whoever does not see it. */
 .moving-heard {
   position: absolute;

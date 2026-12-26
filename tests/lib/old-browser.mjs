@@ -33,7 +33,7 @@ const WEB_DATA = `
 const PIECES = { given: 3, family: 5, name: 7, email: 9, phone: 14, town: 33, region: 34, code: 35, country: 36, company: 60, street: 77 }
 
 /** A blue square, one by one. */
-export const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwAEAQH/7yMK/gAAAABJRU5ErkJggg==', 'base64')
+export const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgCP/6HwAD8wJMlHKmvgAAAABJRU5ErkJggg==', 'base64')
 
 let last = 0
 const newGuid = () => `00000000-0000-4000-8000-${String(++last).padStart(12, '0')}`

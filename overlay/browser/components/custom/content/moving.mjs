@@ -296,7 +296,7 @@ function face({ name, browser, colour }) {
   return circle
 }
 
-const whoIs = person =>
+export const whoIs = person =>
   make(
     'span',
     { className: 'set-about' },

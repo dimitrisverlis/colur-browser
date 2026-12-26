@@ -3,6 +3,7 @@
 import { allAddons, allowPrivately, doubtAbout, followAddons, isAllowedPrivately, openOptions, pictureOf, PLACES, problemOf, removeAddon, SUGGESTIONS } from './addons.mjs'
 import { suggestionRow } from './addons-button.mjs'
 import { icon, make, pictureButton, wordButton } from './make.mjs'
+import { extensionWords, openExtensions } from './moving-extensions.mjs'
 import { keyRows } from './setting-keys.mjs'
 import { about, switchRow } from './setting-rows.mjs'
 import { text } from './texts.mjs'
@@ -224,7 +225,17 @@ export function fillAddons(signal, first) {
     usual.element,
     fromStore.element,
     suggested.element,
-    make('section', { className: 'set-group' }, make('h4', {}, text.addon.find), make('div', { className: 'set-panel' }, ...Object.entries(PLACES).map(placeRow))),
+    make(
+      'section',
+      { className: 'set-group' },
+      make('h4', {}, text.addon.find),
+      make(
+        'div',
+        { className: 'set-panel' },
+        make('div', { className: 'set-row' }, about('folder-open', extensionWords.title, extensionWords.about), wordButton(text.open, () => openExtensions(), { 'aria-label': `${text.open}: ${extensionWords.title}` })),
+        ...Object.entries(PLACES).map(placeRow),
+      ),
+    ),
   )
   followAddons(show, signal)
   allAddons().then(addons => {

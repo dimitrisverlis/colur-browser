@@ -295,9 +295,9 @@ const BUTTONS = {
 const LIKE_CHROME = ['chrome', 'chrome-beta', 'chrome-canary', 'chromium', 'brave']
 
 /** Where it is in this browser: { address, name, how }. Without a name it has to be looked for. */
-function wayTo(kind, { id, language: spoken = language }) {
+function wayTo(kind, { id, isLikeFirefox, language: spoken = language }) {
   const name = BUTTONS[spoken.split(/[-_]/)[0]]?.[kind]
-  if (id === 'firefox') return { address: 'about:logins', name, how: 'menu', isDirect: true }
+  if (isLikeFirefox) return { address: 'about:logins', name, how: 'menu', isDirect: true }
   if (id.startsWith('edge')) return { address: kind === 'passwords' ? 'edge://settings/passwords' : 'edge://favorites' }
   const address = kind === 'passwords' ? 'chrome://password-manager/settings' : 'chrome://bookmarks'
   return LIKE_CHROME.includes(id) ? { address, name, how: kind === 'passwords' ? 'place' : 'menu' } : { address }

@@ -71,7 +71,7 @@ export function follow(changed) {
 }
 
 /** Whoever asks for the same one again meanwhile gets nothing twice. */
-async function onItsWay(name, work) {
+export async function onItsWay(name, work) {
   if (coming.has(name)) return false
   coming.add(name)
   tell()
@@ -117,6 +117,8 @@ const CONTROL = { permissions: ['debugger'], origins: [], data_collection: [] }
 /** Those that were fetched since the browser was opened and want to do that. */
 const controls = new Set()
 export const wantsControl = id => controls.has(id)
+/** Somebody has said yes to that. */
+const allowControl = id => lazy.ExtensionPermissions.add(id, CONTROL, WebExtensionPolicy.getByID(id)?.extension)
 
 /* ---- Installing */
 
@@ -138,7 +140,7 @@ const REASONS = {
 /** The reason of the engine, as the name of such a sentence. */
 export const reasonOf = ({ error }) => REASONS[error] ?? 'refused'
 
-const refusal = install => new WebstoreError(reasonOf(install), `The engine refused it (${install.error})`)
+export const refusal = install => new WebstoreError(reasonOf(install), `The engine refused it (${install.error})`)
 
 const awaited = new Set()
 /** Whether somebody here waits for it. They say what goes wrong, and not the engine (addons-button.mjs). */
@@ -173,8 +175,9 @@ const QUIET = 30_000
 /** With fewer bytes than this a disk counts as full. Some packages are as large as that. */
 const ROOM = 100_000_000
 
-async function fetchPackage(name, path) {
+async function fetchPackage(name, path, signal) {
   const broken = new AbortController()
+  signal?.addEventListener('abort', () => broken.abort())
   let timer
   const goOn = () => {
     clearTimeout(timer)
@@ -221,48 +224,83 @@ async function readIn(path, name) {
   }
 }
 
-/** Fetches it from the store and hands it over. */
-export const addFromStore = (name, browser) =>
-  onItsWay(name, async () => {
-    const folder = await IOUtils.createUniqueDirectory(PathUtils.tempDir, 'extension')
-    try {
-      const path = PathUtils.join(folder, `${name}.crx`)
-      await fetchPackage(name, path)
-      const id = await WebstorePackage.prove(path).catch(error => {
-        throw new WebstoreError('unsafe', String(error))
-      })
-      if (id !== WebstorePackage.idOf(name)) throw new WebstoreError('unsafe', 'The store sent another extension')
-      const manifest = await readIn(path, 'manifest.json')
-      if (manifest.theme) throw new WebstoreError('theme')
-      if (manifest.app) throw new WebstoreError('app')
-      lacks.set(id, await lacksIn(manifest, file => readIn(path, file)))
-      controls[manifest.permissions?.includes('debugger') ? 'add' : 'delete'](id)
-      const install = await AddonManager.getInstallForFile(await IOUtils.getFile(path), 'application/x-xpinstall', { source: 'webstore' })
-      if (install.error) throw refusal(install)
-      const isAdded = await askAndInstall(install, browser, `${STORE}/`)
-      // The question has named this too (extension-notices.sys.mjs).
-      if (isAdded && wantsControl(id)) await lazy.ExtensionPermissions.add(id, CONTROL, WebExtensionPolicy.getByID(id)?.extension)
-      return isAdded
-    } finally {
-      await IOUtils.remove(folder, { recursive: true, ignoreAbsent: true })
-    }
-  })
+/* All of these give back { id, install, from, tidy }: the engine's `install` does nothing before somebody lets it, `from` is the place that
+ * the question names, and `tidy` takes away what was only needed for this. */
+
+/** The signal can end it on the way. */
+async function fetchFromStore(name, signal) {
+  const folder = await IOUtils.createUniqueDirectory(PathUtils.tempDir, 'extension')
+  const tidy = () => IOUtils.remove(folder, { recursive: true, ignoreAbsent: true })
+  try {
+    const path = PathUtils.join(folder, `${name}.crx`)
+    await fetchPackage(name, path, signal)
+    const id = await WebstorePackage.prove(path).catch(error => {
+      throw new WebstoreError('unsafe', String(error))
+    })
+    if (id !== WebstorePackage.idOf(name)) throw new WebstoreError('unsafe', 'The store sent another extension')
+    const manifest = await readIn(path, 'manifest.json')
+    if (manifest.theme) throw new WebstoreError('theme')
+    if (manifest.app) throw new WebstoreError('app')
+    lacks.set(id, await lacksIn(manifest, file => readIn(path, file)))
+    controls[manifest.permissions?.includes('debugger') ? 'add' : 'delete'](id)
+    const install = await AddonManager.getInstallForFile(await IOUtils.getFile(path), 'application/x-xpinstall', { source: 'webstore' })
+    if (install.error) throw refusal(install)
+    return { id, install, from: `${STORE}/`, tidy }
+  } catch (error) {
+    await tidy()
+    throw error
+  }
+}
+
+/** The newest version that Mozilla has of one. `page` is its name there, or its id. */
+export async function fetchFromMozilla(id, page = id) {
+  const address = `${WebstorePackage.forTests('mozilla') || MOZILLA}/firefox/downloads/latest/${encodeURIComponent(page)}/latest.xpi`
+  return { id, install: await AddonManager.getInstallForURL(address, { telemetryInfo: { source: 'webstore' } }), from: `${MOZILLA}/firefox/`, tidy: async () => {} }
+}
+
+/** One that lies in a file. The engine checks who has signed it, as for every other one. The browser to which the file belongs can take it away
+ * at any time, so a copy is used. */
+export async function fetchFromFile(id, path) {
+  const folder = await IOUtils.createUniqueDirectory(PathUtils.tempDir, 'extension')
+  const tidy = () => IOUtils.remove(folder, { recursive: true, ignoreAbsent: true })
+  try {
+    const copy = PathUtils.join(folder, 'extension.xpi')
+    await IOUtils.copy(path, copy)
+    const install = await AddonManager.getInstallForFile(await IOUtils.getFile(copy), 'application/x-xpinstall', { source: 'file' })
+    if (install.error) throw refusal(install)
+    if (install.addon.id !== id) throw new WebstoreError('unsafe', 'The file holds another extension')
+    return { id, install, from: `${MOZILLA}/firefox/`, tidy }
+  } catch (error) {
+    await tidy()
+    throw error
+  }
+}
 
 /** The same extension, made for Firefox by the same maker. */
-export const addTwin = (name, browser) =>
-  onItsWay(name, async () => {
-    const address = `${MOZILLA}/firefox/downloads/latest/${encodeURIComponent(twinOf(name).page)}/latest.xpi`
-    return askAndInstall(await AddonManager.getInstallForURL(address, { telemetryInfo: { source: 'webstore' } }), browser, `${MOZILLA}/firefox/`)
-  })
+const fetchTwin = name => fetchFromMozilla(twinOf(name).id, twinOf(name).page)
+
+/** The engine asks about one that was fetched. */
+export async function askAbout({ id, install, from, tidy }, browser) {
+  try {
+    const isAdded = await askAndInstall(install, browser, from)
+    // The question has named this too (extension-notices.sys.mjs).
+    if (isAdded && wantsControl(id)) await allowControl(id)
+    return isAdded
+  } finally {
+    await tidy()
+  }
+}
+
+export const addFromStore = (name, browser) => onItsWay(name, async () => askAbout(await fetchFromStore(name), browser))
+export const addTwin = (name, browser) => onItsWay(name, async () => askAbout(await fetchTwin(name), browser))
 
 /* ---- For whoever comes from Chrome and had extensions there */
 
 /** What we can offer for these 32-letter names: { id, from: 'firefox' | 'chrome' | null, here, covered, name, twin, isOther,
- * add(browser) }. The name is known only for what Mozilla offers. There `twin` is its id, and `isOther` says that it is another
+ * fetch() }. The name is known only for what Mozilla offers. There `twin` is its id, and `isOther` says that it is another
  * extension which does the same work; `covered` says that this one is here already. Neither Google nor Mozilla is asked for any of
- * it, because then they would know which extensions somebody had. So whether the store still has one shows only in add(), and no
- * package is fetched before that. It gives true when the extension was added and false when the person said no. When it fails,
- * `reason` names a sentence in texts.mjs. */
+ * it, because then they would know which extensions somebody had. So whether the store still has one shows only in fetch(), which gives
+ * back what fetchFromStore does (several-extensions.sys.mjs). When it fails, `reason` names a sentence in texts.mjs. */
 export async function offersFor(names) {
   return Promise.all(
     names.map(async id => {
@@ -277,7 +315,7 @@ export async function offersFor(names) {
         name: twin?.name ?? null,
         twin: twin?.id ?? null,
         isOther: Boolean(twin?.isOther),
-        add: browser => (twin ? addTwin(id, browser) : addFromStore(id, browser)),
+        fetch: signal => (twin ? fetchTwin(id) : fetchFromStore(id, signal)),
       }
     }),
   )

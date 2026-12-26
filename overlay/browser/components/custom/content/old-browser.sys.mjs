@@ -45,7 +45,7 @@ const BROWSERS = [
 
 /** What reads the files of this person: { favouritesIn, visitsIn, picturesIn, choicesIn, addressesIn, devicesIn }. For somebody who can
  * be followed there are also { obstaclesIn, wordForFavourites, wordForHistory, wordForDevices, wordForSettings }. */
-export const readerFor = ({ browser }) => (browser.id === 'firefox' ? lazy.Firefox : lazy.Chrome)
+export const readerFor = ({ browser }) => (browser.isLikeFirefox ? lazy.Firefox : lazy.Chrome)
 
 /** Whether one can see quickly what has changed there. From Firefox it would all have to be copied each time. */
 export const canFollow = person => 'wordForHistory' in readerFor(person)
@@ -110,9 +110,22 @@ async function peopleOf({ place, id, name, image }) {
   return found.filter(Boolean)
 }
 
-/* ---- Firefox. Its people have no accounts and mostly no names, so only its folders are asked, and when they were used. */
+/* ---- Firefox, and those that were built from it as this one was. They keep the same files. Their people have no accounts and mostly no
+ * names, so only their folders are asked, and when they were used. */
 
-const FIREFOX = { win: ['AppData', 'Mozilla', 'Firefox'], macosx: ['ULibDir', 'Application Support', 'Firefox'], linux: ['Home', '.mozilla', 'firefox'] }
+const FIREFOXES = [
+  { id: 'firefox', name: 'Firefox', win: ['Mozilla', 'Firefox'], macosx: 'Firefox', linux: ['.mozilla', 'firefox'] },
+  { id: 'zen', name: 'Zen', win: ['zen'], macosx: 'zen', linux: ['.zen'] },
+  { id: 'waterfox', name: 'Waterfox', win: ['Waterfox'], macosx: 'Waterfox', linux: ['.waterfox'] },
+  { id: 'librewolf', name: 'LibreWolf', win: ['librewolf'], macosx: 'LibreWolf', linux: ['.librewolf'] },
+  { id: 'floorp', name: 'Floorp', win: ['Floorp'], macosx: 'Floorp', linux: ['.floorp'] },
+]
+
+/** Where one of these keeps the list of its people. */
+function placeOf({ win, macosx, linux }) {
+  const [root, ...way] = { win: ['AppData', ...win], macosx: ['ULibDir', 'Application Support', macosx], linux: ['Home', ...linux] }[AppConstants.platform]
+  return PathUtils.join(Services.dirsvc.get(root, Ci.nsIFile).path, ...way)
+}
 
 /** The parts of such a list of settings: { name: { key: value } }. */
 const partsOf = words =>
@@ -123,9 +136,8 @@ const partsOf = words =>
       .flatMap((name, at, all) => (at % 2 ? [] : [[name, Object.fromEntries(all[at + 1].matchAll(/^(\w+)=(.*?)\r?$/gm).map(([, key, value]) => [key, value]))]])),
   )
 
-async function peopleOfFirefox() {
-  const [root, ...way] = FIREFOX[AppConstants.platform]
-  const folder = PathUtils.join(Services.dirsvc.get(root, Ci.nsIFile).path, ...way)
+async function peopleOfFirefox({ id, name: called, ...where }) {
+  const folder = placeOf(where)
   const list = PathUtils.join(folder, 'profiles.ini')
   if (!(await IOUtils.exists(list))) return []
   const people = Object.entries(partsOf(await IOUtils.readUTF8(list))).filter(([name, one]) => /^Profile\d+$/.test(name) && one.Path)
@@ -133,18 +145,18 @@ async function peopleOfFirefox() {
     people.map(async ([, { Name: name, Path: path, IsRelative: isRelative }]) => {
       const own = isRelative === '1' ? PathUtils.join(folder, ...path.split('/')) : path
       const about = await IOUtils.stat(PathUtils.join(own, 'places.sqlite')).catch(() => null)
-      return about && { id: `firefox/${path}`, folder: own, title: name, used: new Date(about.lastModified) }
+      return about && { id: `${id}/${path}`, folder: own, title: name, used: new Date(about.lastModified) }
     }),
   )
   const all = found.filter(Boolean)
   // With only one of them its name means nothing to anybody.
-  return all.map(({ title, ...one }) => ({ ...one, browser: { id: 'firefox', name: 'Firefox', image: '' }, name: all.length > 1 ? title : '', mail: '', account: '', colour: '' }))
+  return all.map(({ title, ...one }) => ({ ...one, browser: { id, name: called, image: '', isLikeFirefox: true }, name: all.length > 1 ? title : '', mail: '', account: '', colour: '' }))
 }
 
 /** Everybody who uses one of these browsers on this computer, whoever used it last first. */
 export async function peopleElsewhere() {
   const found = await Promise.all(
-    [...BROWSERS.map(browser => peopleOf(browser)), peopleOfFirefox()].map(people =>
+    [...BROWSERS.map(browser => peopleOf(browser)), ...FIREFOXES.map(browser => peopleOfFirefox(browser))].map(people =>
       people.catch(error => {
         console.error(error)
         return []

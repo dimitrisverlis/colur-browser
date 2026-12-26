@@ -252,7 +252,7 @@ const SILENT = 5 * 60_000
  * of Chrome itself first. */
 async function people(from) {
   const isOf = (one, name) => one.browser.name === name
-  const all = (await lazy.peopleElsewhere()).filter(one => one.browser.id !== 'firefox' && canOpenOther(one))
+  const all = (await lazy.peopleElsewhere()).filter(one => !one.browser.isLikeFirefox && canOpenOther(one))
   return from ? all.filter(one => isOf(one, shortNameOf(from))) : all.toSorted((a, b) => isOf(b, 'Chrome') - isOf(a, 'Chrome'))
 }
 

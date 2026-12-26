@@ -34,7 +34,8 @@ Everything is in `overlay/browser/components/custom/content/`, except for a few 
 | `webstore-programs.sys.mjs` | programs on the computer that only told Chrome where they are |
 | `webstore-addresses.sys.mjs` | the word `chrome-extension://` in its styles and pictures |
 | `webstore-care.sys.mjs` | one that the store calls bad is turned off, and the person hears why |
-| `old-extensions.sys.mjs`, `moving-extensions.mjs` | those that somebody had in Chrome, each with a button of its own. Neither store hears of them before it is pressed |
+| `old-extensions.sys.mjs`, `several-extensions.sys.mjs`, `moving-extensions.mjs` | those that somebody had in another browser: chosen from a list, fetched, and then one question for all of them. Neither store hears of them before that press |
+| `extension-things.sys.mjs` | the settings that a few well-known ones had there, by the names that stand in this file |
 
 The background script is written as a worker. Here it runs in a page that nobody sees. Many extensions look for the names `window` and `document` to find out where they are, so this page gives both away before their first script runs (`webstore-worker.js`). No page can do that by itself: our own build of the engine allows it to this one script (`patches/webstore-worker.patch`). In the quick build both are still there.
 

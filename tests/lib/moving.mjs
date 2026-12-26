@@ -47,11 +47,13 @@ const HELP = `
   const panelOf = title => [...win().querySelectorAll('.moving .set-panel')].find(one => one.querySelector('strong')?.textContent === title)
   const steps = from => [...from.querySelectorAll('.moving-steps > li')].map(one => one.textContent)
   const heading = from => from.querySelector('.moving-body > header h3, .guide-page > header h3').textContent
-  const fromSettings = async words => {
+  const fromSettings = async (words, section = 'help') => {
     window.openPreferences()
-    await until(() => $('#settings [data-section="help"]'))
-    await press('#settings [data-section="help"]')
-    await press(all('#settings .set-row').find(one => one.querySelector('strong')?.textContent === words).querySelector('button'))
+    await until(() => $('#settings [data-section="' + section + '"]'))
+    await press('#settings [data-section="' + section + '"]')
+    const row = await until(() => all('#settings .set-row').find(one => one.querySelector('strong')?.textContent === words))
+    row.scrollIntoView({ block: 'center' })
+    await press(row.querySelector('button'))
     $('#settings .glass-close').click()
   }
   const open = async () => { await fromSettings('From another browser'); await until(() => win()?.querySelector('.moving .set-panel')) }

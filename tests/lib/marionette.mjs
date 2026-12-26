@@ -1,6 +1,7 @@
 // Small client for Marionette, Firefox's own automation protocol. It drives the real
 // browser window, including the toolbar and our own windows, not only web pages.
 import net from 'node:net'
+import { MAKE_UP, OWN_FILES } from './safe.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
@@ -62,11 +63,12 @@ export async function connect({ port = 2828, timeout = 60_000 } = {}) {
   // It would stop waiting after 30 seconds, whatever a script itself asks for.
   await send('WebDriver:SetTimeouts', { script: 60_000 })
 
-  const script = context => async (code, ...args) => {
+  // The code of a test has only files of its own (safe.mjs). A web page has none at all.
+  const script = (context, files = context === 'chrome' ? OWN_FILES : 'undefined') => async (code, ...args) => {
     await send('Marionette:SetContext', { value: context })
     const { value } = await send('WebDriver:ExecuteAsyncScript', {
       script: `const done = arguments[arguments.length - 1];
-        (async (...args) => { ${code} })(...Array.from(arguments).slice(0, -1))
+        (async (IOUtils, ...args) => { ${code} })(${files}, ...Array.from(arguments).slice(0, -1))
           .then(value => done({ value }), error => done({ error: String(error) }))`,
       args,
       newSandbox: true,
@@ -76,6 +78,9 @@ export async function connect({ port = 2828, timeout = 60_000 } = {}) {
     if (value?.error) throw new Error(value.error)
     return value?.value
   }
+
+  // Before any code of a test runs there.
+  await script('chrome', 'IOUtils')(MAKE_UP)
 
   return {
     send,

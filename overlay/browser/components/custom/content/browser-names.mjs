@@ -3,7 +3,7 @@
 import { language } from './texts.mjs'
 
 /** In Greek some browsers are a «he», Google is a «she», and the others are an «it». */
-const articleOf = name => (/^(Edge|Firefox)\b/.test(name) ? 'τον' : name === 'Google' ? 'την' : 'το')
+const articleOf = name => (/^(Edge|Firefox|Floorp|LibreWolf|Waterfox|Zen)\b/.test(name) ? 'τον' : name === 'Google' ? 'την' : 'το')
 
 /** «από το Chrome», «από τον Edge», "from Chrome" */
 export const named = name => (language === 'el' ? `${articleOf(name)} ${name}` : name)

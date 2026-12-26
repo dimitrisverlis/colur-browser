@@ -20,10 +20,11 @@ let whenGone
 /** The message waits for its work to end. */
 let isBusy = false
 
-/** Nobody can take the last step back any more. */
+/** Nobody can take the last step back any more. Whoever hears that may have something else to say, and that is not over yet. */
 function finish() {
-  whenGone?.()
+  const gone = whenGone
   whenGone = null
+  gone?.()
 }
 
 function hide() {
