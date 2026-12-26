@@ -56,7 +56,6 @@ class Turn {
     return this.#gone.signal
   }
 
-  /** The page has gone, or it does not want it any more. */
   end() {
     this.#gone.abort()
     if (now === this) now = null
@@ -74,6 +73,12 @@ class Turn {
     this.end()
   }
 
+  /** The page has gone, another one asks, or somebody has stopped it. Whoever has it now takes their question away. */
+  stop() {
+    if (this.isPassed) platform().reset()
+    this.refuse()
+  }
+
   /** Nobody can answer twice, and not for a page that has gone. */
   async answer(find, give) {
     const found = await find()
@@ -84,7 +89,7 @@ class Turn {
 }
 
 function begin(turn, work) {
-  now?.end()
+  now?.stop()
   now = turn
   if (!turn.asker) return turn.elsewhere()
   work(turn).catch(error => {
@@ -115,7 +120,7 @@ async function make(turn, args) {
     await turn.answer(
       () => ask('passkeyMake', { wanted }),
       ({ attestation, credential, more }) => {
-        keeping.made(turn.promise, toBytes(attestation), toBytes(credential), args.credProps, isMore, (more ?? []).map(toBytes))
+        keeping.resolveRegister(turn.promise, toBytes(attestation), toBytes(credential), args.credProps, isMore, (more ?? []).map(toBytes))
         turn.asker.tell('made', site)
       },
     )
@@ -158,7 +163,7 @@ async function signIn(turn, args) {
   const { credential } = chosen
   await turn.answer(
     () => ask('passkeySign', { site, credential, sum: toLetters(args.clientDataHash), more: args.prf ? moreFor(args, credential) : null }),
-    ({ data, signature, handle, more }) => keeping.signed(turn.promise, toBytes(data), toBytes(credential), toBytes(signature), toBytes(handle), args.prf, (more ?? []).map(toBytes)),
+    ({ data, signature, handle, more }) => keeping.resolveSign(turn.promise, toBytes(data), toBytes(credential), toBytes(signature), toBytes(handle), (more ?? []).map(toBytes)),
   )
 }
 
@@ -198,20 +203,12 @@ const keeper = {
     Promise.all([ours().catch(() => []), theirs.catch(() => [])]).then(all => callback.resolve(all.flat()))
   },
 
-  /** The page does not wait any more. Its promise has an answer already. */
   reset() {
-    if (now?.isPassed) platform().reset()
-    now?.end()
+    now?.stop()
   },
 
   cancel(tid) {
-    if (now?.tid !== tid) return
-    if (now.isPassed) {
-      platform().cancel(tid)
-      now.end()
-    } else {
-      now.refuse()
-    }
+    if (now?.tid === tid) now.stop()
   },
 
   // What the engine asks about a key in a plug.
@@ -223,12 +220,12 @@ const keeper = {
 export function usePasskeys() {
   if (!keeping) return
   const isWanted = isOn() && isThere() && prefs.getBoolPref(PASSKEYS, true)
-  if (Boolean(keeping.keeper) === isWanted) return
-  now?.end()
-  keeping.keeper = isWanted ? keeper : null
+  if (Boolean(keeping.keeper) !== isWanted) keeping.keeper = isWanted ? keeper : null
 }
 
 if (keeping) {
   obs.addObserver(usePasskeys, CHANGED)
   for (const name of [ON, PASSKEYS]) prefs.addObserver(name, usePasskeys)
+  // The engine's part lives longer than this one.
+  obs.addObserver(() => (keeping.keeper = null), 'xpcom-will-shutdown')
 }
