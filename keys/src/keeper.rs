@@ -103,11 +103,23 @@ struct Open {
     is_ahead: bool,
 }
 
-/// What a look at the file has brought.
-struct Looked {
-    is_new: bool,
+/// What another state of the file has brought.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Looked {
+    pub is_new: bool,
     /// Whether we have something that does not lie there.
-    is_more: bool,
+    pub is_more: bool,
+}
+
+/// What somebody else has written comes into ours, and nothing that is here goes.
+fn bring_in(ours: &mut Vault, theirs: &Vault) -> Looked {
+    let (before, known) = (sums(&ours.file), sums(&theirs.file));
+    merge(&mut ours.file, &theirs.file);
+    let now = sums(&ours.file);
+    // The outermost folder can have another number there and still be the same one.
+    let is_more = now.iter().any(|(id, sum)| known.get(id) != Some(sum) && Some(id) != ours.first().as_ref());
+    Looked { is_new: now != before, is_more }
 }
 
 pub struct Keeper {
@@ -344,14 +356,49 @@ impl Keeper {
             return Ok(nothing);
         }
         let theirs = Vault::open(&bytes, &open.key).map_err(|wrong| if wrong == Wrong::Key { Trouble::OtherPassword } else { wrong.into() })?;
-        let (ours, known) = (sums(&open.vault.file), sums(&theirs.file));
-        merge(&mut open.vault.file, &theirs.file);
-        let now = sums(&open.vault.file);
-        // The outermost folder can have another number there and still be the same one.
-        let is_more = now.iter().any(|(id, sum)| known.get(id) != Some(sum) && Some(id) != open.vault.first().as_ref());
-        let looked = Looked { is_new: now != ours, is_more };
+        let looked = bring_in(&mut open.vault, &theirs);
         open.seen = seen;
         open.is_ahead |= looked.is_more;
+        Ok(looked)
+    }
+
+    /// The same passwords as they lie somewhere else, for example at Google (cloud.sys.mjs in the browser): what is new there comes in, and is
+    /// written down here. `key` opens it when it has another password than ours. Of the two the one that was chosen last counts from then on, here
+    /// too, and whoever has the other one hears of it.
+    pub fn meet(&mut self, bytes: &[u8], key: Option<Composite>) -> Result<Looked> {
+        let path = self.path()?;
+        let mut open = self.open.take().ok_or(Trouble::Locked)?;
+        let before = open.clone();
+        let result = self.meet_in(&path, &mut open, bytes, key);
+        let has_other = result.is_ok() && !open.key.is(&before.key);
+        self.open = Some(if result.is_err() { before } else { open });
+        if has_other {
+            self.settings.hello = None;
+            self.keep_settings()?;
+        }
+        result
+    }
+
+    fn meet_in(&self, path: &Path, open: &mut Open, bytes: &[u8], key: Option<Composite>) -> Result<Looked> {
+        let (theirs, other) = match (Vault::open(bytes, &open.key), key) {
+            (Ok(theirs), _) => (theirs, None),
+            (Err(Wrong::Key), Some(key)) => (Vault::open(bytes, &key)?, Some(key)),
+            (Err(Wrong::Key), None) => return Err(Trouble::OtherPassword),
+            (Err(wrong), _) => return Err(wrong.into()),
+        };
+        let chosen = |vault: &Vault| vault.file.tree.child("Meta").and_then(|meta| time::from_file(&meta.words("MasterKeyChanged"))).unwrap_or(0);
+        let (ours, theirs_since) = (chosen(&open.vault), chosen(&theirs));
+        let mut looked = bring_in(&mut open.vault, &theirs);
+        match other {
+            Some(key) if theirs_since > ours => self.keep_with(path, open, key, theirs_since)?,
+            // It lies there with the older password.
+            Some(_) => {
+                looked.is_more = true;
+                self.keep(path, open)?
+            }
+            None if looked.is_new => self.keep(path, open)?,
+            None => {}
+        }
         Ok(looked)
     }
 
@@ -408,11 +455,11 @@ impl Keeper {
         Ok(())
     }
 
-    /// The same with another password from now on. The one that lies there still has the old one.
-    fn keep_with(&self, path: &Path, open: &mut Open, key: Composite) -> Result<()> {
+    /// The same with another password from now on, chosen at `since`. The one that lies there still has the old one.
+    fn keep_with(&self, path: &Path, open: &mut Open, key: Composite, since: i64) -> Result<()> {
         for _ in 0..TRIES {
             self.take_in(path, open)?;
-            open.vault.file.tree.child_mut("Meta").set("MasterKeyChanged", &time::to_file(time::now()));
+            open.vault.file.tree.child_mut("Meta").set("MasterKeyChanged", &time::to_file(since));
             open.vault.tidy();
             let bytes = open.vault.file.write(&key)?;
             self.lay_aside(path)?;
@@ -432,7 +479,7 @@ impl Keeper {
         let mut open = self.open.take().ok_or(Trouble::Locked)?;
         let result = if open.key.is(&Composite::from_password(old)) {
             let before = open.clone();
-            let result = self.keep_with(&path, &mut open, Composite::from_password(new));
+            let result = self.keep_with(&path, &mut open, Composite::from_password(new), time::now());
             if result.is_err() {
                 open = before;
             }

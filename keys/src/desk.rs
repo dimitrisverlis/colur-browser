@@ -112,7 +112,8 @@ impl Desk {
         let result = self.work(&what, &ask);
         let is_new = result.is_ok()
             && !["state", "check", "lookOver", "passkeys", "passkeySign", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
-            && !(what == "look" && result == Ok(json!(false)));
+            && !(what == "look" && result == Ok(json!(false)))
+            && !(what == "meet" && result.as_ref().is_ok_and(|looked| looked["isNew"] == false));
         if is_new {
             self.ssh_keys();
         }
@@ -246,6 +247,12 @@ impl Desk {
                 Ok(json!(true))
             }
             "look" => keeper.look().map(|is_new| json!(is_new)),
+            // The same passwords as they lie at Google or elsewhere. The browser has fetched the file, and it is as locked as ours.
+            "meet" => {
+                let password = part::<Option<String>>(ask, "password")?.map(Zeroizing::new);
+                let key = password.map(|words| Composite::from_password(&words));
+                keeper.meet(&read_file(&part::<PathBuf>(ask, "file")?)?, key).map(|looked| json!(looked))
+            }
             "copies" => Ok(json!(keeper.copies().into_iter().map(|(when, path)| json!({ "when": when, "path": path })).collect::<Vec<_>>())),
 
             "items" => Ok(json!(keeper.vault()?.items())),
