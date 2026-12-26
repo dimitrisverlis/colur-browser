@@ -55,7 +55,12 @@ impl Room {
 
     /// Looks whether the file was changed by somebody else, for example by a cloud after a change on the phone.
     pub fn look(&self) {
-        let is_new = self.desk().keeper.look();
+        let is_new = {
+            let mut desk = self.desk();
+            let is_new = desk.keeper.look();
+            desk.ssh_keys();
+            is_new
+        };
         if is_new != Ok(false) {
             self.tell();
         }

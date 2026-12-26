@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use windows::core::{Owned, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, WAIT_TIMEOUT};
 use windows::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SetSecurityInfo, SDDL_REVISION_1, SE_KERNEL_OBJECT,
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SetSecurityInfo, SDDL_REVISION_1, SE_KERNEL_OBJECT,
 };
 use windows::Win32::Security::{
-    GetSecurityDescriptorDacl, GetTokenInformation, TokenUser, ACL, DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
-    TOKEN_QUERY, TOKEN_USER,
+    GetSecurityDescriptorDacl, GetTokenInformation, TokenUser, ACL, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
+    PSECURITY_DESCRIPTOR, PSID, TOKEN_QUERY, TOKEN_USER,
 };
 use windows::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX};
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
@@ -38,6 +38,24 @@ pub fn who() -> windows::core::Result<String> {
         ConvertSidToStringSidW((*room.as_ptr().cast::<TOKEN_USER>()).User.Sid, &mut words)?;
         let _owned = Owned::new(HLOCAL(words.0.cast()));
         Ok(words.to_string()?)
+    }
+}
+
+/// Whether this part of Windows was made by the same person.
+pub fn is_mine(object: HANDLE) -> bool {
+    unsafe {
+        let (mut owner, mut rules) = (PSID::default(), PSECURITY_DESCRIPTOR::default());
+        let asked = GetSecurityInfo(object, SE_KERNEL_OBJECT, OWNER_SECURITY_INFORMATION, Some(&mut owner), None, None, None, Some(&mut rules));
+        if asked.is_err() {
+            return false;
+        }
+        let _rules = Owned::new(HLOCAL(rules.0));
+        let mut words = PWSTR::null();
+        if ConvertSidToStringSidW(owner, &mut words).is_err() {
+            return false;
+        }
+        let _words = Owned::new(HLOCAL(words.0.cast()));
+        words.to_string().is_ok_and(|words| who().is_ok_and(|mine| mine == words))
     }
 }
 

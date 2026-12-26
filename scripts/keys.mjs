@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { brand, fill, fourNumbers } from './lib/brand.mjs'
-import { ico } from './lib/icons.mjs'
+import { ico, png } from './lib/icons.mjs'
 import { windowsTools } from './lib/windows-tools.mjs'
 import { root } from './moz.mjs'
 
@@ -14,9 +14,20 @@ const out = path.join(root, 'generated', 'keys')
 /** What Windows shows as its name, for example in the list of what is running. */
 const NAME = `${brand.name} keys`
 
-/** Its picture, its name and its version, for Windows. */
+/** What its own small windows draw: the numbers are those in keys/src/windows/pick.rs and look.rs. */
+const PICTURES = { 101: 'key-round', 102: 'lock', 103: 'credit-card', 104: 'app-window', 105: 'triangle-alert', 106: 'file-lock' }
+const LETTERS = ['latin-400', 'latin-500', 'latin-700', 'greek-400', 'greek-500', 'greek-700']
+
+/** Its picture, its name and its version, for Windows, and the letters and pictures for its windows. */
 async function resources(tools) {
   mkdirSync(out, { recursive: true })
+  const content = path.join(root, 'overlay', 'browser', 'components', 'custom', 'content')
+  for (const [id, name] of Object.entries(PICTURES)) {
+    const shape = readFileSync(path.join(content, 'icons', `${name}.svg`), 'utf8').replace(/context-fill-opacity/g, '1').replace(/context-fill( #000)?/g, '#fff')
+    writeFileSync(path.join(out, `${id}.png`), await png(shape, 96))
+  }
+  LETTERS.forEach((name, at) => copyFileSync(path.join(content, 'fonts', `fira-sans-${name}-normal.woff2`), path.join(out, `${200 + at}.woff2`)))
+  const parts = [...Object.keys(PICTURES).map(id => `${id} RCDATA "${id}.png"`), ...LETTERS.map((_, at) => `${200 + at} RCDATA "${200 + at}.woff2"`)]
   const logo = fill(readFileSync(path.join(root, 'overlay', 'browser', 'branding', 'custom', 'icon.svg'), 'utf8'))
   writeFileSync(path.join(out, 'keys.ico'), await ico(logo, [16, 20, 24, 32, 48, 256]))
   const numbers = fourNumbers(brand.version)
@@ -28,6 +39,7 @@ async function resources(tools) {
 { BLOCK "StringFileInfo" { BLOCK "040904B0" {
   VALUE "CompanyName", "${brand.vendor}" VALUE "FileDescription", "${NAME}" VALUE "FileVersion", "${brand.version}" VALUE "ProductName", "${brand.name}" VALUE "ProductVersion", "${brand.version}" } }
   BLOCK "VarFileInfo" { VALUE "Translation", 0x409, 1200 } }
+${parts.join('\n')}
 `,
   )
   const made = path.join(out, 'keys.res')

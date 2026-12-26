@@ -24,6 +24,17 @@ export const settings = {
     read: async () => (await now()).hello.on,
     write: async value => (value ? (await windows()).askForHello() : lazy.vault.ask('helloOff')),
   }),
+  vaultKeys: ofVault({
+    icon: 'keyboard',
+    kind: 'switch',
+    read: async () => (await now()).keys.on,
+    write: async value => {
+      await lazy.vault.ask('alone', { keys: value })
+      // The program tries them a moment later, and hears then whether nobody else has them.
+      if (value) (await windows()).lookAtKeys()
+    },
+  }),
+  vaultBegins: ofVault({ icon: 'power', kind: 'switch', read: async () => (await now()).begins, write: value => lazy.vault.ask('alone', { begins: value }) }),
   vaultBring: ofVault({ icon: 'download', kind: 'actions', actions: { bring: async () => (await import('./vault-bring.mjs')).openBring() } }),
   vaultPassword: ofVault({ icon: 'key-round', kind: 'actions', actions: { change: async () => (await windows()).openChange() } }),
   savedDetails: {
@@ -51,6 +62,8 @@ export const words = {
     },
     vaultLock: { title: 'Κλείδωμα των κωδικών', hint: 'Όταν δεν αγγίζετε τον υπολογιστή. Κλειδώνουν και μαζί με τα Windows.', options: { 5: 'Μετά από 5 λεπτά', 15: 'Μετά από 15 λεπτά', 60: 'Μετά από 1 ώρα', 240: 'Μετά από 4 ώρες', 0: 'Μόνο μαζί με τα Windows' }, words: 'password κύριος ώρα' },
     vaultHello: { title: 'Άνοιγμα με δάχτυλο, πρόσωπο ή PIN', hint: 'Αντί για τον κύριο κωδικό, όπως ανοίγετε τα Windows.', words: 'windows hello δακτυλικό αποτύπωμα βιομετρικά' },
+    vaultKeys: { title: 'Ctrl Shift Space, από παντού', hint: 'Γράφει έναν κωδικό και σε άλλα προγράμματα, όπως το Steam. Διαλέγετε εσείς ποιον.', words: 'πλήκτρα προγράμματα autotype shortcut hotkey' },
+    vaultBegins: { title: 'Μαζί με τα Windows', hint: 'Για να έχετε τους κωδικούς σας και με κλειστό browser.', words: 'εκκίνηση startup άνοιγμα' },
     vaultBring: { title: 'Από άλλο πρόγραμμα', hint: 'Φέρτε εδώ ό,τι έχετε στο 1Password, στο Bitwarden, στο KeePass ή σε άλλο.', actions: { bring: 'Φέρτε τα' }, words: 'εισαγωγή import lastpass dashlane csv 1pux kdbx' },
     vaultPassword: { title: 'Κύριος κωδικός', hint: 'Αυτός που ανοίγει το κλειδωμένο αρχείο.', actions: { change: 'Αλλαγή' }, words: 'password master' },
     vaultSheet: { title: 'Φύλλο για το συρτάρι', hint: 'Σε χαρτί: ο κύριος κωδικός, πού είναι το αρχείο και πώς ανοίγει.', actions: { print: 'Εκτύπωση' }, words: 'χαρτί εκτύπωση emergency kit ξέχασα' },
@@ -87,6 +100,8 @@ export const words = {
     },
     vaultLock: { title: 'Lock the passwords', hint: 'When you do not touch the computer. They lock together with Windows, too.', options: { 5: 'After 5 minutes', 15: 'After 15 minutes', 60: 'After 1 hour', 240: 'After 4 hours', 0: 'Only together with Windows' }, words: 'main time' },
     vaultHello: { title: 'Open with a finger, a face or a PIN', hint: 'Instead of the main password, as you open Windows.', words: 'windows hello fingerprint biometric' },
+    vaultKeys: { title: 'Ctrl Shift Space, from anywhere', hint: 'Types a password into other programs too, such as Steam. You choose which one.', words: 'keys programs autotype shortcut hotkey' },
+    vaultBegins: { title: 'Together with Windows', hint: 'So that you have your passwords while the browser is closed, too.', words: 'start startup open' },
     vaultBring: { title: 'From another program', hint: 'Bring here what you have in 1Password, Bitwarden, KeePass or another one.', actions: { bring: 'Bring them' }, words: 'import lastpass dashlane csv 1pux kdbx' },
     vaultPassword: { title: 'Main password', hint: 'The one that opens the locked file.', actions: { change: 'Change' }, words: 'master' },
     vaultSheet: { title: 'A sheet for the drawer', hint: 'On paper: the main password, where the file lies and how it opens.', actions: { print: 'Print' }, words: 'paper emergency kit forgot' },

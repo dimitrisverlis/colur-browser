@@ -16,15 +16,22 @@ argon2 = { version = "0.5", features = ["zeroize"] }
 base64 = "0.22"
 cbc = { version = "0.1", features = ["alloc", "zeroize"] }
 chacha20 = { version = "0.9", features = ["zeroize"] }
+ed25519-dalek = { version = "3", features = ["pkcs8", "zeroize"] }
 flate2 = "1"
 getrandom = "0.3"
 hmac = "0.12"
+p256 = { version = "0.14", features = ["pem", "pkcs8"] }
+p384 = { version = "0.14", features = ["pem", "pkcs8"] }
+p521 = { version = "0.14", features = ["pem", "pkcs8"] }
 quick-xml = "0.38"
+rsa = { version = "0.10", default-features = false, features = ["encoding", "std"] }
 salsa20 = { version = "0.10", features = ["zeroize"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.10"
 sha2 = "0.10"
+signature = "3"
+ssh-key = { version = "0.7.1", features = ["ed25519", "encryption", "getrandom", "p256", "p384", "p521", "ppk", "rsa"] }
 subtle = "2"
 twofish = "0.7"
 zeroize = { version = "1", features = ["derive"] }
@@ -47,17 +54,31 @@ opt-level = 1
 # Locking a file is work on purpose. Without this every test would wait for it.
 opt-level = 3
 
+[target.'cfg(windows)'.dependencies.windows-numerics]
+version = "0.3"
+
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.62"
 features = [
     "Foundation",
+    "Foundation_Numerics",
     "Security_Credentials",
     "Security_Cryptography",
     "Storage_Streams",
     "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
+    "Win32_Graphics_Imaging",
     "Win32_Security",
     "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_DataExchange",
@@ -73,6 +94,9 @@ features = [
     "Win32_System_RemoteDesktop",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
+    "Win32_UI_Accessibility",
+    "Win32_UI_Controls",
+    "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",

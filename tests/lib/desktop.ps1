@@ -2,6 +2,8 @@
 # Usage: desktop.ps1 -Do list                                    every window and what stands in it
 #        desktop.ps1 -Do press -Kind <class> -Name "Install"     the button whose name begins like this
 #        desktop.ps1 -Do enter -Kind <class> -Name "Cancel"       goes there with the Tab key and presses Enter
+#        desktop.ps1 -Do type -Kind <class> -Name "words"        puts these into its first field
+#        desktop.ps1 -Do key -Kind <class> -Name 13              presses the key with this number where the keyboard is
 #        desktop.ps1 -Do close -Kind <class>
 #        desktop.ps1 -Do picture -Kind <class> -Out <file.png>
 param([string]$Do = 'list', [string]$Kind = '', [string]$Name = '', [string]$Out = '', [string]$Desktop = 'browser-tests')
@@ -27,6 +29,13 @@ public static class Hands {
   [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr window, IntPtr to, uint how);
   [StructLayout(LayoutKind.Sequential)] struct Focus { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public Rect rect; }
   [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Focus info);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendWords(IntPtr window, uint message, IntPtr wide, string text, uint flags, uint ms, out IntPtr result);
+  static IEnumerable<string> RowsOf(IntPtr list) {
+    IntPtr count, same, chosen;
+    SendMessageTimeout(list, 0x18B, IntPtr.Zero, null, 2, 1000, out count);
+    SendMessageTimeout(list, 0x188, IntPtr.Zero, null, 2, 1000, out chosen);
+    for (int at = 0; at < (int)count; at++) { var text = new StringBuilder(1024); SendMessageTimeout(list, 0x189, (IntPtr)at, text, 2, 1000, out same); yield return (at == (int)chosen ? "> " : "") + text; }
+  }
   static string KindOf(IntPtr window) { var name = new StringBuilder(256); GetClassName(window, name, 256); return name.ToString(); }
   static string TextOf(IntPtr window) { var text = new StringBuilder(2048); IntPtr same; SendMessageTimeout(window, 0xD, (IntPtr)2048, text, 2, 1000, out same); return text.ToString(); }
   static List<Seen> all = new List<Seen>();
@@ -43,13 +52,15 @@ public static class Hands {
     var place = OpenDesktop(desktop, 0, false, 0x10000000);
     if (place == IntPtr.Zero) return;
     if (!SetThreadDesktop(place)) throw new Exception("Not on that desktop: " + Marshal.GetLastWin32Error());
-    IntPtr target = IntPtr.Zero, button = IntPtr.Zero;
+    IntPtr target = IntPtr.Zero, button = IntPtr.Zero, field = IntPtr.Zero;
     EnumDesktopWindows(place, (window, data) => {
       if (!IsWindowVisible(window) || (kind != "" && KindOf(window) != kind)) return true;
       var seen = new Seen { window = (long)window, kind = KindOf(window), title = TextOf(window) };
       GetWindowThreadProcessId(window, out seen.process);
       EnumChildWindows(window, (child, more) => {
         string text = TextOf(child);
+        if (field == IntPtr.Zero && KindOf(child) == "Edit") field = child;
+        if (KindOf(child) == "ListBox") foreach (string row in RowsOf(child)) seen.inside.Add("Row: " + row);
         if (text != "") seen.inside.Add(KindOf(child) + ": " + text);
         if (name != "" && button == IntPtr.Zero && KindOf(child) == "Button" && text.StartsWith(name)) button = child;
         return true;
@@ -69,6 +80,13 @@ public static class Hands {
         Thread.Sleep(80);
       }
       PostMessage(button, 0x100, (IntPtr)13, IntPtr.Zero);
+    }
+    if (what == "type") { if (field == IntPtr.Zero) throw new Exception("No field"); IntPtr done; SendWords(field, 0xC, IntPtr.Zero, name, 2, 2000, out done); }
+    if (what == "key") {
+      uint process, thread = GetWindowThreadProcessId(target, out process);
+      var info = new Focus(); info.size = Marshal.SizeOf(info);
+      GetGUIThreadInfo(thread, ref info);
+      PostMessage(info.focus == IntPtr.Zero ? target : info.focus, 0x100, (IntPtr)int.Parse(name), IntPtr.Zero);
     }
     if (what == "close" && target != IntPtr.Zero) PostMessage(target, 0x10, IntPtr.Zero, IntPtr.Zero);
     if (what == "picture" && target != IntPtr.Zero) {

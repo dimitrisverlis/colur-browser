@@ -5,6 +5,8 @@ use crate::kdbx::Composite;
 use crate::keeper::{read_file, Hello, Keeper, Settings, Trouble};
 use crate::make::{self, Wish};
 use crate::merge::{merge, only_new};
+use crate::ssh::key;
+use crate::ssh::things::{shown, thing, Shown};
 use crate::otp::Codes;
 use crate::time;
 use crate::vault::{Came, Change, Coming, Vault, CODES, PASSWORD, USER};
@@ -27,6 +29,14 @@ pub trait Machine: Send {
     }
     /// Nobody needs that key any more.
     fn forget_hello(&self) {}
+    /// Whether another program has our keys already.
+    fn are_keys_taken(&self) -> bool {
+        false
+    }
+    /// Whether another program answers to ssh already.
+    fn is_ssh_taken(&self) -> bool {
+        false
+    }
     /// Puts something secret on the clipboard, from where it goes again by itself.
     fn copy(&self, _words: &str) -> bool {
         false
@@ -71,7 +81,22 @@ impl Desk {
             "file": settings.file,
             "lockAfter": settings.lock_after,
             "hello": { "can": self.machine.can_hello(), "on": settings.hello.is_some() },
+            "keys": { "on": settings.has_keys, "areTaken": self.machine.are_keys_taken() },
+            "begins": settings.begins,
+            "ssh": { "on": settings.has_ssh, "isTaken": self.machine.is_ssh_taken(), "count": settings.ssh.len() },
         })
+    }
+
+    /// The keys that others may ask for. While the file is open it says which ones there are, and that is remembered for later.
+    pub fn ssh_keys(&mut self) -> Vec<Shown> {
+        if let Ok(vault) = self.keeper.vault() {
+            let now = shown(vault);
+            if now != self.keeper.settings.ssh {
+                self.keeper.settings.ssh = now;
+                let _ = self.keeper.keep_settings();
+            }
+        }
+        self.keeper.settings.ssh.clone()
     }
 
     /// Answers one line. The second one says whether something is different now, so that others look again.
@@ -82,6 +107,9 @@ impl Desk {
         let is_new = result.is_ok()
             && !["state", "check", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
             && !(what == "look" && result == Ok(json!(false)));
+        if is_new {
+            self.ssh_keys();
+        }
         let mut answer = match result {
             Ok(value) => json!({ "is": value }),
             Err(trouble) => wrong(&trouble),
@@ -152,8 +180,40 @@ impl Desk {
                 keeper.keep_settings()?;
                 Ok(json!(true))
             }
+            // A new key for signing in to servers. Gives back its number and the part that these need.
+            "sshNew" => {
+                let title = part::<String>(ask, "title")?;
+                let key = key::make(&title);
+                let came = keeper.change(|vault| vault.take_in(&[thing(&key, &title)]))?;
+                Ok(json!({ "id": came.added.first(), "public": key::public(&key) }))
+            }
+            // Out of a file, or out of words that somebody has pasted. One that is there already does not come twice.
+            "sshRead" => {
+                let words = match part::<Option<PathBuf>>(ask, "file")? {
+                    Some(path) => Zeroizing::new(String::from_utf8_lossy(&read_file(&path)?).into_owned()),
+                    None => words(ask, "words")?,
+                };
+                let password = part::<Option<String>>(ask, "password")?.map(Zeroizing::new);
+                let key = key::read(&words, password.as_ref().map(|words| words.as_str())).map_err(|wrong| match wrong {
+                    key::Wrong::Locked => Trouble::Locked,
+                    key::Wrong::Password => Trouble::Password,
+                    key::Wrong::Old => Trouble::Damaged("old".into()),
+                    key::Wrong::Unknown => Trouble::Damaged("unknown".into()),
+                })?;
+                let came = keeper.change(|vault| vault.take_in(&[thing(&key, &part::<String>(ask, "title").unwrap_or_default())]))?;
+                Ok(json!({ "id": came.added.first(), "public": key::public(&key) }))
+            }
             "changePassword" => {
                 keeper.change_password(&words(ask, "old")?, &words(ask, "new")?)?;
+                Ok(json!(true))
+            }
+            // What it does without the browser. The picture beside the clock hears of it and sees to it (windows/tray.rs).
+            "alone" => {
+                let part = |name: &str, now: bool| part::<Option<bool>>(ask, name).map(|wanted| wanted.unwrap_or(now));
+                let now = &keeper.settings;
+                let (keys, begins, ssh) = (part("keys", now.has_keys)?, part("begins", now.begins)?, part("ssh", now.has_ssh)?);
+                (keeper.settings.has_keys, keeper.settings.begins, keeper.settings.has_ssh) = (keys, begins, ssh);
+                keeper.keep_settings()?;
                 Ok(json!(true))
             }
             // Whose browser this is.

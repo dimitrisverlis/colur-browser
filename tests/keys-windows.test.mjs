@@ -1,0 +1,85 @@
+// The small windows of the program that keeps the passwords, on a desktop that nobody sees. That something is really typed into another program
+// cannot be tried there, because Windows sends keys only to the desktop that somebody looks at.
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import path from 'node:path'
+import { test } from 'node:test'
+import { root } from '../scripts/moz.mjs'
+import { keys, keysPath, skip } from './lib/keys.mjs'
+
+const DESKTOP = 'browser-keys'
+const script = (name, args) => ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'tests', 'lib', `${name}.ps1`), ...args, '-Desktop', DESKTOP]]
+const hands = (...args) => JSON.parse(execFileSync(...script('desktop', args), { encoding: 'utf8' }))
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+const until = async (what, look, ms = 15_000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await wait(100)) {
+    const found = await look()
+    if (found) return found
+  }
+  throw new Error(`Waited for nothing: ${what}`)
+}
+
+const own = () => hands('-Do', 'list', '-Kind', 'KeysPanel')[0]
+const rows = seen => seen.inside.filter(line => line.startsWith('Row: ')).map(line => line.slice(5))
+const type = words => hands('-Do', 'type', '-Kind', 'KeysPanel', '-Name', words)
+const press = name => hands('-Do', 'press', '-Kind', 'KeysPanel', '-Name', name)
+const key = number => hands('-Do', 'key', '-Kind', 'KeysPanel', '-Name', String(number))
+const [ENTER, ESCAPE, DOWN] = [13, 27, 40]
+
+const secret = value => ({ value, isSecret: true })
+const THINGS = [
+  { fields: { Title: { value: 'Τράπεζα' }, UserName: { value: 'maria' }, Password: secret('one') }, sites: ['https://bank.test'] },
+  { fields: { Title: { value: 'Steam' }, UserName: { value: 'nikos' }, Password: secret('two') } },
+  { fields: { Title: { value: 'Card' }, Number: secret('4111') }, ours: { kind: 'card' } },
+  { fields: { Title: { value: 'Note' }, Notes: { value: 'words' } }, ours: { kind: 'note' } },
+]
+
+/** The program on that desktop, and somebody who talks with it from here. */
+async function begin(t) {
+  const place = keys(t)
+  spawn(...script('hidden', ['-Program', keysPath(), '-Line', `--stay --home "${place.home}"`]), { stdio: 'ignore' })
+  await wait(1500)
+  const one = place.talk()
+  await one.ask('create', { file: path.join(place.folder, 'a.kdbx'), password: 'three pears', name: 'Passwords' })
+  await one.ask('lockAfter', { minutes: 0 })
+  await one.ask('add', { all: THINGS })
+  return one
+}
+
+test('it finds what somebody looks for, and goes with Escape', { skip, timeout: 60_000 }, async t => {
+  const one = await begin(t)
+  await one.ask('pick')
+  const seen = await until('the window', own)
+  assert.equal(seen.title, 'Passwords')
+  assert.deepEqual(rows(seen), ['> Card, ', 'Steam, nikos', 'Τράπεζα, maria'], 'a note cannot be typed anywhere')
+  type('nothing like it')
+  await until('none', () => rows(own()).length === 0)
+  type('ΤΡΑΠΕΖΑ mar')
+  await until('the bank', () => rows(own())[0] === '> Τράπεζα, maria')
+  type('')
+  await until('all of them', () => rows(own()).length === 3)
+  key(DOWN)
+  await until('the second one', () => rows(own())[1] === '> Steam, nikos')
+  key(ESCAPE)
+  await until('it goes', () => !own())
+})
+
+test('a locked file is opened there first', { skip, timeout: 60_000 }, async t => {
+  const one = await begin(t)
+  await one.ask('lock')
+  await one.ask('pick')
+  const seen = await until('the window', own)
+  assert.ok(seen.inside.includes('Button: Unlock') && !seen.inside.some(line => line.startsWith('Button: With')), JSON.stringify(seen))
+  type('three apples')
+  press('Unlock')
+  await wait(1500)
+  assert.equal((await one.ask('state')).isOpen, false)
+  assert.deepEqual(rows(own()), [])
+  type('Thrée  PEARS')
+  key(ENTER)
+  await until('the list', () => rows(own()).length === 3)
+  assert.equal((await one.ask('state')).isOpen, true)
+  await one.ask('pick')
+  await wait(500)
+  assert.equal(hands('-Do', 'list', '-Kind', 'KeysPanel').length, 1, 'never two of them')
+})

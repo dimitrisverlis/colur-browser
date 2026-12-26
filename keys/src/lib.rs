@@ -6,7 +6,9 @@ pub mod keeper;
 pub mod make;
 pub mod merge;
 pub mod otp;
+pub mod programs;
 pub mod room;
+pub mod ssh;
 pub mod time;
 pub mod vault;
 #[cfg(windows)]

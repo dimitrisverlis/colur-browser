@@ -105,6 +105,13 @@ function fillThing(place, item, { signal, change, leave }) {
     return line(at ? '' : words.fields.URL, make('span', { className: 'vault-value' }, site.replace(/^https:\/\/(www\.)?/, '')), origin ? pictureButton('external-link', `${words.openSite}: ${site}`, open) : null)
   }
 
+  /** Into which program it was typed before. Without this one somebody is asked again. */
+  function programLine(program, at) {
+    const { name, publisher } = program
+    const forget = () => ask('change', { all: [[item.id, { ours: { ...item.ours, programs: item.ours.programs.toSpliced(at, 1) } }]] }).catch(failed)
+    return line(at ? '' : words.programs, make('span', { className: 'vault-value' }, publisher ? `${name} (${publisher})` : name), item.isGone ? null : pictureButton('x', words.forgetProgram(name), forget))
+  }
+
   async function saveFile(name) {
     const picker = Cc['@mozilla.org/filepicker;1'].createInstance(Ci.nsIFilePicker)
     picker.init(window.browsingContext, words.saveFile, Ci.nsIFilePicker.modeSave)
@@ -151,6 +158,7 @@ function fillThing(place, item, { signal, change, leave }) {
     lines.replaceChildren(
       ...[...ORDER, ...rest].filter(has).map(lineOf),
       ...item.sites.map(siteLine),
+      ...(item.ours.programs ?? []).map(programLine),
       ...(has('Notes') ? [make('div', { className: 'vault-line vault-notes' }, make('span', { className: 'vault-label' }, words.fields.Notes), make('span', { className: 'vault-value' }, fields.Notes.value))] : []),
       ...item.files.map((name, at) => line(at ? '' : words.files, make('span', { className: 'vault-value' }, name), pictureButton('download', `${words.saveFile}: ${name}`, () => saveFile(name).catch(failed)))),
     )

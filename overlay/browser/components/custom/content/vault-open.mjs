@@ -366,6 +366,12 @@ export async function openSheetAgain() {
   if (isRight) openSheet(right)
 }
 
+/** Another program can have our keys already, and Windows gives them only to the first one. */
+export async function lookAtKeys() {
+  await new Promise(resolve => setTimeout(resolve, 600))
+  if ((await lazy.vault.ask('state')).keys.areTaken) say(words.keysTaken, { picture: 'triangle-alert', stays: true })
+}
+
 /** In its folder, where somebody can copy it. */
 export async function showFile() {
   const { file: path } = await lazy.vault.ask('state')

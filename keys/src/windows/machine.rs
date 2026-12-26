@@ -48,6 +48,14 @@ impl Machine for Windows {
         }
     }
 
+    fn is_ssh_taken(&self) -> bool {
+        super::agent::is_taken()
+    }
+
+    fn are_keys_taken(&self) -> bool {
+        super::tray::are_keys_taken()
+    }
+
     fn copy(&self, words: &str) -> bool {
         let Some(number) = put(words) else { return false };
         LAST.store(number, Ordering::SeqCst);
