@@ -71,6 +71,21 @@ function putDown() {
   gBrowser.selectedBrowser.focus()
 }
 
+/** The panel at the side, if there is one that can take the keyboard. */
+const panel = () => (SidebarController.isOpen ? SidebarController.browser.contentDocument?.getElementById('webext-panels-browser') : null)
+const enterPanel = () => {
+  closeBox()
+  panel().focus()
+}
+
+/** From the page to the address, to the panel, and to the page again, or the other way round. */
+function goAround(isBack) {
+  const isInPanel = document.getElementById('sidebar-box').contains(document.activeElement)
+  const round = [putDown, openBox, ...(panel() ? [enterPanel] : [])]
+  const now = gURLBar.focused ? 1 : isInPanel && panel() ? 2 : 0
+  round.at((now + (isBack ? -1 : 1)) % round.length)()
+}
+
 /** `commands` are the things of ours that can be found by their name. */
 export function buildBox({ commands }) {
   list = buildList({ commands, close: putDown })
@@ -123,16 +138,15 @@ export function buildBox({ commands }) {
   }
 
   // Nobody can see this field while the box is closed, so the keyboard does not stop there. F6 leads to the address in
-  // every browser, and here it opens the box.
+  // every browser, and here it opens the box. The panel at the side is a window of its own, and its keys come through here too.
   inputField.tabIndex = -1
   root.setAttribute('retargetdocumentfocus', 'page-name')
   window.addEventListener(
     'keydown',
     event => {
-      if (event.key !== 'F6' || event.shiftKey || event.ctrlKey || event.altKey) return
+      if (event.key !== 'F6' || event.ctrlKey || event.altKey) return
       event.preventDefault()
-      if (gURLBar.focused) putDown()
-      else openBox()
+      goAround(event.shiftKey)
     },
     true,
   )

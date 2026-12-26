@@ -34,7 +34,7 @@ Place UsualPlace(bool isForAll);
 /** The one that is on this computer already: any, only one for everybody, or only the one in this folder. False when there is none. */
 bool FindInstalled(Place& place, bool onlyForAll = false, const std::wstring& folder = L"");
 
-/** The version of the browser in a folder, such as "153.9.0", or nothing. */
+/** Our own version of the browser in a folder, such as "1.2.0". Nothing for one from before we had our own numbers. */
 std::wstring VersionIn(const std::wstring& folder);
 
 /** Below 0 when the first is older, 0 when they are the same. */

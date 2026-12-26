@@ -1,5 +1,5 @@
 diff --git a/toolkit/components/extensions/Extension.sys.mjs b/toolkit/components/extensions/Extension.sys.mjs
-index c4344b8d87..a89794aa90 100644
+index c4344b8d87..a609bab120 100644
 --- a/toolkit/components/extensions/Extension.sys.mjs
 +++ b/toolkit/components/extensions/Extension.sys.mjs
 @@ -32,6 +32,8 @@ import { ExtensionUtils } from "resource://gre/modules/ExtensionUtils.sys.mjs";
@@ -60,7 +60,7 @@ index c4344b8d87..a89794aa90 100644
        // Match the criteria used by ExtensionData restrictSchemes getter. The
        // policy/extension for `id` is not registered at this point (old shut
        // down, new not started yet), so we cannot look it up via
-@@ -1855,6 +1872,13 @@ export class ExtensionData {
+@@ -1855,6 +1872,21 @@ export class ExtensionData {
      }
  
      manifest = normalized.value;
@@ -68,13 +68,21 @@ index c4344b8d87..a89794aa90 100644
 +      // What its maker wrote, for the functions that only Chrome has.
 +      manifest.webstore = this.rawManifest.webstore;
 +    } else {
-+      // Nobody else gets those by writing this word.
++      // Nobody else gets those by writing this word, nor the permissions that
++      // only come with them (webstore-schema.json).
 +      delete manifest.webstore;
++      for (let list of ["permissions", "optional_permissions"]) {
++        if (manifest[list]) {
++          manifest[list] = manifest[list].filter(
++            name => !["debugger", "favicon"].includes(name)
++          );
++        }
++      }
 +    }
  
      const isMV2 = this.manifestVersion < 3;
  
-@@ -2498,6 +2522,10 @@ export class ExtensionData {
+@@ -2498,6 +2530,10 @@ export class ExtensionData {
  
      let entries = await this._readDirectory("_locales", true);
      for (let name of entries) {

@@ -127,7 +127,7 @@ test('functions of Chrome', { skip, timeout: 170_000 }, async t => {
       good: [[], 'none', 'undefined'],
       tab: ['nothing', 'No tab with id: 987654.', 'undefined'],
       window: ['nothing', 'No window with id: 987654.', 'undefined'],
-      attach: no('chrome.debugger'),
+      attach: ['nothing', 'No tab with given id 987654.', 'undefined'],
       record: no('chrome.tabCapture'),
       screen: ['', 'chrome.desktopCapture is not available in this browser.', 'undefined'],
       token: no('chrome.identity.getAuthToken'),
@@ -141,7 +141,7 @@ test('functions of Chrome', { skip, timeout: 170_000 }, async t => {
       tab: { error: 'Could not establish connection. Receiving end does not exist.' },
       window: { error: 'No window with id: 987654.' },
       page: { error: 'Cannot access a chrome:// URL' },
-      attach: { error: 'chrome.debugger is not available in this browser.' },
+      attach: { error: 'No tab with given id 987654.' },
     })
     assert.equal(await ask('worker', 'vpn'), 'not_controllable')
     assert.deepEqual(await ask('worker', 'otherVpn'), { error: 'chrome.proxy is not available in this browser.' }, 'nor is there another way to it')
@@ -253,7 +253,12 @@ test('functions of Chrome', { skip, timeout: 170_000 }, async t => {
     assert.deepEqual((await shown()).map(({ buttons, stays }) => [buttons, stays]), [[[], false]])
   })
 
-  const panel = async () => ({ open: await run('await wait(500); return isOpen()'), at: await ask('panel', 'address').catch(() => null), told: await ask('worker', 'panel') })
+  /** Whether the place at the side is open, and which page is in front there. Those of other tabs go on behind it. */
+  const seen = `
+    await wait(500)
+    const { pathname, search } = URL.parse(isOpen() && SidebarController.browser.contentDocument.getElementById('webext-panels-browser')?.currentURI.spec) ?? {}
+    return { open: isOpen(), at: pathname ? pathname + search : null }`
+  const panel = async () => ({ ...(await run(seen)), told: await ask('worker', 'panel') })
   const opened = (path, tabId) => ({ opened: { path, ...(tabId ? { tabId } : {}) }, inWindow: 'number' })
   const closed = (path, tabId) => ({ closed: { path, ...(tabId ? { tabId } : {}) }, inWindow: 'number' })
 

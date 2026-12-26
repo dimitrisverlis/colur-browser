@@ -1,5 +1,6 @@
 // A small website on this computer for tests: site({ '/': '<p>hello</p>', '/sea.svg': { type: 'image/svg+xml', body: '<svg…' } })
 import http from 'node:http'
+import { createServer } from 'node:net'
 
 export async function site(pages) {
   const server = http.createServer((request, response) => {
@@ -15,4 +16,13 @@ export async function site(pages) {
       return new Promise(resolve => server.close(resolve))
     },
   }
+}
+
+/** An address on which nobody answers. */
+export async function nobody() {
+  const server = createServer()
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const { port } = server.address()
+  await new Promise(resolve => server.close(resolve))
+  return `http://127.0.0.1:${port}/`
 }

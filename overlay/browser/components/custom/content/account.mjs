@@ -13,7 +13,7 @@ import { hearLate, openWindow } from './windows.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'account', () => ChromeUtils.importESModule('resource://custom/account.sys.mjs'))
-ChromeUtils.defineESModuleGetters(lazy, { PrivateBrowsingUtils: 'resource://gre/modules/PrivateBrowsingUtils.sys.mjs' })
+ChromeUtils.defineESModuleGetters(lazy, { keepOut: 'resource://custom/driving/closed.sys.mjs', PrivateBrowsingUtils: 'resource://gre/modules/PrivateBrowsingUtils.sys.mjs' })
 
 const WORDS = {
   el: {
@@ -197,6 +197,7 @@ const PICTURES = { phone: 'smartphone', tablet: 'smartphone', computer: 'monitor
 function openThere(address, gone) {
   const tab = gBrowser.addTrustedTab('about:blank')
   gBrowser.selectedTab = tab
+  lazy.keepOut(tab.linkedBrowser)
   tab.addEventListener('TabClose', gone, { once: true })
   tab.linkedBrowser.fixupAndLoadURIString(address, { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({}) })
   tab.linkedBrowser.focus()

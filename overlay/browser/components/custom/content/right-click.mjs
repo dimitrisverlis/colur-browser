@@ -11,6 +11,7 @@ import { copy, make, siteOf } from './make.mjs'
 import { inWords, isAsleep, memoryOf } from './memory.mjs'
 import { canBeKept, keep, keepPage, keepPages, whose } from './page-bar.mjs'
 import { PAGE_WORK } from './page-work.mjs'
+import { stopFor } from './driven.mjs'
 import { canSleep, setShape, shapeOf } from './pages.mjs'
 import { asOthers } from './people.mjs'
 import { readAloud } from './player.mjs'
@@ -279,6 +280,7 @@ function tabParts() {
         ? SHAPES.filter(({ id }) => id !== shapeOf(tab)).map(({ id, icon }) => ({ icon, words: words.shapes[id], press: () => setShape(tab, id) }))
         : [],
       lines: [
+        isOne && stopFor(tab) && { icon: 'square', ...stopFor(tab) },
         pageLine(['context_reloadTab', 'context_reloadSelectedTabs'], 'rotate-cw', text.reload),
         makesSound && pageLine(['context_toggleMuteTab', 'context_toggleMuteSelectedTabs'], tab.muted ? 'volume-2' : 'volume-x', tab.muted ? words.unmute : words.mute),
         pageLine(['context_pinTab', 'context_pinSelectedTabs'], 'pin', words.pin),

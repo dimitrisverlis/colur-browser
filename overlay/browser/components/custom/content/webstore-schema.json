@@ -4,7 +4,7 @@
     "types": [
       {
         "$extend": "OptionalPermission",
-        "choices": [{ "type": "string", "enum": ["favicon"] }]
+        "choices": [{ "type": "string", "enum": ["debugger", "favicon"] }]
       }
     ]
   }

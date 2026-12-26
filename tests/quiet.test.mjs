@@ -1,8 +1,11 @@
 // With whom does the browser talk when nobody touches it? Everything it wants goes through a door that writes down the
 // names. A new name here means that a new version of the engine wants something that nobody has looked at yet.
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
 import { test } from 'node:test'
 import { launch } from './lib/browser.mjs'
 
@@ -51,14 +54,27 @@ test('it talks only with those that it needs', { timeout: 120_000 }, async t => 
     visible: 'hidden',
     settings: { 'custom.guide.done': true, 'network.proxy.type': 1, 'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': port, 'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': port },
   })
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'quiet-test-'))
+  const shop = http.createServer((request, response) => response.writeHead(200, { 'content-type': 'application/octet-stream' }).end('MZ, but nothing that runs'))
+  await new Promise(resolve => shop.listen(0, '127.0.0.1', resolve))
   t.after(async () => {
     await browser.close()
-    door.close()
-    door.closeAllConnections()
+    for (const one of [door, shop]) {
+      one.close()
+      one.closeAllConnections()
+    }
+    rmSync(folder, { recursive: true, force: true })
   })
   // When the way there is locked (https), only the name goes through the door. What is asked for behind it the engine knows.
   await browser.chrome(`window.toGoogle = []; Services.obs.addObserver(one => { const { URI } = one.QueryInterface(Ci.nsIHttpChannel); if (URI.host === '${GOOGLE}') window.toGoogle.push(URI.spec) }, 'http-on-modify-request')`)
   const isUnseen = asked.has(GOOGLE)
+  // Without a key of ours nobody could say whether a downloaded program is harmful, so nobody hears of it.
+  const isHere = await browser.chrome(`
+    const { Downloads } = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs')
+    const one = await Downloads.createDownload({ source: args[0], target: args[1] })
+    await one.start()
+    return one.succeeded`, `http://127.0.0.1:${shop.address().port}/program.exe`, path.join(folder, 'program.exe'))
+  assert.ok(isHere)
   await new Promise(resolve => setTimeout(resolve, SECONDS * 1000))
   const toGoogle = await browser.chrome('return window.toGoogle')
   if (!isUnseen && toGoogle.length && toGoogle.every(address => isPart(new URL(address)))) asked.delete(GOOGLE)

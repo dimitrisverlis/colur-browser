@@ -246,12 +246,14 @@ test('the button in the store', { skip, timeout: 120_000 }, async t => {
     await pressIn(ADD)
     assert.deepEqual(await words(), [
       ...FROM,
+      'It can look at a page, press and type in your place. While it does, the bar at the top says so, and one press stops it.',
+      'A page can trick it. Be there when it does something important, such as paying or shopping.',
       'What it cannot do here',
-      'Use pages in your place',
       'Capture the sound or the picture of a page',
       'If that is what you want it for, it will not do its work here.',
       'What it asks for',
       'See and change everything on every page',
+      'Use pages in your place, also where you are signed in',
       'See from the icons which sites you have visited',
       'See which pages you open',
       'Let it work in private windows too',
@@ -568,7 +570,7 @@ test('once it is here', { skip, timeout: 120_000 }, async t => {
       return { title, lacks, words: updates.querySelector('strong').textContent, on, off, again, places }`, painter.id)
     assert.deepEqual(seen, {
       title: 'From the Chrome Web Store',
-      lacks: ['Use pages in your place', 'Capture the sound or the picture of a page'],
+      lacks: ['Capture the sound or the picture of a page'],
       words: 'New versions come by themselves',
       on: 'true',
       off: ['false', false],
@@ -579,7 +581,10 @@ test('once it is here', { skip, timeout: 120_000 }, async t => {
 
   await t.test('its page there is one press away', async () => {
     const address = await run(`
-      await press([...$('#settings .addon-more footer').querySelectorAll('button')][0])
+      const link = $('#settings .addon-more footer button')
+      link.scrollIntoView({ block: 'center' })
+      await wait(100)
+      await press(link)
       const tab = await until(() => tabs().find(one => one !== gBrowser.tabs[0] && !one.label.startsWith('Page')))
       await until(() => tab.linkedBrowser.currentURI.spec !== 'about:blank' && !tab.hasAttribute('busy'))
       const { displaySpec } = gBrowser.currentURI

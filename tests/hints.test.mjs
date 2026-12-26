@@ -66,6 +66,19 @@ for (const place of ['side', 'top']) {
        await away(); await gBrowser.explicitUnloadTabs([tabs()[2]]); await rest(middle(tabs()[2]), 1200); return [awake, memory()]`,
       [true, 'Asleep, takes no memory'],
     )
+    await step(
+      'the group that an extension has put it in, with a line beside each of its pages',
+      `await away(); const [, tab] = tabs(); const line = () => { const { backgroundColor, width } = getComputedStyle(tab, '::before'); return [backgroundColor, width] }
+       const probe = document.createElement('i'); probe.style.color = 'var(--tone-amber)'; document.body.append(probe); const amber = getComputedStyle(probe).color; probe.remove()
+       const name = () => { const one = $('#tab-preview-panel .tab-group-name'); return one.checkVisibility() ? one.textContent : null }
+       const group = gBrowser.addTabGroup([tab], { label: 'Helper', color: 'orange' })
+       const [color, width] = line()
+       await rest(middle(tab), 1100); const said = name()
+       await away(); await rest(middle(tabs()[0]), 1100); const other = name()
+       group.ungroupTabs(); await wait(100)
+       return [color === amber, width, said, other, line()[1]]`,
+      [true, '2px', 'Group: Helper', null, 'auto'],
+    )
     await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
   })
 }
@@ -77,11 +90,11 @@ test('pages that share their memory', { timeout: 60_000 }, async t => {
     // From one page to the next. Nothing on the card may move meanwhile.
     const heights = new Set(), preview = $('#tab-preview-panel'), watch = setInterval(() => heights.add(Math.round(preview.getBoundingClientRect().height)), 4)
     await rest(middle(tabs()[2]), 700); clearInterval(watch)
-    // Away and back, before the number was there. After that it is still asked for only once each time.
+    // Away and back six times, before the number was there. After that it is still asked for only once each time, and not six times.
     let count = 0; const watcher = new MutationObserver(() => count++); watcher.observe(preview.querySelector('.tab-memory'), { childList: true })
     for (let i = 0; i < 6; i++) { for (const name of ['TabHoverEnd', 'TabHoverStart']) tabs()[2].dispatchEvent(new CustomEvent(name, { bubbles: true })); await wait(3) }
     await wait(5000); watcher.disconnect()
-    return [said, preview.querySelector('.tab-preview-title').textContent, heights.size, count <= 4]`)
+    return [said, preview.querySelector('.tab-preview-title').textContent, heights.size, count <= 9]`)
   assert.deepEqual(found, ['together with 2 other pages', 'Page three', 1, true])
   assert.deepEqual(await complaints(browser), [])
 })

@@ -1,0 +1,240 @@
+diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
+index 7e94d5c..9e66797 100644
+--- a/dom/base/Document.cpp
++++ b/dom/base/Document.cpp
+@@ -3524,7 +3524,7 @@ nsresult Document::StartDocumentLoad(const char* aCommand, nsIChannel* aChannel,
+ 
+   if (!IsTopLevelContentDocument()) {
+     SetAncestorOriginsList(
+-        ProduceAncestorOriginsList(loadInfo->AncestorPrincipals()));
++        ProduceAncestorOriginsList(loadInfo->AncestorPrincipals(), aChannel));
+   }
+ 
+   if (docShell && !loadInfo->GetLoadErrorPage()) {
+diff --git a/dom/base/Location.cpp b/dom/base/Location.cpp
+index cb4853c..d631836 100644
+--- a/dom/base/Location.cpp
++++ b/dom/base/Location.cpp
+@@ -16,6 +16,7 @@
+ #include "mozilla/dom/FragmentDirective.h"
+ #include "mozilla/dom/LocationBinding.h"
+ #include "mozilla/dom/ScriptSettings.h"
++#include "mozilla/extensions/WebExtensionPolicy.h"
+ #include "nsCOMPtr.h"
+ #include "nsContentUtils.h"
+ #include "nsCycleCollectionParticipant.h"
+@@ -24,6 +25,7 @@
+ #include "nsError.h"
+ #include "nsEscape.h"
+ #include "nsGlobalWindowOuter.h"
++#include "nsIHttpChannel.h"
+ #include "nsIJARURI.h"
+ #include "nsIOService.h"
+ #include "nsIScriptContext.h"
+@@ -38,8 +40,35 @@
+ 
+ namespace mozilla::dom {
+ 
++// Websites know an extension from the Chrome Web Store only by its origin in
++// Chrome. One that lets itself be framed by it names that origin in its content
++// security policy (frame-ancestors), and it asks for the same one here. All
++// others have not asked for this extension, and do not hear which one it is.
++// Sets `aOrigin` to the origin in Chrome, or leaves it as it is.
++static void MaybeUseStoreOrigin(nsIPrincipal* aPrincipal, nsIChannel* aChannel,
++                                nsACString& aOrigin) {
++  RefPtr<extensions::WebExtensionPolicyCore> addon =
++      BasePrincipal::Cast(aPrincipal)->AddonPolicyCore();
++  nsAutoCString storeOrigin;
++  if (!addon || !addon->GetStoreOrigin(storeOrigin)) {
++    return;
++  }
++  nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(aChannel);
++  if (!httpChannel) {
++    return;
++  }
++  // The parent process puts the origin that the extension has here into the
++  // place of the other one, or the frame would not load at all
++  // (webstore-origins.sys.mjs). So both of them mean that it was named.
++  nsAutoCString rules;
++  (void)httpChannel->GetResponseHeader("content-security-policy"_ns, rules);
++  if (FindInReadable(storeOrigin, rules) || FindInReadable(aOrigin, rules)) {
++    aOrigin = storeOrigin;
++  }
++}
++
+ nsTArray<nsString> ProduceAncestorOriginsList(
+-    const nsTArray<nsCOMPtr<nsIPrincipal>>& aPrincipals) {
++    const nsTArray<nsCOMPtr<nsIPrincipal>>& aPrincipals, nsIChannel* aChannel) {
+   nsTArray<nsString> result;
+ 
+   for (const auto& principal : aPrincipals) {
+@@ -51,6 +80,7 @@ nsTArray<nsString> ProduceAncestorOriginsList(
+       if (NS_WARN_IF(NS_FAILED(principal->GetOriginNoSuffix(originNoSuffix)))) {
+         origin.AssignLiteral(u"null");
+       } else {
++        MaybeUseStoreOrigin(principal, aChannel, originNoSuffix);
+         CopyUTF8toUTF16(originNoSuffix, origin);
+       }
+     }
+diff --git a/dom/base/Location.h b/dom/base/Location.h
+index 6f24848..c4e9697 100644
+--- a/dom/base/Location.h
++++ b/dom/base/Location.h
+@@ -15,6 +15,7 @@
+ #include "nsString.h"
+ #include "nsWrapperCache.h"
+ 
++class nsIChannel;
+ class nsIDocShell;
+ class nsIPrincipal;
+ class nsIURI;
+@@ -23,8 +24,12 @@ class nsPIDOMWindowInner;
+ namespace mozilla::dom {
+ 
+ // Serializes principals to strings for location.ancestorOrigin purposes.
++// `aChannel` is the one that the document comes from. An extension from the
++// Chrome Web Store has the origin that it has in Chrome for a document whose
++// content security policy names it, and its own origin for all others.
+ nsTArray<nsString> ProduceAncestorOriginsList(
+-    const nsTArray<nsCOMPtr<nsIPrincipal>>& aPrincipals);
++    const nsTArray<nsCOMPtr<nsIPrincipal>>& aPrincipals,
++    nsIChannel* aChannel = nullptr);
+ 
+ //*****************************************************************************
+ // Location: Script "location" object
+diff --git a/dom/base/PostMessageEvent.cpp b/dom/base/PostMessageEvent.cpp
+index d9c0fa9..e7e44b5 100644
+--- a/dom/base/PostMessageEvent.cpp
++++ b/dom/base/PostMessageEvent.cpp
+@@ -7,6 +7,7 @@
+ #include "MessageEvent.h"
+ #include "mozilla/BasePrincipal.h"
+ #include "mozilla/EventDispatcher.h"
++#include "mozilla/ExtensionPolicyService.h"
+ #include "mozilla/StaticPrefs_dom.h"
+ #include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/dom/BrowsingContextGroup.h"
+@@ -16,6 +17,7 @@
+ #include "mozilla/dom/MessagePort.h"
+ #include "mozilla/dom/RootedDictionary.h"
+ #include "mozilla/dom/WindowContext.h"
++#include "mozilla/extensions/WebExtensionPolicy.h"
+ #include "nsDocShell.h"
+ #include "nsGlobalWindowInner.h"
+ #include "nsGlobalWindowOuter.h"
+@@ -50,6 +52,34 @@ PostMessageEvent::PostMessageEvent(BrowsingContext* aSource,
+ 
+ PostMessageEvent::~PostMessageEvent() = default;
+ 
++// A document that knows the extension around it by its origin in Chrome (see
++// ProduceAncestorOriginsList) compares it with the origin of a message, so both
++// have to be the same. This is done where the message arrives, because the
++// parent process compares the origin that a message brings with the one that
++// its sender really has (ContentParent::RecvWindowPostMessage).
++static void MaybeUseStoreOrigin(nsGlobalWindowInner* aTargetWindow,
++                                nsString& aCallerOrigin) {
++  constexpr auto kAddonScheme = u"moz-extension://"_ns;
++  Document* doc = aTargetWindow->GetExtantDoc();
++  if (!doc || !StringBeginsWith(aCallerOrigin, kAddonScheme)) {
++    return;
++  }
++  NS_ConvertUTF16toUTF8 host(Substring(aCallerOrigin, kAddonScheme.Length()));
++  RefPtr<extensions::WebExtensionPolicyCore> addon =
++      ExtensionPolicyService::GetCoreByHost(host);
++  nsAutoCString storeOrigin;
++  if (!addon || !addon->GetStoreOrigin(storeOrigin)) {
++    return;
++  }
++  NS_ConvertUTF8toUTF16 origin(storeOrigin);
++  for (const auto& ancestor : doc->GetAncestorOriginsList()) {
++    if (ancestor == origin) {
++      aCallerOrigin = origin;
++      return;
++    }
++  }
++}
++
+ // TODO: Convert this to MOZ_CAN_RUN_SCRIPT (bug 1415230, bug 1535398)
+ MOZ_CAN_RUN_SCRIPT_BOUNDARY NS_IMETHODIMP PostMessageEvent::Run() {
+   if (mCallerWindowID) {
+@@ -167,6 +197,8 @@ MOZ_CAN_RUN_SCRIPT_BOUNDARY NS_IMETHODIMP PostMessageEvent::Run() {
+     }
+   }
+ 
++  MaybeUseStoreOrigin(targetWindow, mCallerOrigin);
++
+   IgnoredErrorResult rv;
+   JS::Rooted<JS::Value> messageData(cx);
+   nsCOMPtr<mozilla::dom::EventTarget> eventTarget =
+diff --git a/dom/base/nsGlobalWindowOuter.cpp b/dom/base/nsGlobalWindowOuter.cpp
+index a5f443b..abfbf2e 100644
+--- a/dom/base/nsGlobalWindowOuter.cpp
++++ b/dom/base/nsGlobalWindowOuter.cpp
+@@ -5849,6 +5849,24 @@ bool nsGlobalWindowOuter::GetPrincipalForPostMessage(
+   // Convert the provided origin string into a URI for comparison purposes.
+   nsCOMPtr<nsIPrincipal> providedPrincipal;
+ 
++  // A website in a frame of an extension from the Chrome Web Store sends its
++  // messages to the origin that the extension has in Chrome (see
++  // ProduceAncestorOriginsList). If that is the one of this window, then this
++  // window is meant. The event checks once more that it is still the same one.
++  if (aTargetOriginURI && aTargetOriginURI->SchemeIs("chrome-extension")) {
++    nsCOMPtr<nsIPrincipal> own = GetPrincipal();
++    RefPtr<extensions::WebExtensionPolicyCore> addon =
++        own ? BasePrincipal::Cast(own)->AddonPolicyCore() : nullptr;
++    nsAutoCString storeOrigin;
++    nsAutoCString targetOrigin;
++    if (addon && addon->GetStoreOrigin(storeOrigin) &&
++        NS_SUCCEEDED(aTargetOriginURI->GetPrePath(targetOrigin)) &&
++        targetOrigin == storeOrigin) {
++      own.forget(aProvidedPrincipal);
++      return true;
++    }
++  }
++
+   if (aTargetOrigin.EqualsASCII("/")) {
+     providedPrincipal = aCallerPrincipal;
+   }
+diff --git a/toolkit/components/extensions/WebExtensionPolicy.cpp b/toolkit/components/extensions/WebExtensionPolicy.cpp
+index 6f34de1..d9e62e4 100644
+--- a/toolkit/components/extensions/WebExtensionPolicy.cpp
++++ b/toolkit/components/extensions/WebExtensionPolicy.cpp
+@@ -333,6 +333,21 @@ bool WebExtensionPolicyCore::QuarantinedFromURI(const URLInfo& aURI) const {
+   return !IgnoreQuarantine() && WebExtensionPolicy::IsQuarantinedURI(aURI);
+ }
+ 
++bool WebExtensionPolicyCore::GetStoreOrigin(nsACString& aOrigin) const {
++  constexpr uint32_t kNameLength = 32;
++  constexpr auto kStoreSuffix = "@webstore.invalid"_ns;
++
++  nsAutoCString id;
++  mId->ToUTF8String(id);
++  if (id.Length() != kNameLength + kStoreSuffix.Length() ||
++      !StringEndsWith(id, kStoreSuffix)) {
++    return false;
++  }
++  aOrigin.AssignLiteral("chrome-extension://");
++  aOrigin.Append(Substring(id, 0, kNameLength));
++  return true;
++}
++
+ bool WebExtensionPolicyCore::PrivateBrowsingAllowed() const {
+   return HasPermission(nsGkAtoms::privateBrowsingAllowedPermission);
+ }
+diff --git a/toolkit/components/extensions/WebExtensionPolicy.h b/toolkit/components/extensions/WebExtensionPolicy.h
+index 5faa09e..35bd40c 100644
+--- a/toolkit/components/extensions/WebExtensionPolicy.h
++++ b/toolkit/components/extensions/WebExtensionPolicy.h
+@@ -159,6 +159,12 @@ class WebExtensionPolicyCore final {
+ 
+   bool PrivateBrowsingAllowed() const;
+ 
++  // The origin that an extension from the Chrome Web Store has in Chrome:
++  // "chrome-extension://<32 letters>" for "<32 letters>@webstore.invalid". The
++  // letters come from the key of its maker, so no other extension can have this
++  // id (webstore-package.sys.mjs). Returns false for all others.
++  bool GetStoreOrigin(nsACString& aOrigin) const;
++
+   // Try to get a reference to the cycle-collected main-thread-only
+   // WebExtensionPolicy instance.
+   //

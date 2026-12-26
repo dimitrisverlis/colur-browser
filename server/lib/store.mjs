@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 const DAYS = 90
 const DAY = 24 * 60 * 60 * 1000
 
-/** "153.10.0" comes after "153.9.0". */
+/** "1.10.0" comes after "1.9.0". */
 const isSameOrLater = (version, other) => version.localeCompare(other, 'en', { numeric: true }) >= 0
 
 export function openStore(folder, now = Date.now) {

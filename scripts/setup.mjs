@@ -8,7 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { brand, fill } from './lib/brand.mjs'
+import { brand, fill, fourNumbers } from './lib/brand.mjs'
 import { ico, png } from './lib/icons.mjs'
 import { windowsTools } from './lib/windows-tools.mjs'
 import { engine, root } from './moz.mjs'
@@ -32,7 +32,7 @@ const real = address => (new URL(address).hostname.endsWith('.invalid') ? '' : a
 /** The version of the browser that was packed last. */
 function versionOf(folder) {
   const file = path.join(folder, 'application.ini')
-  return existsSync(file) ? /^Version=(.+)$/m.exec(readFileSync(file, 'utf8'))[1].trim() : '0.0'
+  return existsSync(file) ? /^DisplayVersion=(.+)$/m.exec(readFileSync(file, 'utf8'))[1].trim() : '0.0'
 }
 
 async function prepare(version) {
@@ -50,7 +50,7 @@ async function prepare(version) {
   }
   LETTERS.forEach((name, at) => copyFileSync(path.join(content, 'fonts', `fira-sans-${name}-normal.woff2`), path.join(out, `${200 + at}.woff2`)))
 
-  const numbers = [...version.split('.').map(part => Number.parseInt(part, 10) || 0), 0, 0, 0, 0].slice(0, 4).join(',')
+  const numbers = fourNumbers(version)
   const facts = what => `1 VERSIONINFO FILEVERSION ${numbers} PRODUCTVERSION ${numbers} FILEOS 0x4 FILETYPE 1
 { BLOCK "StringFileInfo" { BLOCK "040904B0" {
   VALUE "CompanyName", "${brand.vendor}" VALUE "FileDescription", "${what}" VALUE "FileVersion", "${version}" VALUE "ProductName", "${brand.name}" VALUE "ProductVersion", "${version}" } }

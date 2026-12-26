@@ -223,10 +223,20 @@ describe('extensions from the Chrome Web Store', { concurrency: 3, skip: isRelea
       const id = 'normal@custom.invalid'
       const where = path.join(folder, 'normal.xpi')
       const wants = { webstore: { permissions: ['favicon', 'offscreen', 'sidePanel'] } }
-      const manifest = { manifest_version: 3, name: 'Normal', version: '1.0', browser_specific_settings: { gecko: { id } }, background: { scripts: ['work.js'] }, permissions: ['storage'], ...wants }
+      const manifest = { manifest_version: 3, name: 'Normal', version: '1.0', browser_specific_settings: { gecko: { id } }, background: { scripts: ['work.js'] }, permissions: ['storage', 'debugger', 'favicon'], optional_permissions: ['debugger'], ...wants }
       const work = `fetch('chrome-extension://normal/_favicon/?pageUrl=https://example.com/').then(() => 'a picture', () => 'no picture').then(icon => browser.storage.local.set({ now: '1.0', id: browser.runtime.id, has: [typeof browser.sidePanel, typeof browser.offscreen, typeof browser.dom, icon].join() }))`
       writeFileSync(where, zip({ 'manifest.json': JSON.stringify(manifest), 'work.js': work }))
-      assert.deepEqual(await run('return unsigned(async () => { await bring(args[0]); return written(args[1]) })', where, id), { now: '1.0', id, has: 'undefined,undefined,undefined,no picture' })
+      const [wrote, rights] = await run(`
+        return unsigned(async () => {
+          await bring(args[0])
+          const wrote = await written(args[1])
+          const { extension } = WebExtensionPolicy.getByID(args[1])
+          const { optional_permissions: later, permissions } = extension.manifest
+          return [wrote, [permissions, later, extension.hasPermission('debugger'), extension.hasPermission('favicon')]]
+        })`, where, id)
+      assert.deepEqual(wrote, { now: '1.0', id, has: 'undefined,undefined,undefined,no picture' })
+      // Otherwise the person would hear that it uses pages in their place, and a new version with such a word would wait for an answer.
+      assert.deepEqual(rights, [['storage'], [], false, false])
     })
 
     await t.test('nobody else gets such a name, whatever the signature says', async () => {

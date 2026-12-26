@@ -126,6 +126,13 @@
   display: none;
 }
 
+/* The group that an extension has put it in (groups.mjs). */
+.tab-group-name {
+  margin-top: 7px;
+  font-size: 12.5px;
+  color: var(--look-ink-soft);
+}
+
 /* How much memory it takes. There is room for the number before it is known, so that nothing jumps. */
 .tab-memory {
   display: flex;
@@ -195,7 +202,7 @@
     min-height: 42px;
   }
 
-  :is(.tab-preview-uri, .tab-memory, .tab-memory small) {
+  :is(.tab-preview-uri, .tab-group-name, .tab-memory, .tab-memory small) {
     font-size: 14px;
   }
 }

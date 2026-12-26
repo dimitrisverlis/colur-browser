@@ -3,7 +3,7 @@
 
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
 import { about, choiceRow, switchRow } from './setting-rows.mjs'
-import { language, text } from './texts.mjs'
+import { language, text, version } from './texts.mjs'
 import { say } from './toast.mjs'
 import { openWindow } from './windows.mjs'
 
@@ -31,7 +31,7 @@ let draft = { kind: 'page', words: '', email: '' }
 
 /** What the program and the computer are. It stands in the window word for word. */
 const facts = () => ({
-  [words.version]: `${appinfo.version} (${appinfo.appBuildID})`,
+  [words.version]: `${version} (Firefox ${appinfo.version}, ${appinfo.appBuildID})`,
   [words.system]: ['name', 'version', 'build'].map(name => sysinfo.getProperty(name, '')).join(' ').trim(),
   [words.graphics]: Cc['@mozilla.org/gfx/info;1'].getService(Ci.nsIGfxInfo).adapterDescription,
   [words.language]: language,

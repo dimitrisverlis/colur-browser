@@ -94,6 +94,7 @@ test('the installer', { skip: !process.env.INSTALL && 'It installs the browser f
   let id
   await t.test('Windows knows it by its own name', () => {
     const entry = registry(listed)
+    assert.match(entry, new RegExp(`DisplayVersion\\s+REG_SZ\\s+${brand.version.replaceAll('.', '\\.')}\\s`))
     for (const words of [`DisplayName    REG_SZ    ${brand.name}`, `Publisher    REG_SZ    ${brand.vendor}`, `InstallLocation    REG_SZ    `, 'UninstallString', 'EstimatedSize']) assert.ok(entry.includes(words), `${words}\n${entry}`)
     id = new RegExp(`${brand.name}-([0-9A-F]+) `).exec(registry('HKCU\\Software\\RegisteredApplications'))?.[1]
     assert.ok(id)

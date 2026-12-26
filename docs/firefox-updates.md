@@ -7,15 +7,16 @@ Mozilla publishes a new Firefox about every two weeks, nearly always with securi
 1. **Look:** `node scripts/update-engine.mjs --look`. It finds the newest release of our line (now 153 ESR), fetches it and tries all our patches on it. Nothing is changed.
 2. **If a patch does not fit,** the script names it and the file. Open that file as Mozilla ships it now (`git -C engine show <tag>:<file>`), change the lines in `patches/<name>.patch`, and look again. Files that we replace as a whole (`overlay/`, and pages that `jar.mn` puts in the place of Firefox's) always fit, but the original may have learned something new: compare it with the last version (`git -C engine diff <old tag> <new tag> -- <file>`).
 3. **Move:** `node scripts/update-engine.mjs`.
-4. **Build and pack:** `node scripts/build.mjs release`, then `node scripts/package.mjs`.
-5. **Test the packed program:** all files in `tests/`, with `PROGRAM=…/obj-release/dist/<exe>/<exe>.exe BUILD=release`. Then use it for a few minutes by hand: sign in somewhere, play a film, print a page, open a PDF.
-6. **Release** it. Only the owner decides that.
+4. **Raise our own number,** `version` in `brand.json`: the middle part for a new Firefox or something new of ours, the last part for a repair in between. Every version that people get needs one of its own, or a crash report could not say which it was.
+5. **Build and pack:** `node scripts/build.mjs release`, then `node scripts/package.mjs`.
+6. **Test the packed program:** all files in `tests/`, with `PROGRAM=…/obj-release/dist/<exe>/<exe>.exe BUILD=release`. Then use it for a few minutes by hand: sign in somewhere, play a film, print a page, open a PDF.
+7. **Release** it. Only the owner decides that.
 
 ## Which files deserve a look each time
 
 `docs/STATUS.md` lists the pages and parts of Firefox that we replaced. After a new version, see whether their originals changed.
 
-Extensions from the Chrome Web Store lean on inner parts of the engine and on a number that has to be raised now and then: see the end of `docs/webstore.md`.
+Extensions from the Chrome Web Store lean on inner parts of the engine and on a number that has to be raised now and then: see the end of `docs/webstore.md`, and for those that use pages the end of `docs/driving.md`.
 
 Several people on one computer and the account at Mozilla put a few functions of the engine in place of others: `prepare` in `people.sys.mjs`, and `replaceHelpers`, `closeNothing`, `keepCleared` and `tameBox` in `account.sys.mjs`. When a new version calls them something else, `tests/people.test.mjs` and `tests/account.test.mjs` say so.
 

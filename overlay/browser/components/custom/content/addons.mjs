@@ -10,6 +10,7 @@ import { say } from './toast.mjs'
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   AddonManager: 'resource://gre/modules/AddonManager.sys.mjs',
+  Drivers: 'resource://custom/driving/drivers.sys.mjs',
   ExtensionParent: 'resource://gre/modules/ExtensionParent.sys.mjs',
   ExtensionPermissions: 'resource://gre/modules/ExtensionPermissions.sys.mjs',
   ExtensionsUI: 'resource:///modules/ExtensionsUI.sys.mjs',
@@ -81,6 +82,8 @@ function reachOf(addon) {
 /** What it does there, as the name of a sentence in texts.mjs. Somebody could rely on what one from the Chrome Web Store
  * cannot do here. So that is said instead of any word that it works. */
 export function stateOf(addon) {
+  const pages = lazy.Drivers.pagesOf(addon.id)
+  if (pages.length) return pages.includes(gBrowser.selectedBrowser.browserId) ? 'drives' : 'drivesElsewhere'
   const reach = reachOf(addon)
   const lacks = lazy.lacksOf(addon.id)
   if (!lacks.length || reach === 'stopped') return reach

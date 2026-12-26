@@ -27,10 +27,10 @@ The engine is Firefox's, and we say so. The interface is ours: whoever knows Fir
 - **Corners:** controls 5px, panels 8px, windows 10px, lists and cards that float 14px, the tile of a picture 7px.
 - **Letters:** Fira Sans (`--look-font`), 400, 500 to 600, 700. Page title 26 to 34px and 700; title of a row 14 to 15px and 500 to 600; note 12.5 to 13px in `--look-ink-soft`; running text 15px. Never smaller than 12px.
 - **One blue** for what leads on, is chosen or has the keyboard. Chosen means a blue wash, a blue line and blue letters. A primary button is filled with `--look-primary`, and there is only one of them in a place.
-- **Tones** (`--tone-…`, `make.mjs`): blue leads somewhere, green brings something in, amber is dear or wants a look, violet is quiet or private, red takes away, plain is neutral. A picture stands on a small tile of its tone.
+- **Tones** (`--tone-…`, `make.mjs`): blue leads somewhere, green brings something in, amber is dear or wants a look (a page that an extension uses has an amber line around it), violet is quiet or private, red takes away, plain is neutral. A picture stands on a small tile of its tone.
 - **Pictures:** Lucide, 24 by 24, line 1.75, in `content/icons/`. A new one uses `context-fill` like the others. No emoji.
 - **Files** show their own picture when they have one: the logo of a program, also of one for a Mac inside its disk image, the cover of a song, the photograph itself (up to 64 MB and 110 million points). All others have the drawing of their kind (`file-kinds.mjs`), and never the icon of whichever program would open them.
-- **Glass:** whatever floats lets the page through, blurred so little that shapes and colours can still be told, and dimmed so much that every word stays readable over a white and over a black page. There is one recipe for windows, menus, cards and messages (`--look-float`), and one for lists and panels, which Windows blurs itself (`--look-list`). Soft and blue letters are stronger on glass. A page of ours that stands in such a card has no ground of its own, or it would be a wall in front of the glass. `:root[solid]` has the same thing without glass. Two things are solid on purpose: the notice that a page fills the whole screen, because no page may imitate or hide it, and the address of a link at the bottom, which comes and goes with every move of the mouse.
+- **Glass:** whatever floats lets the page through, blurred so little that shapes and colours can still be told, and dimmed so much that every word stays readable over a white and over a black page. There is one recipe for windows, menus, cards and messages (`--look-float`), and one for lists and panels, which Windows blurs itself (`--look-list`). Soft and blue letters are stronger on glass. A page of ours that stands in such a card has no ground of its own, or it would be a wall in front of the glass. `:root[solid]` has the same thing without glass. Three things are solid on purpose: the notice that a page fills the whole screen and the sign that an extension uses a page, because no page may imitate or hide them, and the address of a link at the bottom, which comes and goes with every move of the mouse.
 - **Buttons are pictures only** in the bar and in title bars, with their name as a hint. Names beside them are an option, and part of Easy mode.
 - **Motion** is short (120 to 160ms), only for what appears or moves, and gone with `prefers-reduced-motion`.
 
@@ -92,6 +92,16 @@ A folder opens in place, with the way back above it. The favourites bar is off u
 ## Easy mode
 
 `:root[easy]`: letters and buttons about a fifth larger, words beside the pictures, more air. Nothing moves to another place, and nothing is taken away except «Περισσότερα», the last line of a list, behind which stands what few people need.
+
+## When an extension uses a page
+
+Some extensions of the Chrome Web Store, such as Claude, can look at a page, press and type in the place of the person. Nobody may miss that, and everybody has to be able to end it.
+
+- **Before:** the question about such an extension says it first, in plain words, also that a page can trick it. Whoever added one before this browser could do that is asked when it wants to begin. The question stays until somebody answers it, also when the page behind it goes on. After a no it does not ask again before the person has turned to the extension themselves. The right has a switch of its own in the settings.
+- **Meanwhile:** every window says it in the bar above the page: «Το Claude χειρίζεται αυτή τη σελίδα», or another page, or how many. The page itself has a thin amber line around it, and its entry in the list a small amber sign. When a page fills the whole screen the same sentence lies over it. The sign covers nothing, takes no keyboard and is on no picture of the page. It stays for five seconds after the last step, or it would flicker.
+- **The stop:** «Σταμάτημα» is one press away in all of these places, and ends it everywhere. After that nothing begins again before the person has turned to the extension themselves. What it did so far stays, and the browser says so.
+- The person goes on as before: their mouse, their keyboard and the page in front of them stay theirs, also while the extension works in a page behind. Only when the extension asks for its page to come to the front, it does, as in Chrome.
+- On such a page the browser fills in no passwords and no cards, and its own questions stay with the person.
 
 ## Before and after the browser itself
 

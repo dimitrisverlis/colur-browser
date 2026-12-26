@@ -13,7 +13,7 @@ import { fillFiles, fillPasswords, fillSites } from './setting-lists.mjs'
 import { change, recentChanges, SECTIONS, SETTINGS, takeBack } from './setting-list.mjs'
 import { about, findSettings, settingRow, watch, words } from './setting-rows.mjs'
 import { chooseBrowser, opensLinks } from './system.mjs'
-import { brand, text } from './texts.mjs'
+import { brand, text, version } from './texts.mjs'
 import { versionHead } from './updates.mjs'
 import { openWindow, windowOf } from './windows.mjs'
 
@@ -60,7 +60,7 @@ function overview({ signal }, go) {
     const open = list.filter(({ good }) => !good).length
     headline.replaceChildren(
       make('span', { className: 'set-badge', dataset: { good: !open } }, icon(open ? 'circle-alert' : 'circle-check')),
-      make('div', {}, make('h3', {}, open ? text.lookAt[open - 1] : text.allGood), make('p', {}, `${brand}  ·  ${text.engine} ${Services.appinfo.version}`)),
+      make('div', {}, make('h3', {}, open ? text.lookAt[open - 1] : text.allGood), make('p', {}, `${brand} ${version}  ·  ${text.engine} ${Services.appinfo.version}`)),
     )
     facts.replaceChildren(...list.map(fact))
   }

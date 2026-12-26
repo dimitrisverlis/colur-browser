@@ -11,7 +11,7 @@ const crash = ({ key, title, times, first, last, versions, fixed, returned, fact
   <details class="${fixed ? 'done' : ''}">
     <summary><b>${times}×</b> <span>${escape(title)}</span> ${returned ? '<em class="back">ξαναγύρισε</em>' : ''}${fixed ? `<em>διορθώθηκε στην ${escape(fixed)}</em>` : ''}<small>${escape(versions.join(', '))} · ${day(last)}</small></summary>
     <p>Πρώτη φορά: ${day(first)}</p>${facts(about)}
-    ${form('/fixed', { key }, `<label>Διορθώθηκε στην έκδοση <input name="version" value="${escape(fixed)}" placeholder="153.10.0" pattern="[0-9.]*"></label> <button>Αποθήκευση</button>`)}
+    ${form('/fixed', { key }, `<label>Διορθώθηκε στην έκδοση <input name="version" value="${escape(fixed)}" placeholder="1.2.0" pattern="[0-9.]*"></label> <button>Αποθήκευση</button>`)}
   </details>`
 
 const report = ({ id, at, kind, words, email, address, facts: about, picture, done }) => `

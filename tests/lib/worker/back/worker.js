@@ -94,7 +94,7 @@ serve('worker', {
     good: await called(chrome.tabs.query, { active: true, status: 'complete', title: 'nowhere' }),
     tab: await called(chrome.tabs.get, 987654),
     window: await called(chrome.windows.get, 987654),
-    attach: await called(chrome.debugger.attach, { tabId: 1 }, '1.3'),
+    attach: await called(chrome.debugger.attach, { tabId: 987654 }, '1.3'),
     record: await called(chrome.tabCapture.getMediaStreamId, {}),
     screen: await called((what, back) => chrome.desktopCapture.chooseDesktopMedia(what, back), ['screen']),
     token: await called(chrome.identity.getAuthToken, { interactive: false }),
@@ -108,7 +108,7 @@ serve('worker', {
     tab: await failed(() => chrome.tabs.sendMessage(987654, 'hello')),
     window: await failed(() => chrome.windows.update(987654, { focused: true })),
     page: await failed(async () => chrome.scripting.executeScript({ target: { tabId: (await chrome.tabs.query({ url: chrome.runtime.getURL('page.html') }))[0].id }, func: () => 1 })),
-    attach: await failed(() => chrome.debugger.attach({ tabId: 1 }, '1.3')),
+    attach: await failed(() => chrome.debugger.attach({ tabId: 987654 }, '1.3')),
   }),
   vpn: async () => (await chrome.proxy.settings.get({})).levelOfControl,
   // The same in the words of the engine.

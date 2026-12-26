@@ -20,6 +20,7 @@ import {
   workOf,
   worksHere,
 } from './addons.mjs'
+import { stopOf } from './driven.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
 import { closePopup, togglePopup } from './popup.mjs'
 import { text } from './texts.mjs'
@@ -69,6 +70,8 @@ function pinButton(addon) {
 function addonRow(addon) {
   const { press, badge } = workOf(addon)
   const state = stateOf(addon)
+  // One that uses a page in the place of the person.
+  const stop = stopOf(addon.id)
   return make(
     'li',
     { className: 'glass-row', dataset: { state }, on: { contextmenu: event => openAddonList(event, addon) } },
@@ -83,7 +86,7 @@ function addonRow(addon) {
     make(
       'div',
       { className: 'glass-actions' },
-      hasButton(addon) ? pinButton(addon) : null,
+      stop ? wordButton(stop.words, closing(stop.press)) : hasButton(addon) ? pinButton(addon) : null,
       pictureButton('ellipsis', `${text.addon.more}: ${addon.name}`, event => openAddonList(event, addon)),
     ),
   )

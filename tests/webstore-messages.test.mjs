@@ -11,27 +11,7 @@ import { test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
 import { launch } from './lib/browser.mjs'
 import { crx, maker, nameOfExtension, nameOfStore, skip, store } from './lib/crx.mjs'
-
-/** Made for this test. It belongs to nobody and protects nothing. */
-const IDENTITY = {
-  key: `-----BEGIN PRIVATE KEY-----
-MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgfgJ+DzN7DRwcp/ZX
-sHjsAkAjjmDu66FyFcy6qs9JBaShRANCAASFglEpt+1cg4l52LC0ZBbOaBY0q1xi
-KDQ/CISK/Er4fYiS2qP7y7Xvw4/6xnzLDZQrcgan9ZirWv7s6qC2+hdE
------END PRIVATE KEY-----`,
-  cert: `-----BEGIN CERTIFICATE-----
-MIIBvDCCAWKgAwIBAgIUQNGzUed1xPZYMULSgr/5ssHt35YwCgYIKoZIzj0EAwIw
-FDESMBAGA1UEAwwJc2hvcC50ZXN0MCAXDTI2MTIyNDA3NTY1MFoYDzIxMjYxMTMw
-MDc1NjUwWjAUMRIwEAYDVQQDDAlzaG9wLnRlc3QwWTATBgcqhkjOPQIBBggqhkjO
-PQMBBwNCAASFglEpt+1cg4l52LC0ZBbOaBY0q1xiKDQ/CISK/Er4fYiS2qP7y7Xv
-w4/6xnzLDZQrcgan9ZirWv7s6qC2+hdEo4GPMIGMMB0GA1UdDgQWBBSTJNOOnWoX
-iAZYxg53XHgBjgoD7zAfBgNVHSMEGDAWgBSTJNOOnWoXiAZYxg53XHgBjgoD7zAP
-BgNVHRMBAf8EBTADAQH/MDkGA1UdEQQyMDCCCXNob3AudGVzdIILKi5zaG9wLnRl
-c3SCCnF1aWV0LnRlc3SCCm90aGVyLnRlc3QwCgYIKoZIzj0EAwIDSAAwRQIhAJ09
-ZP0T/gSaD1mM6e9cHbAwP7aV2WIqzg5Id4Mh9IJaAiAqPs520/n6G/EuQ2ybFCkW
-RvSYsFko4ix6FKdfbMQ74A==
------END CERTIFICATE-----`,
-}
+import { identity } from './lib/identity.mjs'
 
 const NOBODY = 'Could not establish connection. Receiving end does not exist.'
 const TALKER = path.join(root, 'tests', 'lib', 'talker')
@@ -77,8 +57,11 @@ async function websites() {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...(pathname === '/before' ? {} : { 'cache-control': 'no-store' }) })
     response.end(`<!doctype html><title>Page</title><script>document.documentElement.dataset.first = typeof chrome</script>${PAGES[pathname] ?? ''}`)
   }
-  const safe = https.createServer(IDENTITY, answer)
+  const safe = https.createServer(identity('shop.test', '*.shop.test', 'quiet.test', 'other.test'), answer)
+  // Somebody who leaves in the middle of a greeting would keep the door open for ever.
+  const lines = new Set()
   const door = http.createServer(answer).on('connect', (request, socket) => {
+    lines.add(socket)
     if (!request.url.endsWith('.test:443')) return socket.end('HTTP/1.1 502 No\r\n\r\n')
     socket.write('HTTP/1.1 200 Yes\r\n\r\n')
     safe.emit('connection', socket)
@@ -88,6 +71,7 @@ async function websites() {
   return {
     settings: { 'network.proxy.type': 1, 'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': port, 'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': port },
     close: () => {
+      for (const line of lines) line.destroy()
       safe.closeAllConnections()
       door.closeAllConnections()
       return new Promise(resolve => door.close(resolve))
@@ -135,7 +119,7 @@ test('who may talk to an extension from the store', { skip, timeout: 90_000 }, a
   }
 
   const talker = pack()
-  // The certificate above is nobody's.
+  // The certificate is nobody's.
   await inside(`Cc['@mozilla.org/security/certoverride;1'].getService(Ci.nsICertOverrideService).setDisableAllSecurityChecksAndLetAttackersInterceptMyData(true)`)
 
   await t.test('a page that was open before the extension came can talk to it at once', async () => {

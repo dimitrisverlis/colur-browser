@@ -9,7 +9,7 @@ import { ExtensionSettingsStore } from 'resource://gre/modules/ExtensionSettings
 import { ExtensionsUI } from 'resource:///modules/ExtensionsUI.sys.mjs'
 import { setTimeout } from 'resource://gre/modules/Timer.sys.mjs'
 import { text } from './texts.mjs'
-import { lacksOf } from './webstore.sys.mjs'
+import { lacksOf, wantsControl } from './webstore.sys.mjs'
 import './webstore-care.sys.mjs'
 import { WebstorePackage } from './webstore-package.sys.mjs'
 
@@ -47,13 +47,19 @@ function inOurWords({ id, args }) {
 const { formatValuesSync } = PERMISSION_L10N
 PERMISSION_L10N.formatValuesSync = messages =>
   messages.map(message => inOurWords(message.id ? message : { id: message }) ?? formatValuesSync.call(PERMISSION_L10N, [message])[0])
-// Only Chrome has this one (webstore-schema.json).
-PERMISSIONS_WITH_MESSAGE.add('favicon')
+// Only Chrome has these (webstore-schema.json).
+for (const name of ['debugger', 'favicon']) PERMISSIONS_WITH_MESSAGE.add(name)
 
 const { _buildStrings: buildStrings } = ExtensionsUI
+/** An extension that uses pages in the place of the person can do that on all websites, whichever it names. */
+const withControl = ({ origins, permissions, ...more }) => ({ ...more, permissions: ['debugger', ...permissions], origins: origins.includes('<all_urls>') ? origins : ['<all_urls>', ...origins] })
+const isAboutControl = ({ permissions, type }) => type === 'optional' && permissions.permissions.join() === 'debugger'
+
 ExtensionsUI._buildStrings = function (info) {
   const { addon, type } = info
-  const strings = buildStrings.call(this, info)
+  const isControlling = !type && wantsControl(addon.id)
+  const isLater = isAboutControl(info)
+  const strings = buildStrings.call(this, isControlling || isLater ? { ...info, permissions: withControl(info.permissions) } : info)
   strings.msgs = [...new Set(strings.msgs)]
   if (!type && !strings.msgs.length) strings.text = `${text.addon.canNothing}.`
   // The engine speaks of new settings here.
@@ -61,7 +67,13 @@ ExtensionsUI._buildStrings = function (info) {
   if (type === 'update') strings.listIntro = text.addon.orStay
   // One from the Chrome Web Store: the question says so, and what it cannot do here (questions.mjs). Whoever is asked about a
   // new version knows it already.
-  if (WebstorePackage.isStoreId(addon.id) && !type) strings.webstore = { lacks: lacksOf(addon.id) }
+  if (WebstorePackage.isStoreId(addon.id) && !type) strings.webstore = { lacks: lacksOf(addon.id), isControlling }
+  // Whoever had it before hears what is new: where it can do that, how it ends, and that a page can trick it. No press has asked for this question,
+  // so somebody can be writing.
+  if (isLater) {
+    const webstore = { lacks: [], isControlling: true, isLater }
+    Object.assign(strings, { header: text.webstore.control.ask('<>'), isUnasked: true, webstore })
+  }
   return strings
 }
 

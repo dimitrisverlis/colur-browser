@@ -3,6 +3,7 @@
 // Usage: node scripts/package.mjs
 import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
+import { apply } from './apply.mjs'
 import { brand } from './lib/brand.mjs'
 import { runtimeFiles } from './lib/windows-tools.mjs'
 import { moz, root } from './moz.mjs'
@@ -13,6 +14,12 @@ const windows = process.platform === 'win32'
 const dist = path.join(root, 'obj-release', 'dist')
 if (!existsSync(path.join(dist, 'bin'))) {
   console.error('Build it first: node scripts/build.mjs release')
+  process.exit(2)
+}
+// Somebody can have changed a file in engine/ by hand for a trial. Nothing of that may reach people, and nothing that was not built yet may be missing.
+const { changed, removed } = await apply()
+if (changed || removed) {
+  console.error(`${changed + removed} files in engine/ were not those of this version. They are now. Build it first: node scripts/build.mjs release`)
   process.exit(2)
 }
 

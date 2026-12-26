@@ -3,6 +3,9 @@
 /** The name of the browser, as it is in brand.json. */
 export const brand = Services.strings.createBundle('chrome://branding/locale/brand.properties').GetStringFromName('brandShortName')
 
+/** Our own number, from there too. The engine has another one (Services.appinfo.version). */
+export const version = '{{version}}'
+
 export const TEXTS = {
   el: {
     minimise: 'Ελαχιστοποίηση',
@@ -386,6 +389,8 @@ export const TEXTS = {
         /** For those of the Chrome Web Store, where somebody could rely on what they cannot do here. */
         less: 'Εδώ δεν κάνει όλα όσα κάνει στον Chrome',
         proxy: 'Εδώ δεν αλλάζει τη σύνδεσή σας',
+        drives: 'Χειρίζεται τώρα αυτή τη σελίδα',
+        drivesElsewhere: 'Χειρίζεται τώρα άλλη σελίδα',
       },
       notPrivately: 'Δεν δουλεύει σε ιδιωτικά παράθυρα',
       allow: 'Να επιτρέπεται',
@@ -448,6 +453,7 @@ export const TEXTS = {
         browsingData: 'Να σβήνει το ιστορικό, τα cookies και ό,τι άλλο έχουν αφήσει οι σελίδες',
         clipboardRead: 'Να βλέπει ό,τι έχετε αντιγράψει',
         clipboardWrite: 'Να αλλάζει ό,τι έχετε αντιγράψει',
+        debugger: 'Να χειρίζεται σελίδες στη θέση σας, και εκεί όπου έχετε συνδεθεί',
         declarativeNetRequest: 'Να μπλοκάρει κομμάτια μιας σελίδας, όπως διαφημίσεις',
         devtools: 'Να βλέπει ανοιχτές σελίδες μέσα από τα εργαλεία για προγραμματιστές',
         downloads: 'Να κατεβάζει αρχεία, και να βλέπει και να αλλάζει τις λήψεις σας',
@@ -487,9 +493,16 @@ export const TEXTS = {
         'Είναι φτιαγμένο για τον Chrome, οπότε κάτι μπορεί να μη δουλεύει εδώ.',
         'Οι νέες εκδόσεις του έρχονται μόνες τους. Γι’ αυτό ο browser ρωτά κάθε μέρα το κατάστημα της Google, που έτσι μπορεί να ξέρει ότι το έχετε.',
       ],
+      /** For those that can use a page in the place of the person (driving/). */
+      control: {
+        about: [
+          'Μπορεί να βλέπει μια σελίδα, να πατά και να γράφει στη θέση σας. Όσο το κάνει, το λέει η μπάρα επάνω, και ένα πάτημα το σταματά.',
+          'Μια σελίδα μπορεί να το ξεγελάσει. Να είστε εκεί όταν κάνει κάτι σημαντικό, όπως πληρωμές ή αγορές.',
+        ],
+        ask: name => `Να χειρίζεται το ${name} σελίδες στη θέση σας;`,
+      },
       lacks: {
         title: 'Τι δεν μπορεί να κάνει εδώ',
-        control: 'Να χειρίζεται σελίδες στη θέση σας',
         capture: 'Να παίρνει τον ήχο ή την εικόνα μιας σελίδας',
         save: 'Να αποθηκεύει ολόκληρη τη σελίδα',
         proxy: 'Να αλλάζει τη σύνδεσή σας, όπως ένα VPN',
@@ -590,7 +603,7 @@ export const TEXTS = {
       preparing: 'Ετοιμάζεται η νέα έκδοση',
       cannotLook: 'Δεν μπορέσαμε να ψάξουμε για νέα έκδοση',
       again: 'Δοκιμή ξανά',
-      done: 'Ο browser ενημερώθηκε',
+      done: `Ο browser ενημερώθηκε. Έχετε την έκδοση ${version}.`,
     },
     /** What the browser says about a page or about itself, and what can be done then (notes.mjs). */
     notes: {
@@ -1080,6 +1093,8 @@ export const TEXTS = {
         stopped: 'Stopped here, for your safety',
         less: 'Here it does not do all that it does in Chrome',
         proxy: 'Here it does not change your connection',
+        drives: 'Is using this page now',
+        drivesElsewhere: 'Is using another page now',
       },
       notPrivately: 'Does not work in private windows',
       allow: 'Allow it',
@@ -1140,6 +1155,7 @@ export const TEXTS = {
         browsingData: 'Clear the history, cookies and whatever else pages have left',
         clipboardRead: 'See what you have copied',
         clipboardWrite: 'Change what you have copied',
+        debugger: 'Use pages in your place, also where you are signed in',
         declarativeNetRequest: 'Block parts of a page, such as adverts',
         devtools: 'See open pages through the tools for developers',
         downloads: 'Download files, and see and change your downloads',
@@ -1175,9 +1191,15 @@ export const TEXTS = {
         'It is made for Chrome, so some of it may not work here.',
         'Its new versions come by themselves. For that the browser asks Google’s store every day, so Google can know that you have it.',
       ],
+      control: {
+        about: [
+          'It can look at a page, press and type in your place. While it does, the bar at the top says so, and one press stops it.',
+          'A page can trick it. Be there when it does something important, such as paying or shopping.',
+        ],
+        ask: name => `May ${name} use pages in your place?`,
+      },
       lacks: {
         title: 'What it cannot do here',
-        control: 'Use pages in your place',
         capture: 'Capture the sound or the picture of a page',
         save: 'Save a whole page',
         proxy: 'Change your connection, as a VPN does',
@@ -1276,7 +1298,7 @@ export const TEXTS = {
       preparing: 'The new version is being prepared',
       cannotLook: 'We could not look for a new version',
       again: 'Try again',
-      done: 'The browser has been updated',
+      done: `The browser has been updated. You have version ${version}.`,
     },
     /** What the browser says about a page or about itself, and what can be done then (notes.mjs). */
     notes: {

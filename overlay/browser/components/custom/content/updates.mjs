@@ -3,7 +3,7 @@
  * it at the next start. The engine finds, fetches and checks it; it only shows nothing of its own any more. */
 
 import { iconTile, make, wordButton } from './make.mjs'
-import { brand, text } from './texts.mjs'
+import { brand, text, version } from './texts.mjs'
 import { say } from './toast.mjs'
 
 const lazy = {}
@@ -172,6 +172,6 @@ export function versionHead(signal) {
     'header',
     { className: 'set-headline' },
     make('img', { src: 'chrome://branding/content/icon128.png', alt: '', width: 56, height: 56 }),
-    make('div', {}, make('h3', {}, brand), make('p', {}, text.builtOn), make('p', {}, `${text.engine} ${Services.appinfo.version}`), row),
+    make('div', {}, make('h3', {}, `${brand} ${version}`), make('p', {}, text.builtOn), make('p', {}, `${text.engine} ${Services.appinfo.version}`), row),
   )
 }

@@ -103,6 +103,10 @@ function mendScripts(manifest) {
   })
 }
 
+/** What a person has to allow on its own: scripts that people write themselves, and to use pages in the place of the person. Whoever adds an
+ * extension from the store is asked for the second one right away (webstore.sys.mjs). */
+const LATER = ['debugger', 'userScripts']
+
 /** Chrome's own words for places and permissions that the engine has under another name. */
 function mendPermissions(manifest) {
   for (const key of ['host_permissions', 'optional_host_permissions']) mendPatterns(manifest, key)
@@ -111,11 +115,10 @@ function mendPermissions(manifest) {
   for (const key of ['permissions', 'optional_permissions']) keep(manifest, key, name => name !== 'proxy')
   const { permissions } = manifest
   if (!Array.isArray(permissions)) return
-  // Scripts that people write themselves: here an extension has to ask for that later.
-  if (permissions.includes('userScripts')) {
-    manifest.permissions = permissions.filter(name => name !== 'userScripts')
-    manifest.optional_permissions = [...new Set([...(manifest.optional_permissions ?? []), 'userScripts'])]
-  }
+  const later = permissions.filter(name => LATER.includes(name))
+  if (!later.length) return
+  manifest.permissions = permissions.filter(name => !LATER.includes(name))
+  manifest.optional_permissions = [...new Set([...(manifest.optional_permissions ?? []), ...later])]
 }
 
 /** `chrome` is what stands in the package. */
@@ -163,9 +166,22 @@ const UNKNOWN = ['responseHeaders', 'excludedResponseHeaders', 'topDomains', 'ex
 const NOWHERE = ['webbundle', 'webtransport']
 const HOSTS = ['initiatorDomains', 'excludedInitiatorDomains', 'requestDomains', 'excludedRequestDomains']
 
+/** To the engine the address of a web socket begins with https://. So a rule that names ws:// or wss:// would never fit one, and with the other word
+ * it would also fit pages. Such a rule is meant for sockets alone. */
+const SOCKET = /\bws(?=s?\??:\\?\/\\?\/)/
+const SOCKETS = 'websocket'
+function mendSocket(condition) {
+  const key = ['regexFilter', 'urlFilter'].find(name => SOCKET.test(condition[name] ?? ''))
+  if (!key) return condition
+  const { excludedResourceTypes: not = [], resourceTypes: only = [SOCKETS], ...rest } = condition
+  const resourceTypes = only.filter(kind => kind === SOCKETS && !not.includes(kind))
+  return { ...rest, [key]: condition[key].replace(new RegExp(SOCKET, 'g'), 'http'), resourceTypes }
+}
+
 function mendRule(rule) {
   // The first two are Chrome's older words.
-  const { domains, excludedDomains, ...condition } = rule?.condition ?? {}
+  const { domains, excludedDomains, ...theirs } = rule?.condition ?? {}
+  const condition = mendSocket(theirs)
   if (UNKNOWN.some(name => condition[name])) return []
   if (domains) condition.initiatorDomains = domains
   if (excludedDomains) condition.excludedInitiatorDomains = excludedDomains

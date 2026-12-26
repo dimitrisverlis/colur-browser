@@ -11,6 +11,9 @@ import { firstPlace, fit, pageSize, snapRect, snapZone } from './geometry.mjs'
 import { make, pictureButton, stay } from './make.mjs'
 import { text } from './texts.mjs'
 
+const lazy = {}
+ChromeUtils.defineESModuleGetters(lazy, { Session: 'resource://custom/driving/session.sys.mjs' })
+
 const GLOBE = import.meta.resolve('./icons/globe.svg')
 const DRAGGED = 'application/x-moz-tabbrowser-tab'
 
@@ -101,7 +104,7 @@ class PageWindow extends Floating {
     for (const name of ['active', 'zone', 'away', 'returned']) frame.removeAttribute(name)
     for (const name of ['left', 'top', 'width', 'height', 'z-index']) frame.style.removeProperty(name)
     for (const name of ['floats', 'away']) tab.removeAttribute(name)
-    tab.undiscardable = false
+    tab.undiscardable = Boolean(lazy.Session.of(tab.linkedBrowser.browserId))
     this.leave()
   }
 
@@ -204,9 +207,9 @@ export function shapeOf(tab) {
   return win ? (win.zone ?? 'window') : 'full'
 }
 
-/** Whether nobody would miss this page on the screen, if it were put to sleep. When it is the only one there, another one
- * takes its place. Beside and under windows there would be a hole. */
-export const canSleep = tab => !pages.size || (tab !== behind && !pages.has(tab))
+/** Whether nobody would miss this page, if it were put to sleep. When it is the only one there, another one takes its place. Beside and under
+ * windows there would be a hole. And one that an extension uses has work to do. */
+export const canSleep = tab => !tab.hasAttribute('driven') && (!pages.size || (tab !== behind && !pages.has(tab)))
 
 export function setShape(tab, shape, rect) {
   let win = pages.get(tab)

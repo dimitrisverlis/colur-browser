@@ -76,3 +76,16 @@ index 05cdddea6d..11ae3d7a3b 100644
          } else {
              None
          }
+diff --git a/build/application.ini.in b/build/application.ini.in
+index 6df13230a4..0000000000 100644
+--- a/build/application.ini.in
++++ b/build/application.ini.in
+@@ -22,7 +22,8 @@
+ #ifdef MOZ_APP_DISPLAYNAME
+ CodeName=@MOZ_APP_DISPLAYNAME@
+ #endif
+ Version=@MOZ_APP_VERSION@
++DisplayVersion={{version}}
+ #ifdef MOZ_APP_PROFILE
+ Profile=@MOZ_APP_PROFILE@
+ #endif

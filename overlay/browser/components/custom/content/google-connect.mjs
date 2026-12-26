@@ -12,7 +12,7 @@ import { hearLate, openWindow, windowOf } from './windows.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'link', () => ChromeUtils.importESModule('resource://custom/google-link.sys.mjs'))
-ChromeUtils.defineESModuleGetters(lazy, { peopleElsewhere: 'resource://custom/old-browser.sys.mjs' })
+ChromeUtils.defineESModuleGetters(lazy, { keepOut: 'resource://custom/driving/closed.sys.mjs', peopleElsewhere: 'resource://custom/old-browser.sys.mjs' })
 
 const WORDS = {
   el: {
@@ -281,11 +281,12 @@ function fill(win) {
   function openHere(address, isOver) {
     let tab = gBrowser.addTrustedTab('about:blank')
     const { linkedBrowser: browser } = tab
-    const keepOut = ({ linkedBrowser }) => {
+    const keepQuiet = ({ linkedBrowser }) => {
       linkedBrowser.setAttribute('disableglobalhistory', 'true')
       linkedBrowser.browsingContext.useGlobalHistory = false
     }
-    keepOut(tab)
+    keepQuiet(tab)
+    lazy.keepOut(browser)
     gBrowser.selectedTab = tab
     const listener = {
       onLocationChange(one, progress, _request, { prePath, filePath, query }) {
@@ -303,7 +304,7 @@ function fill(win) {
       tab.addEventListener('TabClose', closed)
       // With a whole window it goes without another word.
       tab.documentGlobal.addEventListener('unload', () => isOver.abort(), { signal: isOver.signal })
-      setTimeout(() => tab.isConnected && keepOut(tab))
+      setTimeout(() => tab.isConnected && keepQuiet(tab))
     }
     tab.addEventListener('TabClose', closed)
     browser.fixupAndLoadURIString(address, { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({}) })

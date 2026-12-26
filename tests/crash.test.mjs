@@ -12,7 +12,7 @@ import { connect } from './lib/marionette.mjs'
 import { ownFolder } from './lib/own-folder.mjs'
 import { site } from './lib/site.mjs'
 
-const { name } = JSON.parse(readFileSync(path.join(root, 'brand.json'), 'utf8'))
+const { name, version } = JSON.parse(readFileSync(path.join(root, 'brand.json'), 'utf8'))
 const skip = (process.platform !== 'win32' || !existsSync(process.env.PROGRAM ?? programPath('release'))) && 'needs the full version on Windows'
 
 /** Where all copies of the browser keep reports that wait. Whoever works here can have some of their own, so these get another place. */
@@ -91,6 +91,8 @@ test('it comes back by itself, and tells us when the person agreed', { timeout: 
   const allowed = new Set(readFileSync(path.join(root, 'overlay/toolkit/crashreporter/OurReportFields.txt'), 'utf8').split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith('#')))
   assert.deepEqual(Object.keys(fields).filter(one => one !== 'extra' && !allowed.has(one)), [])
   assert.equal(fields.ProductName, name)
+  // Two versions of ours can stand on the same version of the engine.
+  assert.equal(fields.Version, version)
   assert.ok(fields.StackTraces, 'nobody could repair anything without it')
   assert.doesNotMatch(JSON.stringify(receiver.reports), /127\.0\.0\.1|bank|account|GR16|Users/)
 })

@@ -12,6 +12,7 @@ import { twinOf } from './webstore-twins.sys.mjs'
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   ExtensionDNRLimits: 'resource://gre/modules/ExtensionDNRLimits.sys.mjs',
+  ExtensionPermissions: 'resource://gre/modules/ExtensionPermissions.sys.mjs',
   ExtensionParent: 'resource://gre/modules/ExtensionParent.sys.mjs',
   NetUtil: 'resource://gre/modules/NetUtil.sys.mjs',
 })
@@ -84,7 +85,7 @@ async function onItsWay(name, work) {
 
 /* ---- What one from the store cannot do here */
 
-const LACKS = { debugger: 'control', desktopCapture: 'capture', pageCapture: 'save', proxy: 'proxy', tabCapture: 'capture' }
+const LACKS = { desktopCapture: 'capture', pageCapture: 'save', proxy: 'proxy', tabCapture: 'capture' }
 
 /** As names of sentences in texts.mjs: by the permissions that it needs for that in Chrome, and by the lists with which it
  * stops adverts. Those that are too long for the engine are left out without a word. `read` gives a list of the package. */
@@ -106,8 +107,16 @@ export async function learnLacks({ id }) {
   const manifest = extension?.manifest?.webstore
   if (!manifest) return
   const read = file => fetch(extension.baseURL + file).then(answer => answer.json()).catch(() => [])
-  lacks.set(id, await lazy.ExtensionParent.StartupCache.get(extension, ['webstore', 'lacks'], () => lacksIn(manifest, read)))
+  lacks.set(id, await lazy.ExtensionParent.StartupCache.get(extension, ['webstore', 'lacks', 2], () => lacksIn(manifest, read)))
 }
+
+/* ---- Using pages in the place of the person (driving/) */
+
+const CONTROL = { permissions: ['debugger'], origins: [], data_collection: [] }
+
+/** Those that were fetched since the browser was opened and want to do that. */
+const controls = new Set()
+export const wantsControl = id => controls.has(id)
 
 /* ---- Installing */
 
@@ -227,9 +236,13 @@ export const addFromStore = (name, browser) =>
       if (manifest.theme) throw new WebstoreError('theme')
       if (manifest.app) throw new WebstoreError('app')
       lacks.set(id, await lacksIn(manifest, file => readIn(path, file)))
+      controls[manifest.permissions?.includes('debugger') ? 'add' : 'delete'](id)
       const install = await AddonManager.getInstallForFile(await IOUtils.getFile(path), 'application/x-xpinstall', { source: 'webstore' })
       if (install.error) throw refusal(install)
-      return await askAndInstall(install, browser, `${STORE}/`)
+      const isAdded = await askAndInstall(install, browser, `${STORE}/`)
+      // The question has named this too (extension-notices.sys.mjs).
+      if (isAdded && wantsControl(id)) await lazy.ExtensionPermissions.add(id, CONTROL, WebExtensionPolicy.getByID(id)?.extension)
+      return isAdded
     } finally {
       await IOUtils.remove(folder, { recursive: true, ignoreAbsent: true })
     }

@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Driver",
+  "version": "1.0",
+  "minimum_chrome_version": "120",
+  "background": { "service_worker": "worker.js" },
+  "permissions": ["debugger", "scripting", "storage", "tabs"],
+  "host_permissions": ["<all_urls>"]
+}

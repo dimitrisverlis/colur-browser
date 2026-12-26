@@ -549,12 +549,38 @@
   display: none;
 }
 
-/* Lists of pages that an extension made. We have no headings for them. */
+/* Pages that an extension has put together (groups.mjs). We have no headings for them, only a line in the colour of the group. */
 tab-group {
+  --tab-group-color-blue: var(--tone-blue);
+  --tab-group-color-cyan: var(--tone-blue);
+  --tab-group-color-gray: var(--tone-plain);
+  --tab-group-color-green: var(--tone-green);
+  --tab-group-color-orange: var(--tone-amber);
+  --tab-group-color-pink: var(--tone-red);
+  --tab-group-color-purple: var(--tone-violet);
+  --tab-group-color-red: var(--tone-red);
+  --tab-group-color-yellow: var(--tone-amber);
+
   display: contents;
 
   > :not(.tabbrowser-tab) {
     display: none;
+  }
+
+  > .tabbrowser-tab {
+    position: relative;
+
+    &::before {
+      content: '';
+      position: absolute;
+      z-index: 1;
+      inset-block: 7px;
+      inset-inline-start: 3px;
+      width: 2px;
+      border-radius: 1px;
+      background: var(--tab-group-color);
+      pointer-events: none;
+    }
   }
 }
 

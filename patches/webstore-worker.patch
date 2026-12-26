@@ -1,0 +1,40 @@
+diff --git a/js/src/vm/NativeObject.cpp b/js/src/vm/NativeObject.cpp
+index 64115a8..d04cc86 100644
+--- a/js/src/vm/NativeObject.cpp
++++ b/js/src/vm/NativeObject.cpp
+@@ -8,6 +8,7 @@
+ #include "mozilla/Maybe.h"
+ 
+ #include <algorithm>
++#include <string.h>
+ 
+ #include "gc/MaybeRooted.h"
+ #include "gc/StableCellHasher.h"
+@@ -2862,6 +2863,17 @@ static bool CallJSDeletePropertyOp(JSContext* cx, JSDeletePropertyOp op,
+   return result.succeed();
+ }
+ 
++// The background of an extension from the Chrome Web Store is a page here, but a
++// worker in Chrome, which has neither `window` nor `document`. Many extensions
++// look for these names to find out where they are, and some make their own. No
++// page can get rid of them, so one script of the browser may do that, before any
++// script of the extension runs.
++static bool MayDeleteEverything(JSContext* cx) {
++  JSScript* script = cx->currentScript();
++  return script && script->filename() &&
++         !strcmp(script->filename(), "resource://custom/webstore-worker.js");
++}
++
+ /**
+  * 10.1.10.1 OrdinaryDelete ( O, P )
+  *
+@@ -2884,7 +2896,8 @@ bool js::NativeDeleteProperty(JSContext* cx, Handle<NativeObject*> obj,
+   }
+ 
+   // Step 4. (Reordered) Non-configurable property.
+-  if (!GetPropertyAttributes(obj, prop).configurable()) {
++  if (!GetPropertyAttributes(obj, prop).configurable() &&
++      !MayDeleteEverything(cx)) {
+     return result.failCantDelete();
+   }
+ 

@@ -1,6 +1,7 @@
-/* What the functions of Chrome need from the browser itself: the panel at the side, the page that nobody sees, messages
- * with buttons. Every extension for Chrome has one of these, because its manifest has a part `webstore`. The engine loads it
- * beside its own functions (webstore-parent.json), and only webstore-scripts.sys.mjs calls it. What it remembers, it
+/* What the functions of Chrome need from the browser itself: the panel at the side (webstore-panels.sys.mjs), the page that nobody sees, messages
+ * with buttons, signing in without a window (webstore-signin.sys.mjs), the pages that an extension uses (driving/gate.sys.mjs), small pictures of
+ * websites, and clearing what websites have stored. Every extension for Chrome has one of these, because its manifest has a part `webstore`. The
+ * engine loads it beside its own functions (webstore-parent.json), and only webstore-scripts.sys.mjs calls it. What it remembers, it
  * remembers also while the background of the extension sleeps. */
 
 // All files of this kind run in one place and share their names.
@@ -10,9 +11,18 @@
   const lazy = {}
   ChromeUtils.defineESModuleGetters(lazy, {
     clearTimeout: 'resource://gre/modules/Timer.sys.mjs',
+    Drivers: 'resource://custom/driving/drivers.sys.mjs',
     extensionStorageSession: 'resource://gre/modules/ExtensionStorage.sys.mjs',
+    ExtensionPermissions: 'resource://gre/modules/ExtensionPermissions.sys.mjs',
+    Gate: 'resource://custom/driving/gate.sys.mjs',
+    MatchURLFilters: 'resource://gre/modules/MatchURLFilters.sys.mjs',
     NetUtil: 'resource://gre/modules/NetUtil.sys.mjs',
     setTimeout: 'resource://gre/modules/Timer.sys.mjs',
+    ShortcutUtils: 'resource://gre/modules/ShortcutUtils.sys.mjs',
+    signInQuietly: 'resource://custom/webstore-signin.sys.mjs',
+    WebstoreOrigins: 'resource://custom/webstore-origins.sys.mjs',
+    WebstorePanel: 'resource://custom/webstore-panels.sys.mjs',
+    WebstoreTabs: 'resource://custom/webstore-tabs.sys.mjs',
   })
 
   /** For so long after a press an extension may open its panel. Web pages have the same time for what needs a press. */
@@ -22,171 +32,6 @@
   const pictureAt = (uri, loadingPrincipal) => {
     const channel = lazy.NetUtil.newChannel({ uri, securityFlags: Ci.nsILoadInfo.SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL, contentPolicyType: Ci.nsIContentPolicy.TYPE_IMAGE, loadingPrincipal })
     return ChromeUtils.fetchDecodedImage(channel.URI, channel)
-  }
-
-  /** The panel at the side. The engine has one page for it. In Chrome every page of the web can have its own, or none. */
-  class Panel {
-    /** Those that open it with their button. */
-    static BUTTONS = 'custom.webstore.panels'
-    static onButton = () => Services.prefs.getStringPref(Panel.BUTTONS, '').split(' ').filter(Boolean)
-    static setOnButton = (id, yes) => Services.prefs.setStringPref(Panel.BUTTONS, [...Panel.onButton().filter(one => one !== id), ...(yes ? [id] : [])].join(' '))
-
-    constructor(api, bar, button) {
-      const { extension } = api
-      Object.assign(this, { api, bar, extension })
-      this.all = { path: extension.manifest.webstore.side_panel?.default_path, enabled: true }
-      this.own = new WeakMap()
-      // Where it is open: windows for the one of all pages, pages for their own.
-      this.open = new WeakSet()
-
-      // The engine calls this whenever another page comes to the front or something has changed.
-      const { updateWindow } = bar
-      bar.updateWindow = window => {
-        if (!extension.canAccessWindow(window)) return
-        const shown = this.shownIn(window)
-        if (shown) bar.getContextData(window.gBrowser.selectedTab).panel = this.address(shown)
-        updateWindow.call(bar, window)
-        if (Boolean(shown) === bar.isOpen(window)) return
-        this.isQuiet = true
-        if (shown) window.SidebarController.show(bar.id)
-        else window.SidebarController.hide()
-        this.isQuiet = false
-      }
-      const eachEvent = work => window => ['sidebar-show', 'sidebar-hide'].forEach(type => window.document.getElementById('sidebar-box')?.[work](type, this))
-      this.listenTo = eachEvent('addEventListener')
-      this.leave = eachEvent('removeEventListener')
-      this.windows().forEach(this.listenTo)
-      windowTracker.addOpenListener(this.listenTo)
-      // A page that moves to another window takes its panel along.
-      this.move = (type, now, before) => {
-        if (this.own.has(before)) this.own.set(now, this.own.get(before))
-        if (this.open.has(before)) this.open.add(now)
-      }
-      tabTracker.on('tab-adopted', this.move)
-      if (button) this.takeButton(button)
-    }
-
-    /** A press on the button of the extension opens and closes the panel, for those that want this. */
-    takeButton(button) {
-      const { getPopupUrl, triggerClickOrPopup } = button
-      const isMeant = tab => Panel.onButton().includes(this.extension.id) && this.isThere(this.optionsOf(tab))
-      button.getPopupUrl = (tab, ...how) => (isMeant(tab) ? undefined : getPopupUrl.call(button, tab, ...how))
-      button.triggerClickOrPopup = (tab, how) => {
-        if (!isMeant(tab)) return triggerClickOrPopup.call(button, tab, how)
-        if (!button.isShownForTab(tab)) return
-        this.extension.tabManager.addActiveTabPermission(tab)
-        const window = tab.documentGlobal
-        if (this.shownIn(window)) this.unmark(window)
-        else this.mark(window, tab)
-        this.bar.updateWindow(window)
-      }
-    }
-
-    shutdown() {
-      windowTracker.removeOpenListener(this.listenTo)
-      tabTracker.off('tab-adopted', this.move)
-      this.windows().forEach(this.leave)
-    }
-
-    address = ({ path }) => this.extension.baseURI.resolve(path)
-    isThere = ({ enabled, path }) => Boolean(enabled && path)
-    optionsOf = tab => this.own.get(tab) ?? this.all
-
-    /** What stands at the side of a window now, if anything of this extension does. */
-    shownIn(window) {
-      const tab = window.gBrowser.selectedTab
-      const own = this.own.get(tab)
-      if (own && this.open.has(tab)) return this.isThere(own) ? { ...own, tab } : null
-      return this.open.has(window) && own?.enabled !== false && this.isThere(this.all) ? this.all : null
-    }
-
-    tell(what, window, { path, tab }) {
-      this.api.emit(what, { windowId: windowTracker.getId(window), path, ...(tab ? { tabId: tabTracker.getId(tab) } : {}) })
-    }
-
-    mark(window, tab) {
-      const own = this.own.get(tab)
-      const isOwn = Boolean(own) && this.isThere(own)
-      this.open.add(isOwn ? tab : window)
-      this.tell('panel-opened', window, isOwn ? { ...own, tab } : this.all)
-    }
-
-    /** A person has closed what stood there. */
-    unmark(window) {
-      const was = this.shownIn(window)
-      this.open.delete(window.gBrowser.selectedTab)
-      this.open.delete(window)
-      if (was) this.tell('panel-closed', window, was)
-    }
-
-    /** The extension closes it for one page, or in a window for all pages without their own. */
-    end(window, tab) {
-      if (this.open.delete(tab ?? window)) this.tell('panel-closed', window, tab ? { ...this.own.get(tab), tab } : this.all)
-    }
-
-    /** Somebody opened or closed it in another way, for example with the cross above it. */
-    handleEvent({ currentTarget, detail }) {
-      if (this.isQuiet) return
-      const window = currentTarget.documentGlobal
-      if (detail?.viewId !== this.bar.id) return this.unmark(window)
-      if (this.shownIn(window)) return
-      const tab = window.gBrowser.selectedTab
-      if (this.isThere(this.optionsOf(tab))) {
-        this.mark(window, tab)
-        this.bar.panel = this.address(this.shownIn(window))
-      }
-      // The engine is still at it. If there is nothing to show, it closes again.
-      lazy.setTimeout(() => this.bar.updateWindow(window))
-    }
-
-    windows = () => [...windowTracker.browserWindows()].filter(window => window.gBrowser)
-
-    /** A page by its number. Of one in a private window an extension hears nothing if it may not be there. */
-    tabOf(id) {
-      const tab = id == null ? null : tabTracker.getTab(id)
-      if (tab && !this.extension.canAccessWindow(tab.documentGlobal)) throw new ExtensionError(`Invalid tab ID: ${id}`)
-      return tab
-    }
-
-    set({ tabId, path, enabled }) {
-      const tab = this.tabOf(tabId)
-      if (path != null && !this.address({ path }).startsWith(this.extension.baseURL)) throw new ExtensionError(`Not a page of this extension: ${path}`)
-      const options = { ...this.optionsOf(tab), ...(path == null ? {} : { path }), ...(enabled == null ? {} : { enabled }) }
-      // One that is turned off does not come back by itself when it is turned on again.
-      if (!options.enabled) (tab ? [tab.documentGlobal] : this.windows()).forEach(window => this.end(window, tab))
-      if (tab) this.own.set(tab, options)
-      else this.all = options
-      this.windows().forEach(this.bar.updateWindow)
-    }
-
-    get({ tabId }) {
-      const own = this.own.get(this.tabOf(tabId))
-      return own ? { ...own, tabId } : this.all
-    }
-
-    /** The page and the window that somebody means. */
-    place({ tabId, windowId }, context) {
-      if (tabId == null && windowId == null) throw new ExtensionError('At least one of `tabId` and `windowId` must be provided')
-      const tab = this.tabOf(tabId)
-      const window = windowId == null ? tab.documentGlobal : windowTracker.getWindow(windowId, context)
-      if (tab && tab.documentGlobal !== window) throw new ExtensionError('The specified tab does not belong to the specified window.')
-      return { tab, window }
-    }
-
-    show(where, context) {
-      const { tab, window } = this.place(where, context)
-      if (!this.api.isPressed) throw new ExtensionError('`sidePanel.open()` may only be called in response to a user gesture.')
-      if (!this.isThere(this.optionsOf(tab))) throw new ExtensionError(`No active side panel for ${tab ? `tabId: ${where.tabId}` : `windowId: ${where.windowId}`}`)
-      this.mark(window, tab)
-      this.bar.updateWindow(window)
-    }
-
-    hide(where, context) {
-      const { tab, window } = this.place(where, context)
-      if (tab && !this.open.has(tab) && this.open.has(window)) throw new ExtensionError(`No active side panel for tabId: ${where.tabId}`)
-      this.end(window, tab)
-      this.bar.updateWindow(window)
-    }
   }
 
   /** A page of the extension that nobody sees. */
@@ -270,16 +115,21 @@
   }
 
   this.webstore = class extends ExtensionAPIPersistent {
+    /** What has to end together with the extension. */
+    ends = []
+
     async onManifestEntry() {
       const { extension } = this
       // An extension is new after it was added, changed or turned on, and not each time its background starts.
       this.isNew = extension.startupReason !== 'APP_STARTUP' || Boolean(extension.updateReason)
+      this.ends = [lazy.WebstoreOrigins.serve(extension), lazy.WebstoreTabs.serve(extension)]
 
       // The engine calls this for every press that is meant for an extension: its button, its keys, its lines in lists.
       const { tabManager } = extension
       const { addActiveTabPermission } = tabManager
       tabManager.addActiveTabPermission = (...how) => {
         this.pressed = Date.now()
+        lazy.Drivers.touch(extension.id)
         return addActiveTabPermission.apply(tabManager, how)
       }
       extension.on('extension-proxy-context-load', (type, context) => {
@@ -287,23 +137,28 @@
       })
       if (!extension.manifest.sidebar_action) return
       const [bar, { action }] = await Promise.all(['sidebarAction', 'browserAction'].map(name => this.engine(name)))
-      this.panel = new Panel(this, bar, action)
+      // It can have gone meanwhile.
+      if (this.extension) this.panel = new lazy.WebstorePanel(this, bar, action)
     }
 
     onShutdown() {
+      for (const end of this.ends) end()
       this.panel?.shutdown()
       this.closeHidden()
+      this.usedPages?.shutdown()
     }
 
     static onUninstall(id) {
-      if (Panel.onButton().includes(id)) Panel.setOnButton(id, false)
+      if (lazy.WebstorePanel.onButton().includes(id)) lazy.WebstorePanel.setOnButton(id, false)
     }
 
     /** The same thing of the engine for this extension. */
     engine = name => this.extension.apiManager.asyncGetAPI(name, this.extension)
 
+    /** A stop also takes back the press before it. */
     get isPressed() {
-      return Date.now() - (this.pressed ?? 0) < PRESS_LASTS
+      const { pressed = 0 } = this
+      return Date.now() - pressed < PRESS_LASTS && pressed > lazy.Drivers.stoppedAt(this.extension.id)
     }
 
     /** Asks the person for more permissions. The engine's own function does the work, but it only knows the very moment of a
@@ -313,6 +168,72 @@
       const { permissions } = (await this.engine('permissions')).getAPI(context)
       const ask = () => permissions.request({ ...what, data_collection: [] })
       return context.isBackgroundContext ? context.withPendingBrowser(context.pendingEventBrowser ?? windowTracker.topWindow.gBrowser.selectedBrowser, ask) : ask()
+    }
+
+    /** Signs in without a window. The background does not fall asleep meanwhile. */
+    signIn(how, context) {
+      this.check('identity')
+      const promise = lazy.signInQuietly(this.extension, how)
+      if (context.isBackgroundContext) this.extension.emit('background-script-idle-waituntil', { promise, reason: 'launchWebAuthFlow' })
+      return promise
+    }
+
+    /** What it has keys for. A key that the browser uses itself never comes to an extension, so nobody shall be told to press it. */
+    async keys() {
+      const all = await this.extension.shortcuts.allCommands()
+      const window = windowTracker.topWindow
+      const isOurs = keys => Boolean(keys && window && lazy.ShortcutUtils.isSystem(window, keys))
+      return all.map(command => (isOurs(command.shortcut) ? { ...command, shortcut: '' } : command))
+    }
+
+    /** Chrome has pages for the keys and the rights of an extension. Here both are in our settings, which open over the page in front
+     * (addons-button.mjs). So this happens only after a press. */
+    async openSettings() {
+      if (!this.isPressed) return false
+      await windowTracker.topWindow.BrowserAddonUI.openAddonsMgr(`addons://shortcuts/${encodeURIComponent(this.extension.id)}`)
+      return true
+    }
+
+    /** The pages that it uses in the place of the person (chrome.debugger). */
+    get pages() {
+      const { extension } = this
+      this.usedPages ??= new lazy.Gate(extension, { ask: () => this.askForPages(), tell: (what, ...how) => this.emit(`page-${what}`, ...how) })
+      return this.usedPages
+    }
+
+    /** Whether it may use pages. Whoever has added it since this browser can do it was asked then. All others are asked when it wants to begin,
+     * and after a no only when they have turned to the extension themselves. For several pages at the same time this is one question. */
+    askForPages() {
+      this.asking ??= this.askOnce().finally(() => (this.asking = null))
+      return this.asking
+    }
+    async askOnce() {
+      const { extension } = this
+      const window = windowTracker.topWindow
+      const tab = window?.gBrowser?.selectedTab
+      if (!tab) return false
+      const { linkedBrowser: browser } = tab
+      // The question goes with its window or its page, and the engine does not say so or says no. But nobody has answered.
+      const isGone = () => window.closed || tab.closing || !tab.isConnected
+      const { promise: gone, resolve: close } = Promise.withResolvers()
+      const hearClosed = () => close(false)
+      window.addEventListener('unload', hearClosed)
+      try {
+        // The question lies over the page, and nobody would see it while a film fills the screen.
+        if (window.document.fullscreenElement) await window.document.exitFullscreen()
+        const answer = Promise.withResolvers()
+        const subject = { wrappedJSObject: { browser, name: extension.name, id: extension.id, icon: extension.getPreferredIcon(32), permissions: { permissions: ['debugger'], origins: [], data_collection: [] }, resolve: answer.resolve } }
+        Services.obs.notifyObservers(subject, 'webextension-optional-permission-prompt')
+        const isAllowed = await Promise.race([answer.promise, gone])
+        // The extension can have gone meanwhile.
+        if (!this.extension) return false
+        if (!isAllowed && !isGone()) lazy.Drivers.refuse(extension.id)
+        if (!isAllowed) return false
+        await lazy.ExtensionPermissions.add(extension.id, { permissions: ['debugger'], origins: [], data_collection: [] }, extension)
+        return true
+      } finally {
+        window.removeEventListener('unload', hearClosed)
+      }
     }
 
     async openHidden(url, reasons) {
@@ -348,6 +269,10 @@
       const { extension } = this
       const isGiven = extension.manifest.webstore.permissions?.includes(permission) || extension.hasPermission(permission)
       if (!isGiven) throw new ExtensionError(`The permission "${permission}" is missing.`)
+    }
+    checked(permission) {
+      this.check(permission)
+      return this
     }
 
     /** The small picture of a website. For one that is not known there is a picture too. */
@@ -406,6 +331,13 @@
       onPanelOpened: this.from('panel-opened'),
       onPanelClosed: this.from('panel-closed'),
       onButton: this.from('button'),
+      onPageEvent: this.from('page-event'),
+      onPageEnd: this.from('page-end'),
+      onNothing: ({ fire }, [filter]) => {
+        const fits = filter?.url ? new lazy.MatchURLFilters(filter.url) : null
+        const unregister = lazy.WebstoreTabs.followNothing(this.extension, details => (!fits || fits.matches(details.url)) && fire.async(details))
+        return { unregister, convert: next => void (fire = next) }
+      },
       onSession: ({ fire }) => ({
         unregister: lazy.extensionStorageSession.registerListener(this.extension, changes => this.isSessionOpen && fire.async(changes)),
         convert: next => void (fire = next),
@@ -415,16 +347,27 @@
     getAPI(context) {
       const { id } = this.extension
       const event = name => new EventManager({ context, module: 'webstore', event: name, extensionApi: this }).api()
-      const press = async () => void (this.pressed = Date.now())
+      // What an extension has pressed in a page is no press of the person.
+      const press = async () => {
+        if (!lazy.Drivers.hasPressed(context.xulBrowser?.browserId)) this.pressed = Date.now()
+      }
       const isSessionOpen = async () => Boolean(this.isSessionOpen)
       const icon = (page, size) => this.icon(page, size)
       // Its scripts in web pages, its pages inside them and those in the developer tools need only this.
       const few = { press, isSessionOpen, onSession: event('onSession'), icon }
       if (context.envType === 'content_parent') return { webstore: few }
+      const pages = {
+        usePage: async (...how) => this.checked('debugger').pages.attach(...how),
+        leavePage: async (...how) => this.checked('debugger').pages.detach(...how),
+        tellPage: async (...how) => this.checked('debugger').pages.send(...how),
+        usablePages: async () => this.checked('debugger').pages.targets(),
+        onPageEvent: event('onPageEvent'),
+        onPageEnd: event('onPageEnd'),
+      }
       if (context.envType === 'devtools_parent') {
         // Chrome counts lines from 0.
         const openResource = async (url, line, column = 0) => void (await context.devToolsToolbox.viewSourceInDebugger(url, line + 1, column))
-        return { webstore: { ...few, openResource } }
+        return { webstore: { ...few, ...pages, openResource } }
       }
       return {
         webstore: {
@@ -444,8 +387,8 @@
           hidePanel: async where => this.panel.hide(where, context),
           setPanel: async options => this.panel.set(options),
           getPanel: async where => this.panel.get(where),
-          setPanelOnButton: async yes => Panel.setOnButton(id, yes),
-          isPanelOnButton: async () => Panel.onButton().includes(id),
+          setPanelOnButton: async yes => lazy.WebstorePanel.setOnButton(id, yes),
+          isPanelOnButton: async () => lazy.WebstorePanel.onButton().includes(id),
           onPanelOpened: event('onPanelOpened'),
           onPanelClosed: event('onPanelClosed'),
 
@@ -459,6 +402,18 @@
           notify: (name, options) => this.notify(name, options),
           notified: async name => (await this.engine('notifications')).notificationsMap.get(name)?.options ?? null,
           onButton: event('onButton'),
+
+          ...pages,
+
+          signIn: how => this.signIn(how, context),
+          keys: () => this.keys(),
+          openSettings: () => this.openSettings(),
+          /** The last window for ordinary pages that was in front, and not a small one. */
+          async lastWindow() {
+            const window = windowTracker.getTopNormalWindow(context)
+            return window ? windowTracker.getId(window) : null
+          },
+          onNothing: event('onNothing'),
 
           clean: (how, types) => this.clean(how, types, context),
         },

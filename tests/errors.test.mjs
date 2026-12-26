@@ -5,6 +5,7 @@ import http from 'node:http'
 import https from 'node:https'
 import net from 'node:net'
 import { test } from 'node:test'
+import { identity } from './lib/identity.mjs'
 import { complaints, trial } from './lib/window.mjs'
 
 /** The names for failures in nsDocShell.cpp. */
@@ -12,27 +13,6 @@ const NAMES = `basicHttpAuthDisabled blockedByCOEP blockedByCOOP blockedByPolicy
   cspBlocked deniedPortAccess dnsNotFound fileAccessDenied fileNotFound httpErrorPage inadequateSecurityError invalidHeaderValue isprinting malformedURI netInterrupt
   netOffline netReset netTimeout networkProtocolError notCached nssFailure2 proxyConnectFailure proxyResolveFailure redirectLoop serverError sslv3Used
   unknownProtocolFound unsafeContentType weakCryptoUsed xfoBlocked`.split(/\s+/)
-
-/** Made for this test. It belongs to nobody and protects nothing. */
-const IDENTITY = {
-  key: `-----BEGIN PRIVATE KEY-----
-MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgb1SSeirb4+2aOcYG
-p0MOSIozn6Jx92NqluXyk5yZozuhRANCAAQCvC58kjC2/sFx/LcIXWb36bDtfJ8K
-frUV9Gr8kWkvBKPpUqUNmQY4o5AD0Xo58i7G+qatpDHi+R/virSb0j4w
------END PRIVATE KEY-----`,
-  cert: `-----BEGIN CERTIFICATE-----
-MIIBsTCCAVagAwIBAgIUdRTTRCSoUaSDbUO4UrIFSqimr/wwCgYIKoZIzj0EAwIw
-HTEbMBkGA1UEAwwSc29tZWJvZHktZWxzZS50ZXN0MCAXDTI2MTIyMzE5MDkwOFoY
-DzIxMjYxMTI5MTkwOTA4WjAdMRswGQYDVQQDDBJzb21lYm9keS1lbHNlLnRlc3Qw
-WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQCvC58kjC2/sFx/LcIXWb36bDtfJ8K
-frUV9Gr8kWkvBKPpUqUNmQY4o5AD0Xo58i7G+qatpDHi+R/virSb0j4wo3IwcDAd
-BgNVHQ4EFgQUlwvDL/Ou0zj85zh4Cj1uF453ZpAwHwYDVR0jBBgwFoAUlwvDL/Ou
-0zj85zh4Cj1uF453ZpAwDwYDVR0TAQH/BAUwAwEB/zAdBgNVHREEFjAUghJzb21l
-Ym9keS1lbHNlLnRlc3QwCgYIKoZIzj0EAwIDSQAwRgIhAJEZUaXWLqpmvU2moWnK
-OE/6f/A2M6IMCz+/L8niDDxWAiEAr0se4q8R26XJzrKjibIrY5gf1+v9Ulxbyrbg
-5BCO7b4=
------END CERTIFICATE-----`,
-}
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const at = (page, name, address, more = '') => `about:${page}?e=${name}&u=${encodeURIComponent(address)}&c=UTF-8&d=x${more}`
@@ -46,8 +26,15 @@ async function listen(server, port = 0) {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...(request.url === '/alone' ? { 'x-frame-options': 'DENY' } : {}) })
     response.end(`<!doctype html><title>Page behind ${request.url}</title>`)
   })
+  // Somebody who leaves in the middle of a greeting would keep the door open for ever.
+  const lines = new Set()
+  server.on('connection', line => lines.add(line))
   await new Promise(resolve => server.listen(port, '127.0.0.1', resolve))
-  return { asked, port: server.address().port, close: () => (server.closeAllConnections(), new Promise(resolve => server.close(resolve))) }
+  const close = () => {
+    for (const line of lines) line.destroy()
+    return new Promise(resolve => server.close(resolve))
+  }
+  return { asked, port: server.address().port, close }
 }
 
 /** A port on which nobody listens. */
@@ -101,7 +88,7 @@ function reader(browser) {
 
 test('when a page cannot be shown', { timeout: 180_000 }, async t => {
   const web = await listen(http.createServer())
-  const safe = await listen(https.createServer(IDENTITY))
+  const safe = await listen(https.createServer(identity('somebody-else.test')))
   t.after(() => Promise.all([web.close(), safe.close()]))
   const browser = await trial(t, {
     settings: {

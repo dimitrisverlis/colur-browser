@@ -1,0 +1,33 @@
+diff --git a/dom/ipc/ProcessHangMonitor.cpp b/dom/ipc/ProcessHangMonitor.cpp
+index ff1b923..01c7830 100644
+--- a/dom/ipc/ProcessHangMonitor.cpp
++++ b/dom/ipc/ProcessHangMonitor.cpp
+@@ -438,6 +438,12 @@ bool HangMonitorChild::InterruptCallback() {
+   }
+ 
+   nsCOMPtr<nsPIDOMWindowInner> win = xpc::WindowOrNull(global);
++  if (!win) {
++    // A script in a world of its own beside the page, of an extension that uses
++    // this page (driving/in-page/scripts.sys.mjs). The slow script check in
++    // XPCJSContext.cpp looks for its window in the same way.
++    win = xpc::SandboxWindowOrNull(global, mContext);
++  }
+   if (!win) {
+     return true;
+   }
+diff --git a/servo/components/style/values/specified/image.rs b/servo/components/style/values/specified/image.rs
+index f4d3d0e..80a8b97 100644
+--- a/servo/components/style/values/specified/image.rs
++++ b/servo/components/style/values/specified/image.rs
+@@ -269,7 +269,10 @@ impl Image {
+                 Self::parse_with_cors_mode(context, input, cors_mode, flags & !ParseImageFlags::FORBID_NONE)
+             })?)),
+             #[cfg(feature = "gecko")]
+-            "-moz-element" => Self::Element(Self::parse_element(input)?),
++            // Only for the browser itself, as in no other engine a page can use it. With it
++            // a second drawing of a frame could stand anywhere in a page, also of one that
++            // is covered on pictures for an extension (driving/pictures.sys.mjs).
++            "-moz-element" if context.chrome_rules_enabled() => Self::Element(Self::parse_element(input)?),
+             #[cfg(feature = "gecko")]
+             "-moz-symbolic-icon" if context.chrome_rules_enabled() => Self::MozSymbolicIcon(input.expect_ident()?.as_ref().into()),
+             _ => return Err(input.new_custom_error(StyleParseErrorKind::UnexpectedFunction(function))),

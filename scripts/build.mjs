@@ -1,15 +1,16 @@
 // Builds the browser and reports the real result.
 // Usage: node scripts/build.mjs quick|release [screens]
 // With "screens" only what is written in JavaScript, HTML and CSS is renewed: seconds instead of minutes.
-import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { apply } from './apply.mjs'
-import { fill } from './lib/brand.mjs'
+import { brand, fill } from './lib/brand.mjs'
 import { copyGenerated } from './lib/quick-files.mjs'
 import { fetchTranslations } from './lib/translations.mjs'
 import { windowsTools } from './lib/windows-tools.mjs'
-import { moz, root } from './moz.mjs'
+import { engine, moz, root } from './moz.mjs'
 
 const [, , kind, part] = process.argv
 if (!['quick', 'release'].includes(kind) || ![undefined, 'screens'].includes(part)) {
@@ -23,11 +24,10 @@ stopIfBuilding(path.join(logs, 'building'))
 
 const lock = JSON.parse(readFileSync(path.join(root, 'engine.lock'), 'utf8'))
 await apply()
+forgetNotes()
 
 const env = {
   MOZCONFIG: settingsFile(),
-  // Leave some processor threads free, so the computer stays usable during a long build.
-  MOZ_PARALLEL_BUILD: String(Math.max(2, Math.floor(os.availableParallelism() * 0.75))),
   // Keep downloaded Rust packages apart from the user's own.
   CARGO_HOME: path.join(os.homedir(), '.mozbuild', 'cargo'),
 }
@@ -37,7 +37,10 @@ if (kind === 'quick') env.MOZ_ARTIFACT_REVISION = lock.commit
 const log = path.join(logs, `build-${kind}.log`)
 const output = openSync(log, 'w')
 const started = Date.now()
-const build = target => moz(`./mach --no-interactive build ${target}`, { env, stdio: ['ignore', output, output] })
+/** So many compilers at once. Some processor threads stay free, so that the computer can be used during a long build. And a compiler can take two
+ * gigabytes of memory: with too many of them beside other programs, all of them fail. */
+const jobs = Math.max(2, Math.floor(Math.min(os.availableParallelism() * 0.75, freeMemory() / 2)))
+const build = target => moz(`./mach --no-interactive build -j${jobs} ${target}`, { env, stdio: ['ignore', output, output] })
 let status = build(part ? 'faster' : '')
 // Mozilla's quick builds cannot hold a second language.
 if (status === 0 && kind === 'release' && !part) {
@@ -50,6 +53,22 @@ const minutes = ((Date.now() - started) / 60_000).toFixed(1)
 if (status !== 0) console.error(readFileSync(log, 'utf8').split('\n').slice(-60).join('\n'))
 console.log(`${status === 0 ? 'Built' : 'FAILED'}: ${kind}, ${minutes} minutes. Log: ${log}`)
 process.exit(status)
+
+/** What the program file says about itself, such as its version, comes from module.ver. The engine's build does not notice when only
+ * that has changed. */
+function forgetNotes() {
+  const made = path.join(root, `obj-${kind}`, 'browser', 'app', `${brand.exe}.exe.rc`)
+  const from = path.join(engine, 'browser', 'app', 'module.ver')
+  if (existsSync(made) && statSync(made).mtimeMs < statSync(from).mtimeMs) rmSync(made)
+}
+
+/** In gigabytes. Windows gives programs no more than what fits into its memory and its page file together, also when there is memory left. */
+function freeMemory() {
+  const { freemem } = os
+  if (process.platform !== 'win32') return freemem() / 1024 ** 3
+  const asked = '(Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory'
+  return Number(execFileSync('powershell', ['-NoProfile', '-Command', asked]).toString()) / 1024 ** 2
+}
 
 /** Two builds at once would change Firefox's source under each other's feet. */
 function stopIfBuilding(file) {

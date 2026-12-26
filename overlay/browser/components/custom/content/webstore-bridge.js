@@ -1,6 +1,7 @@
 /* What Chrome gives to extensions and this engine does not, written with what the engine has. It runs in a page of the
- * extension or beside its scripts in a web page, with their rights and before them (webstore-scripts.sys.mjs). Whatever has
- * to be remembered while the background sleeps, or needs more rights, is asked of the browser itself (webstore-parent.js).
+ * extension or beside its scripts in a web page, with their rights and before them (webstore-scripts.sys.mjs). What is
+ * different in the web page itself stands in webstore-beside.js. Whatever has to be remembered while the background sleeps, or
+ * needs more rights, is asked of the browser itself (webstore-parent.js).
  *
  * The first part really does the work. What cannot be done here says so when it is called, so that the rest of an
  * extension goes on. Many of them listen to everything they know in their first lines, and one missing name there
@@ -8,11 +9,13 @@
 ;(() => {
   // Some extensions take global names away later.
   const {
-    Array, CustomEvent, Date, Error, Event, EventTarget, JSON, MessagePort, Object, Promise, Proxy, Response, Set, String, TypeError,
-    URL, Uint8Array, WeakMap, crypto, fetch, setTimeout, structuredClone,
+    Array, Date, Error, Event, EventTarget, JSON, MessagePort, Object, Promise, Proxy, Response, Set, String, TypeError, URL, Uint8Array, WeakMap,
+    crypto, fetch, setTimeout, structuredClone, window,
   } = globalThis
-  const { ask, events, id, importScripts, isPressed, manifest, mendRules, place, session, worker } = globalThis.__webstore
+  const { ask, events, failureOf, id, importScripts, isPressed, manifest, mendRules, place, session, worker } = globalThis.__webstore
   delete globalThis.__webstore
+
+  const put = (owner, key, value) => Object.defineProperty(owner, key, { value, configurable: true, enumerable: true, writable: true })
 
   // What the engine gives.
   const { chrome } = globalThis
@@ -70,7 +73,6 @@
   const cannot = what => fails(`${what} is not available in this browser.`)
   const nothing = answers(() => {})
 
-  const put = (owner, key, value) => Object.defineProperty(owner, key, { value, configurable: true, enumerable: true, writable: true })
   /** Adds names that are not there yet. What the engine has always counts more. */
   const add = (owner, parts) => {
     for (const [key, value] of Object.entries(parts)) if (owner[key] === undefined) put(owner, key, value)
@@ -107,6 +109,8 @@
     [/^Invalid window ID: (.+)$/, 'No window with id: $1.'],
     [/^The menu id (.+) already exists in menus.create\.$/, 'Cannot create item with duplicate id $1'],
     [/^Attempt to postMessage on disconnected port$/, 'Attempting to use a disconnected port object'],
+    [/^Requires user interaction$/, 'User interaction required.'],
+    [/^User cancelled or denied access\.$/, 'The user did not approve access.'],
     [/^Missing host permission for the tab.*/, 'Cannot access contents of the page. Extension manifest must request permission to access the respective host.'],
     [
       /^Promised response from onMessage listener went out of scope$/,
@@ -150,6 +154,23 @@
     for (const key of ['get', 'getAll', 'getSelf', 'setEnabled']) wrap(management, key, work => answers(async (...how) => all(await work(...how.map(long)))))
     for (const key of ['onDisabled', 'onEnabled', 'onInstalled', 'onUninstalled']) between(management[key], listener => one => listener(shorten(one)))
   })
+
+  /** Its own pages begin with another address here. Claude and others ask by the one of Chrome whether a message comes from such a page:
+   * sender.url.startsWith(`chrome-extension://${chrome.runtime.id}/`). That is so, and this question gets a yes. The address itself stays what it is,
+   * because even more of them compare it with chrome.runtime.getURL(''). */
+  if (own) {
+    const CHROMES = `chrome-extension://${name}`
+    const { startsWith } = String.prototype
+    const isMeant = (words, what, ...how) =>
+      typeof what === 'string' && startsWith.call(what, CHROMES) && startsWith.call(words, home.slice(0, -1) + what.slice(CHROMES.length), ...how)
+    // A method like this has no more to it than the real one. Some look for that.
+    const { startsWith: mended } = {
+      startsWith(what, ...how) {
+        return startsWith.call(this, what, ...how) || isMeant(this, what, ...how)
+      },
+    }
+    Object.defineProperty(String.prototype, 'startsWith', { value: mended, configurable: true, writable: true })
+  }
 
   /** An address inside the extension, also when somebody has written it down as Chrome calls it. Pictures find their way by
    * themselves (webstore-addresses.sys.mjs). */
@@ -481,6 +502,22 @@
     })
   }
 
+  /* ---- Using a page in the place of the person, with the commands of Chrome's developer tools (driving/). A page that the extension has in our
+   * own developer tools can do it too. */
+
+  if ((own || place === 'tools') && may('debugger')) {
+    offers.debugger = {
+      attach: answers((target, version) => ask('usePage', target, version)),
+      detach: answers(target => ask('leavePage', target)),
+      sendCommand: answers((target, method, params) => ask('tellPage', target, method, params)),
+      getTargets: answers(() => ask('usablePages')),
+      onEvent: events.onPageEvent,
+      onDetach: events.onPageEnd,
+      DetachReason: names('target_closed', 'canceled_by_user'),
+      TargetInfoType: names('page', 'background_page', 'worker', 'other'),
+    }
+  }
+
   /* ---- Reading aloud, with the voices of the computer */
 
   if (own && may('tts') && globalThis.speechSynthesis) {
@@ -549,11 +586,15 @@
     const { protocol, origin } = URL.parse(address) ?? {}
     return protocol === 'moz-extension:' ? address.startsWith(home) ? `chrome-extension://${name}` : 'null' : origin
   }
-  const explained = details => {
-    details.initiator ??= details.originUrl ? originOf(details.originUrl) : undefined
+  /** Chrome says more about a frame. */
+  const framed = details => {
     details.frameType ??= details.frameId ? 'sub_frame' : 'outermost_frame'
     details.documentLifecycle ??= 'active'
     return details
+  }
+  const explained = details => {
+    details.initiator ??= details.originUrl ? originOf(details.originUrl) : undefined
+    return framed(details)
   }
   change('webRequest', requests => {
     for (const one of Object.values(requests)) {
@@ -566,7 +607,33 @@
     // What this word asks for, the engine gives in any case.
     for (const [key, all] of Object.entries(requests)) if (key.endsWith('Options')) add(all, { EXTRA_HEADERS: 'extraHeaders' })
   })
-  change('webNavigation', ways => Object.values(ways).forEach(one => between(one, listener => details => listener(explained(details)))))
+  change('webNavigation', ways => {
+    const whole = frame => frame && Object.assign(framed(frame), { errorOccurred: frame.errorOccurred ?? false })
+    // To ask for a frame that is not there is no mistake in Chrome.
+    const orNothing = error => {
+      if (/^(No frame found|Invalid tab ID)/.test(error.message)) return null
+      throw error
+    }
+    wrap(ways, 'getFrame', get => answers(async how => whole(await get(how).catch(orNothing))))
+    wrap(ways, 'getAllFrames', get => answers(async how => (await get(how).catch(orNothing))?.map(whole) ?? null))
+
+    // The engine says that a page is complete when a file was saved, and names the old page when a load was cut off. So all of these come from us
+    // (webstore-tabs.sys.mjs), and the engine tells only of what failed.
+    if (own) {
+      const { onErrorOccurred: failures } = ways
+      const failed = listener => details => {
+        const status = /^Error code (\d+)$/.exec(details.error)?.[1]
+        const error = status ? failureOf(Number(status)) : details.error
+        if (details.frameId || error !== 'net::ERR_ABORTED') listener({ ...details, error })
+      }
+      between(failures, failed)
+      for (const key of ['addListener', 'removeListener']) wrap(failures, key, work => (listener, ...filter) => {
+        events.onNothing[key](listener, ...filter)
+        work(listener, ...filter)
+      })
+    }
+    for (const one of Object.values(ways)) between(one, listener => details => listener(framed(details)))
+  })
 
   /* ---- What websites have stored */
 
@@ -642,7 +709,11 @@
       return set(path ? { ...how, path: typeof path === 'string' ? at(path) : all(path) } : how, ...rest)
     })
     wrap(action, 'setPopup', set => (how, ...rest) => set({ ...how, popup: how.popup ? full(how.popup) : '' }, ...rest))
+    // Without a text the one for this tab goes. The engine wants to hear that.
+    wrap(action, 'setBadgeText', set => ({ text = null, ...how }, ...rest) => set({ ...how, text }, ...rest))
   })
+  // A key that the browser uses itself never comes to the extension.
+  if (own) change('commands', commands => void (commands.getAll = answers(() => ask('keys'))))
   // The name can also stand among the options.
   change('alarms', alarms => wrap(alarms, 'create', create => (...how) => (how[0]?.name ? create(how[0].name, ...how) : create(...how))))
   // Lines in the lists of the right button. The engine refuses the older names for the button of an extension, and pages of
@@ -693,13 +764,52 @@
     const better = how => (how?.url ? { ...how, url: Array.isArray(how.url) ? how.url.map(mend) : mend(how.url) } : how)
     wrap(owner, key, work => (...how) => work(...how.map(better)))
   }
+  /** The page of a new tab. The engine opens it when no address is named, and refuses this one. */
+  const NEW = /^(?:brave|chrome|edge):\/\/(?:new-tab-page|newtab)\/?$/
+  // Older code writes null where it has nothing to say, here and in getLastFocused.
+  const orNew = what => {
+    const { url, ...how } = what ?? {}
+    const named = [url].flat().filter(one => one != null && !NEW.test(one))
+    return named.length ? { ...how, url: Array.isArray(url) ? named : url } : how
+  }
+  /** Where Chrome shows the keys and the rights of an extension. */
+  const SETTINGS = /^chrome:\/\/(?:extensions(?:\/|$)|settings\/content\/siteDetails\?site=chrome-extension:)/
   change('tabs', tabs => {
+    wrap(tabs, 'create', create => answers(async how => {
+      if (own && SETTINGS.test(how?.url)) {
+        if (isPressed()) await ask('press')
+        // Here that is no page, so there is no tab to give back.
+        if (await ask('openSettings')) return undefined
+      }
+      return create(orNew(how))
+    }))
     for (const key of ['create', 'update']) withUrl(tabs, key, full)
     withUrl(tabs, 'query', real)
     wrap(tabs.onUpdated, 'addListener', add => (listener, filter) => (filter && typeof filter === 'object' ? add(listener, filter) : add(listener)))
     add(tabs, { MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND: 2 })
   })
-  change('windows', windows => withUrl(windows, 'create', full))
+  change('windows', windows => {
+    const { getLastFocused, update } = windows
+    wrap(windows, 'create', create => answers(async how => {
+      const front = how?.focused === false ? await getLastFocused() : null
+      const made = await create(orNew(how))
+      // The engine puts a new window in front of the others, whatever it was asked for.
+      if (!front?.focused) return made
+      await update(front.id, { focused: true })
+      return { ...made, focused: false }
+    }))
+    withUrl(windows, 'create', full)
+    // The engine does not look at the kinds of windows that somebody means.
+    wrap(windows, 'getLastFocused', get => answers(async what => {
+      const { windowTypes: kinds, ...how } = what ?? {}
+      const last = await get(how)
+      if (!kinds || kinds.includes(last.type)) return last
+      const other = kinds.includes('normal') ? await ask('lastWindow') : null
+      if (other === null) throw new Error('No last-focused window')
+      return windows.get(other, how)
+    }))
+    for (const key of ['onCreated', 'onFocusChanged', 'onRemoved']) wrap(windows[key], 'addListener', add => listener => add(listener))
+  })
   // Pages of the browser itself have their own sentence in Chrome.
   change('scripting', scripting => {
     const files = how => {
@@ -737,29 +847,8 @@
     }))
   })
 
-  /* ---- Scripts in a web page */
+  /* ---- What scripts in a web page can reach of what is stored */
 
-  if (place === 'script') {
-    // Chrome has none of this for scripts. Those that need it bring their own when they see that.
-    put(window, 'customElements', null)
-    // These classes belong to the page. Whatever a script builds on them would lose its own functions.
-    const built = (Theirs, make = (...how) => new Theirs(...how)) =>
-      new Proxy(Theirs, { construct: (_, how, Own) => Object.setPrototypeOf(make(...how), Own.prototype) })
-    globalThis.EventTarget = built(EventTarget)
-    globalThis.Event = built(Event)
-    /** What a script hands over together with an event: the page gets a copy that it can read, the script itself the very same. */
-    globalThis.CustomEvent = built(CustomEvent, (type, how) => {
-      const { detail } = how ?? {}
-      if (!detail || typeof detail !== 'object') return new CustomEvent(type, how)
-      let copy = detail
-      try {
-        copy = cloneInto(detail, window)
-      } catch {
-        // Something that cannot be copied stays with the script.
-      }
-      return put(new CustomEvent(type, { ...how, detail: copy }), 'detail', detail)
-    })
-  }
   if (beside) {
     // The engine keeps this from scripts in web pages. In Chrome an extension can open it for them.
     change('storage', storage => {
@@ -830,11 +919,6 @@
     })
     const missing = {
       contentSettings: new Proxy({}, { get: (all, kind) => (all[kind] ??= setting(kind)) }),
-      debugger: absent('debugger', ['attach', 'sendCommand'], ['onDetach', 'onEvent'], {
-        detach: nothing,
-        getTargets: answers(() => []),
-        DetachReason: names('target_closed', 'canceled_by_user'),
-      }),
       declarativeContent: never('onPageChanged'),
       desktopCapture: {
         chooseDesktopMedia(...how) {
@@ -866,7 +950,12 @@
       add(runtime, { requestUpdateCheck: answers(() => ({ status: 'no_update' })) })
       if (may('userScripts')) add(runtime, never('onUserScriptConnect', 'onUserScriptMessage'))
     })
-    change('identity', identity =>
+    change('identity', identity => {
+      // Signing in without a window. The engine only follows a server that sends the browser on. In Chrome a page can do that too, for whoever asks
+      // for it.
+      wrap(identity, 'launchWebAuthFlow', launch =>
+        answers(({ abortOnLoadForNonInteractive: isQuick = true, ...how }) => (how.interactive || isQuick ? launch(how) : ask('signIn', how))),
+      )
       add(identity, {
         getAuthToken: cannot('chrome.identity.getAuthToken'),
         removeCachedAuthToken: nothing,
@@ -875,8 +964,8 @@
         getProfileUserInfo: answers(() => ({ email: '', id: '' })),
         onSignInChanged: event(),
         AccountStatus: names('SYNC', 'ANY'),
-      }),
-    )
+      })
+    })
 
     const display = () => {
       const { availHeight, availLeft, availTop, availWidth, height, width } = screen

@@ -4,6 +4,7 @@
 import { buildAccount } from './account.mjs'
 import { buildBridge } from './bridge.mjs'
 import { buildAddonsButton } from './addons-button.mjs'
+import { buildDriven } from './driven.mjs'
 import { buildBackList } from './back-list.mjs'
 import { buildBox, openBox, restBox } from './box.mjs'
 import { commandsFor, reopenFrom } from './commands.mjs'
@@ -18,6 +19,7 @@ import { here } from './here.mjs'
 import { buildForgetPrivate } from './forget-private.mjs'
 import { buildLink } from './google-connect.mjs'
 import { buildGoogleFile } from './google-file.mjs'
+import { buildGroups } from './groups.mjs'
 import { buildHints } from './hints.mjs'
 import { buildHome } from './home.mjs'
 import { buildKnownLines } from './known-lines.mjs'
@@ -155,6 +157,7 @@ function build() {
   buildFields()
   buildFind()
   buildHints()
+  buildGroups()
   buildMemory()
   buildWholeScreen()
   buildFilmButton()
@@ -162,6 +165,7 @@ function build() {
   buildKnownLines()
   buildBackList()
   buildAddonsButton({ openSettings })
+  buildDriven()
   buildWebstore({ openSettings })
   buildForgetPrivate()
   buildSidePanel()

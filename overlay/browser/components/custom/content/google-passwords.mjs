@@ -12,6 +12,7 @@ import { openWindow } from './windows.mjs'
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   GOOGLE: 'resource://custom/actors/PasswordsParent.sys.mjs',
+  keepOut: 'resource://custom/driving/closed.sys.mjs',
   passwordsInFile: 'resource://custom/password-file.sys.mjs',
   waitForTable: 'resource://custom/actors/PasswordsParent.sys.mjs',
 })
@@ -118,6 +119,7 @@ function fill(win, person, after) {
     const tab = gBrowser.addTrustedTab('about:blank')
     gBrowser.selectedTab = tab
     const { linkedBrowser: browser } = tab
+    lazy.keepOut(browser)
     const signIn = make('li', {}, make('div', {}, make('strong', {}, words.signIn), make('p', { className: 'set-hint' }, person?.mail ? `${person.mail}. ${words.check}` : words.check)))
     const [exportAt, exportButton] = words.exportNames
     const exporting = make(

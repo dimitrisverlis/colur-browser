@@ -32,10 +32,18 @@ index 317f2049d3..1952ec9869 100644
    nsAutoCString envVar;
    char* env;
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 6153d33b8e..87d8144309 100644
+index 6153d33b8e..d9628fb800 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
-@@ -2292,6 +2292,38 @@ nsresult XRE_GetBinaryPath(nsIFile** aResult) {
+@@ -44,6 +44,7 @@
+ #include "mozJSModuleLoader.h"
+ 
+ #include "nsAppRunner.h"
++#include "OurVersion.h"
+ #include "mozilla/XREAppData.h"
+ #include "mozilla/Bootstrap.h"
+ #if defined(MOZ_UPDATER) && !defined(MOZ_WIDGET_ANDROID)
+@@ -2292,6 +2293,38 @@ nsresult XRE_GetBinaryPath(nsIFile** aResult) {
  
  typedef BOOL(WINAPI* SetProcessDEPPolicyFunc)(DWORD dwFlags);
  
@@ -74,7 +82,7 @@ index 6153d33b8e..87d8144309 100644
  static void RegisterApplicationRestartChanged(const char* aPref, void* aData) {
    DWORD cchCmdLine = 0;
    HRESULT rc = ::GetApplicationRestartSettings(::GetCurrentProcess(), nullptr,
-@@ -2306,17 +2338,17 @@ static void RegisterApplicationRestartChanged(const char* aPref, void* aData) {
+@@ -2306,17 +2339,17 @@ static void RegisterApplicationRestartChanged(const char* aPref, void* aData) {
      // Make the command line to use when restarting.
      // Excludes argv[0] because RegisterApplicationRestart adds the
      // executable name, replace that temporarily with -os-restarted
@@ -100,7 +108,20 @@ index 6153d33b8e..87d8144309 100644
      }
  
      if (restartCommandLine) {
-@@ -4941,29 +4973,33 @@ Maybe<ShouldNotProcessUpdatesReason> ShouldNotProcessUpdates(
+@@ -4577,10 +4610,8 @@ int XREMain::XRE_mainInit(bool* aExitFlag,
+       CrashReporter::RecordAnnotationCString(
+           CrashReporter::Annotation::ProductID, mAppData->ID);
+     }
+-    if (mAppData->version) {
+-      CrashReporter::RecordAnnotationCString(CrashReporter::Annotation::Version,
+-                                             mAppData->version);
+-    }
++    CrashReporter::RecordAnnotationCString(CrashReporter::Annotation::Version,
++                                           OUR_VERSION);
+     if (mAppData->buildID) {
+       CrashReporter::RecordAnnotationCString(CrashReporter::Annotation::BuildID,
+                                              mAppData->buildID);
+@@ -4941,29 +4972,33 @@ Maybe<ShouldNotProcessUpdatesReason> ShouldNotProcessUpdates(
        NS_WARNING("ShouldNotProcessUpdates(): NotAnUpdatingTask");
        return Some(ShouldNotProcessUpdatesReason::NotAnUpdatingTask);
      }
@@ -153,7 +174,7 @@ index 6153d33b8e..87d8144309 100644
  
    return Nothing();
  }
-@@ -5675,6 +5711,10 @@ int XREMain::XRE_mainStartup(bool* aExitFlag,
+@@ -5675,6 +5710,10 @@ int XREMain::XRE_mainStartup(bool* aExitFlag,
  
    //////////////////////// NOW WE HAVE A PROFILE ////////////////////////
  

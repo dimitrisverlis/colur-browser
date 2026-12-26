@@ -47,6 +47,9 @@ pref("dom.private-attribution.submission.enabled", false);
 // harmful programs leads to a site that is gone.
 pref("browser.safebrowsing.provider.google4.reportPhishMistakeURL", "https://safebrowsing.google.com/safebrowsing/report_error/?url=");
 pref("browser.safebrowsing.provider.google4.reportMalwareMistakeURL", "");
+// Google would hear the name, the address and the fingerprint of each program that somebody downloads, to say whether it is
+// harmful. It answers only a program with a key of its own, and we have none yet. This line goes when there is one.
+pref("browser.safebrowsing.downloads.remote.enabled", false);
 
 // With whom the browser talks by itself (tests/quiet.test.mjs). What is left serves safety, films and networks that ask
 // for a sign-in. Everything else is off:
@@ -95,6 +98,10 @@ pref("services.sync.syncedTabs.showRemoteIcons", false);
 
 // The button that turns a website into a program looks like the one for downloads.
 pref("browser.taskbarTabs.enabled", false);
+
+// An answer in JSON is a page with a text, as in Chrome. Firefox has a viewer for it, which looks like Firefox, and which belongs to the browser: an
+// extension that uses the page would lose it there.
+pref("devtools.jsonview.enabled", false);
 
 // Pasting code into the web console needs a confirmation first.
 pref("devtools.selfxss.count", 5);
@@ -214,5 +221,6 @@ pref("pdfjs.enableNewAltTextWhenAddingImage", false);
 // No descriptions of pictures by a model from Mozilla. It knows only English, so people would find it only there.
 pref("pdfjs.enableAltText", false);
 
-// No extension may touch the pages of the Chrome Web Store, or it could bring in others by itself. The rest of the list is Mozilla's.
-pref("extensions.webextensions.restrictedDomains", "accounts-static.cdn.mozilla.net,accounts.firefox.com,addons.cdn.mozilla.net,addons.mozilla.org,api.accounts.firefox.com,chromewebstore.google.com,content.cdn.mozilla.net,discovery.addons.mozilla.org,oauth.accounts.firefox.com,profile.accounts.firefox.com,support.mozilla.org,sync.services.mozilla.com");
+// No extension may touch the pages of the Chrome Web Store, or it could bring in others by itself, and not the page on which Google hands
+// out all passwords. The rest of the list is Mozilla's.
+pref("extensions.webextensions.restrictedDomains", "accounts-static.cdn.mozilla.net,accounts.firefox.com,addons.cdn.mozilla.net,addons.mozilla.org,api.accounts.firefox.com,chromewebstore.google.com,content.cdn.mozilla.net,discovery.addons.mozilla.org,oauth.accounts.firefox.com,passwords.google.com,profile.accounts.firefox.com,support.mozilla.org,sync.services.mozilla.com");

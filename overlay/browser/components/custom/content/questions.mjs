@@ -12,14 +12,14 @@ function anchor() {
 }
 
 /** One from the Chrome Web Store: where it comes from, and what it needs that only Chrome has. */
-function aboutStore({ lacks }) {
-  const { from, lacks: words } = text.webstore
+function aboutStore({ isControlling, isLater, lacks }) {
+  const { control, from, lacks: words } = text.webstore
   const missing = [
     make('h2', {}, words.title),
     make('ul', { className: 'addon-webext-perm-list' }, ...lacks.map(name => make('li', { className: 'webext-perm-lacking' }, words[name]))),
     make('strong', {}, words.so),
   ]
-  return make('div', { className: 'webstore-about' }, ...from.map(sentence => make('p', {}, sentence)), ...(lacks.length ? missing : []))
+  return make('div', { className: 'webstore-about' }, ...[...(isLater ? [] : from), ...(isControlling ? control.about : [])].map(sentence => make('p', {}, sentence)), ...(lacks.length ? missing : []))
 }
 
 /** What an extension will be able to do. */
@@ -78,8 +78,11 @@ export function buildQuestions() {
         // This one would go away with a press in the page, and the way back to it is hidden here.
         const persistent = options.persistent || (id === 'password' && !options.dismissed)
         // Somebody has just asked for it, maybe with the keyboard. So the next press of Tab goes to its buttons.
-        const autofocus = id === 'addon-webext-permissions'
-        return show.call(this, browser, id, message, place, main, others, { ...options, hintText, persistent, autofocus })
+        const isUnasked = Boolean(options.customElementOptions?.strings.isUnasked)
+        const autofocus = id === 'addon-webext-permissions' && !isUnasked
+        // It is about the extension and not about the page behind it, which can go on to other ones as often as it wants.
+        const persistence = isUnasked ? Infinity : options.persistence
+        return show.call(this, browser, id, message, place, main, others, { ...options, hintText, persistent, persistence, autofocus })
       }
     },
     { once: true },

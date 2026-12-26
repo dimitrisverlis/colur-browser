@@ -281,7 +281,7 @@ bool FindInstalled(Place& place, bool onlyForAll, const std::wstring& folder) {
 
 std::wstring VersionIn(const std::wstring& folder) {
   wchar_t version[64];
-  GetPrivateProfileStringW(L"App", L"Version", L"", version, ARRAYSIZE(version), (folder + L"\\application.ini").c_str());
+  GetPrivateProfileStringW(L"App", L"DisplayVersion", L"", version, ARRAYSIZE(version), (folder + L"\\application.ini").c_str());
   return version;
 }
 
