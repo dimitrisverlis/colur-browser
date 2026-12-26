@@ -138,6 +138,13 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
     return line(at ? '' : words.programs, make('span', { className: 'vault-value' }, publisher ? `${name} (${publisher})` : name), item.isGone ? null : pictureButton('x', words.forgetProgram(name), forget))
   }
 
+  /** Its secret part never comes here (keys/src/passkey.rs). */
+  function passkeyLine({ KPEX_PASSKEY_RELYING_PARTY: site, KPEX_PASSKEY_USERNAME: user }) {
+    const remove = () => ask('passkeyRemove', { id: item.id, bin: lazy.BIN() }).catch(failed)
+    const value = make('span', { className: 'vault-value' }, site.value, user?.value ? make('small', { className: 'set-hint' }, ` ${user.value}`) : null)
+    return line('Passkey', value, item.isGone ? null : sureButton(words.remove, words.passkey.removeSure, remove))
+  }
+
   async function saveFile(name) {
     const picker = Cc['@mozilla.org/filepicker;1'].createInstance(Ci.nsIFilePicker)
     picker.init(window.browsingContext, words.saveFile, Ci.nsIFilePicker.modeSave)
@@ -178,11 +185,12 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
   const show = async () => {
     const [fields, before] = await Promise.all([ask('fields', { id: item.id }), ask('earlier', { id: item.id })])
     if (signal.aborted) return
-    const rest = Object.keys(fields).filter(name => !ORDER.includes(name) && !['Title', 'URL', 'Notes'].includes(name) && !name.startsWith('KP2A_URL'))
+    const rest = Object.keys(fields).filter(name => !ORDER.includes(name) && !['Title', 'URL', 'Notes'].includes(name) && !/^(KP2A_URL|KP.._PASSKEY_)/.test(name))
     const has = name => fields[name]?.value
     const lineOf = name => (name === 'otp' ? codeLine() : fields[name].isSecret ? secretLine(name) : plainLine(name, fields[name].value))
     lines.replaceChildren(
       ...[...ORDER, ...rest].filter(has).map(lineOf),
+      ...(has('KPEX_PASSKEY_RELYING_PARTY') ? [passkeyLine(fields)] : []),
       ...item.sites.map(siteLine),
       ...(item.ours.programs ?? []).map(programLine),
       ...(has('Notes') ? [make('div', { className: 'vault-line vault-notes' }, make('span', { className: 'vault-label' }, words.fields.Notes), make('span', { className: 'vault-value' }, fields.Notes.value))] : []),
@@ -371,9 +379,23 @@ export function buildVault() {
   lazy.vault.setAsker(window, askToOpen)
   delayedStartupPromise.then(() => {
     lazy.vault.wake()
+    buildPasskeys()
     // A copy of everything has brought a locked file along (copies.sys.mjs). Somebody is asked for its password once by itself.
     if (Services.prefs.prefHasUserValue(WAITS) && !lazy.waiting().isAsked && isUsedLast()) openBegin()
   })
+}
+
+/** Pages can ask for passkeys as soon as somebody has the locked file, and before that nothing of it is needed. */
+function buildPasskeys() {
+  const build = async () => {
+    if (!isVaultOn()) return
+    leave()
+    ;(await import('./vault-passkey.mjs')).buildPasskeys()
+  }
+  const leave = () => Services.obs.removeObserver(build, lazy.vault.CHANGED)
+  Services.obs.addObserver(build, lazy.vault.CHANGED)
+  window.addEventListener('unload', () => isVaultOn() || leave())
+  build()
 }
 
 /** Whether passwords lie there at all, and not in the engine's own store. */
