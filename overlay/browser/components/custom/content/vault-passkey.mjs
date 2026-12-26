@@ -65,7 +65,6 @@ function ask({ browser, signal, kind, site, user, all = null }) {
         hintText: hint(all?.length === 1 ? all[0].user : user, all?.length ?? 0),
         persistent: true,
         hideClose: true,
-        autofocus: true,
         eventCallback(what) {
           if (what === 'showing') fill()
           // The page has gone on to another one.
