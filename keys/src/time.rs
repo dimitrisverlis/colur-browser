@@ -6,7 +6,20 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// The file counts from the first day of the year 1.
 const BETWEEN: i64 = 62_135_596_800;
 
+thread_local! {
+    static STOPPED: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
+}
+
+/// A clock that stands still, for tests about what comes first.
+#[doc(hidden)]
+pub fn stop_at(when: Option<i64>) {
+    STOPPED.set(when);
+}
+
 pub fn now() -> i64 {
+    if let Some(when) = STOPPED.get() {
+        return when;
+    }
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs() as i64)
 }
 

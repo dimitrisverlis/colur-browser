@@ -39,6 +39,9 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+[profile.dev]
+opt-level = 1
+
 [profile.dev.package."*"]
 # Locking a file is work on purpose. Without this every test would wait for it.
 opt-level = 3

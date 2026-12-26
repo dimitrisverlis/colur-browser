@@ -1,7 +1,7 @@
 //! What somebody keeps, seen as a list of things and not as a tree: passwords, cards, notes and keys. Everything stands in the file the way that
 //! KeePass and its relatives write it, so they show it too.
 
-use crate::kdbx::{Binary, Cipher, Composite, Element, File, Kdf};
+use crate::kdbx::{Binary, Cipher, Composite, Element, File, Kdf, Part};
 use crate::time;
 use base64::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -92,9 +92,19 @@ pub struct Vault {
 
 /* ---- Small helpers for the tree */
 
-fn id_of(element: &Element) -> Id {
-    let bytes = BASE64_STANDARD.decode(element.words("UUID").trim()).unwrap_or_default();
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+pub(crate) fn id_of(element: &Element) -> Id {
+    hex(&element.words("UUID"))
+}
+
+/// From how it stands in the file.
+pub(crate) fn hex(words: &str) -> Id {
+    BASE64_STANDARD.decode(words.trim()).unwrap_or_default().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The same number, as it stands in the file.
+pub(crate) fn uuid_words(id: &str) -> String {
+    let bytes: Vec<u8> = (0..id.len() / 2).filter_map(|at| u8::from_str_radix(id.get(at * 2..at * 2 + 2)?, 16).ok()).collect();
+    BASE64_STANDARD.encode(bytes)
 }
 
 fn new_id() -> [u8; 16] {
@@ -116,6 +126,17 @@ pub fn field(entry: &Element, name: &str) -> Option<String> {
     strings(entry).find(|(key, _)| key == name).map(|(_, value)| value.text().to_string()).filter(|words| !words.is_empty())
 }
 
+/// Before the first part with one of these names, or at the end.
+fn put_before(names: &[&str], around: &mut Element, one: Element) {
+    let at = around.parts.iter().position(|part| matches!(part, Part::Element(one) if names.contains(&one.name.as_str())));
+    around.parts.insert(at.unwrap_or(around.parts.len()), Part::Element(one));
+}
+
+/// Into an entry, where other programs expect it: the history stands at the end.
+fn put_into(entry: &mut Element, one: Element) {
+    put_before(&["AutoType", "CustomData", "History"], entry, one);
+}
+
 fn set_field(entry: &mut Element, name: &str, words: &str, is_secret: bool) {
     let is_usual = USUAL.contains(&name);
     if words.is_empty() && !is_usual {
@@ -126,12 +147,7 @@ fn set_field(entry: &mut Element, name: &str, words: &str, is_secret: bool) {
         let mut string = Element::new("String");
         string.push(Element::with("Key", name));
         string.push(Element::new("Value"));
-        // Readers expect the history at the end.
-        let at = entry
-            .parts
-            .iter()
-            .position(|part| matches!(part, crate::kdbx::Part::Element(one) if ["AutoType", "CustomData", "History"].contains(&one.name.as_str())));
-        entry.parts.insert(at.unwrap_or(entry.parts.len()), crate::kdbx::Part::Element(string));
+        put_into(entry, string);
     }
     let string = entry.elements_mut().find(|one| one.name == "String" && one.words("Key") == name).expect("it is there now");
     let value = string.child_mut("Value");
@@ -301,11 +317,7 @@ impl Vault {
     /// The number of the folder for what was deleted, if there is one.
     fn bin(&self) -> Option<Id> {
         let meta = self.file.tree.child("Meta")?;
-        let id = id_of(&{
-            let mut one = Element::new("");
-            one.push(Element::with("UUID", &meta.words("RecycleBinUUID")));
-            one
-        });
+        let id = hex(&meta.words("RecycleBinUUID"));
         (is_true(&meta.words("RecycleBinEnabled")) && id.bytes().any(|digit| digit != b'0')).then_some(id)
     }
 
@@ -368,25 +380,25 @@ impl Vault {
         }
         apply(&mut entry, change);
         let id = id_of(&entry);
-        let root = self.root_mut();
-        // The folders inside come after the things themselves.
-        let at = root.parts.iter().position(|part| matches!(part, crate::kdbx::Part::Element(one) if one.name == "Group"));
-        root.parts.insert(at.unwrap_or(root.parts.len()), crate::kdbx::Part::Element(entry));
+        put_before(&["Group"], self.root_mut(), entry);
         id
     }
 
     /// Changes something. How it was stays in its history.
     pub fn change(&mut self, id: &str, change: &Change) -> bool {
-        let meta = self.meta();
-        let most = meta.words("HistoryMaxItems").parse::<i64>().unwrap_or(10);
+        self.work_on(id, |entry| apply(entry, change))
+    }
+
+    fn work_on(&mut self, id: &str, work: impl FnOnce(&mut Element)) -> bool {
+        let most = self.meta().words("HistoryMaxItems").parse::<i64>().unwrap_or(10);
         let Some(entry) = self.entry_mut(id) else { return false };
         let before = entry.clone();
-        apply(entry, change);
-        if *entry == before {
-            return true;
+        work(entry);
+        if *entry != before {
+            // Two changes in the same second also come one after the other.
+            set_time(entry, "LastModificationTime", time::now().max(time_of(&before, "LastModificationTime") + 1));
+            remember(entry, before, most);
         }
-        set_time(entry, "LastModificationTime", time::now().max(time_of(&before, "LastModificationTime") + 1));
-        remember(entry, before, most);
         true
     }
 
@@ -428,8 +440,8 @@ impl Vault {
         let root = self.root_mut();
         let is_there = folder.is_some_and(|id| go(root, id).is_some());
         let place = if is_there { go(root, folder.unwrap_or_default()).expect("it was there a moment ago") } else { root };
-        let at = place.parts.iter().position(|part| matches!(part, crate::kdbx::Part::Element(one) if one.name == "Group"));
-        place.parts.insert(at.unwrap_or(place.parts.len()), crate::kdbx::Part::Element(entry));
+        // The folders inside come after the things themselves.
+        put_before(&["Group"], place, entry);
     }
 
     /// Puts something among the deleted things, from where it can come back. `bin_name` is for the folder, if there is none yet.
@@ -477,24 +489,24 @@ impl Vault {
     /// Puts a file beside something, in the place of one with the same name.
     pub fn attach(&mut self, id: &str, name: &str, bytes: &[u8]) -> bool {
         let at = self.file.binaries.len();
-        let Some(entry) = self.entry_mut(id) else { return false };
-        entry.take(|one| one.name == "Binary" && one.words("Key") == name);
-        let mut value = Element::new("Value");
-        value.set_attribute("Ref", &at.to_string());
-        let mut binary = Element::new("Binary");
-        binary.push(Element::with("Key", name));
-        binary.push(value);
-        let place = entry
-            .parts
-            .iter()
-            .position(|part| matches!(part, crate::kdbx::Part::Element(one) if ["AutoType", "CustomData", "History"].contains(&one.name.as_str())));
-        entry.parts.insert(place.unwrap_or(entry.parts.len()), crate::kdbx::Part::Element(binary));
-        self.file.binaries.push(Binary { is_secret: true, bytes: Zeroizing::new(bytes.to_vec()) });
-        true
+        let is_there = self.work_on(id, |entry| {
+            entry.take(|one| one.name == "Binary" && one.words("Key") == name);
+            let mut value = Element::new("Value");
+            value.set_attribute("Ref", &at.to_string());
+            let mut binary = Element::new("Binary");
+            binary.push(Element::with("Key", name));
+            binary.push(value);
+            put_into(entry, binary);
+        });
+        if is_there {
+            self.file.binaries.push(Binary { is_secret: true, bytes: Zeroizing::new(bytes.to_vec()) });
+        }
+        is_there
     }
 
     pub fn detach(&mut self, id: &str, name: &str) -> bool {
-        self.entry_mut(id).is_some_and(|entry| !entry.take(|one| one.name == "Binary" && one.words("Key") == name).is_empty())
+        self.entry(id).is_some_and(|entry| entry.all("Binary").any(|one| one.words("Key") == name))
+            && self.work_on(id, |entry| drop(entry.take(|one| one.name == "Binary" && one.words("Key") == name)))
     }
 
     /// Files to which nothing leads any more go, also from the history, and the others get new numbers.

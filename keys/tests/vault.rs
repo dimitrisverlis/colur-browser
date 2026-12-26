@@ -94,11 +94,12 @@ fn files_come_along_and_go_when_nothing_needs_them() {
     assert!(vault.attach(&id, "id_ed25519", b"first") && vault.attach(&id, "id_ed25519", b"second") && vault.attach(&id, "note.txt", b"third"));
     vault.tidy();
     let mut vault = again(&vault);
-    assert_eq!(vault.file.binaries.len(), 2);
+    assert_eq!(vault.file.binaries.len(), 3, "the first one still stands in the history");
     assert_eq!(
         (vault.attachment(&id, "id_ed25519").unwrap().as_slice(), vault.attachment(&id, "note.txt").unwrap().as_slice()),
         (&b"second"[..], &b"third"[..])
     );
+    vault.file.tree.child_mut("Meta").set("HistoryMaxItems", "0");
     assert!(vault.detach(&id, "id_ed25519") && !vault.detach(&id, "id_ed25519"));
     vault.tidy();
     let vault = again(&vault);

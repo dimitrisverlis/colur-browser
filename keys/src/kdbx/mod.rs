@@ -17,6 +17,7 @@ pub use key::Composite;
 pub use tree::{read_plain, Element, Part};
 
 use header::Header;
+pub(crate) use key::sha256;
 use zeroize::Zeroizing;
 
 /// Why a file cannot be read.
