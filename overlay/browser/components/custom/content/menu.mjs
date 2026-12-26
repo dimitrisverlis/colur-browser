@@ -12,7 +12,7 @@ import { settingRow } from './setting-rows.mjs'
 import { brand, text } from './texts.mjs'
 import { updateLine } from './updates.mjs'
 
-const tile = (picture, label, press) => make('button', { type: 'button', className: 'tile', on: { click: press } }, iconTile(picture), make('span', {}, label))
+const tile = (picture, label, press, keys) => make('button', { type: 'button', className: 'tile', title: keys, on: { click: press } }, iconTile(picture), make('span', {}, label))
 
 const line = (picture, label, press, keys) =>
   make(
@@ -34,6 +34,13 @@ export const toggleMenu = (button, open) =>
     id: 'menu',
     label: `${text.menu} ${brand}`,
     fill(signal) {
+      // Alt F and then X closes many programs.
+      const leaveByKey = event => {
+        if (event.code !== 'KeyX' || event.repeat || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return
+        event.preventDefault()
+        after(leave)()
+      }
+      window.addEventListener('keydown', leaveByKey, { signal, capture: true })
       const closed = lastClosed()
       const update = updateLine()
       return [
@@ -42,9 +49,9 @@ export const toggleMenu = (button, open) =>
         make(
           'div',
           { className: 'tiles' },
-          tile('plus', text.newPage, after(open.newPage)),
-          tile('app-window', text.newWindow, after(newWindow)),
-          tile('eye-off', text.privateWindow, after(privateWindow)),
+          tile('plus', text.newPage, after(open.newPage), 'Ctrl T'),
+          tile('app-window', text.newWindow, after(newWindow), 'Ctrl N'),
+          tile('eye-off', text.privateWindow, after(privateWindow), 'Ctrl Shift N'),
         ),
         make('div', { className: 'set-panel' }, ...['colours', 'textSize', 'easy'].map(id => settingRow(SETTINGS[id], signal, { small: true }))),
         make(

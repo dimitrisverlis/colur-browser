@@ -388,6 +388,15 @@ export function buildList({ commands, close }) {
       return true
     }
     if (ctrlKey || altKey || metaKey || !items.length) return false
+    // As in Chrome it forgets a page that is suggested. Without one it cuts out words, as in every field.
+    if (name === 'Delete' && shiftKey) {
+      const remove = chosen?.element.querySelector('.box-remove')
+      if (!remove) return false
+      const at = items.indexOf(chosen)
+      remove.click()
+      choose(items[Math.min(at, items.length - 1)])
+      return true
+    }
     const next = {
       ArrowDown: () => nearest(true),
       ArrowUp: () => nearest(false),

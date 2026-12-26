@@ -106,6 +106,9 @@ pref("devtools.jsonview.enabled", false);
 // Pasting code into the web console needs a confirmation first.
 pref("devtools.selfxss.count", 5);
 
+// Alt and a press on a link fetches what lies behind it, as in Chrome (keys.mjs has all the other keys).
+pref("browser.altClickSave", true);
+
 // ---- Our own window
 
 // Firefox puts an entry for private windows into the start menu of Windows by itself. This says that it did so already.

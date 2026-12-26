@@ -95,6 +95,9 @@ function buildEdge(side) {
 
 /* ---- */
 
+/** Opens the menu for somebody who has pressed its key, or closes it. */
+export const pressMenu = () => [...document.querySelectorAll('.rail-brand')].find(one => one.checkVisibility())?.click()
+
 /** Our name, with the menu behind it. Whoever is not alone here sees their own name and picture there. A private window says so in its
  * place. */
 function brandButton(openMenu, properties = {}) {
@@ -198,8 +201,7 @@ export function buildRail({ tools, openMenu, search, newPage, openSettings }) {
     event => {
       if (event.key !== 'F10' || event.shiftKey || event.ctrlKey || event.altKey) return
       event.preventDefault()
-      const [button] = [...document.querySelectorAll('.rail-brand')].filter(one => one.checkVisibility())
-      button?.click()
+      pressMenu()
     },
     true,
   )

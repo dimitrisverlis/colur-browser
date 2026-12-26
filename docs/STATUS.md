@@ -14,6 +14,7 @@ Only things that were run and seen are marked as working. "Quick" is the build w
 | Locked films, Widevine | full | 2026-12-23: a test film plays |
 | Locked films, PlayReady | packed | 2026-12-24: Microsoft's own test film plays in 4K with keys that only the graphics card may open (SL3000), on a desktop that nobody sees (`tests/locked-films.test.mjs`). Mozilla's list allows this lock on Netflix and Canal+ only |
 | Netflix | not tested | needs an account. 2026-12-24: for a trailer its page took Google's lock, although Microsoft's was there. Netflix gives Firefox 1080p at most, and 4K on a computer only to Edge, Chrome and its own app. The browser offers Edge there |
+| The keys of Chrome | quick | 2026-12-26: every key in Google's own list that has a meaning here was pressed, and did the same as there (`tests/keys.test.mjs`). Left out: those for groups of pages, for the menu of Windows itself (Alt Space), and holding Esc to leave the whole screen |
 | Extensions from addons.mozilla.org | quick | 2026-12-23: uBlock Origin, Bitwarden, Dark Reader, Privacy Badger, SponsorBlock, Worldwide Radio, LanguageTool |
 | Extensions from the Chrome Web Store | packed | 2026-12-24: in the real store, in Greek. Google Translate came in with our button, translated a word, and was still there after a restart. For GoFullPage the version for Firefox was offered, and it came from Mozilla |
 | How many of them start | quick | 2026-12-24: all 113 popular ones that were tried come in, 93 to 99 of them start without an error of their own, without the internet and without signing in. It does not say that everything in them works. Seen at work: uBlock Origin Lite, Dark Reader, Video Speed Controller, GoFullPage, Momentum, Google Translate. What does not work stands in [webstore.md](webstore.md) |
@@ -44,6 +45,7 @@ Look at the originals after every new Firefox version.
 | Part | Ours | Original |
 |---|---|---|
 | The window: tabs, bar, address field, menus | `main.mjs` and what it imports | `browser/base/content/browser.xhtml`, `browser/themes/` |
+| Keys | `keys.mjs`, `patches/keys.patch` | `browser/base/content/browser-sets.inc.xhtml`, `devtools/startup/DevToolsStartup.sys.mjs` |
 | Favourites: the window with folders, and the bar under the address | `favourites*`, `kept.sys.mjs` | `browser/components/places/content/` (the Library, the toolbar, the panels) |
 | Bringing things from another browser | `moving*`, `old-*.sys.mjs`, `chrome-files.sys.mjs`, `chrome-devices.sys.mjs`, `leveldb.sys.mjs`, `follow.sys.mjs`, `google-*`, `firefox-files.sys.mjs`, `favourites-file.sys.mjs`, `password-file.sys.mjs`, `google-passwords.mjs`, `actors/Passwords*.sys.mjs` | `browser/components/migration/` |
 | Bars that say something about a page | `notes.mjs` | `toolkit/content/widgets/notificationbox.js` and its callers |

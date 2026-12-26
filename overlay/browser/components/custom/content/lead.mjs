@@ -4,6 +4,7 @@ import { openAccount } from './account.mjs'
 import { openBox } from './box.mjs'
 import { toggleBar } from './favourites-bar.mjs'
 import { becomeHome, goHome, isHome } from './home.mjs'
+import { chromeKeys } from './keys.mjs'
 import { openMoving } from './moving.mjs'
 import { keep, keepPage, keepPages } from './page-bar.mjs'
 import { takePicture } from './picture.mjs'
@@ -70,6 +71,7 @@ export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
   })
   const commands = {
     ...Object.fromEntries(UNUSED.map(id => [id, () => {}])),
+    ...chromeKeys,
     cmd_newNavigatorTab: newPage,
     cmd_newNavigatorTabNoEvent: newPage,
     'Tools:Search': () => openBox(),

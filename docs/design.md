@@ -43,6 +43,10 @@ The engine is Firefox's, and we say so. The interface is ours: whoever knows Fir
 - Buttons say what they do: «Δοκιμή ξανά», «Πίσω», «Άνοιγμα όλων».
 - Numbers, dates and sizes follow the language of the browser.
 
+## Keys
+
+They are those of Chrome, because most people know them: Ctrl Shift N opens a private window, Alt F the menu, Ctrl Shift M shows who is here. What Chrome has no key for keeps its own, such as Ctrl M for the sound of a page or Ctrl Shift S for a picture of it, but never one that means something else in Chrome.
+
 ## Whoever comes from another browser
 
 One question, with the person ready who was there last. As soon as several people have a browser here nobody is ready, and the list of them stands open. Everything else stands behind one line: other people, other browsers, a file. Only their list of names is read for this. Nothing else of theirs is opened before somebody presses «Φέρτε τα», and the file with their passwords never is.

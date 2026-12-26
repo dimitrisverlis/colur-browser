@@ -107,7 +107,10 @@ export function buildBox({ commands }) {
   const where = gURLBar._whereToOpen
   gURLBar._whereToOpen = function (event) {
     const place = where.call(this, event)
-    return place === 'current' && state() === 'new' ? 'tab' : place
+    if (place !== 'current') return place
+    // Ctrl and Enter make a whole address out of a word. With Shift too it opens in a window of its own, as in Chrome.
+    if (event?.key === 'Enter' && event.ctrlKey && event.shiftKey) return 'window'
+    return state() === 'new' ? 'tab' : place
   }
 
   // Firefox puts the cursor in the field on a new page. The box opens once somebody types.

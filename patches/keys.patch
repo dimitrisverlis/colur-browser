@@ -1,0 +1,85 @@
+diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
+index 7543a6726a..903d24dc74 100644
+--- a/browser/base/content/browser-sets.inc.xhtml
++++ b/browser/base/content/browser-sets.inc.xhtml
+@@ -179,7 +179,6 @@
+          modifiers="accel"
+ #endif
+          command="Tools:Downloads"/>
+-    <key id="key_openAddons" data-l10n-id="addons-shortcut" command="Tools:Addons" modifiers="accel,shift"/>
+     <key id="openFileKb" data-l10n-id="file-open-shortcut" command="Browser:OpenFile"  modifiers="accel"/>
+     <key id="key_savePage" data-l10n-id="save-page-shortcut" command="Browser:SavePage" modifiers="accel"/>
+     <key id="printKb" data-l10n-id="print-shortcut" command="cmd_print"  modifiers="accel"/>
+@@ -232,6 +231,7 @@
+ #ifndef XP_MACOSX
+     <key id="showAllHistoryKb" data-l10n-id="history-show-all-shortcut" command="Browser:ShowAllHistory" modifiers="accel,shift"/>
+     <key id="key_reload_skip_cache2" keycode="VK_F5" command="Browser:ReloadSkipCache" modifiers="accel"/>
++    <key id="key_reload_skip_cache3" keycode="VK_F5" command="Browser:ReloadSkipCache" modifiers="shift"/>
+     <key id="key_enterFullScreen" keycode="VK_F11" command="View:FullScreen"/>
+     <key id="key_exitFullScreen" keycode="VK_F11" command="View:FullScreen" reserved="true" disabled="true"/>
+ #else
+@@ -342,7 +342,7 @@
+ 
+     <key id="key_switchTextDirection" data-l10n-id="bidi-switch-direction-shortcut" command="cmd_switchTextDirection" modifiers="accel,shift" />
+ 
+-    <key id="key_privatebrowsing" command="Tools:PrivateBrowsing" data-l10n-id="private-browsing-shortcut"
++    <key id="key_privatebrowsing" command="Tools:PrivateBrowsing" key="N"
+          modifiers="accel,shift" reserved="true"/>
+     <key id="key_screenshot" data-l10n-id="screenshot-shortcut" command="Browser:Screenshot" modifiers="accel,shift"/>
+     <key id="key_sanitize" command="Tools:Sanitize" keycode="VK_DELETE" modifiers="accel,shift"/>
+@@ -366,7 +366,6 @@
+          reserved="true"/>
+ 
+     <key id="key_restoreLastClosedTabOrWindowOrSession" command="History:RestoreLastClosedTabOrWindowOrSession" data-l10n-id="tab-new-shortcut" modifiers="accel,shift"/>
+-    <key id="key_undoCloseWindow" command="History:UndoCloseWindow" data-l10n-id="window-new-shortcut" modifiers="accel,shift"/>
+ 
+     <key id="key_addTabSplitView" command="Browser:AddTabSplitView"/>
+     <key id="key_separateTabSplitView" command="Browser:SeparateTabSplitView"/>
+@@ -432,3 +431,19 @@
+          internal="true"/>
+ #endif
+   </keyset>
++
++# The keys that Chrome has and Firefox has not. What they do stands in
++# custom/content/keys.mjs.
++  <keyset id="chromeKeyset">
++    <key id="key_menu" key="F" modifiers="alt"/>
++    <key id="key_menu2" key="E" modifiers="alt"/>
++    <key id="key_help" keycode="VK_F1"/>
++    <key id="key_people" key="M" modifiers="accel,shift"/>
++    <key id="key_openPages" key="A" modifiers="accel,shift"/>
++    <key id="key_printBySystem" key="P" modifiers="accel,shift"/>
++    <key id="key_beside" key="N" modifiers="alt,shift"/>
++    <key id="key_bar" key="T" modifiers="alt,shift"/>
++    <key id="key_waiting" key="A" modifiers="alt,shift"/>
++    <key id="key_report" key="I" modifiers="alt,shift"/>
++    <key id="key_page" keycode="VK_F6" modifiers="accel"/>
++  </keyset>
+diff --git a/devtools/startup/DevToolsStartup.sys.mjs b/devtools/startup/DevToolsStartup.sys.mjs
+index ab008a13b4..a0823672f5 100644
+--- a/devtools/startup/DevToolsStartup.sys.mjs
++++ b/devtools/startup/DevToolsStartup.sys.mjs
+@@ -121,8 +121,10 @@ ChromeUtils.defineLazyGetter(lazy, "KeyShortcuts", function () {
+     {
+       id: "browserConsole",
+       shortcut: getLocalizedKeyShortcut("devtools-commandkey-browser-console"),
+-      modifiers: "accel,shift",
++      modifiers: "accel,alt,shift",
+     },
++    // The console of the page, with the key that it has in Chrome
++    { id: "consoleAsInChrome", toolId: "webconsole", shortcut: "J", modifiers },
+     // Toggle the Responsive Design Mode
+     {
+       id: "responsiveDesignMode",
+@@ -224,7 +226,10 @@ ChromeUtils.defineLazyGetter(lazy, "KeyShortcuts", function () {
+     });
+   }
+ 
+-  return shortcuts;
++  // In Chrome these two keys mean something else: who is there, and loading a
++  // page anew. Both tools have a button in the toolbox.
++  const taken = isMac ? [] : ["responsiveDesignMode", "performance"];
++  return shortcuts.filter(({ id, toolId }) => !taken.includes(id || toolId));
+ });
+ 
+ function getProfilerKeyShortcuts() {
