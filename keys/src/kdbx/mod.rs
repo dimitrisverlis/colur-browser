@@ -59,6 +59,7 @@ pub struct Binary {
 }
 
 /// Everything in the file, open.
+#[derive(Clone)]
 pub struct File {
     pub version: (u16, u16),
     pub cipher: Cipher,
@@ -100,15 +101,12 @@ impl File {
         if !key::same(&secrets.sum_of_header(&bytes[..end]), &sums[32..]) {
             return Err(Wrong::Key);
         }
-        let locked = blocks::read(&bytes[end + 64..], &secrets)?;
-        let packed = header.cipher.open(&secrets.cipher, &header.nonce, &locked)?;
-        let open = if header.is_packed { inner::unpack(&packed)? } else { packed };
-        let (stream, binaries, length) = inner::read(&open)?;
-        let tree = tree::read(&open[length..], stream)?;
+        let (tree, binaries) = File::inside(&header, &secrets, &bytes[end + 64..])?;
         Ok(File { version, cipher: header.cipher, is_packed: header.is_packed, kdf: header.kdf, public: header.public, binaries, tree })
     }
 
-    /// The bytes of the file as it is now. Everything by which it is locked is new each time, except for how much work it takes to open it.
+    /// The bytes of the file as it is now. Everything by which it is locked is new each time, except for how much work it takes to open it. What
+    /// comes out is opened again at once: a file that does not come back as it was is never given to anybody.
     pub fn write(&self, key: &Composite) -> Result<Vec<u8>> {
         let header = Header::fresh(self.cipher, self.is_packed, &self.kdf, self.public.clone());
         // An old file is written anew as KDBX 4.
@@ -129,8 +127,21 @@ impl File {
         let stream = inner::write(&self.binaries, &mut open);
         tree::write(&self.tree, stream, &mut open);
         let packed = if self.is_packed { inner::pack(&open) } else { open };
+        let end = out.len();
         blocks::write(&header.cipher.lock(&secrets.cipher, &header.nonce, &packed), &secrets, &mut out);
+        let (tree, binaries) = File::inside(&header, &secrets, &out[end..])?;
+        if tree != self.tree || binaries != self.binaries {
+            return Err(Wrong::Damaged("it does not come back as it was"));
+        }
         Ok(out)
+    }
+
+    fn inside(header: &Header, secrets: &key::Secrets, bytes: &[u8]) -> Result<(Element, Vec<Binary>)> {
+        let locked = blocks::read(bytes, secrets)?;
+        let packed = header.cipher.open(&secrets.cipher, &header.nonce, &locked)?;
+        let open = if header.is_packed { inner::unpack(&packed)? } else { packed };
+        let (stream, binaries, length) = inner::read(&open)?;
+        Ok((tree::read(&open[length..], stream)?, binaries))
     }
 }
 

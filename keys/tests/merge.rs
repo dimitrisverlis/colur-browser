@@ -22,21 +22,6 @@ fn word(name: &str, value: &str, is_secret: bool) -> Change {
     Change { fields: [(name.to_string(), Field { value: value.into(), is_secret })].into(), ..Change::default() }
 }
 
-fn copy(vault: &Vault) -> Vault {
-    let file = &vault.file;
-    Vault {
-        file: keys::kdbx::File {
-            version: file.version,
-            cipher: file.cipher,
-            is_packed: file.is_packed,
-            kdf: file.kdf.clone(),
-            public: file.public.clone(),
-            binaries: file.binaries.clone(),
-            tree: file.tree.clone(),
-        },
-    }
-}
-
 /// Everything that a person could see of it.
 fn seen(vault: &Vault) -> BTreeMap<String, String> {
     vault
@@ -88,7 +73,7 @@ fn story(seed: u64) {
         first.add(&word(TITLE, &format!("at first {number}"), false));
     }
     let count = 2 + dice.next(2);
-    let mut devices: Vec<Vault> = (0..count).map(|_| copy(&first)).collect();
+    let mut devices: Vec<Vault> = (0..count).map(|_| first.clone()).collect();
     let (mut all, mut erased) = (BTreeMap::new(), BTreeSet::new());
     for step in 0..6 + dice.next(20) {
         // Often several things happen in the same second.
@@ -124,7 +109,7 @@ fn story(seed: u64) {
                 }
             }
             _ => {
-                let other = copy(&devices[dice.next(count)]);
+                let other = devices[dice.next(count)].clone();
                 into(&mut devices[which], &other);
             }
         }
@@ -133,7 +118,7 @@ fn story(seed: u64) {
     for _ in 0..count {
         for one in 0..count {
             for other in 0..count {
-                let there = copy(&devices[(one + other) % count]);
+                let there = devices[(one + other) % count].clone();
                 into(&mut devices[one], &there);
             }
         }
@@ -143,7 +128,7 @@ fn story(seed: u64) {
         assert_eq!(&ends[0], end, "story {seed}: they do not come to the same end");
     }
     let before = seen(&devices[0]);
-    let there = copy(&devices[1]);
+    let there = devices[1].clone();
     into(&mut devices[0], &there);
     assert_eq!(before, seen(&devices[0]), "story {seed}: once more changes something");
     let left = written(&devices[0]);
@@ -166,7 +151,7 @@ fn a_program_that_only_writes_over_it_takes_nothing_away() {
     let mut ours = Vault::new("Passwords");
     let old = ours.add(&word(TITLE, "old", false));
     // The phone still has the older file, changes one thing, and puts that in the place of ours.
-    let mut phone = copy(&ours);
+    let mut phone = ours.clone();
     time::stop_at(Some(1_700_000_100));
     let new = ours.add(&word(TITLE, "new", false));
     time::stop_at(Some(1_700_000_200));

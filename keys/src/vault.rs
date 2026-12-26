@@ -86,6 +86,7 @@ pub struct Change {
     pub ours: Option<Ours>,
 }
 
+#[derive(Clone)]
 pub struct Vault {
     pub file: File,
 }
