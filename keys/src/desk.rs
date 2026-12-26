@@ -5,6 +5,7 @@ use crate::kdbx::Composite;
 use crate::keeper::{read_file, Hello, Keeper, Settings, Trouble};
 use crate::make::{self, Wish};
 use crate::merge::{merge, only_new};
+use crate::passkey::{self, Letters, Wanted};
 use crate::ssh::key;
 use crate::ssh::things::{shown, thing, Shown};
 use crate::otp::Codes;
@@ -110,7 +111,7 @@ impl Desk {
         let what = ask.get("do").and_then(Value::as_str).unwrap_or_default().to_string();
         let result = self.work(&what, &ask);
         let is_new = result.is_ok()
-            && !["state", "check", "lookOver", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
+            && !["state", "check", "lookOver", "passkeys", "passkeySign", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
             && !(what == "look" && result == Ok(json!(false)));
         if is_new {
             self.ssh_keys();
@@ -253,6 +254,25 @@ impl Desk {
             "keepQuiet" => {
                 let id = id()?;
                 keeper.change(|vault| json!(keep_quiet(vault, &id)))
+            }
+            // Which passkeys somebody has for a site, of those that it takes.
+            "passkeys" => Ok(json!(passkey::list(keeper.vault()?, &part::<String>(ask, "site")?, &part::<Vec<Letters>>(ask, "only")?))),
+            // Only what is in the file already is shown to the site: otherwise it could wait for a key that nobody has.
+            "passkeyMake" => {
+                let wanted = part::<Wanted>(ask, "wanted")?;
+                passkey::can_make(keeper.vault()?, &wanted).map_err(|wrong| match wrong {
+                    passkey::Wrong::Exists => Trouble::Exists,
+                    passkey::Wrong::Kind => Trouble::Damaged("kind".into()),
+                })?;
+                keeper.change(|vault| json!(passkey::make(vault, &wanted)))
+            }
+            "passkeySign" => {
+                let (site, credential, sum) = (part::<String>(ask, "site")?, part::<Letters>(ask, "credential")?, part::<Letters>(ask, "sum")?);
+                Ok(json!(passkey::answer(keeper.vault()?, &site, &credential, &sum.0, &part(ask, "more")?).ok_or(Trouble::Unknown)?))
+            }
+            "passkeyRemove" => {
+                let (id, bin) = (id()?, part::<String>(ask, "bin")?);
+                keeper.change(|vault| json!(passkey::remove(vault, &id, &bin)))
             }
             "fields" => Ok(json!(keeper.vault()?.fields(&id()?).ok_or(Trouble::Unknown)?)),
             // Of several at once, for the browser.
