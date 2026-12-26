@@ -62,6 +62,43 @@ impl Drop for Room {
 }
 
 #[test]
+fn a_site_asks_for_a_passkey() {
+    let mut room = Room::new("passkey");
+    let wanted = json!({ "site": "shop.test", "title": "Shop", "handle": "AQID", "user": "maria", "kinds": [-7, -257], "not": [] });
+    let make = json!({ "do": "passkeyMake", "wanted": wanted });
+    assert_eq!(room.ask(make.clone())["wrong"], "locked");
+    room.create();
+    let made = room.ask(make.clone());
+    let credential = made["credential"].clone();
+    assert!(credential.as_str().unwrap().len() == 43 && made["attestation"].is_string() && made.get("more").is_none());
+    let list = room.ask(json!({ "do": "passkeys", "site": "shop.test", "only": [] }));
+    assert_eq!((list[0]["user"].as_str(), list[0]["title"].as_str(), &list[0]["credential"]), (Some("maria"), Some("Shop"), &credential));
+
+    let sum = "A".repeat(43);
+    let sign = json!({ "do": "passkeySign", "site": "shop.test", "credential": credential, "sum": sum });
+    let signed = room.ask(sign.clone());
+    assert_eq!(signed["handle"], "AQID");
+    assert!(signed["signature"].is_string() && signed["data"].is_string());
+    // It lies there as other programs write it, and the key itself is among what is secret.
+    let has = room.ask(json!({ "do": "items" }))[0]["has"].to_string();
+    assert!(has.contains("KPEX_PASSKEY_PRIVATE_KEY_PEM") && has.contains("KPEX_PASSKEY_USER_HANDLE"), "{has}");
+
+    let mut again = make.clone();
+    again["wanted"]["not"] = json!([credential]);
+    assert_eq!(room.ask(again)["wrong"], "exists");
+    let mut other = make.clone();
+    other["wanted"]["kinds"] = json!([-257]);
+    assert_eq!(room.ask(other)["wrong"], "damaged");
+    room.ask(json!({ "do": "lock" }));
+    assert_eq!(room.ask(sign.clone())["wrong"], "locked");
+    room.ask(json!({ "do": "unlock", "password": "one two three" }));
+    assert_eq!(room.ask(sign.clone())["handle"], "AQID");
+    let id = list[0]["id"].clone();
+    assert_eq!(room.ask(json!({ "do": "passkeyRemove", "id": id, "bin": "Bin" })), true);
+    assert_eq!(room.ask(sign)["wrong"], "unknown");
+}
+
+#[test]
 fn a_day_with_passwords() {
     let mut room = Room::new("day");
     assert_eq!(room.ask(json!({ "do": "state" }))["hasFile"], false);
