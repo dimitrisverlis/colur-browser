@@ -366,10 +366,12 @@ export async function openSheetAgain() {
   if (isRight) openSheet(right)
 }
 
-/** Another program can have our keys already, and Windows gives them only to the first one. */
-export async function lookAtKeys() {
+/** Another program can have our keys already, or answer to ssh, and Windows lets only the first one. */
+export async function lookWhetherTaken(what) {
   await new Promise(resolve => setTimeout(resolve, 600))
-  if ((await lazy.vault.ask('state')).keys.areTaken) say(words.keysTaken, { picture: 'triangle-alert', stays: true })
+  const { keys, ssh } = await lazy.vault.ask('state')
+  const isTaken = { keys: keys.areTaken, ssh: ssh.isTaken }[what]
+  if (isTaken) say({ keys: words.keysTaken, ssh: words.sshTaken }[what], { picture: 'triangle-alert', stays: true })
 }
 
 /** In its folder, where somebody can copy it. */

@@ -73,6 +73,7 @@ const WORDS = {
     google: { any: 'Διαλέξτε το αρχείο από την Google', kind: 'Αρχείο από την Google', take: ['Φέρτε τα', 'Φέρτε τα'] },
     vault: { title: 'Από άλλο πρόγραμμα', any: 'Διαλέξτε το αρχείο από το άλλο πρόγραμμα', kind: 'Αρχείο με κωδικούς', take: ['Φέρτε τα', 'Φέρτε τα'] },
     keyFile: { any: 'Διαλέξτε το αρχείο κλειδιού', kind: 'Αρχείο κλειδιού' },
+    sshKey: { any: 'Διαλέξτε το κλειδί SSH', kind: 'Κλειδί SSH' },
     open: name => `Ανοίξτε ${name}`,
     openHint: 'Θα αντιγράψουμε και τη διεύθυνση που χρειάζεται.',
     openRight: 'Θα ανοίξει κατευθείαν στους κωδικούς.',
@@ -196,6 +197,7 @@ const WORDS = {
     google: { any: 'Choose the file from Google', kind: 'File from Google', take: ['Bring them', 'Bring them'] },
     vault: { title: 'From another program', any: 'Choose the file from the other program', kind: 'File with passwords', take: ['Bring them', 'Bring them'] },
     keyFile: { any: 'Choose the key file', kind: 'Key file' },
+    sshKey: { any: 'Choose the SSH key', kind: 'SSH key' },
     open: name => `Open ${name}`,
     openHint: 'We also copy the address that you need there.',
     openRight: 'It opens right at the passwords.',
@@ -318,7 +320,7 @@ const isLikely = {
   // One of KeePass has always been there, and nobody waits for it.
   vault: name => /\.(1pux|csv)$|^bitwarden.*\.(json|zip)$/i.test(name),
 }
-const PATTERNS = { favourites: '*.html; *.htm', passwords: '*.csv', google: '*.zip', vault: '*.1pux; *.json; *.zip; *.csv; *.kdbx', keyFile: '*.keyx; *.key' }
+const PATTERNS = { favourites: '*.html; *.htm', passwords: '*.csv', google: '*.zip', vault: '*.1pux; *.json; *.zip; *.csv; *.kdbx', keyFile: '*.keyx; *.key', sshKey: '*.*' }
 const PLACES = ['Docs', 'DfltDwnld', 'Desk']
 const EVERY = 1200
 

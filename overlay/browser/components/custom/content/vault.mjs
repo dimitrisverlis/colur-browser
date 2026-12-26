@@ -45,6 +45,8 @@ const nameOf = ({ title, sites }) => title || siteOf(sites[0] ?? '') || sites[0]
 
 const bring = async () => (await import('./vault-bring.mjs')).openBring()
 
+const openSsh = async () => (await import('./vault-ssh.mjs')).openSsh()
+
 /** In a narrow window one thing takes the place of the list. */
 const backButton = leave => pictureButton('arrow-left', words.back, leave, { className: 'glass-control vault-back' })
 
@@ -160,7 +162,8 @@ function fillThing(place, item, { signal, change, leave }) {
       ...item.sites.map(siteLine),
       ...(item.ours.programs ?? []).map(programLine),
       ...(has('Notes') ? [make('div', { className: 'vault-line vault-notes' }, make('span', { className: 'vault-label' }, words.fields.Notes), make('span', { className: 'vault-value' }, fields.Notes.value))] : []),
-      ...item.files.map((name, at) => line(at ? '' : words.files, make('span', { className: 'vault-value' }, name), pictureButton('download', `${words.saveFile}: ${name}`, () => saveFile(name).catch(failed)))),
+      // Only for other programs.
+      ...item.files.filter(name => name !== 'KeeAgent.settings').map((name, at) => line(at ? '' : words.files, make('span', { className: 'vault-value' }, name), pictureButton('download', `${words.saveFile}: ${name}`, () => saveFile(name).catch(failed)))),
     )
     const old = before.map(({ when, fields: then }) => ({ when, password: then.Password?.value })).filter(({ password }, at, all) => password && password !== has('Password') && all.findIndex(one => one.password === password) === at)
     if (!old.length) return
@@ -194,7 +197,7 @@ function fillVault(win) {
 
   const add = pictureButton('plus', words.add, () =>
     openUnder(add, [
-      part({ id: 'choices', lines: Object.entries(words.kinds).map(([kind, title]) => ({ icon: KINDS[kind], words: title, press: () => change({ kind }) })) }),
+      part({ id: 'choices', lines: Object.entries(words.kinds).map(([kind, title]) => ({ icon: KINDS[kind], words: title, press: () => (kind === 'ssh' ? openSsh() : change({ kind })) })) }),
       part({ id: 'elsewhere', lines: [{ icon: 'download', words: words.bring, press: bring }] }),
     ]),
   )
