@@ -1,7 +1,7 @@
 // Compiles the program that keeps the passwords (keys/, in Rust) and puts it beside the browser. Windows only, for now.
 // Usage: node scripts/keys.mjs quick|release     build.mjs does this too, at its end
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -35,6 +35,33 @@ async function resources(tools) {
   return made
 }
 
+/** What the program is made of, as its makers want it to be told, with each text only once. */
+function licences(env) {
+  const asked = ['metadata', '--format-version', '1', '--locked', '--filter-platform', 'x86_64-pc-windows-msvc']
+  const { packages, resolve: { nodes, root: first } } = JSON.parse(execFileSync(env.CARGO, asked, { cwd: path.join(root, 'keys'), env, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }))
+  const [node, about] = [new Map(nodes.map(one => [one.id, one])), new Map(packages.map(one => [one.id, one]))]
+  const used = new Set()
+  const add = id => {
+    if (used.has(id)) return
+    used.add(id)
+    for (const { pkg, dep_kinds: kinds } of node.get(id).deps) if (kinds.some(({ kind }) => kind === null)) add(pkg)
+  }
+  add(first)
+  used.delete(first)
+  const all = [...used].map(id => about.get(id)).sort((a, b) => a.name.localeCompare(b.name))
+  const texts = new Map()
+  for (const one of all) {
+    const folder = path.dirname(one.manifest_path)
+    for (const file of readdirSync(folder).filter(name => /^(licen[cs]e|copying|copyright|notice|unlicense)/i.test(name) && statSync(path.join(folder, name)).isFile())) {
+      const text = readFileSync(path.join(folder, file), 'utf8').replaceAll('\r\n', '\n').trim()
+      texts.set(text, [...(texts.get(text) ?? []), `${one.name} ${one.version}`])
+    }
+  }
+  const list = all.map(one => `${one.name} ${one.version}  (${one.license})${one.repository ? `  ${one.repository}` : ''}`)
+  const words = 'The English words for passwords are the short list of the Electronic Frontier Foundation (CC BY), https://www.eff.org/dice'
+  return [`${NAME} is made with the work of these people.`, `${list.join('\n')}\n\n${words}`, ...[...texts].map(([text, names]) => `${[...new Set(names)].join(', ')}\n\n${text}`)].join(`\n\n${'-'.repeat(80)}\n\n`)
+}
+
 /** Gives back the way to the program. Without a compiler for it there is none, and the browser does without. */
 export async function compileKeys(bin) {
   if (process.platform !== 'win32') return null
@@ -48,17 +75,19 @@ export async function compileKeys(bin) {
   }
   const made = await resources(path.join(os.homedir(), '.mozbuild', 'clang', 'bin'))
   const target = path.join(out, 'target')
+  // Nothing of Microsoft's own libraries has to be on the computer for it, and nothing is loaded from the folder in which it lies. The packages
+  // that it is made of are kept apart from the user's own, as in build.mjs.
+  const env = { ...process.env, CARGO: compiler.CARGO, CARGO_HOME: path.join(os.homedir(), '.mozbuild', 'cargo'), RUSTC: compiler.RUSTC, CARGO_TARGET_DIR: target, RUSTFLAGS: '-C target-feature=+crt-static -C control-flow-guard=yes', KEYS_NAME: brand.name, KEYS_FOLDER: brand.dataFolder }
   execFileSync(compiler.CARGO, ['rustc', '--quiet', '--release', '--locked', '--bin', 'keys', '--', '-C', `link-arg=${made}`, '-C', 'link-arg=/MANIFEST:NO', '-C', 'link-arg=/DEPENDENTLOADFLAG:0x800'], {
     cwd: path.join(root, 'keys'),
-    // Nothing of Microsoft's own libraries has to be on the computer for it, and nothing is loaded from the folder in which it lies. The packages
-    // that it is made of are kept apart from the user's own, as in build.mjs.
-    env: { ...process.env, CARGO_HOME: path.join(os.homedir(), '.mozbuild', 'cargo'), RUSTC: compiler.RUSTC, CARGO_TARGET_DIR: target, RUSTFLAGS: '-C target-feature=+crt-static -C control-flow-guard=yes', KEYS_NAME: brand.name, KEYS_FOLDER: brand.dataFolder },
+    env,
     stdio: 'inherit',
   })
   const program = path.join(bin, `${brand.exe}-keys.exe`)
   const from = path.join(target, 'release', 'keys.exe')
   // One that is still running cannot be written over, and mostly it is the same.
   if (!existsSync(program) || !readFileSync(program).equals(readFileSync(from))) copyFileSync(from, program)
+  writeFileSync(path.join(bin, `${brand.exe}-keys-licences.txt`), licences(env))
   return program
 }
 

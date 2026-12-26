@@ -1,5 +1,5 @@
 diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
-index 5936f8a8d9..73de34abf9 100644
+index 5936f8a8d9..9cc402c2f2 100644
 --- a/browser/installer/package-manifest.in
 +++ b/browser/installer/package-manifest.in
 @@ -104,6 +104,10 @@
@@ -13,7 +13,7 @@ index 5936f8a8d9..73de34abf9 100644
  ; Windows App SDK DLLs
  @BINPATH@/@DLL_PREFIX@CoreMessagingXP@DLL_SUFFIX@
  @BINPATH@/@DLL_PREFIX@marshal@DLL_SUFFIX@
-@@ -151,15 +155,12 @@
+@@ -151,15 +155,13 @@
  @BINPATH@/libGLESv2.dll
  #endif
  
@@ -28,10 +28,11 @@ index 5936f8a8d9..73de34abf9 100644
 -@BINPATH@/firefox.VisualElementsManifest.xml
 +; Keeps the passwords of whoever wants that, also while the browser is closed.
 +@BINPATH@/@MOZ_APP_NAME@-keys.exe
++@BINPATH@/@MOZ_APP_NAME@-keys-licences.txt
  @BINPATH@/browser/VisualElements/VisualElements_150.png
  @BINPATH@/browser/VisualElements/VisualElements_70.png
  @BINPATH@/private_browsing.exe
-@@ -187,7 +188,6 @@
+@@ -187,7 +189,6 @@
  @BINPATH@/@DLL_PREFIX@gkcodecs@DLL_SUFFIX@
  @BINPATH@/@DLL_PREFIX@mozavutil@DLL_SUFFIX@
  @BINPATH@/@DLL_PREFIX@mozavcodec@DLL_SUFFIX@
@@ -39,7 +40,7 @@ index 5936f8a8d9..73de34abf9 100644
  
  ; [Components]
  #ifdef ACCESSIBILITY
-@@ -225,10 +225,6 @@
+@@ -225,10 +226,6 @@
  
  ; Bundled stub PDFs handed to the OS "Open with" picker by the
  ; set-default-PDF-handler flow (see WindowsSetDefaultAppCmdHandler).
@@ -50,7 +51,7 @@ index 5936f8a8d9..73de34abf9 100644
  
  ; [Browser Chrome Files]
  @RESPATH@/browser/chrome.manifest
-@@ -416,7 +412,6 @@ bin/libfreebl_64int_3.so
+@@ -416,7 +413,6 @@ bin/libfreebl_64int_3.so
  
  ; [ Ping Sender ]
  ;
@@ -58,7 +59,7 @@ index 5936f8a8d9..73de34abf9 100644
  
  ; [ Native Messaging Host Proxy ]
  ;
-@@ -458,9 +453,6 @@ bin/libfreebl_64int_3.so
+@@ -458,9 +454,6 @@ bin/libfreebl_64int_3.so
  @RESPATH@/jogfile.json
  #endif
  

@@ -112,6 +112,18 @@ Whoever opens the file in any browser sees a page of ours that says when and whe
 
 The way back begins with the file. What is in it comes beside what somebody has now, as a browser of its own, or in its place. In a browser with nothing in it the second is ready, otherwise the first. What was here before is deleted only when the other browser has opened, and the button says it first. A wrong password, a damaged file, one from a newer version or from another browser change nothing here.
 
+## Passwords for the whole computer
+
+Off until somebody wants it, in the settings under «Κωδικοί». Until then the browser keeps passwords for pages as before.
+
+- **The beginning is one window with one decision**: which main password. Six words are ready, because people remember words, and most passwords that they think of themselves can be guessed. It says plainly that nobody can help when it is forgotten. Whoever takes the words types them once, and a capital or an accent does no harm.
+- **Right afterwards comes a sheet for the drawer**, black on white as it will come out of the printer, with the main password, where the file lies and what opens it. The password can be left out, and then there is room to write it by hand.
+- **The window has three parts**: what kind, the list, and one thing with all that belongs to it. In a narrow window one thing takes the place of the list. Secrets are dots until somebody presses the eye. Copying says that it goes from the clipboard by itself.
+- What is deleted goes into the bin first. How a password was before stands behind «Παλιότεροι κωδικοί».
+- **At a field of a page** the same list opens as before. While the file is locked it has one line, «Ξεκλείδωμα κωδικών», and after that the passwords stand there. Nothing is ever filled in before somebody presses.
+- **From another program**: which one it is comes first, then what to press there in its own words, and the file is found by itself. The numbers say what came, what was here already, and what stayed behind and why. The file that lies open to everybody is offered for deleting, and what somebody had put away there is asked about.
+- Words such as KDBX, vault or encryption stand nowhere. It is «το κλειδωμένο αρχείο».
+
 ## Favourites
 
 A folder opens in place, with the way back above it. The favourites bar is off until somebody wants it, or had one before; the one that came along goes again with what lay on it. An open page can be pulled out of its list onto the bar or into a folder, and stays open. Every change has its «Αναίρεση», also a new name, another order and a new folder.

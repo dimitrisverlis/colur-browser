@@ -61,6 +61,7 @@ Updates are signed with a key that is not in this repository. Without it everyth
 | [docs/google-link.md](docs/google-link.md) | the link to an account at Google: how to get a key for it, and what is not known yet |
 | [docs/bridge.md](docs/bridge.md) | the same favourites here and in Chrome: the extension, how to try it by hand, and what its place in Chrome's store needs |
 | [docs/mozilla-account.md](docs/mozilla-account.md) | the account at Mozilla: what is different from Firefox, and what is not known yet |
+| [docs/passwords.md](docs/passwords.md) | passwords for the whole computer: the locked file, the program that holds it, and what it does not protect against |
 | [docs/firefox-updates.md](docs/firefox-updates.md) | bringing in a new Firefox, every two weeks |
 | [server/README.md](server/README.md) | the server for updates, crash reports and messages |
 
@@ -70,6 +71,6 @@ Firefox belongs to Mozilla and is under the [MPL 2.0](https://www.mozilla.org/MP
 
 The reader for PDF files (PDF.js) and Readability are under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and so are our changes to them in `patches/pdf.patch` and `patches/reading.patch`.
 
-The Greek dictionary comes from Mozilla's translations and is by Steve Stavropoulos and others (MPL 1.1, GPL 2.0 or LGPL 2.1; its text lies beside it). The letters are Fira Sans (SIL Open Font License) and the pictures are from Lucide (ISC); both texts lie beside them. For all other files of ours no licence has been chosen yet.
+The Greek dictionary comes from Mozilla's translations and is by Steve Stavropoulos and others (MPL 1.1, GPL 2.0 or LGPL 2.1; its text lies beside it). The letters are Fira Sans (SIL Open Font License) and the pictures are from Lucide (ISC); both texts lie beside them. The program for passwords (`keys/`) is made of crates under MIT, Apache 2.0, BSD and Zlib, whose texts are packed beside it, and has a list of words by the Electronic Frontier Foundation (CC BY). For all other files of ours no licence has been chosen yet.
 
 This is not a product of Mozilla.
