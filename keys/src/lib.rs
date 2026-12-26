@@ -11,5 +11,6 @@ pub mod room;
 pub mod ssh;
 pub mod time;
 pub mod vault;
+pub mod watch;
 #[cfg(windows)]
 pub mod windows;

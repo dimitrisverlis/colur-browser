@@ -10,6 +10,7 @@ use crate::ssh::things::{shown, thing, Shown};
 use crate::otp::Codes;
 use crate::time;
 use crate::vault::{Came, Change, Coming, Vault, CODES, PASSWORD, USER};
+use crate::watch::{keep_quiet, look_over};
 use base64::prelude::*;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -109,7 +110,7 @@ impl Desk {
         let what = ask.get("do").and_then(Value::as_str).unwrap_or_default().to_string();
         let result = self.work(&what, &ask);
         let is_new = result.is_ok()
-            && !["state", "check", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
+            && !["state", "check", "lookOver", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
             && !(what == "look" && result == Ok(json!(false)));
         if is_new {
             self.ssh_keys();
@@ -247,6 +248,12 @@ impl Desk {
             "copies" => Ok(json!(keeper.copies().into_iter().map(|(when, path)| json!({ "when": when, "path": path })).collect::<Vec<_>>())),
 
             "items" => Ok(json!(keeper.vault()?.items())),
+            // Which passwords want a look, without saying any of them.
+            "lookOver" => Ok(json!(look_over(keeper.vault()?))),
+            "keepQuiet" => {
+                let id = id()?;
+                keeper.change(|vault| json!(keep_quiet(vault, &id)))
+            }
             "fields" => Ok(json!(keeper.vault()?.fields(&id()?).ok_or(Trouble::Unknown)?)),
             // Of several at once, for the browser.
             "passwords" => {
