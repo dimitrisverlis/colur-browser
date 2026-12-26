@@ -68,7 +68,7 @@ function prepare() {
   const { constructor: kind, setDefaultProfileForGroup: setUsual, setShowProfileSelectorWindow: setAsking } = service
   kind.permanentSharedPrefs = [...kind.permanentSharedPrefs.filter(name => !OWN.includes(name)), ...SHARED]
   Object.assign(service, {
-    // The first time that somebody else is added it would ask at every start who it is. Here only for whoever wants that.
+    // It would also ask when nobody else is here, or when somebody has said that they do not want that.
     setShowProfileSelectorWindow: async () => setAsking.call(service, asksAtStart() && (await service.getProfileCount()) > 1),
     // Whoever was used last is the usual one, unless they have chosen one for good.
     setDefaultProfileForGroup: async (one = service.currentProfile) => setUsual.call(service, (await chosenOne()) ?? one),
@@ -109,6 +109,7 @@ export function wake() {
 async function begin() {
   prepare()
   const isNew = await mend()
+  const { showProfileSelector: asked } = profiles.currentProfile
   await service.init()
   if (!service.initialized) throw new Error('The list of people cannot be read')
   // What counts for all of them stood in the old list too.
@@ -117,6 +118,8 @@ async function begin() {
   // A moment later the engine does not know the way to the browsers of the others any more.
   lazy.AsyncShutdown.appShutdownConfirmed.addBlocker('People: whose browser opens the next time', handOver)
   await hear()
+  // The engine writes this down only together with something else. It has to stand there before the next start.
+  if (profiles.currentProfile.showProfileSelector !== asked) await service.setShowProfileSelectorWindow()
   await comeBack()
 }
 
@@ -304,6 +307,7 @@ export async function add({ name, look, picture, settings = {}, fill = () => {} 
   // From here on this person is in the list, also when something of this does not work.
   await one.setAvatar(picture).catch(console.error)
   await hear().catch(console.error)
+  await service.setShowProfileSelectorWindow()
   return personOf(one)
 }
 
@@ -343,8 +347,8 @@ export async function remove({ id, folder }) {
   // Their favourites can also have been the same as those of another browser.
   await lazy.forgetBox(folder).catch(console.error)
   if (usualOne() === String(id)) prefs.clearUserPref(USUAL)
-  // Nobody is left among whom to choose.
-  if (asksAtStart() && (await service.getProfileCount()) < 2) await askAtStart(false)
+  // Nobody may be left among whom to choose. What somebody has said about the question stays, for whoever comes next.
+  await service.setShowProfileSelectorWindow()
   // The browser would still want to open the one that is gone, and then nothing opens any more.
   await service.setDefaultProfileForGroup()
   await hear()
@@ -352,7 +356,8 @@ export async function remove({ id, folder }) {
 
 /* ---- What counts for all of them */
 
-export const asksAtStart = () => prefs.getBoolPref(ASKS, false)
+/** As soon as there are several people the browser asks at the start who is there, until somebody says that it should not. */
+export const asksAtStart = () => prefs.getBoolPref(ASKS, true)
 
 export async function askAtStart(value) {
   prefs.setBoolPref(ASKS, value)

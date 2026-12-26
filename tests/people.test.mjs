@@ -20,8 +20,9 @@ const WINDOW = `
   const brand = () => all('.rail-brand strong').find(one => one.checkVisibility()).textContent
 `
 
-/** Somebody with a browser, who makes one more for \`kind\`. Gives back both. */
-async function two(t, { kind = 'For me, separately', name = 'Work', before = '', make, letters, settings, env } = {}) {
+/** Somebody with a browser, who makes one more for \`kind\`. Gives back both. As soon as there are two, the browser asks at the start who
+ * is there. Whoever has to press nothing there says no to that first, except in the tests about that question (\`asks\`). */
+async function two(t, { kind = 'For me, separately', name = 'Work', before = '', make, letters, settings, env, asks = false } = {}) {
   const people = crowd(t, make, { letters })
   const first = await people.start({ settings: { 'custom.guide.done': true, ...settings }, env })
   await first.run(before)
@@ -33,19 +34,26 @@ async function two(t, { kind = 'For me, separately', name = 'Work', before = '',
   )
   const second = await people.reach()
   await second.run(`await until(() => People.me())`)
+  // Whoever says something last also counts as the one who was there last. The other one hears of it a moment later, and until then would
+  // write down that it still asks.
+  if (!asks) {
+    await second.run(`await People.askAtStart(false)`)
+    await first.run(`const { currentProfile: mine } = Cc['@mozilla.org/toolkit/profile-service;1'].getService(Ci.nsIToolkitProfileService); await until(() => !mine.showProfileSelector)`)
+  }
   return { people, first, second }
 }
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const KINDS = ['For me, separatelyFor work, or for a second account. Everything looks as it does here.', 'For somebody elseIt begins with their own questions and settings.']
 
 test('one more browser for the same person, beside this one and with nothing of it', { timeout: 100_000 }, async t => {
-  const { people, first, second } = await two(t, { before: `Services.prefs.setBoolPref('custom.easy', true); const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs'); await PlacesUtils.history.insert({ url: 'https://mine.test/', visits: [{}] })` })
+  const { people, first, second } = await two(t, { asks: true, before: `Services.prefs.setBoolPref('custom.easy', true); const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs'); await PlacesUtils.history.insert({ url: 'https://mine.test/', visits: [{}] })` })
   const seen = browser => browser.run(`const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs'); ${WINDOW}
     return { brand: brand(), easy: Services.prefs.getBoolPref('custom.easy', false), guide: Boolean($('#guide')), hasMine: Boolean(await PlacesUtils.history.fetch('https://mine.test/')), others: People.others().map(({ name }) => name), title: document.title.includes(People.me().name) }`)
   assert.deepEqual(await seen(first), { brand: 'Maria', easy: true, guide: false, hasMine: true, others: ['Work'], title: true })
   assert.deepEqual(await seen(second), { brand: 'Work', easy: true, guide: false, hasMine: false, others: ['Maria'], title: true })
-  // Nobody is asked at the start before somebody wants that.
-  assert.equal(people.list().asks, false)
+  // From now on the browser asks at the start who is there, without anybody having asked for that.
+  assert.equal(people.list().asks, true)
+  assert.equal(await first.run(`${WINDOW} return win().querySelector('[role="switch"]').ariaChecked`), 'true')
 
   // What one of them changes the other one sees.
   const [{ id }] = (await first.run(`return People.everybody()`)).filter(({ name }) => name === 'Work')
@@ -98,8 +106,7 @@ test('a list that is lost or spoiled is made again from the second one', { timeo
 })
 
 test('the question at the start: who is there, what the engine hears, and that nobody has to be asked again', { timeout: 90_000 }, async t => {
-  const { people, first } = await two(t)
-  await first.run(`${WINDOW};[...win().querySelectorAll('[role="switch"]')][0].click(); await wait(700)`)
+  const { people, first } = await two(t, { asks: true })
   assert.equal(people.list().asks, true)
   const seen = await first.run(`
     const answer = Cc['@mozilla.org/embedcomp/dialogparam;1'].createInstance(Ci.nsIDialogParamBlock)
@@ -118,9 +125,8 @@ test('the question at the start: who is there, what the engine hears, and that n
 
 const SKIP = (process.env.BUILD ?? 'release') === 'quick' && 'the quick build goes on from there on the desktop that everybody sees'
 
-test('whoever wants it is asked at the start who is there, and can turn that off there too', { skip: SKIP, timeout: 120_000 }, async t => {
-  const { people, first, second } = await two(t)
-  await first.run(`${WINDOW};[...win().querySelectorAll('[role="switch"]')][0].click(); await wait(700)`)
+test('with several people it asks at the start who is there, and that can be turned off there too', { skip: SKIP, timeout: 120_000 }, async t => {
+  const { people, first, second } = await two(t, { asks: true })
   assert.equal(people.list().asks, true)
   second.quit()
   await first.quit()
@@ -339,8 +345,9 @@ test('after the one with whom links open was deleted the browser still opens', {
   second.quit()
   await wait(4000)
   await first.run(`await People.remove(People.others()[0]); await wait(500)`)
-  // Whoever is alone is not asked who they are either.
+  // Whoever is alone is not asked who they are either. With the next one that comes here the question is back.
   assert.deepEqual(people.list(), { usual: `Profiles/${mine}`, asks: false })
+  assert.equal(await first.run(`return People.asksAtStart()`), true)
   await first.quit()
   await wait(3500)
   const again = await people.start()

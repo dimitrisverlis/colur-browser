@@ -87,7 +87,7 @@ None of the engine's own messages, menus and names show. Its page and its emails
 
 As long as somebody is alone, one line in the menu is all there is to see of it. After that every window says whose it is, with a name and a round picture in the place of our own name, and with both on its button in the taskbar. The others stand at the top of the menu, one press away, and a page or a link can be opened as one of them with the right button.
 
-The browser asks at the start who is there only if somebody wants that. Links from other programs open where somebody was last, or always with the same person. Nobody is told that this is a lock: whoever opens this computer with the same account of Windows can open all of them, and the window says so. Deleting somebody says first what goes, takes all of it, and waits until their browser is closed. For a new version everybody's browser closes for a moment and comes back with what was open, but not when somebody has something there that they do not want to lose.
+As soon as there are several people the browser asks at the start who is there. Whoever does not want that says so below that very question, or in the window, and is not asked again. Links from other programs open where somebody was last, or always with the same person. Nobody is told that this is a lock: whoever opens this computer with the same account of Windows can open all of them, and the window says so. Deleting somebody says first what goes, takes all of it, and waits until their browser is closed. For a new version everybody's browser closes for a moment and comes back with what was open, but not when somebody has something there that they do not want to lose.
 
 ## Favourites
 
