@@ -1,0 +1,152 @@
+//! Who may ask, and that nobody reads along. None of this stops a program that runs with the rights of the same person and means it badly. It
+//! stops whatever only comes by, and other people on the same computer.
+
+use super::wide;
+use crate::kdbx::sha256;
+use std::path::{Path, PathBuf};
+use windows::core::{Owned, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL};
+use windows::Win32::Security::Authorization::{
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SetSecurityInfo, SDDL_REVISION_1, SE_KERNEL_OBJECT,
+};
+use windows::Win32::Security::{
+    GetSecurityDescriptorDacl, GetTokenInformation, TokenUser, ACL, DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
+    TOKEN_QUERY, TOKEN_USER,
+};
+use windows::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX};
+use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+use windows::Win32::System::ErrorReporting::{WerSetFlags, WER_FAULT_REPORTING_FLAG_NOHEAP};
+use windows::Win32::System::Threading::{
+    CreateProcessW, GetCurrentProcess, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, CREATE_BREAKAWAY_FROM_JOB, DETACHED_PROCESS,
+    PROCESS_INFORMATION, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOW,
+};
+
+/// The number by which Windows knows this person.
+pub fn who() -> windows::core::Result<String> {
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)?;
+        let mut size = 0;
+        let _ = GetTokenInformation(token, TokenUser, None, 0, &mut size);
+        // As large numbers, so that the parts lie where Windows expects them.
+        let mut room = vec![0_u64; size as usize / 8 + 1];
+        let asked = GetTokenInformation(token, TokenUser, Some(room.as_mut_ptr().cast()), size, &mut size);
+        let _ = CloseHandle(token);
+        asked?;
+        let mut words = PWSTR::null();
+        ConvertSidToStringSidW((*room.as_ptr().cast::<TOKEN_USER>()).User.Sid, &mut words)?;
+        let _owned = Owned::new(HLOCAL(words.0.cast()));
+        Ok(words.to_string()?)
+    }
+}
+
+/// The name of the way in. Each folder with settings has one of its own, and so has each person.
+pub fn name_of_pipe(home: &Path) -> String {
+    let sum = sha256(&[who().unwrap_or_default().as_bytes(), home.to_string_lossy().to_lowercase().as_bytes()]);
+    let short: String = sum[..12].iter().map(|byte| format!("{byte:02x}")).collect();
+    format!(r"\\.\pipe\keys.{short}")
+}
+
+/// Rules for who may do what, from the short way in which Windows writes them.
+pub fn rules(words: &str) -> windows::core::Result<Owned<HLOCAL>> {
+    let mut rules = PSECURITY_DESCRIPTOR::default();
+    unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(&wide(words), SDDL_REVISION_1, &mut rules, None)?;
+        Ok(Owned::new(HLOCAL(rules.0)))
+    }
+}
+
+/// Other programs may see that this one runs, and wait for its end, but not look into its memory. When it falls over, no report has any of that
+/// memory in it.
+pub fn hide() {
+    unsafe {
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+        let _ = WerSetFlags(WER_FAULT_REPORTING_FLAG_NOHEAP);
+        // PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE and SYNCHRONIZE for this person, everything for Windows itself.
+        let Ok(rules) = who().and_then(|who| rules(&format!("D:P(A;;0x101001;;;{who})(A;;GA;;;SY)"))) else { return };
+        let (mut list, mut is_there, mut is_usual) = (std::ptr::null_mut::<ACL>(), windows::core::BOOL(0), windows::core::BOOL(0));
+        if GetSecurityDescriptorDacl(PSECURITY_DESCRIPTOR(rules.0), &mut is_there, &mut list, &mut is_usual).is_ok() && is_there.as_bool() {
+            let _ = SetSecurityInfo(
+                GetCurrentProcess(),
+                SE_KERNEL_OBJECT,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                None,
+                None,
+                Some(list),
+                None,
+            );
+        }
+    }
+}
+
+/// Starts this program once more, on its own: it gets nothing of what this one has open, and does not end together with it.
+pub fn start_alone(words: &[std::ffi::OsString]) -> std::io::Result<()> {
+    let own = std::env::current_exe()?;
+    let line = std::iter::once(own.as_os_str())
+        .chain(words.iter().map(|word| word.as_os_str()))
+        .map(|word| format!("\"{}\"", word.to_string_lossy()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let start = |flags| unsafe {
+        let mut line: Vec<u16> = line.encode_utf16().chain([0]).collect();
+        let how = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+        let mut new = PROCESS_INFORMATION::default();
+        CreateProcessW(&wide(&own.to_string_lossy()), Some(PWSTR(line.as_mut_ptr())), None, None, false, flags, None, None, &how, &mut new)?;
+        let _ = (CloseHandle(new.hThread), CloseHandle(new.hProcess));
+        windows::core::Result::Ok(())
+    };
+    // Whoever has started the browser may end everything that belongs to it. This one belongs to nobody, where that is allowed.
+    Ok(start(DETACHED_PROCESS | CREATE_BREAKAWAY_FROM_JOB).or_else(|_| start(DETACHED_PROCESS))?)
+}
+
+/// The file from which this program was started.
+pub fn program_of(process: u32) -> Option<PathBuf> {
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?;
+        let mut room = vec![0_u16; 32_768];
+        let mut length = room.len() as u32;
+        let asked = QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(room.as_mut_ptr()), &mut length);
+        let _ = CloseHandle(process);
+        asked.ok()?;
+        Some(PathBuf::from(String::from_utf16_lossy(&room[..length as usize])))
+    }
+}
+
+/// Who has started this program.
+pub fn parent_of(process: u32) -> Option<u32> {
+    unsafe {
+        let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let mut one = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        let mut found = None;
+        let mut is_more = Process32FirstW(all, &mut one).is_ok();
+        while is_more && found.is_none() {
+            found = (one.th32ProcessID == process).then_some(one.th32ParentProcessID);
+            is_more = Process32NextW(all, &mut one).is_ok();
+        }
+        let _ = CloseHandle(all);
+        found
+    }
+}
+
+fn is_same(one: &Path, other: &Path) -> bool {
+    one.as_os_str().eq_ignore_ascii_case(other.as_os_str())
+}
+
+/// Whether this is our own program, started by the browser that lies beside it.
+pub fn is_from_browser(process: u32) -> bool {
+    let Ok(own) = std::env::current_exe() else { return false };
+    let is_ours = program_of(process).is_some_and(|path| is_same(&path, &own));
+    is_ours && parent_of(process).and_then(program_of).is_some_and(|path| browser().is_some_and(|browser| is_same(&path, &browser)))
+}
+
+/// The browser beside this program: `colur.exe` beside `colur-keys.exe`.
+pub fn browser() -> Option<PathBuf> {
+    let own = std::env::current_exe().ok()?;
+    let name = own.file_stem()?.to_str()?.strip_suffix("-keys")?.to_string();
+    Some(own.with_file_name(format!("{name}.exe"))).filter(|path| path.exists())
+}
+
+/// A name for Windows' own functions.
+pub(crate) fn pointer(words: &windows::core::HSTRING) -> PCWSTR {
+    PCWSTR(words.as_ptr())
+}

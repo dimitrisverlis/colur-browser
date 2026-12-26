@@ -57,6 +57,8 @@ pub struct Settings {
     pub file: Option<PathBuf>,
     /// After how many minutes without a key or the mouse it locks. With 0 only when Windows locks.
     pub lock_after: u32,
+    /// In which language the picture beside the clock speaks.
+    pub language: String,
     /// The key of the file, locked with what only Windows Hello can say (windows/hello.rs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hello: Option<Hello>,
@@ -70,7 +72,7 @@ pub struct Hello {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { file: None, lock_after: 15, hello: None }
+        Settings { file: None, lock_after: 15, language: "en".into(), hello: None }
     }
 }
 

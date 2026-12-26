@@ -1,0 +1,342 @@
+//! What the browser and other parts can ask, and the answers, as lines of JSON. `{"n": 1, "do": "fields", "id": "…"}` gets `{"n": 1, "is": …}`, or
+//! `{"n": 1, "wrong": "locked"}` when it cannot be done. Everything that is not about passwords, such as Windows Hello, comes from the machine.
+
+use crate::kdbx::Composite;
+use crate::keeper::{Hello, Keeper, Trouble};
+use crate::make::{self, Wish};
+use crate::merge::merge;
+use crate::otp::Codes;
+use crate::time;
+use crate::vault::{Change, Vault, CODES};
+use base64::prelude::*;
+use serde::de::DeserializeOwned;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use zeroize::Zeroizing;
+
+/// What only the computer itself can do.
+pub trait Machine: Send {
+    /// Whether somebody can show here with a finger, a face or a PIN that it is them.
+    fn can_hello(&self) -> bool {
+        false
+    }
+    /// The same bytes for the same question each time, after the person has shown that. With `is_new` it begins with a new key.
+    fn hello(&self, _question: &[u8], _is_new: bool) -> Option<Zeroizing<[u8; 32]>> {
+        None
+    }
+    /// Puts something secret on the clipboard, from where it goes again by itself.
+    fn copy(&self, _words: &str) -> bool {
+        false
+    }
+}
+
+/// Without any of that.
+pub struct Bare;
+
+impl Machine for Bare {}
+
+pub struct Desk {
+    pub keeper: Keeper,
+    machine: Box<dyn Machine>,
+}
+
+type Answer = Result<Value, Trouble>;
+
+/// The part of a question that belongs to one kind of it.
+fn part<T: DeserializeOwned>(ask: &Value, name: &str) -> Result<T, Trouble> {
+    serde_json::from_value(ask.get(name).cloned().unwrap_or(Value::Null)).map_err(|_| Trouble::Unknown)
+}
+
+fn words(ask: &Value, name: &str) -> Result<Zeroizing<String>, Trouble> {
+    part::<String>(ask, name).map(Zeroizing::new)
+}
+
+/// One change of several (`many`).
+#[derive(Deserialize)]
+struct New {
+    #[serde(flatten)]
+    change: Change,
+    /// Files beside it, as letters.
+    #[serde(default)]
+    files: Vec<(String, String)>,
+}
+
+impl Desk {
+    pub fn new(keeper: Keeper, machine: Box<dyn Machine>) -> Desk {
+        Desk { keeper, machine }
+    }
+
+    /// How everything is, for whoever shows it. Nothing in it is secret.
+    pub fn state(&self) -> Value {
+        let settings = &self.keeper.settings;
+        json!({
+            "hasFile": self.keeper.has_file(),
+            "isOpen": self.keeper.is_open(),
+            "file": settings.file,
+            "lockAfter": settings.lock_after,
+            "hello": { "can": self.machine.can_hello(), "on": settings.hello.is_some() },
+        })
+    }
+
+    /// Answers one line. The second one says whether something is different now, so that others look again.
+    pub fn answer(&mut self, line: &str) -> (Value, bool) {
+        let ask: Value = serde_json::from_str(line).unwrap_or(Value::Null);
+        let what = ask.get("do").and_then(Value::as_str).unwrap_or_default().to_string();
+        let result = self.work(&what, &ask);
+        let is_new = result.is_ok()
+            && !["state", "items", "fields", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
+            && !(what == "look" && result == Ok(json!(false)));
+        let mut answer = match result {
+            Ok(value) => json!({ "is": value }),
+            Err(trouble) => wrong(&trouble),
+        };
+        answer["n"] = ask.get("n").cloned().unwrap_or(Value::Null);
+        (answer, is_new)
+    }
+
+    fn work(&mut self, what: &str, ask: &Value) -> Answer {
+        let keeper = &mut self.keeper;
+        let id = || part::<String>(ask, "id");
+        let ids = || part::<Vec<String>>(ask, "ids");
+        match what {
+            "state" => Ok(self.state()),
+            "create" => {
+                keeper.create(&part::<PathBuf>(ask, "file")?, &words(ask, "password")?, &words(ask, "name")?)?;
+                Ok(json!(true))
+            }
+            // A file that is there already, for example from another computer.
+            "take" => {
+                keeper.take(&part::<PathBuf>(ask, "file")?, Composite::from_password(&words(ask, "password")?))?;
+                Ok(json!(true))
+            }
+            "unlock" => {
+                keeper.unlock(Composite::from_password(&words(ask, "password")?))?;
+                Ok(json!(true))
+            }
+            "hello" => {
+                let Some(hello) = keeper.settings.hello.clone() else { return Err(Trouble::Unknown) };
+                let key = self.open_with_hello(&hello)?;
+                match self.keeper.unlock(key) {
+                    // The file has another password since then.
+                    Err(Trouble::Password) => {
+                        self.keeper.settings.hello = None;
+                        self.keeper.keep_settings()?;
+                        Err(Trouble::OtherPassword)
+                    }
+                    other => other.map(|()| json!(true)),
+                }
+            }
+            "helloOn" => {
+                let key = keeper.key()?.clone();
+                if !key.is(&Composite::from_password(&words(ask, "password")?)) {
+                    return Err(Trouble::Password);
+                }
+                self.keep_for_hello(&key)?;
+                Ok(json!(true))
+            }
+            "helloOff" => {
+                keeper.settings.hello = None;
+                keeper.keep_settings()?;
+                Ok(json!(true))
+            }
+            "lock" => {
+                keeper.lock();
+                Ok(json!(true))
+            }
+            "lockAfter" => {
+                keeper.settings.lock_after = part(ask, "minutes")?;
+                keeper.keep_settings()?;
+                Ok(json!(true))
+            }
+            "changePassword" => {
+                keeper.change_password(&words(ask, "old")?, &words(ask, "new")?)?;
+                Ok(json!(true))
+            }
+            "speak" => {
+                let language = part::<String>(ask, "language")?;
+                if keeper.settings.language != language {
+                    keeper.settings.language = language;
+                    keeper.keep_settings()?;
+                }
+                Ok(json!(true))
+            }
+            // Nothing is there any more to look into, and the file stays where it is.
+            "forget" => {
+                keeper.lock();
+                keeper.settings.file = None;
+                keeper.settings.hello = None;
+                keeper.keep_settings()?;
+                Ok(json!(true))
+            }
+            "look" => keeper.look().map(|is_new| json!(is_new)),
+            "copies" => Ok(json!(keeper.copies().into_iter().map(|(when, path)| json!({ "when": when, "path": path })).collect::<Vec<_>>())),
+
+            "items" => Ok(json!(keeper.vault()?.items())),
+            "fields" => Ok(json!(keeper.vault()?.fields(&id()?).ok_or(Trouble::Unknown)?)),
+            "earlier" => {
+                Ok(json!(keeper.vault()?.earlier(&id()?).into_iter().map(|(when, fields)| json!({ "when": when, "fields": fields })).collect::<Vec<_>>()))
+            }
+            "file" => Ok(json!(BASE64_STANDARD.encode(&*keeper.vault()?.attachment(&id()?, &words(ask, "name")?).ok_or(Trouble::Unknown)?))),
+            "code" => {
+                let fields = keeper.vault()?.fields(&id()?).ok_or(Trouble::Unknown)?;
+                let codes = fields.get(CODES).and_then(|field| Codes::read(&field.value)).ok_or(Trouble::Unknown)?;
+                let (code, left) = codes.at(time::now());
+                Ok(json!({ "code": code, "left": left }))
+            }
+            // The browser never sees it on the way.
+            "copy" => {
+                let value = Zeroizing::new(match part::<String>(ask, "field")?.as_str() {
+                    CODES => {
+                        let fields = keeper.vault()?.fields(&id()?).ok_or(Trouble::Unknown)?;
+                        fields.get(CODES).and_then(|field| Codes::read(&field.value)).ok_or(Trouble::Unknown)?.at(time::now()).0
+                    }
+                    name => keeper.vault()?.fields(&id()?).and_then(|mut fields| fields.remove(name)).ok_or(Trouble::Unknown)?.value,
+                });
+                Ok(json!(self.machine.copy(&value)))
+            }
+            "password" => Ok(json!(make::password(&serde_json::from_value::<Wish>(ask.clone()).map_err(|_| Trouble::Unknown)?))),
+
+            "add" => {
+                let new = part::<Vec<New>>(ask, "all")?;
+                // One that cannot be read must not be found out only when half of them are in.
+                let files = new
+                    .iter()
+                    .map(|one| one.files.iter().map(|(name, bytes)| Some((name.clone(), BASE64_STANDARD.decode(bytes).ok()?))).collect::<Option<Vec<_>>>())
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or(Trouble::Unknown)?;
+                keeper.change(|vault| {
+                    json!(new
+                        .iter()
+                        .zip(&files)
+                        .map(|(one, files)| {
+                            let id = vault.add(&one.change);
+                            for (name, bytes) in files {
+                                vault.attach(&id, name, bytes);
+                            }
+                            id
+                        })
+                        .collect::<Vec<_>>())
+                })
+            }
+            "change" => {
+                let all = part::<Vec<(String, Change)>>(ask, "all")?;
+                keeper.change(|vault| json!(all.iter().filter(|(id, change)| vault.change(id, change)).count()))
+            }
+            "remove" => {
+                let (ids, bin) = (ids()?, part::<String>(ask, "bin")?);
+                keeper.change(|vault| json!(ids.iter().filter(|id| vault.remove(id, &bin)).count()))
+            }
+            "bringBack" => {
+                let ids = ids()?;
+                keeper.change(|vault| json!(ids.iter().filter(|id| vault.bring_back(id)).count()))
+            }
+            "erase" => {
+                let ids = ids()?;
+                keeper.change(|vault| json!(ids.iter().filter(|id| vault.erase(id)).count()))
+            }
+            "attach" => {
+                let (id, name) = (id()?, words(ask, "name")?);
+                let bytes = Zeroizing::new(BASE64_STANDARD.decode(words(ask, "bytes")?.as_bytes()).map_err(|_| Trouble::Unknown)?);
+                keeper.change(|vault| json!(vault.attach(&id, &name, &bytes)))
+            }
+            "detach" => {
+                let (id, name) = (id()?, words(ask, "name")?);
+                keeper.change(|vault| json!(vault.detach(&id, &name)))
+            }
+            // Everything out of another file of KeePass. What has come once does not come twice.
+            "bring" => {
+                let password = part::<Option<String>>(ask, "password")?.map(Zeroizing::new);
+                let key_file = part::<Option<PathBuf>>(ask, "keyFile")?.map(std::fs::read).transpose()?;
+                let key = Composite::from_parts(password.as_ref().map(|words| words.as_str()), key_file.as_deref());
+                let mut theirs = Vault::open(&std::fs::read(part::<PathBuf>(ask, "file")?)?, &key)?;
+                // What counts for that file as a whole does not count here.
+                theirs.file.tree.take(|one| one.name == "Meta");
+                let before = keeper.vault()?.items().len();
+                keeper.change(|vault| {
+                    merge(&mut vault.file, &theirs.file);
+                    json!(vault.items().len().saturating_sub(before))
+                })
+            }
+            _ => Err(Trouble::Unknown),
+        }
+    }
+
+    /// The key of the file, locked with what only Windows Hello can say.
+    fn open_with_hello(&self, hello: &Hello) -> Result<Composite, Trouble> {
+        let bytes = |words: &str| BASE64_STANDARD.decode(words).map_err(|_| Trouble::Unknown);
+        let (question, locked) = (bytes(&hello.question)?, bytes(&hello.locked)?);
+        let said = self.machine.hello(&question, false).ok_or(Trouble::Locked)?;
+        seal::open(&said, &locked).map(Composite::from_bytes).ok_or(Trouble::OtherPassword)
+    }
+
+    /// Asked twice: only a machine that says the same each time can keep the key.
+    fn keep_for_hello(&mut self, key: &Composite) -> Result<(), Trouble> {
+        let mut question = [0; 32];
+        getrandom::fill(&mut question).map_err(|error| Trouble::Disk(error.to_string()))?;
+        let first = self.machine.hello(&question, true).ok_or(Trouble::Locked)?;
+        let second = self.machine.hello(&question, false).ok_or(Trouble::Locked)?;
+        if *first != *second {
+            return Err(Trouble::Unknown);
+        }
+        let locked = seal::lock(&first, key.bytes());
+        self.keeper.settings.hello = Some(Hello { question: BASE64_STANDARD.encode(question), locked: BASE64_STANDARD.encode(locked) });
+        self.keeper.keep_settings()
+    }
+}
+
+/// The word for it, and what else there is to say.
+pub fn wrong(trouble: &Trouble) -> Value {
+    let (name, more) = match trouble {
+        Trouble::Locked => ("locked", None),
+        Trouble::NoFile => ("noFile", None),
+        Trouble::Exists => ("exists", None),
+        Trouble::Password => ("password", None),
+        Trouble::OtherPassword => ("otherPassword", None),
+        Trouble::Damaged(why) => ("damaged", Some(why)),
+        Trouble::Disk(why) => ("disk", Some(why)),
+        Trouble::Unknown => ("unknown", None),
+    };
+    json!({ "wrong": name, "why": more })
+}
+
+/// A lock around one key: a stream of bytes that is used only once, and a seal around it.
+mod seal {
+    use crate::kdbx::sha256;
+    use chacha20::cipher::{KeyIvInit, StreamCipher};
+    use hmac::{Hmac, Mac};
+    use sha2::Sha256;
+    use subtle::ConstantTimeEq;
+    use zeroize::Zeroizing;
+
+    fn seal(key: &[u8], bytes: &[u8]) -> Vec<u8> {
+        let key = Zeroizing::new(sha256(&[b"seal", key]));
+        <Hmac<Sha256> as Mac>::new_from_slice(&key[..]).expect("any length is a key").chain_update(bytes).finalize().into_bytes().to_vec()
+    }
+
+    fn turn(key: &[u8], nonce: &[u8], bytes: &mut [u8]) {
+        let key = Zeroizing::new(sha256(&[b"lock", key]));
+        chacha20::ChaCha20::new_from_slices(&key[..], nonce).expect("both have the right length").apply_keystream(bytes);
+    }
+
+    pub fn lock(key: &[u8; 32], open: &[u8; 32]) -> Vec<u8> {
+        let mut all = vec![0; 12];
+        getrandom::fill(&mut all).expect("Windows gives no random numbers");
+        all.extend(open);
+        let (nonce, bytes) = all.split_at_mut(12);
+        turn(key, nonce, bytes);
+        let seal = seal(key, &all);
+        all.extend(seal);
+        all
+    }
+
+    pub fn open(key: &[u8; 32], all: &[u8]) -> Option<[u8; 32]> {
+        let (locked, sealed) = all.split_at_checked(44)?;
+        if !bool::from(seal(key, locked).ct_eq(sealed)) {
+            return None;
+        }
+        let mut open: [u8; 32] = locked[12..].try_into().ok()?;
+        turn(key, &locked[..12], &mut open);
+        Some(open)
+    }
+}
