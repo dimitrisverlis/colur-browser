@@ -1,0 +1,1 @@
+Files that KeePass, KeePassXC and pykeepass have written, from the tests of [keepass-rs](https://github.com/sseemayer/keepass-rs) (MIT licence, `LICENSE.txt`). They open with "demopass", unless `tests/theirs.rs` says otherwise.

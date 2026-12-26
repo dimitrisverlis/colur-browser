@@ -1,0 +1,560 @@
+//! What somebody keeps, seen as a list of things and not as a tree: passwords, cards, notes and keys. Everything stands in the file the way that
+//! KeePass and its relatives write it, so they show it too.
+
+use crate::kdbx::{Binary, Cipher, Composite, Element, File, Kdf};
+use crate::time;
+use base64::prelude::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use zeroize::Zeroizing;
+
+/// What things are called in the file. The first five are KeePass' own.
+pub const TITLE: &str = "Title";
+pub const USER: &str = "UserName";
+pub const PASSWORD: &str = "Password";
+pub const SITE: &str = "URL";
+pub const NOTES: &str = "Notes";
+/// More sites for the same password. The programs for the phone know these, too.
+pub const MORE_SITES: &str = "KP2A_URL";
+/// A secret from which the codes for signing in are made, as an address (otp.rs).
+pub const CODES: &str = "otp";
+const USUAL: [&str; 5] = [TITLE, USER, PASSWORD, SITE, NOTES];
+
+/// What only this program knows of a thing stands here.
+const OURS: &str = "keys.item";
+
+/// The number of a thing, as letters that can stand in an address.
+pub type Id = String;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    #[default]
+    Login,
+    Card,
+    Note,
+    Ssh,
+}
+
+/// What the browser wants to find again about a password that it has saved (vault-logins.sys.mjs), and with which programs a thing goes.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Ours {
+    pub kind: Kind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub login: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub programs: Vec<serde_json::Value>,
+}
+
+/// One of the things, for a list. Nothing in it is secret.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub id: Id,
+    pub kind: Kind,
+    pub title: String,
+    pub user: String,
+    pub sites: Vec<String>,
+    pub tags: Vec<String>,
+    /// The folders that it lies in, for whoever has made some in another program.
+    pub folder: Vec<String>,
+    /// Which secrets there are.
+    pub has: Vec<String>,
+    pub files: Vec<String>,
+    pub ours: Ours,
+    pub created: i64,
+    pub changed: i64,
+    pub is_gone: bool,
+}
+
+/// One value. The secret ones are locked once more in the file.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Field {
+    pub value: String,
+    pub is_secret: bool,
+}
+
+/// How a thing shall be from now on. Whatever is not named stays as it is, and a field with nothing in it goes.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Change {
+    pub fields: BTreeMap<String, Field>,
+    pub sites: Option<Vec<String>>,
+    pub tags: Option<Vec<String>>,
+    pub ours: Option<Ours>,
+}
+
+pub struct Vault {
+    pub file: File,
+}
+
+/* ---- Small helpers for the tree */
+
+fn id_of(element: &Element) -> Id {
+    let bytes = BASE64_STANDARD.decode(element.words("UUID").trim()).unwrap_or_default();
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn new_id() -> [u8; 16] {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).expect("Windows gives no random numbers");
+    // A random one, as the rule for these numbers says.
+    bytes[6] = bytes[6] & 0x0F | 0x40;
+    bytes[8] = bytes[8] & 0x3F | 0x80;
+    bytes
+}
+
+const NOBODY: [u8; 16] = [0; 16];
+
+fn strings(entry: &Element) -> impl Iterator<Item = (String, &Element)> {
+    entry.all("String").filter_map(|one| Some((one.words("Key"), one.child("Value")?)))
+}
+
+pub fn field(entry: &Element, name: &str) -> Option<String> {
+    strings(entry).find(|(key, _)| key == name).map(|(_, value)| value.text().to_string()).filter(|words| !words.is_empty())
+}
+
+fn set_field(entry: &mut Element, name: &str, words: &str, is_secret: bool) {
+    let is_usual = USUAL.contains(&name);
+    if words.is_empty() && !is_usual {
+        entry.take(|one| one.name == "String" && one.words("Key") == name);
+        return;
+    }
+    if strings(entry).all(|(key, _)| key != name) {
+        let mut string = Element::new("String");
+        string.push(Element::with("Key", name));
+        string.push(Element::new("Value"));
+        // Readers expect the history at the end.
+        let at = entry
+            .parts
+            .iter()
+            .position(|part| matches!(part, crate::kdbx::Part::Element(one) if ["AutoType", "CustomData", "History"].contains(&one.name.as_str())));
+        entry.parts.insert(at.unwrap_or(entry.parts.len()), crate::kdbx::Part::Element(string));
+    }
+    let string = entry.elements_mut().find(|one| one.name == "String" && one.words("Key") == name).expect("it is there now");
+    let value = string.child_mut("Value");
+    value.set_text(words);
+    value.set_protected(is_secret || name == PASSWORD);
+}
+
+fn ours_of(entry: &Element) -> Option<Ours> {
+    let data = entry.child("CustomData")?.all("Item").find(|one| one.words("Key") == OURS)?.words("Value");
+    serde_json::from_str(&data).ok()
+}
+
+fn set_ours(entry: &mut Element, ours: &Ours) {
+    let words = serde_json::to_string(ours).expect("it is only words");
+    let data = entry.child_mut("CustomData");
+    data.take(|one| one.name == "Item" && one.words("Key") == OURS);
+    let mut item = Element::new("Item");
+    item.push(Element::with("Key", OURS));
+    item.push(Element::with("Value", &words));
+    data.push(item);
+}
+
+fn time_of(element: &Element, name: &str) -> i64 {
+    element.child("Times").and_then(|times| time::from_file(&times.words(name))).unwrap_or(0)
+}
+
+fn set_time(element: &mut Element, name: &str, when: i64) {
+    element.child_mut("Times").set(name, &time::to_file(when));
+}
+
+fn times(now: i64) -> Element {
+    let mut times = Element::new("Times");
+    for name in ["LastModificationTime", "CreationTime", "LastAccessTime", "ExpiryTime"] {
+        times.push(Element::with(name, &time::to_file(now)));
+    }
+    times.push(Element::with("Expires", "False"));
+    times.push(Element::with("UsageCount", "0"));
+    times.push(Element::with("LocationChanged", &time::to_file(now)));
+    times
+}
+
+fn group(name: &str, icon: &str, now: i64) -> Element {
+    let mut new = Element::new("Group");
+    new.push(Element::with("UUID", &BASE64_STANDARD.encode(new_id())));
+    new.push(Element::with("Name", name));
+    new.push(Element::new("Notes"));
+    new.push(Element::with("IconID", icon));
+    new.push(times(now));
+    new.push(Element::with("IsExpanded", "True"));
+    new.push(Element::new("DefaultAutoTypeSequence"));
+    new.push(Element::with("EnableAutoType", "null"));
+    new.push(Element::with("EnableSearching", "null"));
+    new.push(Element::with("LastTopVisibleEntry", &BASE64_STANDARD.encode(NOBODY)));
+    new
+}
+
+fn is_true(words: &str) -> bool {
+    words.eq_ignore_ascii_case("true")
+}
+
+/// Several tags stand in one line. Programs put one of two signs between them.
+fn tags(entry: &Element) -> Vec<String> {
+    entry.words("Tags").split([';', ',']).map(str::trim).filter(|tag| !tag.is_empty()).map(String::from).collect()
+}
+
+/// The first site, and then all others.
+fn sites(entry: &Element) -> Vec<String> {
+    let more = strings(entry).filter(|(key, _)| key.starts_with(MORE_SITES)).map(|(key, value)| (key, value.text().to_string())).collect::<BTreeMap<_, _>>();
+    field(entry, SITE).into_iter().chain(more.into_values().filter(|words| !words.is_empty())).collect()
+}
+
+/// Without a word of ours it is what its fields say.
+fn kind_of(entry: &Element, ours: Option<&Ours>) -> Kind {
+    if let Some(ours) = ours {
+        return ours.kind;
+    }
+    let has = |name| field(entry, name).is_some();
+    if entry.all("Binary").any(|one| one.words("Key") == "KeeAgent.settings") {
+        Kind::Ssh
+    } else if has(NOTES) && !has(USER) && !has(PASSWORD) && !has(SITE) && !has(CODES) {
+        Kind::Note
+    } else {
+        Kind::Login
+    }
+}
+
+fn item(entry: &Element, folder: &[String], is_gone: bool) -> Item {
+    let ours = ours_of(entry);
+    let has = strings(entry).filter(|(_, value)| value.is_protected() && !value.text().is_empty()).map(|(key, _)| key).collect();
+    Item {
+        id: id_of(entry),
+        kind: kind_of(entry, ours.as_ref()),
+        title: field(entry, TITLE).unwrap_or_default(),
+        user: field(entry, USER).unwrap_or_default(),
+        sites: sites(entry),
+        tags: tags(entry),
+        folder: folder.to_vec(),
+        has,
+        files: entry.all("Binary").map(|one| one.words("Key")).collect(),
+        ours: ours.unwrap_or_default(),
+        created: time_of(entry, "CreationTime"),
+        changed: time_of(entry, "LastModificationTime"),
+        is_gone,
+    }
+}
+
+/* ---- The vault */
+
+impl Vault {
+    /// A new one with nothing in it.
+    pub fn new(name: &str) -> Vault {
+        let now = time::now();
+        let stamp = time::to_file(now);
+        let mut meta = Element::new("Meta");
+        for (key, words) in [
+            ("Generator", name),
+            ("DatabaseName", name),
+            ("DatabaseNameChanged", &stamp),
+            ("DatabaseDescription", ""),
+            ("DefaultUserName", ""),
+            ("MaintenanceHistoryDays", "365"),
+            ("MasterKeyChanged", &stamp),
+        ] {
+            meta.push(Element::with(key, words));
+        }
+        meta.push(Element::with("MasterKeyChangeRec", "-1"));
+        meta.push(Element::with("MasterKeyChangeForce", "-1"));
+        let mut protection = Element::new("MemoryProtection");
+        for name in ["ProtectTitle", "ProtectUserName", "ProtectPassword", "ProtectURL", "ProtectNotes"] {
+            protection.push(Element::with(name, if name == "ProtectPassword" { "True" } else { "False" }));
+        }
+        meta.push(protection);
+        for (key, words) in [
+            ("RecycleBinEnabled", "True"),
+            ("RecycleBinUUID", &BASE64_STANDARD.encode(NOBODY)),
+            ("RecycleBinChanged", &stamp),
+            ("HistoryMaxItems", "10"),
+            ("HistoryMaxSize", "6291456"),
+        ] {
+            meta.push(Element::with(key, words));
+        }
+        let mut root = Element::new("Root");
+        root.push(group(name, "48", now));
+        root.push(Element::new("DeletedObjects"));
+        let mut tree = Element::new("KeePassFile");
+        tree.push(meta);
+        tree.push(root);
+        Vault { file: File { version: (4, 0), cipher: Cipher::Aes, is_packed: true, kdf: Kdf::usual(), public: None, binaries: vec![], tree } }
+    }
+
+    pub fn open(bytes: &[u8], key: &Composite) -> crate::kdbx::Result<Vault> {
+        File::open(bytes, key).map(|file| Vault { file })
+    }
+
+    fn meta(&mut self) -> &mut Element {
+        self.file.tree.child_mut("Meta")
+    }
+
+    fn root(&self) -> Option<&Element> {
+        self.file.tree.child("Root")?.child("Group")
+    }
+
+    fn root_mut(&mut self) -> &mut Element {
+        self.file.tree.child_mut("Root").child_mut("Group")
+    }
+
+    /// The number of the folder for what was deleted, if there is one.
+    fn bin(&self) -> Option<Id> {
+        let meta = self.file.tree.child("Meta")?;
+        let id = id_of(&{
+            let mut one = Element::new("");
+            one.push(Element::with("UUID", &meta.words("RecycleBinUUID")));
+            one
+        });
+        (is_true(&meta.words("RecycleBinEnabled")) && id.bytes().any(|digit| digit != b'0')).then_some(id)
+    }
+
+    /// Everything that somebody keeps, also what lies among the deleted things.
+    pub fn items(&self) -> Vec<Item> {
+        let bin = self.bin();
+        let mut all = Vec::new();
+        fn go(group: &Element, folder: &mut Vec<String>, bin: &Option<Id>, is_gone: bool, all: &mut Vec<Item>) {
+            all.extend(group.all("Entry").map(|entry| item(entry, folder, is_gone)));
+            for inside in group.all("Group") {
+                let is_bin = bin.as_ref() == Some(&id_of(inside));
+                folder.push(inside.words("Name"));
+                go(inside, folder, bin, is_gone || is_bin, all);
+                folder.pop();
+            }
+        }
+        if let Some(root) = self.root() {
+            go(root, &mut vec![], &bin, false, &mut all);
+        }
+        all
+    }
+
+    pub fn entry(&self, id: &str) -> Option<&Element> {
+        fn go<'a>(group: &'a Element, id: &str) -> Option<&'a Element> {
+            group.all("Entry").find(|entry| id_of(entry) == id).or_else(|| group.all("Group").find_map(|inside| go(inside, id)))
+        }
+        go(self.root()?, id)
+    }
+
+    fn entry_mut(&mut self, id: &str) -> Option<&mut Element> {
+        fn go<'a>(group: &'a mut Element, id: &str) -> Option<&'a mut Element> {
+            // Looked for twice, because otherwise it would count as taken for the whole way.
+            if group.all("Entry").any(|entry| id_of(entry) == id) {
+                return group.elements_mut().find(|one| one.name == "Entry" && id_of(one) == id);
+            }
+            group.elements_mut().filter(|one| one.name == "Group").find_map(|inside| go(inside, id))
+        }
+        go(self.root_mut(), id)
+    }
+
+    /// All fields of a thing, also the secret ones.
+    pub fn fields(&self, id: &str) -> Option<BTreeMap<String, Field>> {
+        Some(strings(self.entry(id)?).map(|(key, value)| (key, Field { value: value.text().into(), is_secret: value.is_protected() })).collect())
+    }
+
+    pub fn attachment(&self, id: &str, name: &str) -> Option<Zeroizing<Vec<u8>>> {
+        let at = self.entry(id)?.all("Binary").find(|one| one.words("Key") == name)?.child("Value")?.attribute("Ref")?.parse::<usize>().ok()?;
+        self.file.binaries.get(at).map(|one| one.bytes.clone())
+    }
+
+    /// Adds something new and gives back its number.
+    pub fn add(&mut self, change: &Change) -> Id {
+        let now = time::now();
+        let mut entry = Element::new("Entry");
+        entry.push(Element::with("UUID", &BASE64_STANDARD.encode(new_id())));
+        entry.push(Element::with("IconID", "0"));
+        entry.push(times(now));
+        for name in USUAL {
+            set_field(&mut entry, name, "", false);
+        }
+        apply(&mut entry, change);
+        let id = id_of(&entry);
+        let root = self.root_mut();
+        // The folders inside come after the things themselves.
+        let at = root.parts.iter().position(|part| matches!(part, crate::kdbx::Part::Element(one) if one.name == "Group"));
+        root.parts.insert(at.unwrap_or(root.parts.len()), crate::kdbx::Part::Element(entry));
+        id
+    }
+
+    /// Changes something. How it was stays in its history.
+    pub fn change(&mut self, id: &str, change: &Change) -> bool {
+        let meta = self.meta();
+        let most = meta.words("HistoryMaxItems").parse::<i64>().unwrap_or(10);
+        let Some(entry) = self.entry_mut(id) else { return false };
+        let before = entry.clone();
+        apply(entry, change);
+        if *entry == before {
+            return true;
+        }
+        set_time(entry, "LastModificationTime", time::now().max(time_of(&before, "LastModificationTime") + 1));
+        remember(entry, before, most);
+        true
+    }
+
+    /// How something was before, the newest first: when, and with which fields.
+    pub fn earlier(&self, id: &str) -> Vec<(i64, BTreeMap<String, Field>)> {
+        let Some(history) = self.entry(id).and_then(|entry| entry.child("History")) else { return vec![] };
+        let mut all: Vec<_> = history
+            .all("Entry")
+            .map(|entry| {
+                (
+                    time_of(entry, "LastModificationTime"),
+                    strings(entry).map(|(key, value)| (key, Field { value: value.text().into(), is_secret: value.is_protected() })).collect(),
+                )
+            })
+            .collect();
+        all.sort_by_key(|(when, _)| -when);
+        all
+    }
+
+    /// Takes something out of wherever it lies.
+    fn lift(&mut self, id: &str) -> Option<Element> {
+        fn go(group: &mut Element, id: &str) -> Option<Element> {
+            group
+                .take(|one| one.name == "Entry" && id_of(one) == id)
+                .pop()
+                .or_else(|| group.elements_mut().filter(|one| one.name == "Group").find_map(|inside| go(inside, id)))
+        }
+        go(self.root_mut(), id)
+    }
+
+    fn drop_into(&mut self, folder: Option<&str>, mut entry: Element) {
+        set_time(&mut entry, "LocationChanged", time::now());
+        fn go<'a>(group: &'a mut Element, id: &str) -> Option<&'a mut Element> {
+            if id_of(group) == id {
+                return Some(group);
+            }
+            group.elements_mut().filter(|one| one.name == "Group").find_map(|inside| go(inside, id))
+        }
+        let root = self.root_mut();
+        let is_there = folder.is_some_and(|id| go(root, id).is_some());
+        let place = if is_there { go(root, folder.unwrap_or_default()).expect("it was there a moment ago") } else { root };
+        let at = place.parts.iter().position(|part| matches!(part, crate::kdbx::Part::Element(one) if one.name == "Group"));
+        place.parts.insert(at.unwrap_or(place.parts.len()), crate::kdbx::Part::Element(entry));
+    }
+
+    /// Puts something among the deleted things, from where it can come back. `bin_name` is for the folder, if there is none yet.
+    pub fn remove(&mut self, id: &str, bin_name: &str) -> bool {
+        let Some(entry) = self.lift(id) else { return false };
+        let bin = self.bin().filter(|bin| self.has_group(bin)).unwrap_or_else(|| {
+            let now = time::now();
+            let mut new = group(bin_name, "43", now);
+            new.set("EnableAutoType", "False");
+            new.set("EnableSearching", "False");
+            let id = id_of(&new);
+            let words = new.words("UUID");
+            self.root_mut().push(new);
+            let meta = self.meta();
+            meta.set("RecycleBinEnabled", "True");
+            meta.set("RecycleBinUUID", &words);
+            meta.set("RecycleBinChanged", &time::to_file(now));
+            id
+        });
+        self.drop_into(Some(&bin), entry);
+        true
+    }
+
+    fn has_group(&self, id: &str) -> bool {
+        fn go(group: &Element, id: &str) -> bool {
+            id_of(group) == id || group.all("Group").any(|inside| go(inside, id))
+        }
+        self.root().is_some_and(|root| go(root, id))
+    }
+
+    pub fn bring_back(&mut self, id: &str) -> bool {
+        self.lift(id).map(|entry| self.drop_into(None, entry)).is_some()
+    }
+
+    /// Deletes something for good. Other devices hear of it by its number.
+    pub fn erase(&mut self, id: &str) -> bool {
+        let Some(entry) = self.lift(id) else { return false };
+        let mut gone = Element::new("DeletedObject");
+        gone.push(Element::with("UUID", &entry.words("UUID")));
+        gone.push(Element::with("DeletionTime", &time::to_file(time::now())));
+        self.file.tree.child_mut("Root").child_mut("DeletedObjects").push(gone);
+        true
+    }
+
+    /// Puts a file beside something, in the place of one with the same name.
+    pub fn attach(&mut self, id: &str, name: &str, bytes: &[u8]) -> bool {
+        let at = self.file.binaries.len();
+        let Some(entry) = self.entry_mut(id) else { return false };
+        entry.take(|one| one.name == "Binary" && one.words("Key") == name);
+        let mut value = Element::new("Value");
+        value.set_attribute("Ref", &at.to_string());
+        let mut binary = Element::new("Binary");
+        binary.push(Element::with("Key", name));
+        binary.push(value);
+        let place = entry
+            .parts
+            .iter()
+            .position(|part| matches!(part, crate::kdbx::Part::Element(one) if ["AutoType", "CustomData", "History"].contains(&one.name.as_str())));
+        entry.parts.insert(place.unwrap_or(entry.parts.len()), crate::kdbx::Part::Element(binary));
+        self.file.binaries.push(Binary { is_secret: true, bytes: Zeroizing::new(bytes.to_vec()) });
+        true
+    }
+
+    pub fn detach(&mut self, id: &str, name: &str) -> bool {
+        self.entry_mut(id).is_some_and(|entry| !entry.take(|one| one.name == "Binary" && one.words("Key") == name).is_empty())
+    }
+
+    /// Files to which nothing leads any more go, also from the history, and the others get new numbers.
+    pub fn tidy(&mut self) {
+        let mut used = HashSet::new();
+        self.file.tree.walk(&mut |one| {
+            if one.name == "Value" {
+                used.extend(one.attribute("Ref").and_then(|at| at.parse::<usize>().ok()));
+            }
+        });
+        let mut numbers = HashMap::new();
+        let mut at = 0;
+        self.file.binaries.retain(|_| {
+            at += 1;
+            let is_used = used.contains(&(at - 1));
+            if is_used {
+                numbers.insert(at - 1, numbers.len());
+            }
+            is_used
+        });
+        self.file.tree.walk(&mut |one| {
+            if one.name == "Value" {
+                if let Some(next) = one.attribute("Ref").and_then(|at| at.parse::<usize>().ok()).and_then(|at| numbers.get(&at)) {
+                    one.set_attribute("Ref", &next.to_string());
+                }
+            }
+        });
+    }
+}
+
+fn apply(entry: &mut Element, change: &Change) {
+    for (name, Field { value, is_secret }) in &change.fields {
+        set_field(entry, name, value, *is_secret);
+    }
+    if let Some(all) = &change.sites {
+        let old: Vec<_> = strings(entry).map(|(key, _)| key).filter(|key| key.starts_with(MORE_SITES)).collect();
+        old.iter().for_each(|key| set_field(entry, key, "", false));
+        set_field(entry, SITE, all.first().map_or("", String::as_str), false);
+        for (at, site) in all.iter().skip(1).enumerate() {
+            let name = if at == 0 { MORE_SITES.into() } else { format!("{MORE_SITES}_{at}") };
+            set_field(entry, &name, site, false);
+        }
+    }
+    if let Some(tags) = &change.tags {
+        entry.set("Tags", &tags.join(";"));
+    }
+    if let Some(ours) = &change.ours {
+        if ours_of(entry).as_ref() != Some(ours) {
+            set_ours(entry, ours);
+        }
+    }
+}
+
+/// The oldest stands first, and only so many stay.
+fn remember(entry: &mut Element, mut before: Element, most: i64) {
+    before.take(|one| one.name == "History");
+    let history = entry.child_mut("History");
+    history.push(before);
+    let count = history.elements().count() as i64;
+    if most >= 0 && count > most {
+        history.parts.drain(..(count - most) as usize);
+    }
+}
