@@ -7,6 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { apply } from './apply.mjs'
 import { brand, fill } from './lib/brand.mjs'
+import { addDictionaries } from './lib/dictionaries.mjs'
 import { copyGenerated } from './lib/quick-files.mjs'
 import { fetchTranslations } from './lib/translations.mjs'
 import { windowsTools } from './lib/windows-tools.mjs'
@@ -48,6 +49,7 @@ if (status === 0 && kind === 'release' && !part) {
   status = build('chrome-el')
 }
 if (status === 0 && kind === 'quick') copyGenerated()
+if (status === 0) addDictionaries(path.join(root, `obj-${kind}`, 'dist', 'bin'))
 const minutes = ((Date.now() - started) / 60_000).toFixed(1)
 
 if (status !== 0) console.error(readFileSync(log, 'utf8').split('\n').slice(-60).join('\n'))

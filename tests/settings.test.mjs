@@ -3,23 +3,39 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { complaints, trial } from './lib/window.mjs'
 
-/** These need the internet, another program or a restart, or only open something. */
-const ELSEWHERE = ['adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'engine']
+/** These need the internet, another program or a restart, depend on this computer, or only open something. */
+const ELSEWHERE = ['adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'siteData', 'engine', 'certificates', 'startOver', 'usualBrowser', 'withWindows', 'alwaysTranslate', 'neverTranslate', 'voice']
+/** What somebody writes into the fields. */
+const WRITTEN = { startPage: 'www.start.test/page', dnsOwn: 'https://dns.test/query', proxyServer: 'proxy.test:8080', proxySocks: 'socks.test:1080', proxyFile: 'http://proxy.test/proxy.pac', proxyNot: 'localhost, .home.test' }
 
 const HELP = `
   const until = async test => { for (let n = 0; n < 60; n++) { const value = await test(); if (value) return value; await wait(50) } return false }
-  const section = async id => { $('.set-nav [data-section="' + id + '"]').click(); await wait(120) }
+  /** With everything in it, also what few people need. */
+  const section = async id => { $('.set-nav [data-section="' + id + '"]').click(); await wait(120); const more = $('.set-pane > .set-rarer'); if (more?.ariaExpanded === 'false') { more.click(); await wait(60) } }
   const row = id => $('.set-pane [data-setting="' + id + '"]')
+  const within = (one, what) => [...one.querySelectorAll(what)]
   /** What a row says about itself. */
-  const state = id => { const one = row(id); return one.role === 'switch' ? one.ariaChecked : (one.querySelector('[role="radio"][aria-checked="true"]')?.dataset.value ?? one.querySelector('output')?.value) }
-  const use = id => {
+  const state = id => {
     const one = row(id)
+    if (one.role === 'switch') return one.ariaChecked
+    if (one.querySelector('[role="checkbox"]')) return within(one, '[aria-checked="true"]').map(({ dataset }) => dataset.value).join(' ') || 'none'
+    if (one.querySelector('.set-several')) return within(one, '.set-one').map(({ textContent }) => textContent).join(', ')
+    if (one.querySelector('input')) return one.querySelector('input').value || 'empty'
+    return one.querySelector('[role="radio"][aria-checked="true"]')?.dataset.value ?? one.querySelector('output')?.value ?? one.querySelector('.set-list > span')?.textContent
+  }
+  const use = async (id, words) => {
+    const one = row(id)
+    const field = one.querySelector('input')
     if (one.role === 'switch') one.click()
-    else (one.querySelector('[role="radio"]:not([aria-checked="true"])') ?? one.querySelector('.set-steps button:last-child')).click()
+    else if (field) { field.value = words; field.dispatchEvent(new Event('change')) }
+    else if (one.querySelector('.set-list')) {
+      one.scrollIntoView({ block: 'center' }); await press(one.querySelector('.set-list')); const open = await until(() => list())
+      open.activateItem([...open.querySelectorAll('menuitem')].find(line => !line.hasAttribute('lit')))
+    } else (one.querySelector('[role="radio"]:not([aria-checked="true"])') ?? one.querySelector('.set-one .glass-control:last-child') ?? within(one, '[role="checkbox"]').at(-1) ?? one.querySelector('.set-steps button:last-child')).click()
   }
 `
 
-test('settings', { timeout: 120_000 }, async t => {
+test('settings', { timeout: 300_000 }, async t => {
   const browser = await trial(t)
   const run = (code, ...args) => browser.hands(HELP + code, ...args)
   const all = await run(`
@@ -31,7 +47,23 @@ test('settings', { timeout: 120_000 }, async t => {
       for (const one of all('.set-pane [data-setting]')) found.push([id, one.dataset.setting, one.querySelector('strong').textContent])
     }
     return found`)
-  assert.ok(all.length > 20, `only ${all.length} settings`)
+  assert.ok(all.length > 70, `only ${all.length} settings`)
+
+  await t.test('every one of them has its words in both languages, and no two have the same name', async () => {
+    const seen = await run(`
+      const { SETTINGS } = await import('chrome://custom/content/setting-list.mjs')
+      const shapeOf = one => (one && typeof one === 'object' ? Object.keys(one).sort().map(name => name + ':' + shapeOf(one[name])).join() : typeof one)
+      const wrong = [], names = { el: [], en: [] }
+      for (const file of ['look', 'start', 'pages', 'safety', 'passwords', 'downloads', 'sites', 'language', 'help', 'advanced']) {
+        const { settings, words } = await import('chrome://custom/content/setting-' + file + '.mjs')
+        for (const id of new Set([...Object.keys(settings), ...Object.keys(words.el), ...Object.keys(words.en)])) {
+          if (!settings[id] || shapeOf(words.el[id]) !== shapeOf(words.en[id])) wrong.push(id + ': ' + shapeOf(words.el[id]) + ' and ' + shapeOf(words.en[id]))
+          for (const language of ['el', 'en']) names[language].push(words[language][id]?.title)
+        }
+      }
+      return { wrong, twice: Object.values(names).map(all => all.filter((name, at) => all.indexOf(name) !== at)), without: Object.values(SETTINGS).filter(one => !one.icon || !one.section).map(({ id }) => id) }`)
+    assert.deepEqual(seen, { wrong: [], twice: [[], []], without: [] })
+  })
 
   for (const [section, id, name] of all.filter(([, id]) => !ELSEWHERE.includes(id))) {
     await t.test(name, async () => {
@@ -39,7 +71,7 @@ test('settings', { timeout: 120_000 }, async t => {
         `const [where, id, name] = args
          await section(where)
          const before = await until(() => state(id))
-         use(id)
+         await use(id, args[3])
          const after = await until(() => state(id) !== before && state(id))
          await section('overview')
          const undo = await until(() => all('.set-pane .set-row').find(one => one.querySelector('strong')?.textContent === name && one.querySelector('.glass-button')?.textContent === 'Undo'))
@@ -51,13 +83,14 @@ test('settings', { timeout: 120_000 }, async t => {
         section,
         id,
         name,
+        WRITTEN[id] ?? '',
       )
       assert.deepEqual(seen, { changed: true, undo: true, back: true })
     })
   }
 
   await t.test('the search finds a setting by another word for it', async () => {
-    const seen = await run(`const search = $('.set-nav input'); search.value = 'netflix'; search.dispatchEvent(new Event('input')); await wait(150); const none = Boolean($('.set-pane .glass-empty')); search.value = 'banner'; search.dispatchEvent(new Event('input')); await wait(150); return [none, all('.set-pane [data-setting]').map(one => one.dataset.setting)]`)
+    const seen = await run(`const search = $('.set-nav input'); search.value = 'xylophone'; search.dispatchEvent(new Event('input')); await wait(150); const none = Boolean($('.set-pane .glass-empty')); search.value = 'banner'; search.dispatchEvent(new Event('input')); await wait(150); return [none, all('.set-pane [data-setting]').map(one => one.dataset.setting)]`)
     assert.deepEqual(seen, [true, ['cookies']])
   })
 
@@ -78,7 +111,7 @@ test('settings', { timeout: 120_000 }, async t => {
     const seen = await run(`
       await section('safety')
       const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs')
-      const place = row('forget').querySelector('.set-actions:last-child .set-actions:last-child') ?? [...row('forget').querySelectorAll('.set-actions')].at(-1)
+      row('forget').querySelector('button').click(); const card = await until(() => $('#clear')); await wait(200); const place = card.querySelector('.people-foot .set-actions')
       place.scrollIntoView(); await wait(100)
       const at = middle(place.querySelector('button'))
       for (const clickCount of [1, 2]) for (const type of ['mousedown', 'mouseup']) mouse(type, at, { clickCount })
@@ -87,8 +120,8 @@ test('settings', { timeout: 120_000 }, async t => {
       await wait(500)
       const ready = !place.querySelector('.danger').disabled
       place.querySelector('button').click()
-      return { names, kept, ready, back: place.querySelector('button').textContent, still: document.activeElement === place.querySelector('button') }`)
-    assert.deepEqual(seen, { names: ['No', 'Yes, clear: Everything'], kept: true, ready: true, back: 'Everything', still: true })
+      const back = place.querySelector('button').textContent, still = document.activeElement === place.querySelector('button'); card.querySelector('.glass-close').click(); return { names, kept, ready, back, still }`)
+    assert.deepEqual(seen, { names: ['No', 'Yes, clear it'], kept: true, ready: true, back: 'Clear', still: true })
   })
 
   await t.test('passwords go away, and every one of them comes back', async () => {

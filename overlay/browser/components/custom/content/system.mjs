@@ -7,6 +7,7 @@ const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: 'resource://gre/modules/PrivateBrowsingUtils.sys.mjs',
   ShellService: 'moz-src:///browser/components/shell/ShellService.sys.mjs',
+  WindowsLaunchOnLogin: 'resource://gre/modules/WindowsLaunchOnLogin.sys.mjs',
 })
 
 const isWindows = Services.appinfo.OS === 'WINNT'
@@ -41,6 +42,24 @@ export async function opensLinks() {
 export function chooseBrowser() {
   if (isWindows) Cc['@mozilla.org/browser/shell-service;1'].getService(Ci.nsIWindowsShellService).launchModernSettingsDialogDefaultApps()
   else lazy.ShellService.setDefaultBrowser(false)
+}
+
+/* ---- Opening together with Windows */
+
+/** A copy that was never installed may be gone tomorrow. */
+export const canOpenWithWindows = () => isWindows && isInstalled()
+
+/** Windows has a list of its own for this, and what stands there counts. */
+export async function opensWithWindows() {
+  const { isEnabled, isAllowedByPolicy: isAllowed } = await lazy.WindowsLaunchOnLogin.getLaunchOnLoginEnablementDetails()
+  return isEnabled && isAllowed
+}
+
+export async function openWithWindows(isWanted) {
+  if (!isWanted) return lazy.WindowsLaunchOnLogin.removeLaunchOnLogin()
+  await lazy.WindowsLaunchOnLogin.createLaunchOnLogin()
+  if (await opensWithWindows()) return undefined
+  throw new Error('It is turned off in the settings of Windows')
 }
 
 /** Whether there is one button for it there. Before, one has to look for the browser in a list. */

@@ -136,7 +136,11 @@ pref("custom.bridge.store", "{{bridgeStore}}");
 pref("custom.glass", true);
 pref("custom.easy", false);
 pref("custom.toolbar.names", false);
+pref("custom.home.clock", true);
+pref("custom.home.places", true);
 pref("custom.home.last", true);
+pref("custom.home.phone", true);
+pref("custom.pages.sleep", 0);
 
 // The open pages stand in a list at the side. Whoever wants them at the top changes the second one.
 pref("sidebar.revamp", true);

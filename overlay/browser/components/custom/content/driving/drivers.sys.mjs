@@ -131,6 +131,8 @@ function guardFields() {
 export const Drivers = {
   /** The numbers of the tabs that an extension uses now. */
   pagesOf: id => [...(using.get(id)?.pages.keys() ?? [])],
+  /** Whether any of them uses this page now. */
+  isDriven: page => [...using.values()].some(({ pages }) => pages.has(page)),
 
   /** Calls `show` with [{ id, name, pages }], now and whenever something changes. Gives back what ends that. */
   follow(show) {

@@ -278,11 +278,12 @@ document.addEventListener('home:hear', ({ detail }) => {
     byId('below').replaceChildren(promises())
     return
   }
+  document.querySelector('main > header').hidden = !told.hasClock
   const lists = []
   if (told.last.length || told.canRestore) lists.push(last(told.last, told.canRestore))
   if (told.phone.length) lists.push(phone(told.phone))
   else if (told.lacksPhone) lists.push(noPhone())
-  byId('below').replaceChildren(places(told.places), ...(lists.length > 1 ? [make('div', { className: 'two' }, ...lists)] : lists))
+  byId('below').replaceChildren(...[told.places && places(told.places), ...(lists.length > 1 ? [make('div', { className: 'two' }, ...lists)] : lists)].filter(Boolean))
 })
 document.addEventListener('visibilitychange', () => document.hidden || say('ready'))
 say('ready')

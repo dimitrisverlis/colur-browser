@@ -1,4 +1,4 @@
-/* The lists inside the settings: saved passwords, what each site may do, and files that nobody is asked about. */
+/* The lists inside the settings: saved passwords, and what each site may do. */
 
 import { icon, make, pictureButton, siteOf, wordButton } from './make.mjs'
 import { brand, text } from './texts.mjs'
@@ -130,6 +130,11 @@ const KINDS = {
   'desktop-notification': ['bell', () => text.notifications],
   'autoplay-media': ['volume-2', () => text.soundAtOnce],
   popup: ['external-link', () => text.newWindows],
+  'local-network': ['router', () => text.homeDevices],
+  'loopback-network': ['router', () => text.thisComputer],
+  midi: ['music', () => text.instruments],
+  xr: ['eye', () => text.realityGlasses],
+  translations: ['languages', () => text.translating],
 }
 
 /** A page may also open a program, a meeting for example, without asking each time. The engine has a kind for each. */
@@ -146,25 +151,25 @@ export function fillSites(signal) {
     if (signal.aborted) return
     const given = Services.perms.all
       .filter(({ type, principal }) => kindOf(type) && /^https?:/.test(principal.origin) && Boolean(principal.privateBrowsingId) === isPrivate)
-      .sort((a, b) => siteOf(a.principal.originNoSuffix).localeCompare(siteOf(b.principal.originNoSuffix)))
+      .sort((a, b) => siteOf(a.principal.originNoSuffix).localeCompare(siteOf(b.principal.originNoSuffix)) || kindOf(a.type)[1]().localeCompare(kindOf(b.type)[1]()))
+    const forget = permission => Services.perms.removePermission(permission)
+    const answer = (permission, isAlone) => {
+      const [picture, name] = kindOf(permission.type)
+      const words = `${name()}: ${permission.capability === Services.perms.ALLOW_ACTION ? text.allowed : text.blocked}`
+      return make('span', { className: 'glass-note' }, icon(picture), words, isAlone ? null : pictureButton('x', `${text.askAgain}: ${name()}`, () => forget(permission)))
+    }
+    // All that one site may do stands together.
+    const sites = Map.groupBy(given, ({ principal }) => principal.originNoSuffix)
     list.replaceChildren(
-      ...given.map(permission => {
-        const { principal, type, capability } = permission
-        const [picture, name] = kindOf(type)
-        const isAllowed = capability === Services.perms.ALLOW_ACTION
-        return make(
+      ...Array.from(sites, ([origin, all]) =>
+        make(
           'li',
           { className: 'glass-row' },
-          make('img', { src: `page-icon:${principal.originNoSuffix}`, alt: '', width: 20, height: 20 }),
-          make(
-            'div',
-            { className: 'glass-text' },
-            make('span', { className: 'glass-title' }, siteOf(principal.originNoSuffix)),
-            make('span', { className: 'glass-note' }, icon(picture), `${name()}: ${isAllowed ? text.allowed : text.blocked}`),
-          ),
-          make('div', { className: 'glass-actions' }, wordButton(text.askAgain, () => Services.perms.removePermission(permission))),
-        )
-      }),
+          make('img', { src: `page-icon:${origin}`, alt: '', width: 20, height: 20 }),
+          make('div', { className: 'glass-text' }, make('span', { className: 'glass-title' }, siteOf(origin)), make('div', { className: 'set-answers' }, ...all.map(one => answer(one, all.length === 1)))),
+          make('div', { className: 'glass-actions' }, wordButton(text.askAgain, () => all.forEach(forget), { 'aria-label': `${text.askAgain}: ${siteOf(origin)}` })),
+        ),
+      ),
     )
     if (!given.length) list.append(nothing('hand', text.noSites, text.noSitesHint))
   }
@@ -173,52 +178,4 @@ export function fillSites(signal) {
   signal.addEventListener('abort', () => Services.obs.removeObserver(observer, 'perm-changed'))
   show()
   return group(text.alreadyAnswered, list)
-}
-
-/* ---- Files and links that open without a question. The engine knows links by the beginning of their address. */
-
-export function fillFiles() {
-  const known = Cc['@mozilla.org/uriloader/handler-service;1'].getService(Ci.nsIHandlerService)
-  const { handleInternally, saveToDisk } = Ci.nsIHandlerInfo
-  const list = make('ul', { className: 'glass-list' })
-  const whole = group(text.withoutAsking, list)
-
-  const isFile = ({ type }) => type.includes('/')
-  const nameOf = kind => {
-    if (!isFile(kind)) return text.linksOf[kind.type] ?? `${text.links} ${kind.type}:`
-    const { primaryExtension: ending } = kind.QueryInterface(Ci.nsIMIMEInfo)
-    return ending ? `${text.files} .${ending}` : kind.description || kind.type
-  }
-  const whatOf = kind =>
-    kind.preferredAction === saveToDisk ? text.savedAlways : `${text.openedWith} ${kind.preferredApplicationHandler?.name || kind.defaultDescription}`
-
-  const show = () => {
-    const kinds = [...known.enumerate()].filter(({ alwaysAskBeforeHandling: asks, preferredAction }) => !asks && preferredAction !== handleInternally)
-    whole.hidden = !kinds.length
-    list.replaceChildren(
-      ...kinds.map(kind =>
-        make(
-          'li',
-          { className: 'glass-row' },
-          icon(isFile(kind) ? 'file' : 'link'),
-          make('div', { className: 'glass-text' }, make('span', { className: 'glass-title' }, nameOf(kind)), make('span', { className: 'glass-note' }, whatOf(kind))),
-          make(
-            'div',
-            { className: 'glass-actions' },
-            wordButton(text.askAgain, () => {
-              if (isFile(kind)) known.remove(kind)
-              else {
-                // Without an entry the engine would take the program of the computer, and not ask.
-                kind.alwaysAskBeforeHandling = true
-                known.store(kind)
-              }
-              show()
-            }),
-          ),
-        ),
-      ),
-    )
-  }
-  show()
-  return whole
 }

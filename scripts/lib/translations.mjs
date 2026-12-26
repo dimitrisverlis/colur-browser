@@ -7,7 +7,7 @@ import path from 'node:path'
 import { engine } from '../moz.mjs'
 
 const SOURCE = 'https://github.com/mozilla-l10n/firefox-l10n'
-const folder = path.join(os.homedir(), '.mozbuild', 'l10n-central')
+export const folder = path.join(os.homedir(), '.mozbuild', 'l10n-central')
 const git = (...args) => execFileSync('git', ['-C', folder, ...args], { encoding: 'utf8' }).trim()
 
 export function fetchTranslations() {

@@ -14,6 +14,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const { homes } = ChromeUtils.importESModule('resource://custom/actors/HomeParent.sys.mjs')
 
 const HOME = 'about:home'
+/** Somebody can have a page of their own in its place (setting-start.mjs). */
+const OWN = 'browser.startup.homepage'
 /** All of these show our home page (AboutRedirector.cpp and AboutNewTabRedirector.sys.mjs). */
 const HOMES = [HOME, 'about:newtab', 'about:privatebrowsing', 'about:welcome']
 const PLACES = 8
@@ -46,7 +48,9 @@ export function becomeHome(browser) {
 
 /** Goes to the page that is home here, which may lie behind the other pages already. */
 export function goHome() {
-  const tab = gBrowser.visibleTabs.find(({ linkedBrowser }) => isHome(linkedBrowser)) ?? gBrowser.addTrustedTab(HOME)
+  const own = prefs.prefHasUserValue(OWN) && prefs.getStringPref(OWN)
+  const isThere = own ? ({ currentURI }) => currentURI.spec === own : isHome
+  const tab = gBrowser.visibleTabs.find(({ linkedBrowser }) => isThere(linkedBrowser)) ?? gBrowser.addTrustedTab(own || HOME)
   gBrowser.selectedTab = tab
 }
 
@@ -79,14 +83,15 @@ const fromPhone = () =>
 async function contents() {
   const look = { easy: document.documentElement.hasAttribute('easy') }
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(window)) return { ...look, isPrivate: true }
-  const hasLast = prefs.getBoolPref('custom.home.last', true)
-  const [usual, { pages: phone, isAny }] = await Promise.all([usualPlaces(PLACES), hasLast ? fromPhone() : NOTHING])
+  // What it shows is for the person to say (setting-start.mjs).
+  const [hasClock, hasPlaces, hasLast, hasPhone] = ['clock', 'places', 'last', 'phone'].map(name => prefs.getBoolPref(`custom.home.${name}`, true))
+  const [usual, { pages: phone, isAny }] = await Promise.all([hasPlaces ? usualPlaces(PLACES) : [], hasPhone ? fromPhone() : NOTHING])
   const open = gBrowser.tabs.map(({ linkedBrowser }) => linkedBrowser.currentURI.spec)
   const last = hasLast ? await lastPages(phone.length ? BESIDE : LAST, [...open, ...[...usual, ...phone].map(({ address }) => address)]) : []
   const withPicture = async place => ({ ...place, image: place.icon ? null : await pictureOf(place.address) })
   const [places, lastHere, lastThere] = await Promise.all([usual, last, phone].map(list => Promise.all(list.map(withPicture))))
   const lacksPhone = !isAny && lazy.waitsForPhone() && !prefs.getBoolPref(TOLD, false)
-  return { ...look, places, last: lastHere, phone: lastThere, lacksPhone, canRestore: lazy.SessionStore.canRestoreLastSession }
+  return { ...look, hasClock, places: hasPlaces ? places : null, last: lastHere, phone: lastThere, lacksPhone, canRestore: hasLast && lazy.SessionStore.canRestoreLastSession }
 }
 
 /** What a page is called before it has said its own name. That is almost always the home page. */
@@ -155,8 +160,10 @@ export function buildHome({ ask, moved, openPhone }) {
   // Pages of other devices also come with the account at Mozilla (account.sys.mjs).
   const hear = () => renew(null, '', 'devices').catch(console.error)
   Services.obs.addObserver(hear, ACCOUNT)
+  prefs.addObserver('custom.home.', hear)
   window.addEventListener('unload', () => {
     Services.obs.removeObserver(renew, MOVED)
     Services.obs.removeObserver(hear, ACCOUNT)
+    prefs.removeObserver('custom.home.', hear)
   })
 }

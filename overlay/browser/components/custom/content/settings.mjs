@@ -3,15 +3,18 @@
 import { accountWords, canAccount, openAccount } from './account.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { openGuide } from './guide.mjs'
-import { icon, iconTile, make, wordButton } from './make.mjs'
+import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
 import { movingWords, openMoving } from './moving.mjs'
 import { canPeople, openPeople, peopleWords } from './people.mjs'
 import { canPhone, openPhone, phoneWords } from './phone.mjs'
 import { canReport, openReport } from './report.mjs'
 import { fillAddons } from './setting-addons.mjs'
-import { fillFiles, fillPasswords, fillSites } from './setting-lists.mjs'
-import { change, recentChanges, SECTIONS, SETTINGS, takeBack } from './setting-list.mjs'
+import { fillFiles } from './setting-files.mjs'
+import { fillPasswords, fillSites } from './setting-lists.mjs'
+import { fillEngines } from './setting-engines.mjs'
+import { change, changedSettings, isHere, putBack, recentChanges, SECTIONS, SETTINGS, takeBack } from './setting-list.mjs'
 import { about, findSettings, settingRow, watch, words } from './setting-rows.mjs'
+import { fillShortcuts } from './setting-shortcuts.mjs'
 import { chooseBrowser, opensLinks } from './system.mjs'
 import { brand, text, version } from './texts.mjs'
 import { versionHead } from './updates.mjs'
@@ -22,12 +25,21 @@ const LOG = 'custom.settings.changes'
 const group = (title, ...rows) =>
   make('section', { className: 'set-group' }, title ? make('h4', {}, title) : null, make('div', { className: 'set-panel' }, ...rows))
 
+/** So many stand in a list at first. */
+const FEW = 5
+
+/** One line that opens the rest. */
+const rarerButton = (label, press, properties) => make('button', { type: 'button', className: 'set-rarer', on: { click: press }, ...properties }, icon('chevron-down'), label)
+
 /** What is good, what deserves a look, and what was changed lately. */
 function overview({ signal }, go) {
   const facts = make('div', { className: 'set-panel' })
   const headline = make('header', { className: 'set-headline' })
   const recent = make('div', { className: 'set-panel' })
   const recentGroup = make('section', { className: 'set-group' }, make('h4', {}, text.changedLately), recent)
+  const changed = make('div', { className: 'set-panel' })
+  const changedGroup = make('section', { className: 'set-group', hidden: true }, make('h4', {}, text.changedAll), changed)
+  let isWhole = false
 
   const fact = ({ good, words: sentence, label, press }) =>
     make(
@@ -74,15 +86,31 @@ function overview({ signal }, go) {
       ),
     )
   }
+  /** Also what was changed long ago. */
+  const showChanged = async () => {
+    const all = await changedSettings()
+    if (signal.aborted) return
+    changedGroup.hidden = !all.length
+    const some = isWhole ? all : all.slice(0, FEW)
+    changed.replaceChildren(
+      ...some.map(setting =>
+        make('div', { className: 'set-row' }, about(setting.icon, words[setting.id].title, words.sections[setting.section]), make('span', { className: 'set-actions' }, wordButton(text.asAtFirst, () => putBack(setting), { 'aria-label': `${text.asAtFirst}: ${words[setting.id].title}` }), pictureButton('chevron-right', `${text.open}: ${words[setting.id].title}`, () => go(setting.id)))),
+      ),
+      ...(all.length > some.length ? [rarerButton(text.changedMany(all.length), () => showChanged((isWhole = true)))] : []),
+    )
+  }
   watch([LOG], showRecent, signal)
+  watch([LOG], showChanged, signal)
   check()
   showRecent()
+  showChanged().catch(console.error)
 
   return [
     headline,
     make('section', { className: 'set-group' }, facts),
     group(text.usedMost, settingRow(SETTINGS.colours, signal), settingRow(SETTINGS.textSize, signal)),
     recentGroup,
+    changedGroup,
   ]
 }
 
@@ -91,26 +119,39 @@ function fillSettings(win) {
   const search = make('input', { type: 'text', placeholder: text.searchSettings, 'aria-label': text.searchSettings })
   let shown = new AbortController()
 
-  const rowsOf = section =>
-    Object.values(SETTINGS)
-      .filter(setting => setting.section === section)
-      .map(setting => settingRow(setting, shown.signal))
+  /** The sections in which the rarer settings stand open, as long as this window is there. */
+  const opened = new Set()
+
+  /** The settings of a section. Those that few people need wait behind one line. `others` stand among the usual ones. */
+  function rowsOf(section, ...others) {
+    const { usual = [], rare = [] } = Object.groupBy(Object.values(SETTINGS).filter(setting => setting.section === section && isHere(setting)), ({ isRare }) => (isRare ? 'rare' : 'usual'))
+    const row = setting => settingRow(setting, shown.signal)
+    const parts = [group(null, ...usual.map(row), ...others.filter(Boolean))]
+    if (!rare.length) return parts
+    const rest = group(null, ...rare.map(row))
+    const button = rarerButton(text.rarer, () => open(rest.hidden), { 'aria-expanded': 'false' })
+    const open = isOpen => {
+      opened[isOpen ? 'add' : 'delete'](section)
+      rest.hidden = !isOpen
+      button.ariaExpanded = String(isOpen)
+    }
+    open(opened.has(section))
+    return [...parts, button, rest]
+  }
 
   const contents = {
     overview: () => overview(shown, go),
-    passwords: () => [
-      group(null, ...rowsOf('passwords'), make('div', { className: 'set-row' }, about('folder-open', movingWords.bringPasswords), wordButton(text.open, openMoving))),
-      fillPasswords(shown.signal),
-    ],
-    sites: () => [group(null, ...rowsOf('sites')), fillSites(shown.signal)],
-    downloads: () => [group(null, ...rowsOf('downloads')), fillFiles()],
+    start: () => [...rowsOf('start'), fillEngines(shown.signal)],
+    keys: () => [fillShortcuts(shown.signal)],
+    passwords: () => [...rowsOf('passwords', make('div', { className: 'set-row' }, about('folder-open', movingWords.bringPasswords), wordButton(text.open, openMoving))), fillPasswords(shown.signal)],
+    sites: () => [...rowsOf('sites'), fillSites(shown.signal)],
+    downloads: () => [...rowsOf('downloads'), fillFiles()],
     addons: first => [fillAddons(shown.signal, first)],
     help: () => [
       versionHead(shown.signal),
-      group(
-        null,
+      ...rowsOf(
+        'help',
         canReport() ? make('div', { className: 'set-row' }, about('message-square-warning', text.report.row, text.report.rowHint), wordButton(text.open, () => openReport())) : null,
-        ...rowsOf('help'),
         make('div', { className: 'set-row' }, about('folder-open', movingWords.title, movingWords.about), wordButton(text.open, openMoving)),
         canPhone() ? make('div', { className: 'set-row' }, about('smartphone', phoneWords.title, phoneWords.about), wordButton(text.open, openPhone)) : null,
         canPeople() ? make('div', { className: 'set-row' }, about('users', peopleWords.title, peopleWords.about), wordButton(text.open, openPeople)) : null,
@@ -136,11 +177,12 @@ function fillSettings(win) {
   function go(id, first) {
     const setting = SETTINGS[id]
     const section = setting?.section ?? id
+    if (setting?.isRare) opened.add(section)
     search.value = ''
     clear()
     show(section, [
       make('h3', { className: 'set-title', hidden: section === 'overview' }, words.sections[section]),
-      ...(contents[section]?.(first) ?? [group(null, ...rowsOf(section))]),
+      ...(contents[section]?.(first) ?? rowsOf(section)),
     ])
     if (!setting) return
     const row = pane.querySelector(`[data-setting="${id}"]`)

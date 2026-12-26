@@ -16,6 +16,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   startBridge: 'resource://custom/bridge.sys.mjs',
   startFollowing: 'resource://custom/follow.sys.mjs',
   startLink: 'resource://custom/google-link.sys.mjs',
+  startSleeping: 'resource://custom/page-sleep.sys.mjs',
   TabStateFlusher: 'resource:///modules/sessionstore/TabStateFlusher.sys.mjs',
 })
 
@@ -133,6 +134,7 @@ export const Start = {
     tidyAfterMoving()
     lazy.startFollowing()
     lazy.startLink()
+    lazy.startSleeping()
     lazy.startAccount().catch(console.error)
     lazy.startBridge().catch(console.error)
   },

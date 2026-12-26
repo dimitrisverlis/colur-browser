@@ -105,6 +105,10 @@
   text-align: start;
 }
 
+.set-row[hidden] {
+  display: none;
+}
+
 /* What can be pressed goes under the words when it leaves them little room. */
 .set-pane div.set-row:not([data-look="pictures"], [data-look="cards"], [many]) {
   flex-wrap: wrap;
@@ -178,6 +182,136 @@
   display: block;
   font-size: 13px;
   color: var(--look-ink-soft);
+}
+
+/* What a field did not understand. */
+.set-wrong {
+  color: var(--tone-red);
+
+  &:empty {
+    display: none;
+  }
+}
+
+/* One line that opens what few people need. */
+.own button.set-rarer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: -8px 0 12px;
+  padding: 7px 14px 7px 10px;
+  font-weight: 600;
+  color: var(--look-ink-soft);
+
+  &:hover {
+    background: var(--look-control);
+    color: var(--look-ink);
+  }
+
+  .set-panel > & {
+    width: 100%;
+    margin: 0;
+    padding: 12px 16px;
+    border-radius: 0;
+  }
+
+  > .glass-icon {
+    transition: rotate 140ms;
+  }
+
+  &[aria-expanded="true"] > .glass-icon {
+    rotate: 180deg;
+  }
+}
+
+/* ---- What is chosen out of many: a button with its name */
+.own .set-list {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 300px;
+
+  > :first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  > .glass-icon {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+/* ---- Words of one's own */
+.set-field {
+  flex: 0 1 320px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+
+  > .glass-search {
+    flex: 1;
+    min-width: 0;
+  }
+
+  > .glass-button {
+    flex: none;
+  }
+}
+
+.set-below {
+  margin-block-start: 10px;
+}
+
+.glass-list[hidden] {
+  display: none;
+}
+
+/* ---- Some out of many */
+.set-choices:empty {
+  display: none;
+}
+
+.set-several {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  .own [many] > & {
+    padding-inline-start: 46px;
+  }
+
+  .own & > .glass-button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.set-one {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 2px 2px 12px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-control);
+  background: var(--look-control);
+  font-size: 13px;
+  font-weight: 600;
+
+  > b {
+    margin-inline-end: 4px;
+    color: var(--look-ink-soft);
+  }
+
+  .own & .glass-control {
+    width: 28px;
+    height: 28px;
+  }
 }
 
 /* ---- The window about this page: one narrow column */
@@ -320,6 +454,12 @@
     padding: 8px 8px 10px;
     text-align: center;
   }
+}
+
+/* Of these several can be chosen, and so each says for itself that it is. */
+.own .set-choice[role="checkbox"][aria-checked="true"]::before {
+  content: "✓";
+  margin-inline-end: -2px;
 }
 
 /* A small drawing of the browser: the menu, the bar and a page. */
@@ -465,6 +605,31 @@
   vertical-align: -2px;
 }
 
+/* One of very many, which would only be restless with a picture each. */
+.set-plain {
+  min-height: 48px;
+  padding-inline-start: 16px;
+}
+
+/* What a site may do, line by line. */
+.set-answers {
+  display: grid;
+  gap: 2px;
+
+  .own & .glass-control {
+    display: inline-grid;
+    width: 24px;
+    height: 24px;
+    margin-inline-start: 4px;
+    vertical-align: middle;
+
+    > .glass-icon {
+      width: 13px;
+      height: 13px;
+    }
+  }
+}
+
 /* The keys of an extension. While it listens, the next keys that are pressed go into it. */
 .own .set-keys {
   min-width: 120px;
@@ -506,5 +671,53 @@
 
   .set-pane div.set-row:not([data-look="pictures"], [data-look="cards"], [many]) > .set-about {
     flex-basis: 200px;
+  }
+}
+
+/* ---- The search engines: a short word for each */
+.set-word {
+  width: 96px;
+}
+
+.set-engines {
+  margin-block-start: 8px;
+
+  > .set-hint {
+    margin: 8px 0 14px 2px;
+  }
+
+  > .glass-button {
+    margin-block-start: 10px;
+  }
+
+  .set-field {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    padding-inline-start: 46px;
+
+    > .glass-search {
+      flex: 1 1 140px;
+    }
+  }
+}
+
+.set-hint.set-first {
+  margin: 0 0 12px 2px;
+}
+
+/* A site that stays signed in when the others are cleared (site-data.mjs). */
+.site-stays {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+
+  > .set-words {
+    flex: 1 1 220px;
+  }
+
+  > .glass-search {
+    flex: 0 1 200px;
   }
 }

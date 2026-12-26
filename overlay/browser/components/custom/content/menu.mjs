@@ -9,10 +9,11 @@ import { canPhone, openPhone, phoneWords } from './phone.mjs'
 import { closePopup, togglePopup } from './popup.mjs'
 import { SETTINGS } from './setting-list.mjs'
 import { settingRow } from './setting-rows.mjs'
+import { keysOf } from './shown-keys.mjs'
 import { brand, text } from './texts.mjs'
 import { updateLine } from './updates.mjs'
 
-const tile = (picture, label, press, keys) => make('button', { type: 'button', className: 'tile', title: keys, on: { click: press } }, iconTile(picture), make('span', {}, label))
+const tile = (picture, label, press, keys) => make('button', { type: 'button', className: 'tile', title: keys || undefined, on: { click: press } }, iconTile(picture), make('span', {}, label))
 
 const line = (picture, label, press, keys) =>
   make(
@@ -49,16 +50,16 @@ export const toggleMenu = (button, open) =>
         make(
           'div',
           { className: 'tiles' },
-          tile('plus', text.newPage, after(open.newPage), 'Ctrl T'),
-          tile('app-window', text.newWindow, after(newWindow), 'Ctrl N'),
-          tile('eye-off', text.privateWindow, after(privateWindow), 'Ctrl Shift N'),
+          tile('plus', text.newPage, after(open.newPage), keysOf('key_newNavigatorTab')),
+          tile('app-window', text.newWindow, after(newWindow), keysOf('key_newNavigator')),
+          tile('eye-off', text.privateWindow, after(privateWindow), keysOf('key_privatebrowsing')),
         ),
         make('div', { className: 'set-panel' }, ...['colours', 'textSize', 'easy'].map(id => settingRow(SETTINGS[id], signal, { small: true }))),
         make(
           'div',
           { className: 'menu-lines' },
-          line('house', text.home, after(goHome), 'Alt Home'),
-          closed ? line('undo-2', `${text.reopen}: ${closed}`, after(() => reopen()), 'Ctrl Shift T') : null,
+          line('house', text.home, after(goHome), keysOf('goHome')),
+          closed ? line('undo-2', `${text.reopen}: ${closed}`, after(() => reopen()), keysOf('key_restoreLastClosedTabOrWindowOrSession')) : null,
           canPhone() ? line('smartphone', phoneWords.title, after(openPhone)) : null,
           canPeople() ? line('users', peopleWords.title, after(openPeople)) : null,
           line('key-round', text.passwords, after(() => open.settings('passwords'))),

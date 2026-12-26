@@ -1,0 +1,60 @@
+/* Settings: what goes to whoever makes this browser, and beginning anew. */
+
+import { onOff, prefs } from './setting-kinds.mjs'
+
+const lazy = {}
+ChromeUtils.defineESModuleGetters(lazy, { CrashSubmit: 'resource://gre/modules/CrashSubmit.sys.mjs' })
+
+const REPORTS = 'browser.crashReports.unsubmittedCheck.autoSubmit2'
+
+export const settings = {
+  crashReports: {
+    icon: 'bug',
+    ...onOff(REPORTS),
+    async write(isWanted) {
+      // What happened while somebody did not want this is not told afterwards either.
+      if (isWanted && !prefs.get(REPORTS) && prefs.get('custom.crashes.asked')) for (const id of await lazy.CrashSubmit.pendingIDs(new Date(0))) await lazy.CrashSubmit.ignore(id)
+      prefs.set(REPORTS, isWanted)
+    },
+    // An answer that somebody has given, and no matter of taste.
+    changed: () => false,
+  },
+  startOver: {
+    icon: 'rotate-ccw',
+    isRare: true,
+    kind: 'actions',
+    sure: true,
+    actions: { reset: async () => (await import('./setting-list.mjs')).resetAll() },
+  },
+}
+
+export const words = {
+  el: {
+    crashReports: {
+      title: 'Αποστολή αναφορών σφαλμάτων',
+      hint: 'Όταν ο browser κλείνει ξαφνικά, στέλνει τεχνικές πληροφορίες για να διορθωθεί. Ποτέ διευθύνσεις, κείμενα ή κωδικούς.',
+      words: 'crash κλείνει μόνος του πρόβλημα',
+    },
+    startOver: {
+      title: 'Όλες οι ρυθμίσεις όπως στην αρχή',
+      hint: 'Αγαπημένα, ιστορικό, κωδικοί και πρόσθετα μένουν όπως είναι.',
+      actions: { reset: 'Επαναφορά' },
+      sure: 'Ναι, όλες όπως στην αρχή',
+      words: 'επαναφορά εργοστασιακές reset',
+    },
+  },
+  en: {
+    crashReports: {
+      title: 'Send crash reports',
+      hint: 'When the browser closes suddenly, it sends technical details so that it can be fixed. Never addresses, text or passwords.',
+      words: 'crash closes by itself problem',
+    },
+    startOver: {
+      title: 'All settings as they were at first',
+      hint: 'Favourites, history, passwords and extensions stay as they are.',
+      actions: { reset: 'Put them back' },
+      sure: 'Yes, all as at first',
+      words: 'reset factory default restore',
+    },
+  },
+}

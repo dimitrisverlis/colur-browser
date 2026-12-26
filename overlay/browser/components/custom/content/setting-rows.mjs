@@ -1,13 +1,14 @@
 /* How each kind of setting is drawn. The settings window, the menu and the box all show the same rows,
  * so that a switch looks and works the same wherever somebody meets it. */
 
+import { openUnder, part } from './list.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
-import { change, SETTINGS } from './setting-list.mjs'
-import { SETTING_TEXTS } from './setting-texts.mjs'
-import { language, text } from './texts.mjs'
+import { change, isHere, SETTINGS, settingWords as words } from './setting-list.mjs'
+import { text } from './texts.mjs'
+import { say } from './toast.mjs'
 import { begins, matches } from './words.mjs'
 
-export const words = SETTING_TEXTS[language]
+export { words }
 
 /** Small words such as «κάθε» and «που» say nothing about what a setting is for. */
 const telling = title => title.split(' ').filter(word => word.length > 4).join(' ')
@@ -23,6 +24,7 @@ function fits(search, { id, section }) {
 /** The settings with these words, the best ones first. With `onlyBest` those that merely mention them stay away. */
 export const findSettings = (search, { onlyBest = false } = {}) =>
   Object.values(SETTINGS)
+    .filter(isHere)
     .map(setting => [setting, fits(search, setting)])
     .filter(([, fit]) => fit > (onlyBest ? 1 : 0))
     .sort(([, a], [, b]) => b - a)
@@ -144,6 +146,131 @@ export function onceRead(press) {
   return event => (event.detail || performance.now() - since > LOOKING ? press(event) : undefined)
 }
 
+/** The names of what can be chosen for a setting: { value, title, note, image, picture }. A choice without a name of its own is called by the
+ * word that its words have for it, or, when it is empty, by the one for none. */
+async function optionsOf(setting) {
+  const { options: names = {}, notes, none } = words[setting.id]
+  const all = typeof setting.options === 'function' ? await setting.options() : setting.options.map(value => ({ value }))
+  return all.map(one => ({ ...one, title: one.title ?? names[one.name ?? one.value] ?? none, note: notes?.[one.value] }))
+}
+
+/** A button that shows what is chosen, and opens all the others below it. */
+export function listRow(parts, options, set, { label } = {}) {
+  const shown = make('span')
+  let all = options()
+  let now
+  const button = make('button', { type: 'button', className: 'glass-button set-list', 'aria-haspopup': 'menu', on: { click: open } }, shown, icon('chevron-down'))
+  async function open() {
+    all = options()
+    const lines = (await all).map(({ value, title }) => ({ icon: value === now ? 'check' : null, words: title, checked: value === now, press: () => set(value) }))
+    openUnder(button, [part({ id: 'choices', lines })])
+  }
+  return {
+    element: make('div', { className: 'set-row' }, parts, button),
+    async show(value) {
+      now = value
+      shown.textContent = (await all).find(one => one.value === value)?.title ?? (value || '–')
+      button.ariaLabel = `${label}: ${shown.textContent}`
+    },
+  }
+}
+
+/** Several things, each of which can be there or not. `set` gets the words of all that are. */
+export function checksRow(parts, options, set, { label } = {}) {
+  const choices = make('span', { className: 'set-choices', role: 'group', 'aria-label': label })
+  const element = make('div', { className: 'set-row' }, parts, choices)
+  const isOn = one => one.ariaChecked === 'true'
+  const ready = Promise.resolve(options).then(list => {
+    element.toggleAttribute('many', list.length > 2)
+    choices.append(
+      ...list.map(({ value, title }) =>
+        make('button', { type: 'button', role: 'checkbox', className: 'set-choice', dataset: { value }, on: { click: ({ currentTarget }) => set([...choices.children].filter(one => isOn(one) !== (one === currentTarget)).map(({ dataset }) => dataset.value).join(' ')) } }, title),
+      ),
+    )
+  })
+  return {
+    element,
+    async show(value) {
+      await ready
+      const wanted = value.split(' ')
+      for (const one of choices.children) one.ariaChecked = String(wanted.includes(one.dataset.value))
+    },
+  }
+}
+
+/** A field for words. `understand` makes a value out of them, or nothing when they make no sense. `ready` gives what a button puts there. */
+export function fieldRow(parts, { label, example, wrong, button: named }, { understand, ready }, set) {
+  const field = make('input', { type: 'text', placeholder: example, spellcheck: 'false', 'aria-label': label })
+  const note = make('span', { className: 'set-hint set-wrong', role: 'status' })
+  let shown = ''
+  let isSaving = false
+  const save = async () => {
+    const written = field.value.trim()
+    const value = written && understand(written)
+    const isWrong = Boolean(written) && !value
+    note.textContent = isWrong ? wrong : ''
+    if (isWrong) return
+    isSaving = true
+    try {
+      await set(value)
+    } finally {
+      isSaving = false
+    }
+  }
+  field.addEventListener('change', save)
+  const fill = named
+    ? wordButton(named, () => {
+        const value = ready()
+        if (!value) return
+        field.value = value
+        save()
+      })
+    : null
+  parts.querySelector('.set-words').append(note)
+  return {
+    element: make('div', { className: 'set-row', dataset: { look: 'field' } }, parts, make('span', { className: 'set-field' }, make('span', { className: 'glass-search' }, field), fill)),
+    show(value) {
+      // Whoever is just writing something else there keeps it.
+      if (field === document.activeElement && field.value !== shown && !isSaving) return
+      field.value = shown = value
+    },
+  }
+}
+
+/** Some out of many, perhaps in an order. `set` gets the words of all of them. */
+export function severalRow(parts, options, set, { label, add, isOrdered, nameOf = String }) {
+  const chosen = make('span', { className: 'set-choices', role: 'list', 'aria-label': label })
+  let all = null
+  let now = []
+  const save = list => set(list.join(' '))
+  const more = wordButton(add, async () => {
+    all ??= await options()
+    const lines = all.filter(({ value }) => !now.includes(value)).map(({ value, title }) => ({ words: title, press: () => save([...now, value]) }))
+    openUnder(more, [part({ id: 'choices', lines })])
+  })
+  more.prepend(icon('plus'))
+  return {
+    element: make('div', { className: 'set-row', many: true }, parts, make('span', { className: 'set-several' }, chosen, more)),
+    async show(value) {
+      now = value.split(' ').filter(Boolean)
+      if (now.length) all ??= await options()
+      const titleOf = one => all.find(other => other.value === one)?.title ?? nameOf(one)
+      chosen.replaceChildren(
+        ...now.map((one, at) =>
+          make(
+            'span',
+            { className: 'set-one', role: 'listitem' },
+            isOrdered && now.length > 1 ? make('b', {}, String(at + 1)) : null,
+            titleOf(one),
+            isOrdered && at ? pictureButton('arrow-left', `${text.earlier}: ${titleOf(one)}`, () => save(now.with(at, now[at - 1]).with(at - 1, one))) : null,
+            pictureButton('x', `${text.remove}: ${titleOf(one)}`, () => save(now.filter(other => other !== one))),
+          ),
+        ),
+      )
+    },
+  }
+}
+
 /** How long a question has to stand there before somebody can say yes to it. */
 const READING = 600
 
@@ -213,22 +340,60 @@ export function sureButton(label, question, work, { danger = true, line, tell } 
   return place
 }
 
+/** What to say when one did not work out. */
+const failedOf = ({ id, failed }) => failed ?? (words[id].failed ? () => say(words[id].failed, { picture: 'info' }) : undefined)
+
+/** Whatever could not be changed is shown again as it is. */
+const changing = (setting, row) => async value => {
+  await change(setting, value)
+  row().show(await setting.read())
+}
+
 const KINDS = {
-  switch: setting => switchRow(aboutSetting(setting), value => change(setting, value), setting),
+  switch: setting => switchRow(aboutSetting(setting), value => change(setting, value), { slow: setting.slow, failed: failedOf(setting) }),
 
   cards(setting, { small }) {
-    const { title, options: names, notes } = words[setting.id]
-    const options =
-      typeof setting.options === 'function'
-        ? setting.options()
-        : setting.options.map(value => ({
-            value,
-            title: names[value],
-            note: small ? null : notes?.[value],
-            picture: setting.pictures && !small ? value : null,
-          }))
+    const { title, notes } = words[setting.id]
+    const options = optionsOf(setting).then(all => all.map(one => ({ ...one, note: small ? null : one.note, picture: setting.pictures && !small ? one.value : null })))
     const look = small ? 'pills' : setting.pictures ? 'pictures' : notes ? 'cards' : 'pills'
     return choiceRow(aboutSetting(setting), options, value => change(setting, value), { look, label: title })
+  },
+
+  list: setting => listRow(aboutSetting(setting), () => optionsOf(setting), value => change(setting, value), { label: words[setting.id].title }),
+
+  checks(setting) {
+    const row = checksRow(aboutSetting(setting), optionsOf(setting), changing(setting, () => row), { label: words[setting.id].title })
+    return row
+  },
+
+  field(setting) {
+    const { title, example, wrong, ready } = words[setting.id]
+    const row = fieldRow(aboutSetting(setting), { label: title, example, wrong, button: ready }, setting, changing(setting, () => row))
+    return row
+  },
+
+  several(setting) {
+    const { title, add } = words[setting.id]
+    const row = severalRow(aboutSetting(setting), () => optionsOf(setting), changing(setting, () => row), { label: title, add, isOrdered: setting.isOrdered, nameOf: setting.nameOf })
+    return row
+  },
+
+  /** How something is that only another program can change, and a way there. */
+  state(setting) {
+    const { states, press } = words[setting.id]
+    const now = make('span', { className: 'set-hint' })
+    const parts = aboutSetting(setting)
+    parts.querySelector('.set-words').append(now)
+    const button = wordButton(press, setting.press)
+    const element = make('div', { className: 'set-row', hidden: true }, parts, button)
+    return {
+      element,
+      show(value) {
+        element.hidden = !value
+        button.hidden = value === 'yes'
+        now.textContent = states[value] ?? ''
+      },
+    }
   },
 
   steps: setting => stepsRow(aboutSetting(setting), setting.steps, value => change(setting, value), setting.show),
@@ -246,9 +411,8 @@ const KINDS = {
   },
 
   actions(setting) {
-    const buttons = Object.entries(words[setting.id].actions).map(([name, label]) =>
-      setting.sure ? sureButton(label, `${text.yesForget}: ${label}`, setting.actions[name]) : wordButton(label, setting.actions[name]),
-    )
+    const { actions, sure } = words[setting.id]
+    const buttons = Object.entries(actions).map(([name, label]) => (setting.sure ? sureButton(label, sure, setting.actions[name]) : wordButton(label, () => setting.actions[name]())))
     return { element: make('div', { className: 'set-row' }, aboutSetting(setting), make('span', { className: 'set-actions' }, ...buttons)), show() {} }
   },
 }

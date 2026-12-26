@@ -51,6 +51,8 @@ function chosen() {
 /** The voice that somebody chose for this language, or the usual one of the computer. */
 export const voiceOf = (tongue, voices) => voices.find(({ voiceURI }) => voiceURI === chosen()[tongue]) ?? voices.find(({ default: isUsual }) => isUsual) ?? voices[0]
 
+export const chooseFor = (tongue, voiceURI) => prefs.setStringPref(VOICE, JSON.stringify({ ...chosen(), [tongue]: voiceURI }))
+
 /** A list of them over the button that was pressed. */
 export function chooseVoice(event, { tongue, voices, now }, change) {
   const country = ({ lang }) => new Intl.DisplayNames(language, { type: 'region' }).of(new Intl.Locale(lang).maximize().region)
@@ -60,7 +62,7 @@ export function chooseVoice(event, { tongue, voices, now }, change) {
     words: many ? `${nameOf(voice)} (${country(voice)})` : nameOf(voice),
     checked: voice === now,
     press() {
-      prefs.setStringPref(VOICE, JSON.stringify({ ...chosen(), [tongue]: voice.voiceURI }))
+      chooseFor(tongue, voice.voiceURI)
       change(voice)
     },
   }))
@@ -69,7 +71,7 @@ export function chooseVoice(event, { tongue, voices, now }, change) {
 
 /* ---- Firefox counts from -100, half as fast, over 0 to 100, twice as fast. */
 
-const SPEEDS = [0.7, 0.85, 1, 1.2, 1.5, 1.8]
+export const SPEEDS = [0.7, 0.85, 1, 1.2, 1.5, 1.8]
 const toRate = speed => Math.round((speed < 1 ? 1 - 1 / speed : speed - 1) * 100)
 
 export function speed() {
@@ -77,9 +79,10 @@ export function speed() {
   return rate < 0 ? 1 / (1 - rate / 100) : 1 + rate / 100
 }
 
+export const setSpeed = value => prefs.setIntPref(SPEED, toRate(value))
+
 /** The next faster one, and after the fastest the slowest. */
 export function nextSpeed() {
   const now = speed()
-  const next = SPEEDS.find(one => one > now + 0.02) ?? SPEEDS[0]
-  prefs.setIntPref(SPEED, toRate(next))
+  setSpeed(SPEEDS.find(one => one > now + 0.02) ?? SPEEDS[0])
 }

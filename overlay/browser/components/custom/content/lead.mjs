@@ -2,6 +2,7 @@
 
 import { openAccount } from './account.mjs'
 import { openBox } from './box.mjs'
+import { openClear } from './clear.mjs'
 import { toggleBar } from './favourites-bar.mjs'
 import { becomeHome, goHome, isHome } from './home.mjs'
 import { chromeKeys } from './keys.mjs'
@@ -78,7 +79,7 @@ export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
     goHome,
     'Tools:Downloads': () => toggleWindow(downloads),
     'Tools:Addons': () => openSettings('addons'),
-    'Tools:Sanitize': () => openSettings('forget'),
+    'Tools:Sanitize': openClear,
     cmd_CustomizeToolbars: () => openSettings('look'),
     'View:PageInfo': () => toggleWindow(here),
     'Browser:AddBookmarkAs': () => keepPage(),

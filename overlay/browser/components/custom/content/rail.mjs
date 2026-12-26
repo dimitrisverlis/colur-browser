@@ -9,6 +9,7 @@ import { openList, part } from './list.mjs'
 import { icon, make, pictureButton, stay } from './make.mjs'
 import { faceOf, followMe } from './people.mjs'
 import { change, SETTINGS } from './setting-list.mjs'
+import { KEYS_CHANGED, keysOf } from './shown-keys.mjs'
 import { brand, text } from './texts.mjs'
 
 const { PrivateBrowsingUtils } = ChromeUtils.importESModule('resource://gre/modules/PrivateBrowsingUtils.sys.mjs')
@@ -152,6 +153,10 @@ export function buildRail({ tools, openMenu, search, newPage, openSettings }) {
     make('span', {}, text.search),
     make('kbd', {}, isMac ? '⌘K' : 'Ctrl K'),
   )
+  // Somebody can have chosen others for it.
+  const showKeys = () => (find.lastElementChild.textContent = keysOf('key_search'))
+  Services.obs.addObserver(showKeys, KEYS_CHANGED)
+  window.addEventListener('unload', () => Services.obs.removeObserver(showKeys, KEYS_CHANGED), { once: true })
   const heading = make('div', { className: 'rail-heading' }, make('h2', {}, text.pages), pictureButton('plus', text.newPage, newPage))
   const toolbar = make(
     'div',

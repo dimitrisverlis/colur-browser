@@ -29,6 +29,11 @@ main {
   margin: 0 auto;
 }
 
+/* Whoever does not want the greeting and the clock (setting-start.mjs). */
+main > header[hidden] {
+  display: none;
+}
+
 main > header {
   display: flex;
   align-items: end;

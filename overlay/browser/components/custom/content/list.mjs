@@ -90,16 +90,30 @@ export function head({ image, picture, title, note, quote }) {
   )
 }
 
-/** Opens a list of ours where the mouse is, or under the button that was pressed, in place of whatever Firefox
- * has there. `more(list)` may still add to it before it is seen. */
-export function openList(event, parts, more = () => {}) {
-  event.preventDefault()
-  event.stopPropagation()
+function listOf(parts, more) {
   const list = xul('menupopup', 'click-list')
   list.append(...parts.filter(Boolean))
   more(list)
   list.addEventListener('popuphidden', ({ target }) => target === list && list.remove())
   document.getElementById('mainPopupSet').append(list)
+  return list
+}
+
+/** Opens one under this button, also some time after it was pressed. */
+export function openUnder(button, parts) {
+  const list = listOf(parts, () => {})
+  // The press that closes it would open it again when it is on the same button.
+  list.setAttribute('consumeoutsideclicks', 'false')
+  list.openPopup(button, 'after_end', 0, 4, false, false)
+  return list
+}
+
+/** Opens a list of ours where the mouse is, or under the button that was pressed, in place of whatever Firefox
+ * has there. `more(list)` may still add to it before it is seen. */
+export function openList(event, parts, more = () => {}) {
+  event.preventDefault()
+  event.stopPropagation()
+  const list = listOf(parts, more)
   if (event.type === 'click') {
     // The press that closes it would open it again when it is on the same button.
     list.setAttribute('consumeoutsideclicks', 'false')

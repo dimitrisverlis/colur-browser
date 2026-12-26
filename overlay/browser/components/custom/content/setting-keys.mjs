@@ -20,10 +20,17 @@ const KNOWN = { _execute_action: words.main, _execute_browser_action: words.main
 const OURS = ['F6', 'F10']
 
 /** What was pressed, as the engine writes it: "Ctrl+Shift+Y". The same with Greek letters on the keyboard. */
-function written(event) {
+export function written(event) {
   const letter = String.fromCharCode(event.keyCode)
   const key = /[A-Z\d]/.test(letter) ? letter : event.code.replace(/^(Digit|Numpad|Arrow)/, '')
   return [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', key].filter(Boolean).join('+')
+}
+
+/** The name of an extension that has these keys, if there is one. */
+export async function addonWith(keys) {
+  const map = new lazy.ExtensionShortcutKeyMap()
+  await map.buildForAddonIds((await allAddons()).map(({ id }) => id))
+  return map.has(keys) ? map.getFirstAddonName(keys) : null
 }
 
 /** Why these keys cannot be had, or nothing. */
@@ -32,9 +39,8 @@ async function problemWith(keys, event) {
   if (ShortcutUtils.getSystemActionForEvent(event) || OURS.includes(keys)) return words.browser
   if (ShortcutUtils.validate(keys) !== ShortcutUtils.IS_VALID) return words.unfit
   if (ShortcutUtils.isSystem(window, keys)) return words.browser
-  const map = new lazy.ExtensionShortcutKeyMap()
-  await map.buildForAddonIds((await allAddons()).map(({ id }) => id))
-  return map.has(keys) ? words.taken(map.getFirstAddonName(keys)) : null
+  const addon = await addonWith(keys)
+  return addon ? words.taken(addon) : null
 }
 
 function keyRow(shortcuts, { name, description, shortcut }) {

@@ -70,6 +70,6 @@ Firefox belongs to Mozilla and is under the [MPL 2.0](https://www.mozilla.org/MP
 
 The reader for PDF files (PDF.js) and Readability are under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and so are our changes to them in `patches/pdf.patch` and `patches/reading.patch`.
 
-The letters are Fira Sans (SIL Open Font License) and the pictures are from Lucide (ISC); both texts lie beside them. For all other files of ours no licence has been chosen yet.
+The Greek dictionary comes from Mozilla's translations and is by Steve Stavropoulos and others (MPL 1.1, GPL 2.0 or LGPL 2.1; its text lies beside it). The letters are Fira Sans (SIL Open Font License) and the pictures are from Lucide (ISC); both texts lie beside them. For all other files of ours no licence has been chosen yet.
 
 This is not a product of Mozilla.

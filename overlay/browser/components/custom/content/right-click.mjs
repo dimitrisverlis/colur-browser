@@ -16,6 +16,7 @@ import { canSleep, setShape, shapeOf } from './pages.mjs'
 import { asOthers } from './people.mjs'
 import { readAloud } from './player.mjs'
 import { SHAPES } from './shapes.mjs'
+import { keysOf } from './shown-keys.mjs'
 import { canShare, openShare } from './share.mjs'
 import { text } from './texts.mjs'
 import { say } from './toast.mjs'
@@ -306,12 +307,12 @@ function tabParts() {
     part({
       id: 'close',
       lines: [
-        pageLine('context_closeTab', 'x', isOne ? text.close : words.closeThese, { keys: isOne && tab.selected ? 'Ctrl W' : null }),
+        pageLine('context_closeTab', 'x', isOne ? text.close : words.closeThese, { keys: isOne && tab.selected ? keysOf('key_close') : null }),
         gBrowser.visibleTabs.some(one => !one.pinned && !tabs.includes(one)) && { icon: 'list-x', words: words.closeOthers, press: () => gBrowser.removeAllTabsBut(tab, { isUserTriggered: true }) },
         // Pages that have not arrived yet all have the same empty address, and are no twins.
         isOne && isWeb && gBrowser.getDuplicateTabsToClose(tab).length > 0 && { icon: 'copy-minus', words: words.closeTwins, press: () => closeTwins(tab) },
         // Firefox looks only now and then whether its own line can be pressed.
-        SessionStore.getLastClosedTabCount(window) > 0 && pageLine('context_undoCloseTab', 'undo-2', text.reopen, { keys: 'Ctrl Shift T', disabled: false }),
+        SessionStore.getLastClosedTabCount(window) > 0 && pageLine('context_undoCloseTab', 'undo-2', text.reopen, { keys: keysOf('key_restoreLastClosedTabOrWindowOrSession'), disabled: false }),
       ],
     }),
   ]
