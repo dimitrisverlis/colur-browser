@@ -128,7 +128,7 @@ fn it_changes_nothing() {
 fn it_says_nothing_about_programs_and_forms() {
     let mut room = Room::new("ours");
     let mut evil = theirs();
-    let ours = Ours { kind: Kind::Card, login: Some(json!({ "form": ["odd"] })), programs: vec![json!({ "file": "steam.exe" })] };
+    let ours = Ours { kind: Kind::Card, login: Some(json!({ "form": ["odd"] })), programs: vec![json!({ "file": "steam.exe" })], ..Default::default() };
     evil.add(&Change { ours: Some(ours), ..change(&[(TITLE, "Card"), ("Number", "4111")]) });
     room.bring(&evil);
     let items = room.ask(json!({ "do": "items" }));
