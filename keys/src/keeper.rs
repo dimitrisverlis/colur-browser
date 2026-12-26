@@ -3,6 +3,7 @@
 
 use crate::kdbx::{most, sha256, Composite, Wrong};
 use crate::merge::{merge, sums};
+use crate::ssh::things::Shown;
 use crate::time;
 use crate::vault::Vault;
 use serde::{Deserialize, Serialize};
@@ -60,6 +61,13 @@ pub struct Settings {
     pub file: Option<PathBuf>,
     /// After how many minutes without a key or the mouse it locks. With 0 only when Windows locks.
     pub lock_after: u32,
+    /// Whether Ctrl Shift Space opens the window for other programs, and whether this program begins with Windows.
+    pub has_keys: bool,
+    pub begins: bool,
+    /// Whether ssh and Git get keys from here, and the part of these that anybody may see: they ask for that also while the file is locked.
+    pub has_ssh: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ssh: Vec<Shown>,
     /// In which language the picture beside the clock speaks.
     pub language: String,
     /// What this person is called in the browser, when several use it, and the folder with their things: whoever presses on that picture gets
@@ -81,7 +89,7 @@ pub struct Hello {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { file: None, lock_after: 15, language: "en".into(), name: String::new(), profile: None, hello: None }
+        Settings { file: None, lock_after: 15, has_keys: true, begins: true, has_ssh: true, ssh: vec![], language: "en".into(), name: String::new(), profile: None, hello: None }
     }
 }
 
@@ -106,6 +114,7 @@ pub struct Keeper {
     home: PathBuf,
     pub settings: Settings,
     open: Option<Open>,
+    session: u64,
 }
 
 const SETTINGS: &str = "settings.json";
@@ -182,7 +191,7 @@ impl Keeper {
     /// `home` is the folder for the settings and the older files.
     pub fn new(home: &Path) -> Keeper {
         let settings = std::fs::read(home.join(SETTINGS)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
-        Keeper { home: home.into(), settings, open: None }
+        Keeper { home: home.into(), settings, open: None, session: 0 }
     }
 
     pub fn keep_settings(&self) -> Result<()> {
@@ -286,6 +295,12 @@ impl Keeper {
 
     pub fn lock(&mut self) {
         self.open = None;
+        self.session += 1;
+    }
+
+    /// Another number after each time that it was locked.
+    pub fn session(&self) -> u64 {
+        self.session
     }
 
     /// Changes something and writes it down. When it cannot be written it is as if nothing had happened.

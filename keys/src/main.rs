@@ -12,7 +12,7 @@
 use keys::desk::{Bare, Desk, Machine};
 use keys::keeper::Keeper;
 use keys::room::Room;
-use keys::windows::{guard, machine, pipe, tray};
+use keys::windows::{agent, guard, machine, pick, pipe, tray};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
@@ -146,7 +146,12 @@ fn stay(way: &Way) -> io::Result<()> {
             }
         }
     });
-    Ok(tray::run(room, NAME, way.person.is_some())?)
+    // The name that ssh of Windows knows, except in a test.
+    let ssh = if way.person.is_some() { agent::USUAL.to_string() } else { way.pipe().replace("keys-try.", "keys-try-ssh.") };
+    if way.person.is_none() && std::env::args().any(|word| word == "--pageant") {
+        agent::listen_like_pageant(&room);
+    }
+    Ok(tray::run(room, NAME, way.person.as_deref(), &ssh)?)
 }
 
 /// One line, or nothing when the other side has gone.
@@ -166,13 +171,14 @@ fn say(to: &mut impl Write, line: &str) -> io::Result<()> {
     to.flush()
 }
 
-fn serve(pipe: File, room: &Room, is_strict: bool) -> io::Result<()> {
+fn serve(pipe: File, room: &Arc<Room>, is_strict: bool) -> io::Result<()> {
     let who = pipe::who_asks(&pipe);
     let is_ours = who.is_some_and(guard::is_own);
     let mut to = pipe.try_clone()?;
     let mut from = BufReader::new(pipe);
     while let Some(words) = line(&mut from)? {
-        let what = serde_json::from_str::<serde_json::Value>(&words).ok().and_then(|ask| ask.get("do")?.as_str().map(String::from)).unwrap_or_default();
+        let ask = serde_json::from_str::<serde_json::Value>(&words).unwrap_or_default();
+        let what = ask.get("do").and_then(|what| what.as_str()).unwrap_or_default().to_string();
         match what.as_str() {
             // For a new version, or when all of it is removed.
             "end" if is_ours => {
@@ -183,12 +189,17 @@ fn serve(pipe: File, room: &Room, is_strict: bool) -> io::Result<()> {
             }
             _ if is_strict && !who.is_some_and(guard::is_from_browser) => return Err(io::ErrorKind::PermissionDenied.into()),
             "listen" => return listen(&mut to, room),
+            // The window for other programs, as if somebody had pressed the keys for it.
+            "pick" => {
+                let room = room.clone();
+                std::thread::spawn(move || pick::pick(&room, None));
+                say(&mut to, &format!("{{\"n\":{},\"is\":true}}", ask.get("n").unwrap_or(&serde_json::Value::Null)))?;
+            }
             _ => {
                 let answer = room.answer(&words);
                 // The other side would take it for the end of everything.
                 let is_too_long = answer.len() as u64 >= LONGEST;
-                let number = || serde_json::from_str::<serde_json::Value>(&words).unwrap_or_default()["n"].clone();
-                say(&mut to, &if is_too_long { serde_json::json!({ "n": number(), "wrong": "tooLarge" }).to_string() } else { answer })?;
+                say(&mut to, &if is_too_long { serde_json::json!({ "n": ask["n"], "wrong": "tooLarge" }).to_string() } else { answer })?;
             }
         }
     }
@@ -283,6 +294,7 @@ fn talk(way: &Way) -> io::Result<()> {
 fn forget(person: &str) -> io::Result<()> {
     let Some(way) = Way::read(&["--person".into(), person.into()]) else { return Ok(()) };
     close(&way.pipe())?;
+    tray::begin_with_windows(NAME, person, false);
     let was_with_hello = Keeper::new(&way.home).settings.hello.is_some();
     if was_with_hello {
         windows_of(person).forget_hello();
