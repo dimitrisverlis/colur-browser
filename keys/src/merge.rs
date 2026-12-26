@@ -5,7 +5,7 @@
 use crate::kdbx::{sha256, Binary, Element, File, Part};
 use crate::time;
 use crate::vault::id_of;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// A folder or a thing, without what lies in it, and in which folder it lies.
 #[derive(Clone)]
@@ -58,18 +58,41 @@ fn together(id: &str, all: &HashMap<&str, Vec<&One>>, own: &Element) -> Element 
 /// When it was changed, and the words and files in it, to say which of two comes first when both are from the same second.
 type Rank = (i64, String);
 
-/// Everything in a file as sums: of each folder and each thing what it holds, where it lies, and since when. Two files with the same sums have
-/// nothing that the other one does not have.
-pub fn sums(file: &File) -> BTreeMap<String, [u8; 32]> {
-    let mut all = vec![];
-    if let Some(root) = file.tree.child("Root").and_then(|root| root.child("Group")) {
-        apart(root, "", &mut all);
+/// What a file holds, as sums, so that two can be compared: each folder and each thing as it is and where it lies, every state in which a thing has
+/// been, and what was deleted for good. The outermost folder has another number in each file that somebody has begun, and is always the same one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    now: BTreeMap<String, [u8; 32]>,
+    states: BTreeSet<(String, [u8; 32])>,
+    gone: BTreeSet<String>,
+}
+
+impl Held {
+    pub fn of(file: &File) -> Held {
+        let mut all = vec![];
+        if let Some(root) = file.tree.child("Root").and_then(|root| root.child("Group")) {
+            apart(root, "", &mut all);
+        }
+        let first = all.first().map(|one| one.id.clone()).unwrap_or_default();
+        let sum = |one: &Element, around: &str| {
+            let (time, words) = rank_of(one, &file.binaries);
+            sha256(&[&time.to_le_bytes(), if around == first { b"" } else { around.as_bytes() }, b" ", words.as_bytes()])
+        };
+        let (mut now, mut states) = (BTreeMap::new(), BTreeSet::new());
+        for one in all.iter().skip(1) {
+            now.insert(one.id.clone(), sum(&one.own, &one.around));
+            if !one.is_group {
+                let before = one.own.child("History").into_iter().flat_map(|history| history.all("Entry"));
+                states.extend(std::iter::once(&one.own).chain(before).map(|state| (one.id.clone(), sum(state, ""))));
+            }
+        }
+        Held { now, states, gone: deleted(file).into_keys().collect() }
     }
-    let sum = |one: &One| {
-        let (time, words) = rank_of(&one.own, &file.binaries);
-        sha256(&[&time.to_le_bytes(), one.around.as_bytes(), b" ", words.as_bytes()])
-    };
-    all.iter().map(|one| (one.id.clone(), sum(one))).collect()
+
+    /// Whether the other one does not know something that stands here.
+    pub fn is_more_than(&self, other: &Held) -> bool {
+        self.now != other.now || !self.states.is_subset(&other.states) || !self.gone.is_subset(&other.gone)
+    }
 }
 
 fn rank_of(element: &Element, files: &[Binary]) -> Rank {

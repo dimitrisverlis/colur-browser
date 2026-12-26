@@ -116,6 +116,7 @@ fn what_only_we_know_of_it_comes_back_too() {
         kind: Kind::Card,
         login: Some(serde_json::json!({ "guid": "{1}", "timesUsed": 3 })),
         programs: vec![serde_json::json!({ "path": "C:\\Games\\steam.exe" })],
+        quiet: Some("abc".into()),
     };
     vault.change(&id, &Change { ours: Some(ours.clone()), ..Change::default() });
     let item = again(&vault).items().remove(0);

@@ -2,10 +2,11 @@
 //! step by step (vault-cloud.sys.mjs) is told here as thousands of stories in which others write between any two of its steps. In the end everybody
 //! has everything. A phone that only writes over the file with what it knew takes nothing away either.
 
-use keys::kdbx::{sha256, Composite, Kdf};
+use keys::kdbx::{Composite, Kdf};
 use keys::keeper::{Keeper, Trouble};
 use keys::vault::{Change, Field, Vault, PASSWORD, TITLE};
-use std::collections::BTreeSet;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 struct Dice(u64);
@@ -42,6 +43,10 @@ fn secret(value: &str) -> Change {
     }
 }
 
+fn sum_of(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
+
 fn quick() -> Kdf {
     Kdf::Argon2 { is_id: true, version: 0x13, salt: vec![], lanes: 1, memory: 8 << 10, turns: 1, secret: vec![], note: vec![] }
 }
@@ -60,6 +65,12 @@ fn all_in(vault: &Vault) -> BTreeSet<String> {
         std::iter::once(vault.fields(&item.id).unwrap()).chain(earlier).filter_map(|fields| fields.get(PASSWORD).map(|field| field.value.clone())).collect::<Vec<_>>()
     });
     now.collect()
+}
+
+/// Which things there are, with what is in them now, and which ones lie in the bin.
+fn seen(vault: &Vault) -> BTreeMap<String, (String, bool)> {
+    let words = |id: &str| vault.fields(id).unwrap().get(PASSWORD).map(|field| field.value.clone()).unwrap_or_default();
+    vault.items().into_iter().map(|item| (item.id.clone(), (words(&item.id), item.is_gone))).collect()
 }
 
 /// Every state of the file there, each with its number.
@@ -87,23 +98,22 @@ struct Computer {
 
 impl Computer {
     fn sum(&self) -> [u8; 32] {
-        sha256(&[&std::fs::read(&self.file).unwrap()])
+        sum_of(&std::fs::read(&self.file).unwrap())
     }
 
-    fn take(&mut self, place: &Place, from: usize, to: usize) {
-        for bytes in &place.all[from..to] {
-            let looked = self.keeper.meet(bytes, None).unwrap();
-            self.same = if looked.is_more { [0; 32] } else { self.sum() };
-        }
+    /// Whether the last of these lacks something that is here.
+    fn take(&mut self, some: &[Vec<u8>]) -> bool {
+        some.iter().map(|bytes| self.keeper.meet(bytes, None).unwrap().is_more).last().unwrap_or(false)
     }
 
     /// One step. Anything can happen before the next one.
     fn go(&mut self, place: &mut Place) {
         match std::mem::replace(&mut self.step, Step::Rest) {
             Step::Rest if place.all.len() > self.seen => {
-                let last = place.all.len();
-                self.take(place, self.seen, last);
-                self.seen = last;
+                let is_more = self.take(&place.all[self.seen..]);
+                self.seen = place.all.len();
+                // Only the last state counts: what lies under it nobody sees any more.
+                self.same = if is_more { [0; 32] } else { self.sum() };
             }
             Step::Rest if self.sum() != self.same => self.step = Step::Sending(std::fs::read(&self.file).unwrap(), self.seen),
             Step::Rest => {}
@@ -111,13 +121,11 @@ impl Computer {
                 if place.refuses && place.all.len() != seen {
                     return;
                 }
-                let sum = sha256(&[&bytes]);
+                self.same = sum_of(&bytes);
+                // Whatever came in between lies under ours now. It comes in here, and then ours is another one than that which was sent.
+                self.take(&place.all[seen..]);
                 place.all.push(bytes);
-                self.same = sum;
-                // Whatever came in between lies under ours now.
-                let last = place.all.len();
-                self.take(place, seen, last - 1);
-                self.seen = last;
+                self.seen = place.all.len();
             }
         }
     }
@@ -134,36 +142,60 @@ fn story(seed: u64) {
     keys::time::stop_at(Some(now));
     let first = new_file("one");
     let mut place = Place { all: vec![first.clone()], refuses: seed % 2 == 0 };
+    // Some have begun on the second computer too, before they signed in there.
+    let has_own = seed % 3 == 0;
     let mut computers: Vec<Computer> = (0..2)
         .map(|number| {
             let file = folder.0.join(format!("{number}.kdbx"));
-            std::fs::write(&file, &first).unwrap();
+            let is_other = has_own && number == 1;
+            std::fs::write(&file, if is_other { new_file("one") } else { first.clone() }).unwrap();
             let mut keeper = Keeper::new(&folder.0.join(format!("home {number}")));
             keeper.take(&file, Composite::from_password("one")).unwrap();
-            Computer { keeper, file, seen: 1, same: sha256(&[&first]), step: Step::Rest }
+            let (seen, same) = if is_other { (0, [0; 32]) } else { (1, sum_of(&first)) };
+            Computer { keeper, file, seen, same, step: Step::Rest }
         })
         .collect();
     // The phone knows only one state, and writes over whatever lies there.
     let mut phone = Vault::open(&first, &Composite::from_password("one")).unwrap();
-    let mut written = BTreeSet::new();
-    for step in 0..30 {
+    let (mut written, mut erased) = (BTreeMap::new(), BTreeSet::new());
+    for step in 0..34 {
         now += dice.next(3) as i64;
         keys::time::stop_at(Some(now));
         let words = format!("{seed}-{step}");
-        match dice.next(10) {
-            0..=2 => {
+        match dice.next(12) {
+            what @ 0..=4 => {
                 let computer = &mut computers[dice.next(2)];
                 let ids: Vec<String> = computer.keeper.vault().unwrap().items().into_iter().map(|item| item.id).collect();
                 let id = ids.get(dice.next(ids.len() + 1)).cloned();
-                computer.keeper.change(|vault| if let Some(id) = &id { drop(vault.change(id, &secret(&words))) } else { drop(vault.add(&secret(&words))) }).unwrap();
-                written.insert(words);
+                let id = computer.keeper.change(|vault| match (what, id) {
+                    (3, Some(id)) => {
+                        if dice.next(2) == 0 {
+                            vault.remove(&id, "Bin");
+                        } else {
+                            vault.bring_back(&id);
+                        }
+                        None
+                    }
+                    (4, Some(id)) => {
+                        vault.erase(&id);
+                        erased.insert(id);
+                        None
+                    }
+                    (_, Some(id)) => vault.change(&id, &secret(&words)).then_some(id),
+                    _ => Some(vault.add(&secret(&words))),
+                });
+                written.extend(id.unwrap().map(|id| (words, id)));
             }
-            3 => {
-                phone.add(&secret(&words));
-                written.insert(words);
+            5 => {
+                let ids: Vec<String> = phone.items().into_iter().map(|item| item.id).collect();
+                let id = match ids.get(dice.next(ids.len() + 1)) {
+                    Some(id) => phone.change(id, &secret(&words)).then(|| id.clone()).unwrap(),
+                    None => phone.add(&secret(&words)),
+                };
+                written.insert(words, id);
                 place.all.push(phone.file.write(&Composite::from_password("one")).unwrap());
             }
-            4 => phone = Vault::open(place.all.last().unwrap(), &Composite::from_password("one")).unwrap(),
+            6 => phone = Vault::open(place.all.last().unwrap(), &Composite::from_password("one")).unwrap(),
             _ => computers[dice.next(2)].go(&mut place),
         }
     }
@@ -174,8 +206,9 @@ fn story(seed: u64) {
     let last = Vault::open(place.all.last().unwrap(), &Composite::from_password("one")).unwrap();
     for (name, vault) in [("one", computers[0].keeper.vault().unwrap()), ("other", computers[1].keeper.vault().unwrap()), ("place", &last)] {
         let there = all_in(vault);
-        let lost: Vec<_> = written.difference(&there).collect();
+        let lost: Vec<_> = written.iter().filter(|(words, id)| !there.contains(*words) && !erased.contains(*id)).collect();
         assert!(lost.is_empty(), "story {seed}: {name} has lost {lost:?}");
+        assert_eq!(seen(vault), seen(&last), "story {seed}: {name} is another one than the place");
     }
     // Nobody writes when there is nothing to say.
     let count = place.all.len();
@@ -195,7 +228,7 @@ fn another_password_counts_everywhere() {
     let folder = Folder::new("password");
     let first = new_file("one");
     keys::time::stop_at(Some(1_800_000_000));
-    let mut open = |name: &str| {
+    let open = |name: &str| {
         let file = folder.0.join(name);
         std::fs::write(&file, &first).unwrap();
         let mut keeper = Keeper::new(&folder.0.join(format!("home of {name}")));

@@ -2,7 +2,7 @@
 //! it was a moment before still lies in its place, and older ones lie beside it.
 
 use crate::kdbx::{most, sha256, Composite, Wrong};
-use crate::merge::{merge, sums};
+use crate::merge::{merge, Held};
 use crate::ssh::things::Shown;
 use crate::time;
 use crate::vault::Vault;
@@ -114,12 +114,10 @@ pub struct Looked {
 
 /// What somebody else has written comes into ours, and nothing that is here goes.
 fn bring_in(ours: &mut Vault, theirs: &Vault) -> Looked {
-    let (before, known) = (sums(&ours.file), sums(&theirs.file));
+    let (before, known) = (Held::of(&ours.file), Held::of(&theirs.file));
     merge(&mut ours.file, &theirs.file);
-    let now = sums(&ours.file);
-    // The outermost folder can have another number there and still be the same one.
-    let is_more = now.iter().any(|(id, sum)| known.get(id) != Some(sum) && Some(id) != ours.first().as_ref());
-    Looked { is_new: now != before, is_more }
+    let now = Held::of(&ours.file);
+    Looked { is_new: now != before, is_more: now.is_more_than(&known) }
 }
 
 pub struct Keeper {
@@ -293,9 +291,9 @@ impl Keeper {
         let Ok(bytes) = read_file(&place) else { return };
         // With another password since then it stays where it is, and nobody loses it.
         let Ok(rest) = Vault::open(&bytes, &open.key) else { return };
-        let before = sums(&open.vault.file);
+        let before = Held::of(&open.vault.file);
         merge(&mut open.vault.file, &rest.file);
-        open.is_ahead = sums(&open.vault.file) != before;
+        open.is_ahead = Held::of(&open.vault.file) != before;
         if !open.is_ahead {
             let _ = std::fs::remove_file(&place);
         }
