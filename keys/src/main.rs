@@ -29,8 +29,9 @@ const FOLDER: &str = match option_env!("KEYS_FOLDER") {
     Some(name) => name,
     None => "Keys",
 };
-/// No line is longer than that. A file beside a password has to fit into one.
-const LONGEST: u64 = 64 << 20;
+/// No line is longer than that. Everything that a locked file can hold in words fits into one (kdbx::most), and so does a file beside a thing
+/// (desk.rs), in the letters that JSON needs for them.
+const LONGEST: u64 = 192 << 20;
 
 struct Way {
     home: PathBuf,
@@ -49,15 +50,17 @@ impl Way {
     /// Nothing when nobody has said whose it is.
     fn read(words: &[String]) -> Option<Way> {
         let after = |name: &str| words.iter().position(|word| word == name).and_then(|at| words.get(at + 1)).cloned();
-        if let Some(home) = after("--home") {
-            return Some(Way { home: home.into(), person: None, is_strict: words.iter().any(|word| word == "--strict") });
+        if let Some(home) = after("--home").map(PathBuf::from) {
+            // Without the browser anybody could ask such a one. So it may never be for the folder of a person.
+            let is_of_person = all_homes().is_some_and(|all| guard::is_within(&home, &all));
+            return (!is_of_person).then(|| Way { home, person: None, is_strict: words.iter().any(|word| word == "--strict") });
         }
         let person = after("--person").filter(|person| is_word(person))?;
         Some(Way { home: all_homes()?.join(&person), person: Some(person), is_strict: true })
     }
 
     fn pipe(&self) -> String {
-        guard::name_of_pipe(&self.home)
+        guard::name_of_pipe(&self.home, self.person.is_some())
     }
 
     fn words(&self, what: &str) -> Vec<std::ffi::OsString> {
@@ -180,7 +183,13 @@ fn serve(pipe: File, room: &Room, is_strict: bool) -> io::Result<()> {
             }
             _ if is_strict && !who.is_some_and(guard::is_from_browser) => return Err(io::ErrorKind::PermissionDenied.into()),
             "listen" => return listen(&mut to, room),
-            _ => say(&mut to, &room.answer(&words))?,
+            _ => {
+                let answer = room.answer(&words);
+                // The other side would take it for the end of everything.
+                let is_too_long = answer.len() as u64 >= LONGEST;
+                let number = || serde_json::from_str::<serde_json::Value>(&words).unwrap_or_default()["n"].clone();
+                say(&mut to, &if is_too_long { serde_json::json!({ "n": number(), "wrong": "tooLarge" }).to_string() } else { answer })?;
+            }
         }
     }
     Ok(())

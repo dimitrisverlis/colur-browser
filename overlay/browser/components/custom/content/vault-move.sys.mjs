@@ -1,7 +1,7 @@
 /* From the engine's own store into the locked file, and back. Nothing is deleted on one side before it was read again on the other. */
 
 import { ask, BROUGHT, end, isOn, ON } from './vault.sys.mjs'
-import { engineStore, originOf, useVault } from './vault-logins.sys.mjs'
+import { engineStore, formOf, originOf, useVault } from './vault-logins.sys.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, { choose: 'resource://custom/account.sys.mjs', isWanted: 'resource://custom/account.sys.mjs' })
@@ -16,7 +16,7 @@ const CARRIED = 'custom.vault.carried'
 
 /** The rest of the engine's store belongs to the account at Mozilla. */
 const isOfPage = ({ origin }) => !origin.startsWith('chrome://')
-const mine = async () => (await logins.getAllLogins()).filter(isOfPage)
+const inStore = async () => (await engineStore().getAllLogins()).filter(isOfPage)
 
 /* ---- A copy of everything (copies.sys.mjs) brings the locked file along. It is opened with its main password, which only the person knows, so it
  * waits among their things until they have typed that. */
@@ -69,16 +69,21 @@ export async function leaveWaiting(path) {
 }
 
 /** How many would come in. */
-export const waitingIn = async () => (isOn() ? 0 : (await mine()).length)
+export const waitingIn = async () => (isOn() ? 0 : (await inStore()).length)
 
 const siteName = origin => new URL(origin).hostname.replace(/^www\./, '') || origin
+const secondsOf = time => Math.floor(time / 1000) || null
 
 function thingOf(login) {
   login.QueryInterface(Ci.nsILoginMetaInfo)
+  const { origin, username, password, formActionOrigin, httpRealm, usernameField, passwordField, guid, timeCreated, timePasswordChanged } = login
   return {
-    fields: { Title: { value: siteName(login.origin) }, UserName: { value: login.username }, Password: { value: login.password, isSecret: true } },
-    sites: [login.origin],
-    ours: { kind: 'login', login: { form: login.formActionOrigin ?? '', realm: login.httpRealm, userField: login.usernameField, passwordField: login.passwordField, changed: login.timePasswordChanged } },
+    fields: { Title: { value: siteName(origin) }, UserName: { value: username }, Password: { value: password, isSecret: true } },
+    sites: [origin],
+    // With its number and its origin it can go back as the same one.
+    ours: { kind: 'login', login: { form: formActionOrigin ?? '', realm: httpRealm, userField: usernameField, passwordField, changed: timePasswordChanged, guid, origin } },
+    created: secondsOf(timeCreated),
+    changed: secondsOf(timePasswordChanged),
   }
 }
 
@@ -92,38 +97,68 @@ async function inFile() {
 }
 const facesIn = async () => new Set((await inFile()).map(({ site, user, password }) => faceOf(originOf(site), user, password)))
 
+/** Puts whatever lies in the engine's store into the file, and reads it there again. */
+async function copyOver() {
+  const all = await inStore()
+  const lacks = async () => {
+    const there = await facesIn()
+    return all.filter(({ origin, username, password }) => !there.has(faceOf(origin, username, password)))
+  }
+  const new_ = await lacks()
+  if (new_.length) await ask('takeIn', { all: new_.map(thingOf) })
+  if ((await lacks()).length) throw new Error('Not all passwords have arrived in the file')
+}
+
+/** Empties it, together with the older copy that it keeps beside it. That one can be opened with nothing but the sign-in to Windows. */
+async function emptyStore() {
+  const store = engineStore()
+  await store.removeAllUserFacingLoginsAsync(true)
+  // Otherwise it writes this a moment later, and the older copy goes only then.
+  await store._store._save()
+}
+
 /** Brings all of them into the file, which is open, and lets the engine look for them there from now on. */
 export async function moveIn() {
   if (isOn()) return
-  const all = await mine()
-  const there = await facesIn()
-  const new_ = all.filter(({ origin, username, password }) => !there.has(faceOf(origin, username, password)))
-  if (new_.length) await ask('add', { all: new_.map(thingOf) })
-  const now = await facesIn()
-  if (!all.every(({ origin, username, password }) => now.has(faceOf(origin, username, password)))) throw new Error('Not all passwords have arrived in the file')
+  await copyOver()
   // An account at Mozilla would take this for a wish to delete them everywhere. From now on it does not carry passwords for this computer.
   prefs.setBoolPref(CARRIED, lazy.isWanted('passwords'))
   await lazy.choose('passwords', false)
-  for (const login of all) await engineStore().removeLoginAsync(login, true)
   prefs.setBoolPref(FILLED, prefs.getBoolPref(FILLS))
   prefs.setBoolPref(FILLS, false)
   prefs.setBoolPref(ON, true)
   useVault(true)
+  await emptyStore()
 }
 
-/** The passwords for pages come back into the engine's store. The file stays as it is, so nothing that lies only there is lost. */
+/** The browser can have been ended in the middle of that. Then the rest of it is done as soon as the file is open again. */
+export async function finishMoving() {
+  if (!isOn() || !(await inStore()).length) return
+  await copyOver()
+  await emptyStore()
+}
+
+/** The passwords for pages come back into the engine's store, as they were. The file stays as it is, so nothing that lies only there is lost. */
 export async function moveBack() {
   if (!isOn()) return
   const all = await inFile()
   useVault(false)
   try {
-    const known = new Set((await mine()).map(({ origin, username, password }) => faceOf(origin, username, password)))
+    const here = await inStore()
+    const known = new Set(here.map(({ origin, username, password }) => faceOf(origin, username, password)))
+    const numbers = new Set(here.map(login => login.QueryInterface(Ci.nsILoginMetaInfo).guid))
     for (const { item, site, user, password } of all) {
       const origin = originOf(site)
       if (!origin || !password || known.has(faceOf(origin, user, password))) continue
-      const { form = '', realm = null, userField = '', passwordField = '' } = item.ours.login ?? {}
+      const { form, realm, userField, passwordField, changed, guid, origin: first } = formOf(item)
       const login = Cc['@mozilla.org/login-manager/loginInfo;1'].createInstance(Ci.nsILoginInfo)
       login.init(origin, realm === null ? form : null, realm, user, password, userField, passwordField)
+      Object.assign(login.QueryInterface(Ci.nsILoginMetaInfo), { timeCreated: item.created * 1000, timePasswordChanged: changed ?? item.changed * 1000 })
+      // The same number again, or an account would take it for another one.
+      if (guid && origin === first && !numbers.has(guid)) {
+        login.guid = guid
+        numbers.add(guid)
+      }
       // Two things in the file can be for the same name on the same site. The engine keeps one of them.
       await logins.addLogins([login])
     }

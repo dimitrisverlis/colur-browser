@@ -106,6 +106,9 @@ async function begin() {
   return { mine, say }
 }
 
+/** After these it is open or locked. */
+const TURNS = ['create', 'take', 'unlock', 'hello', 'lock', 'forget']
+
 /** Whatever else is asked can change what lies there. */
 const ONLY_LOOKS = ['state', 'check', 'items', 'fields', 'passwords', 'earlier', 'file', 'code', 'password', 'copies', 'copy', 'speak']
 
@@ -124,6 +127,7 @@ export async function ask(what, more) {
     const answer = await say(what, more)
     // The news about it comes a moment later, and whoever has changed something looks at once.
     if (!ONLY_LOOKS.includes(what)) known = null
+    if (TURNS.includes(what)) learn(await say('state'))
     return answer
   } catch (error) {
     // It was closed for a new version, or by hand, and is there again a moment later.

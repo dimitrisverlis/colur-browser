@@ -49,7 +49,7 @@ const WORDS = {
       field: 'Κύριος κωδικός',
       go: 'Ξεκλείδωμα',
       hello: 'Με δάχτυλο, πρόσωπο ή PIN',
-      wrong: { password: 'Δεν είναι αυτός ο κωδικός.', otherPassword: 'Ο κύριος κωδικός έχει αλλάξει. Γράψτε τον καινούριο.', noFile: 'Το αρχείο με τους κωδικούς δεν είναι εκεί που ήταν.', damaged: 'Το αρχείο με τους κωδικούς έχει χαλάσει. Υπάρχουν παλιότερα αντίγραφά του.', gone: 'Το πρόγραμμα των κωδικών δεν ανοίγει. Δοκιμάστε ξανά.', other: 'Δεν έγινε. Δοκιμάστε ξανά.' },
+      wrong: { tooLarge: 'Αυτό το αρχείο είναι πολύ μεγάλο.', password: 'Δεν είναι αυτός ο κωδικός.', otherPassword: 'Ο κύριος κωδικός έχει αλλάξει. Γράψτε τον καινούριο.', noFile: 'Το αρχείο με τους κωδικούς δεν είναι εκεί που ήταν.', damaged: 'Το αρχείο με τους κωδικούς έχει χαλάσει. Υπάρχουν παλιότερα αντίγραφά του.', gone: 'Το πρόγραμμα των κωδικών δεν ανοίγει. Δοκιμάστε ξανά.', other: 'Δεν έγινε. Δοκιμάστε ξανά.' },
       locked: 'Δεν επιβεβαιώθηκε ότι είστε εσείς.',
     },
     begin: {
@@ -130,7 +130,7 @@ const WORDS = {
       field: 'Main password',
       go: 'Unlock',
       hello: 'With a finger, a face or a PIN',
-      wrong: { password: 'This is not the password.', otherPassword: 'The main password is another one now. Type the new one.', noFile: 'The file with your passwords is not where it was.', damaged: 'The file with your passwords is damaged. There are older copies of it.', gone: 'The program for passwords does not open. Please try again.', other: 'That did not work. Please try again.' },
+      wrong: { tooLarge: 'This file is too large.', password: 'This is not the password.', otherPassword: 'The main password is another one now. Type the new one.', noFile: 'The file with your passwords is not where it was.', damaged: 'The file with your passwords is damaged. There are older copies of it.', gone: 'The program for passwords does not open. Please try again.', other: 'That did not work. Please try again.' },
       locked: 'It was not confirmed that it is you.',
     },
     begin: {

@@ -14,7 +14,10 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 - **Read and written by our own code** (`keys/src/kdbx`). The libraries that there are leave out whatever they do not know. Ours keeps the whole tree, so an unknown field of another program is still there after a change. After writing it opens its own result once more and compares before that goes to the disk.
 - **Everything stands where other programs expect it**: codes in `otp`, more sites in `KP2A_URL…`, passkeys in `KPEX_PASSKEY_…`. Only what no other program knows is ours: which kind of thing it is, what the browser remembers about a form, and with which programs it goes (`CustomData`, `keys.item`).
 - **One step.** It is written beside the old one, forced onto the disk, and then takes its place. The old one goes to the older copies first: the last ten, and the last of each of thirty days.
-- **Changed by somebody else meanwhile**, by a phone or another computer through a cloud: the program looks every five seconds and before each writing, and both become one (`merge.rs`). The later change of a thing counts and the other one stays in its history. Whichever side does it, both come to the same end; a test with thousands of stories at random looks after that.
+- **Changed by somebody else meanwhile**, by a phone or another computer through a cloud: the program looks every five seconds and before each writing, and both become one (`merge.rs`). The later change of a thing counts and the other one stays in its history. Whichever side does it, both come to the same end; a test with thousands of stories at random looks after that. Right before the step into its place it looks once more, because locking takes a moment. The sum of the file (`seen` in `keeper.rs`) may only ever stand for one of which everything is in the memory.
+- **What cannot be written** is tried again every five seconds, and lies meanwhile beside the settings (`rest-….kdbx`), locked in the same way. The next time that somebody opens the file it comes in.
+- **A file of somebody else is no other copy of ours.** When it is brought in, `only_new` makes sure that it can only add something: its deletions, its times and its numbers count for nothing here, and neither does what it says about programs and forms.
+- **Limits** (`kdbx::most`) keep a file that was made for it from filling the memory or keeping the program busy. Real ones stay far below them.
 
 ## The lock
 
@@ -27,6 +30,7 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 
 - The way in is a pipe with a name that only the same person of Windows can open: not over the network, not for programs that Windows trusts less. Both sides look which program is at the other end. The program answers only `colur-keys.exe --talk` that was started by the browser beside it, and `--talk` believes only its own program.
 - Nobody else may read its memory with usual rights, and no report about a crash is ever made of it.
+- Tests have ways in with other names (`keys-try.`), and a program that was started for a test refuses the folder of a person. Otherwise anybody could wait there with one that answers everybody.
 - **What this does not stop:** a program that runs with the rights of the same person and means it badly can take the place of the browser, or wait at the keyboard. No program for passwords can stop that while it is open. So whatever is serious asks the person, and nothing that makes it less safe stands in a file that another program could change.
 - What is copied has the marks with which Windows and others leave it out of their lists and clouds, and goes after half a minute unless something else was copied since.
 
@@ -34,8 +38,9 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 
 - The engine goes on finding fields, asking whether to keep something, and drawing its list outside of the page. Only its store is another one: `VaultStorage` in `vault-logins.sys.mjs` takes the place of `Services.logins`' own. Its old store stays for the key of an account at Mozilla.
 - Nothing is filled in without a press while somebody has the locked file, also not where the engine would do it (`signon.autofillForms`). While it is locked the list under a field has one line, for opening it.
-- An account at Mozilla does not carry passwords any more from then on: the engine would take the empty store for a wish to delete them everywhere.
-- **Moving in and out** (`vault-move.sys.mjs`): the old place is emptied only after the new one was read again and has all of them.
+- An account at Mozilla does not carry passwords any more from then on: the engine would take the empty store for a wish to delete them everywhere. When somebody turns the locked file off again, each password comes back with its number and its times, so an account knows it as the same one.
+- **Moving in and out** (`vault-move.sys.mjs`): the old place is emptied only after the new one was read again and has all of them, together with the older copy that the engine keeps (`logins-backup.json`). If the browser ends in the middle, the rest is done when the file is open the next time (`finishMoving`).
+- Extensions and pages of the engine that take all passwords at once get none (`guard`), and whoever deletes one is never asked for the main password for it.
 
 ## Each person has their own
 

@@ -162,3 +162,91 @@ fn the_last_ones_stay_and_not_all() {
     assert!(days.iter().all(|(ago, _)| *ago < 30));
     assert_eq!(days.iter().map(|(ago, _)| ago).collect::<std::collections::BTreeSet<_>>().len(), 30, "one of every day");
 }
+
+/// Somebody else opens the file, does something and writes it.
+fn elsewhere(path: &Path, work: impl FnOnce(&mut Vault)) {
+    let key = Composite::from_password("one");
+    let mut other = Vault::open(&std::fs::read(path).unwrap(), &key).unwrap();
+    work(&mut other);
+    std::fs::write(path, other.file.write(&key).unwrap()).unwrap();
+}
+
+#[test]
+fn a_change_from_elsewhere_survives_a_writing_that_failed() {
+    let folder = Folder::new("failed");
+    let mut keeper = begin(&folder);
+    keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+    elsewhere(&folder.file(), |other| drop(other.add(&word(TITLE, "From the phone"))));
+    let beside = folder.file().with_file_name("passwords.kdbx.new");
+    std::fs::create_dir(&beside).unwrap();
+    assert!(keeper.change(|vault| vault.add(&word(TITLE, "Bank"))).is_err());
+    std::fs::remove_dir(&beside).unwrap();
+    keeper.change(|vault| vault.add(&word(TITLE, "Bank"))).unwrap();
+    assert_eq!(there(&folder.file(), "one"), ["Bank", "From the phone", "Shop"]);
+}
+
+#[test]
+fn what_only_we_have_is_kept_until_it_can_be_written() {
+    let folder = Folder::new("rest");
+    let mut keeper = begin(&folder);
+    let before = std::fs::read(folder.file()).unwrap();
+    keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+    // A program that knows nothing of it puts an older file there, and holds the place meanwhile.
+    std::fs::write(folder.file(), &before).unwrap();
+    let beside = folder.file().with_file_name("passwords.kdbx.new");
+    std::fs::create_dir(&beside).unwrap();
+    assert!(keeper.look().is_err());
+    assert!(keeper.is_ahead());
+    keeper.lock();
+    assert_eq!(there(&folder.file(), "one"), Vec::<String>::new());
+    // Also after everything was closed.
+    let mut next = Keeper::new(&folder.home());
+    next.unlock(Composite::from_password("one")).unwrap();
+    assert_eq!(next.vault().unwrap().items().len(), 1);
+    assert!(next.look().is_err(), "it is still held");
+    std::fs::remove_dir(&beside).unwrap();
+    next.look().unwrap();
+    assert!(!next.is_ahead());
+    assert_eq!(there(&folder.file(), "one"), ["Shop"]);
+    assert!(!std::fs::read_dir(folder.home()).unwrap().flatten().any(|one| one.file_name().to_string_lossy().starts_with("rest-")));
+}
+
+#[test]
+fn somebody_who_writes_while_ours_is_being_locked_loses_nothing() {
+    let folder = Folder::new("while");
+    let mut keeper = Keeper::new(&folder.home());
+    // With the usual work, which takes a moment.
+    keeper.create(&folder.file(), "one", "Passwords").unwrap();
+    let path = folder.file();
+    for round in 0..4 {
+        let (tell, hear) = std::sync::mpsc::channel();
+        let there = path.clone();
+        let other = std::thread::spawn(move || {
+            hear.recv().unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(20 + 25 * round));
+            elsewhere(&there, |other| drop(other.add(&word(TITLE, &format!("There {round}")))));
+        });
+        keeper
+            .change(|vault| {
+                tell.send(()).unwrap();
+                vault.add(&word(TITLE, &format!("Here {round}")))
+            })
+            .unwrap();
+        other.join().unwrap();
+        keeper.look().unwrap();
+    }
+    let all = there(&path, "one");
+    for round in 0..4 {
+        assert!(all.contains(&format!("Here {round}")) && all.contains(&format!("There {round}")), "{all:?}");
+    }
+}
+
+#[test]
+fn a_file_that_is_too_large_is_not_even_read() {
+    let folder = Folder::new("large");
+    let keeper = begin(&folder);
+    let file = std::fs::File::create(folder.0.join("large.kdbx")).unwrap();
+    file.set_len(200 << 20).unwrap();
+    assert_eq!(keys::keeper::read_file(&folder.0.join("large.kdbx")), Err(Trouble::TooLarge));
+    drop(keeper);
+}

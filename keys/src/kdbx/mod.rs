@@ -50,6 +50,19 @@ impl std::error::Error for Wrong {}
 
 pub type Result<T> = std::result::Result<T, Wrong>;
 
+/// What a file may hold, all together. Real ones stay far below that, also those of a whole office. One that was made to fill the memory or to
+/// keep the program busy ends here.
+pub mod most {
+    /// So large it may lie on the disk.
+    pub const FILE: u64 = 128 << 20;
+    /// All that is locked in it, unpacked.
+    pub const OPEN: u64 = 256 << 20;
+    /// The words in its tree, without the files beside them.
+    pub const WORDS: usize = 64 << 20;
+    /// The parts of its tree. Each takes some memory, however little stands in it.
+    pub const PARTS: usize = 3_000_000;
+}
+
 /// A file that lies inside, such as an SSH key.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Binary {
@@ -102,12 +115,15 @@ impl File {
             return Err(Wrong::Key);
         }
         let (tree, binaries) = File::inside(&header, &secrets, &bytes[end + 64..])?;
+        tree.weigh()?;
         Ok(File { version, cipher: header.cipher, is_packed: header.is_packed, kdf: header.kdf, public: header.public, binaries, tree })
     }
 
     /// The bytes of the file as it is now. Everything by which it is locked is new each time, except for how much work it takes to open it. What
     /// comes out is opened again at once: a file that does not come back as it was is never given to anybody.
     pub fn write(&self, key: &Composite) -> Result<Vec<u8>> {
+        // One that is too large to be opened again must not be written either.
+        self.tree.weigh()?;
         let header = Header::fresh(self.cipher, self.is_packed, &self.kdf, self.public.clone());
         // An old file is written anew as KDBX 4.
         let version = if self.version.0 == 4 { self.version } else { (4, 0) };
@@ -133,13 +149,16 @@ impl File {
         if tree != self.tree || binaries != self.binaries {
             return Err(Wrong::Damaged("it does not come back as it was"));
         }
+        if out.len() as u64 > most::FILE {
+            return Err(Wrong::TooMuch);
+        }
         Ok(out)
     }
 
     fn inside(header: &Header, secrets: &key::Secrets, bytes: &[u8]) -> Result<(Element, Vec<Binary>)> {
         let locked = blocks::read(bytes, secrets)?;
         let packed = header.cipher.open(&secrets.cipher, &header.nonce, &locked)?;
-        let open = if header.is_packed { inner::unpack(&packed)? } else { packed };
+        let open = if header.is_packed { inner::unpack(&packed, most::OPEN)? } else { packed };
         let (stream, binaries, length) = inner::read(&open)?;
         Ok((tree::read(&open[length..], stream)?, binaries))
     }

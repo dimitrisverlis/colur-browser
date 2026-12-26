@@ -78,19 +78,17 @@ pub fn write(binaries: &[Binary], out: &mut Vec<u8>) -> Stream {
     Stream::new(3, &key[..]).expect("this kind is known")
 }
 
-/// So much can come out of a small file that was made to fill the memory.
-const LARGEST: u64 = 1 << 30;
-
-pub fn unpack(packed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+/// Much can come out of a small file that was made to fill the memory. `most` is how much may.
+pub fn unpack(packed: &[u8], most: u64) -> Result<Zeroizing<Vec<u8>>> {
     // Some programs say that a file with nothing in it is packed, too.
     if packed.is_empty() {
         return Ok(Zeroizing::new(vec![]));
     }
-    let mut open = Zeroizing::new(Vec::with_capacity(packed.len() * 4));
+    let mut open = Zeroizing::new(Vec::with_capacity((packed.len() * 4).min(most as usize)));
     let odd = |_| Wrong::Damaged("it cannot be unpacked");
-    GzDecoder::new(packed).take(LARGEST).read_to_end(&mut open).map_err(odd)?;
-    if open.len() as u64 == LARGEST {
-        return Err(Wrong::Unknown("more memory than such a file should".into()));
+    GzDecoder::new(packed).take(most + 1).read_to_end(&mut open).map_err(odd)?;
+    if open.len() as u64 > most {
+        return Err(Wrong::TooMuch);
     }
     Ok(open)
 }

@@ -11,7 +11,7 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 
 /// More than this takes a minute or longer. Somebody could have made a file that never ends.
 const MOST_ROUNDS: u64 = 4_000_000_000;
-const MOST_MEMORY: u64 = 2 << 20;
+const MOST_MEMORY: u64 = 1 << 20;
 const MOST_IN_ALL: u64 = 64 << 20;
 
 pub(crate) fn sha256(parts: &[&[u8]]) -> [u8; 32] {

@@ -58,6 +58,20 @@ fn together(id: &str, all: &HashMap<&str, Vec<&One>>, own: &Element) -> Element 
 /// When it was changed, and the words and files in it, to say which of two comes first when both are from the same second.
 type Rank = (i64, String);
 
+/// Everything in a file as sums: of each folder and each thing what it holds, where it lies, and since when. Two files with the same sums have
+/// nothing that the other one does not have.
+pub fn sums(file: &File) -> BTreeMap<String, [u8; 32]> {
+    let mut all = vec![];
+    if let Some(root) = file.tree.child("Root").and_then(|root| root.child("Group")) {
+        apart(root, "", &mut all);
+    }
+    let sum = |one: &One| {
+        let (time, words) = rank_of(&one.own, &file.binaries);
+        sha256(&[&time.to_le_bytes(), one.around.as_bytes(), b" ", words.as_bytes()])
+    };
+    all.iter().map(|one| (one.id.clone(), sum(one))).collect()
+}
+
 fn rank_of(element: &Element, files: &[Binary]) -> Rank {
     fn go(element: &Element, files: &[Binary], all: &mut String) {
         all.push_str(&element.name);
@@ -103,19 +117,121 @@ fn deleted(file: &File) -> HashMap<String, i64> {
     all
 }
 
+/// The place of a file in the list of all files, for a `Value` that leads to one.
+fn place_of(value: &Element) -> Option<Option<usize>> {
+    value.attribute("Ref").map(|at| at.parse().ok())
+}
+
 /// Files stand in a list of their own, and each side has given them other numbers.
 fn bring_files(ours: &mut File, theirs: &File, element: &mut Element) {
     element.walk(&mut |one| {
+        // One that leads nowhere there would lead to some other file here.
+        let leads_nowhere = |value: &Element| place_of(value).is_some_and(|at| at.is_none_or(|at| at >= theirs.binaries.len()));
+        one.take(|inside| inside.name == "Binary" && inside.child("Value").is_some_and(leads_nowhere));
         if one.name != "Value" {
             return;
         }
-        let Some(file) = one.attribute("Ref").and_then(|at| at.parse::<usize>().ok()).and_then(|at| theirs.binaries.get(at)) else { return };
+        let Some(file) = place_of(one).flatten().and_then(|at| theirs.binaries.get(at)) else { return };
         let at = ours.binaries.iter().position(|known| known == file).unwrap_or_else(|| {
             ours.binaries.push(Binary { is_secret: file.is_secret, bytes: file.bytes.clone() });
             ours.binaries.len() - 1
         });
         one.set_attribute("Ref", &at.to_string());
     });
+}
+
+/// Makes a file of somebody else ready to come into ours. It is no other copy of the same file, so it may only add something: nothing in it may
+/// change, move or delete what is here, whatever numbers and times stand there. Gives back how many of its things are here already.
+pub fn only_new(ours: &File, theirs: &mut File) -> usize {
+    let mut mine = vec![];
+    if let Some(root) = ours.tree.child("Root").and_then(|root| root.child("Group")) {
+        apart(root, "", &mut mine);
+    }
+    let mine: HashMap<String, One> = mine.into_iter().map(|one| (one.id.clone(), one)).collect();
+    // What counts for that file as a whole does not count here, and what lies in its bin was thrown away.
+    let meta = theirs.tree.take(|one| one.name == "Meta").pop();
+    let bin = meta.map(|meta| crate::vault::hex(&meta.words("RecycleBinUUID"))).unwrap_or_default();
+    let root = theirs.tree.child_mut("Root");
+    root.take(|one| one.name == "DeletedObjects");
+    let mut used: HashSet<String> = mine.keys().cloned().chain(deleted(ours).into_keys()).collect();
+    let files = std::mem::take(&mut theirs.binaries);
+    let mut new = OnlyNew { ours, files: &files, mine: &mine, used: &mut used, bin: &bin, same: 0 };
+    if let Some(first) = root.elements_mut().find(|one| one.name == "Group") {
+        let own = mine.values().find(|one| one.around.is_empty()).map(|one| &one.own);
+        new.like(first, own);
+        new.inside(first);
+    }
+    let same = new.same;
+    theirs.binaries = files;
+    same
+}
+
+struct OnlyNew<'a> {
+    ours: &'a File,
+    files: &'a [Binary],
+    mine: &'a HashMap<String, One>,
+    /// All numbers that mean something here already, also those of what was deleted for good.
+    used: &'a mut HashSet<String>,
+    bin: &'a str,
+    same: usize,
+}
+
+impl OnlyNew<'_> {
+    /// A folder that both have is ours, with its name and its times.
+    fn like(&self, group: &mut Element, own: Option<&Element>) {
+        if let Some(own) = own {
+            let inside: Vec<_> = std::mem::take(&mut group.parts).into_iter().filter(is_inside).collect();
+            *group = own.clone();
+            group.parts.extend(inside);
+        }
+    }
+
+    /// Whether it stands here just like that, or stood so once.
+    fn is_known(&self, id: &str, entry: &Element) -> bool {
+        let face = |entry: &Element, files: &[Binary]| rank_of(entry, files).1;
+        let Some(known) = self.mine.get(id).filter(|one| !one.is_group) else { return false };
+        let there = face(entry, self.files);
+        let before = known.own.child("History").into_iter().flat_map(|history| history.all("Entry"));
+        std::iter::once(&known.own).chain(before).any(|one| face(one, &self.ours.binaries) == there)
+    }
+
+    fn inside(&mut self, group: &mut Element) {
+        let bin = self.bin;
+        group.take(|one| one.name == "Group" && !bin.is_empty() && id_of(one) == bin && bin.bytes().any(|digit| digit != b'0'));
+        // With which programs it goes and what a browser remembers about it was said by somebody else.
+        group.elements_mut().filter(|one| one.name == "Entry").for_each(crate::vault::only_kind);
+        let before = group.parts.len();
+        group.parts.retain(|part| !matches!(part, Part::Element(one) if one.name == "Entry" && self.is_known(&id_of(one), one)));
+        self.same += before - group.parts.len();
+        for one in group.elements_mut() {
+            let id = id_of(one);
+            match one.name.as_str() {
+                "Group" => {
+                    match self.mine.get(&id).filter(|known| known.is_group && !known.around.is_empty()) {
+                        Some(known) => self.like(one, Some(&known.own)),
+                        None if !self.used.insert(id) => one.set("UUID", &self.fresh()),
+                        None => {}
+                    }
+                    self.inside(one);
+                }
+                "Entry" if !self.used.insert(id) => {
+                    let number = self.fresh();
+                    one.walk(&mut |inside| {
+                        if inside.name == "Entry" {
+                            inside.set("UUID", &number);
+                        }
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn fresh(&mut self) -> String {
+        let number = crate::vault::uuid_words(&crate::vault::fresh_id());
+        self.used.insert(crate::vault::hex(&number));
+        number
+    }
 }
 
 /// Puts everything into `ours` that `theirs` has and that is not here, or older here.

@@ -156,3 +156,48 @@ test('a copy of everything has the locked file in it, and only its main password
   assert.deepEqual(there, { title: 'Your passwords came with the backup', wrong: 'This is not the password.', before: false, isInDocuments: true, found: ['first'], waits: false, left: false, sheet: false })
   await sound()
 })
+
+test('nothing of the passwords stays where they were, and they come back as the same ones', { skip, timeout: 90_000 }, async t => {
+  const { home, run, sound } = await begin(t)
+  const seen = await run(
+    `const old = Date.UTC(2020, 1, 2); const added = await Services.logins.addLogins(['one', 'two', 'three'].map(name => Object.assign(login('https://' + name + '.test', 'maria', name + ' secret').QueryInterface(Ci.nsILoginMetaInfo), { timeCreated: old, timePasswordChanged: old + 1000 })))
+     const { engineStore } = ChromeUtils.importESModule('resource://custom/vault-logins.sys.mjs'); const read = async name => { try { return (JSON.parse(await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, name))).logins ?? []).filter(one => one.encryptedPassword).length } catch { return 0 } }
+     // The engine writes its older copy with the second writing.
+     const files = ['logins.json', 'logins-backup.json']; await engineStore()._store._save(); await engineStore()._store._save(); const before = await Promise.all(files.map(read))
+     ${MADE} const after = await Promise.all(files.map(read)); const kept = (await Services.logins.getAllLogins()).map(({ timePasswordChanged }) => timePasswordChanged)
+     const { moveBack } = ChromeUtils.importESModule('resource://custom/vault-move.sys.mjs'); await moveBack(); const back = await Services.logins.getAllLogins(); const about = all => all.map(one => { one.QueryInterface(Ci.nsILoginMetaInfo); return [one.guid, one.origin, one.password, one.timeCreated, one.timePasswordChanged].join(' ') }).sort()
+     return { before, after, kept, isSame: JSON.stringify(about(added)) === JSON.stringify(about(back)), back: about(back) }`,
+    home,
+    PASSWORD,
+  )
+  assert.deepEqual({ ...seen, back: seen.isSame ? null : seen.back }, { before: [3, 3], after: [0, 0], kept: [1_580_601_601_000, 1_580_601_601_000, 1_580_601_601_000], isSame: true, back: null })
+  await sound()
+})
+
+test('nobody else empties the locked file, and what a stranger has written there breaks nothing', { skip, timeout: 90_000 }, async t => {
+  const { home, run } = await begin(t)
+  const seen = await run(
+    `await Services.logins.addLogins([login('https://one.test', 'maria', 'first')]); ${MADE}
+     const { LoginHelper } = ChromeUtils.importESModule('resource://gre/modules/LoginHelper.sys.mjs'); const forAnExtension = (await LoginHelper.getAllUserFacingLogins()).length; const [mine] = await Services.logins.getAllLogins()
+     await vault.ask('add', { all: [{ fields: { Title: { value: 'odd' }, UserName: { value: 'x' }, Password: { value: 'y', isSecret: true } }, sites: ['https://odd.test'], ours: { kind: 'login', login: { form: { toString: 1 }, realm: ['z'], userField: 5, changed: 'never', guid: {} } } }] })
+     const odd = (await Services.logins.searchLoginsAsync({ origin: 'https://odd.test' })).map(({ username, password, formActionOrigin, httpRealm }) => [username, password, formActionOrigin, httpRealm])
+     await vault.ask('lock'); await until(() => !vault.isOpen()); const refused = await Services.logins.removeLoginAsync(mine).then(() => 'done', () => 'refused'); await wait(300); const isAsked = Boolean($('#vault-lock')); await vault.ask('unlock', { password: args[1] })
+     return { forAnExtension, odd, refused, isAsked, count: (await Services.logins.getAllLogins()).length }`,
+    home,
+    PASSWORD,
+  )
+  assert.deepEqual(seen, { forAnExtension: 0, odd: [['x', 'y', '', null]], refused: 'refused', isAsked: false, count: 2 })
+})
+
+test('a move that was broken off goes on when the file is open again', { skip, timeout: 90_000 }, async t => {
+  const { home, run, sound } = await begin(t)
+  const seen = await run(
+    `${MADE} const { engineStore } = ChromeUtils.importESModule('resource://custom/vault-logins.sys.mjs'); const logins = ['one', 'two'].map(name => login('https://' + name + '.test', 'maria', name)); await engineStore().addLoginsAsync(logins)
+     await vault.ask('lock'); await until(() => !vault.isOpen()); const before = (await engineStore().getAllLogins()).length; await vault.ask('unlock', { password: args[1] }); await until(async () => !(await engineStore().getAllLogins()).length)
+     return { before, left: (await engineStore().getAllLogins()).length, all: (await Services.logins.getAllLogins()).map(({ origin, password }) => origin + ' ' + password).sort() }`,
+    home,
+    PASSWORD,
+  )
+  assert.deepEqual(seen, { before: 2, left: 0, all: ['https://one.test one', 'https://two.test two'] })
+  await sound()
+})

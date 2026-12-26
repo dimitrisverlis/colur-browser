@@ -196,19 +196,20 @@ fn quiet() -> Duration {
 fn turn() {
     static SEEN: std::sync::Mutex<Option<(PathBuf, SystemTime, u64)>> = std::sync::Mutex::new(None);
     let Some(room) = ROOM.get() else { return };
-    let (after, file) = {
+    let (after, file, is_ahead) = {
         let desk = room.desk();
         if !desk.keeper.is_open() {
             return;
         }
-        (desk.keeper.settings.lock_after, desk.keeper.settings.file.clone())
+        (desk.keeper.settings.lock_after, desk.keeper.settings.file.clone(), desk.keeper.is_ahead())
     };
     if after > 0 && quiet() >= Duration::from_secs(u64::from(after) * 60) {
         return room.lock();
     }
     let now = file.and_then(|path| std::fs::metadata(&path).ok().and_then(|about| Some((path, about.modified().ok()?, about.len()))));
     let mut seen = SEEN.lock().unwrap_or_else(|broken| broken.into_inner());
-    if now.is_some() && *seen != now {
+    // Something that could not be written is tried again until it can.
+    if is_ahead || now.is_some() && *seen != now {
         *seen = now;
         // To open it takes a moment, and nobody should wait for that here.
         let room = room.clone();

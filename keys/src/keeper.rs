@@ -1,8 +1,8 @@
 //! Holds the file while it is open, locks it again, and writes it so that it is never half there. Whatever goes wrong on the way, the file as
 //! it was a moment before still lies in its place, and older ones lie beside it.
 
-use crate::kdbx::{sha256, Composite, Wrong};
-use crate::merge::merge;
+use crate::kdbx::{most, sha256, Composite, Wrong};
+use crate::merge::{merge, sums};
 use crate::time;
 use crate::vault::Vault;
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,8 @@ pub enum Trouble {
     /// The same file has another password now, for example from another computer.
     OtherPassword,
     Damaged(String),
+    /// Larger than any real one, or more work than anybody wants to wait for.
+    TooLarge,
     /// Windows does not let us read or write there.
     Disk(String),
     /// Nothing has this number.
@@ -42,6 +44,7 @@ impl From<Wrong> for Trouble {
     fn from(wrong: Wrong) -> Self {
         match wrong {
             Wrong::Key => Trouble::Password,
+            Wrong::TooMuch => Trouble::TooLarge,
             other => Trouble::Damaged(other.to_string()),
         }
     }
@@ -82,11 +85,21 @@ impl Default for Settings {
     }
 }
 
+#[derive(Clone)]
 struct Open {
     vault: Vault,
     key: Composite,
-    /// The sum of the file as it was read or written last.
+    /// The sum of the file of which everything is in `vault`.
     seen: [u8; 32],
+    /// Something here does not lie in that file yet, because it could not be written.
+    is_ahead: bool,
+}
+
+/// What a look at the file has brought.
+struct Looked {
+    is_new: bool,
+    /// Whether we have something that does not lie there.
+    is_more: bool,
 }
 
 pub struct Keeper {
@@ -115,8 +128,8 @@ fn patiently<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
     work()
 }
 
-/// First beside it, and then with one step into its place.
-fn put(path: &Path, bytes: &[u8]) -> io::Result<()> {
+/// First beside it, and then with one step into its place, if `may` still says so then. Gives back whether it did.
+fn put_if(path: &Path, bytes: &[u8], mut may: impl FnMut() -> Result<bool>) -> Result<bool> {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".new");
     let beside = path.with_file_name(name);
@@ -126,8 +139,44 @@ fn put(path: &Path, bytes: &[u8]) -> io::Result<()> {
         // The step after this one must not come first when the light goes out.
         file.sync_all()
     };
-    patiently(write).and_then(|()| patiently(|| std::fs::rename(&beside, path))).inspect_err(|_| drop(std::fs::remove_file(&beside)))
+    let mut work = || {
+        patiently(write)?;
+        let may = may()?;
+        if may {
+            patiently(|| std::fs::rename(&beside, path))?;
+        }
+        Ok(may)
+    };
+    let done = work();
+    if done != Ok(true) {
+        let _ = std::fs::remove_file(&beside);
+    }
+    done
 }
+
+fn put(path: &Path, bytes: &[u8]) -> Result<()> {
+    put_if(path, bytes, || Ok(true)).map(drop)
+}
+
+/// The whole file, unless it is larger than any that holds passwords.
+pub fn read_file(path: &Path) -> Result<Vec<u8>> {
+    if std::fs::metadata(path)?.len() > most::FILE {
+        return Err(Trouble::TooLarge);
+    }
+    Ok(patiently(|| std::fs::read(path))?)
+}
+
+/// Its sum, or nothing when nobody has put one there.
+fn sum_at(path: &Path) -> Result<Option<[u8; 32]>> {
+    match read_file(path) {
+        Ok(bytes) => Ok(Some(sha256(&[&bytes]))),
+        Err(Trouble::NoFile) => Ok(None),
+        Err(trouble) => Err(trouble),
+    }
+}
+
+/// How often somebody else may write the file while ours is being locked.
+const TRIES: usize = 6;
 
 impl Keeper {
     /// `home` is the folder for the settings and the older files.
@@ -143,6 +192,11 @@ impl Keeper {
 
     pub fn is_open(&self) -> bool {
         self.open.is_some()
+    }
+
+    /// Whether something still has to be written.
+    pub fn is_ahead(&self) -> bool {
+        self.open.as_ref().is_some_and(|open| open.is_ahead)
     }
 
     pub fn has_file(&self) -> bool {
@@ -171,23 +225,59 @@ impl Keeper {
         }
         let (vault, key) = (Vault::new(name), Composite::from_password(password));
         let bytes = vault.file.write(&key)?;
-        put(path, &bytes)?;
+        // Nobody else may have put one there meanwhile.
+        if !put_if(path, &bytes, || Ok(!path.exists()))? {
+            return Err(Trouble::Exists);
+        }
         self.settings = Settings { file: Some(path.into()), hello: None, ..self.settings.clone() };
         self.keep_settings()?;
-        self.open = Some(Open { vault, key, seen: sha256(&[&bytes]) });
+        self.open = Some(Open { vault, key, seen: sha256(&[&bytes]), is_ahead: false });
         Ok(())
     }
 
     /// From now on this file is the one, if the password opens it.
     pub fn take(&mut self, path: &Path, key: Composite) -> Result<()> {
-        let bytes = patiently(|| std::fs::read(path))?;
+        let bytes = read_file(path)?;
         let vault = Vault::open(&bytes, &key)?;
         if self.settings.file.as_deref() != Some(path) {
             self.settings = Settings { file: Some(path.into()), hello: None, ..self.settings.clone() };
             self.keep_settings()?;
         }
-        self.open = Some(Open { vault, key, seen: sha256(&[&bytes]) });
+        let mut open = Open { vault, key, seen: sha256(&[&bytes]), is_ahead: false };
+        self.take_rest(path, &mut open);
+        self.open = Some(open);
         Ok(())
+    }
+
+    /* ---- What could not be written, for example because a stick was pulled out or a cloud held the file. It lies here, locked in the same way,
+     * until the file can be written again. */
+
+    fn rest(&self, path: &Path) -> PathBuf {
+        let sum = sha256(&[path.to_string_lossy().to_lowercase().as_bytes()]);
+        self.home.join(format!("rest-{}.kdbx", sum[..8].iter().map(|byte| format!("{byte:02x}")).collect::<String>()))
+    }
+
+    fn lay_down_rest(&self, path: &Path, open: &Open) {
+        let written = open.vault.file.write(&open.key).map_err(Trouble::from).and_then(|bytes| {
+            std::fs::create_dir_all(&self.home)?;
+            put(&self.rest(path), &bytes)
+        });
+        if let Err(trouble) = written {
+            eprintln!("What could not be written could not be laid aside either: {trouble:?}");
+        }
+    }
+
+    fn take_rest(&self, path: &Path, open: &mut Open) {
+        let place = self.rest(path);
+        let Ok(bytes) = read_file(&place) else { return };
+        // With another password since then it stays where it is, and nobody loses it.
+        let Ok(rest) = Vault::open(&bytes, &open.key) else { return };
+        let before = sums(&open.vault.file);
+        merge(&mut open.vault.file, &rest.file);
+        open.is_ahead = sums(&open.vault.file) != before;
+        if !open.is_ahead {
+            let _ = std::fs::remove_file(&place);
+        }
     }
 
     pub fn unlock(&mut self, key: Composite) -> Result<()> {
@@ -202,13 +292,11 @@ impl Keeper {
     pub fn change<T>(&mut self, work: impl FnOnce(&mut Vault) -> T) -> Result<T> {
         let path = self.path()?;
         let mut open = self.open.take().ok_or(Trouble::Locked)?;
-        let before = open.vault.clone();
+        let before = open.clone();
         let result = work(&mut open.vault);
         let kept = self.keep(&path, &mut open);
-        if kept.is_err() {
-            open.vault = before;
-        }
-        self.open = Some(open);
+        // Also what is known of the file goes back: otherwise a change that came in with this would count as here, and it is not.
+        self.open = Some(if kept.is_err() { before } else { open });
         kept.map(|()| result)
     }
 
@@ -216,42 +304,59 @@ impl Keeper {
     pub fn look(&mut self) -> Result<bool> {
         let path = self.path()?;
         let Some(mut open) = self.open.take() else { return Ok(false) };
-        let result = self.take_in(&path, &mut open);
-        // Whatever only we have goes back into it.
-        let result = result.and_then(|(is_new, is_more)| if is_more { self.keep(&path, &mut open).map(|()| is_new) } else { Ok(is_new) });
+        let result = self.take_in(&path, &mut open).and_then(|Looked { is_new, .. }| {
+            // Whatever only we have goes back into it, and if that does not work now it is tried again with the next look.
+            if open.is_ahead {
+                self.keep(&path, &mut open).inspect_err(|_| self.lay_down_rest(&path, &open))?;
+            }
+            Ok(is_new)
+        });
         self.open = Some(open);
         result
     }
 
-    /// Gives back whether something came in, and whether we have more than what lies there.
-    fn take_in(&self, path: &Path, open: &mut Open) -> Result<(bool, bool)> {
-        let bytes = match patiently(|| std::fs::read(path)) {
+    /// Brings in whatever somebody else has written there.
+    fn take_in(&self, path: &Path, open: &mut Open) -> Result<Looked> {
+        let nothing = Looked { is_new: false, is_more: false };
+        let bytes = match read_file(path) {
             Ok(bytes) => bytes,
             // Somebody has taken it away. What we have still goes back there with the next change.
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((false, false)),
-            Err(error) => return Err(error.into()),
+            Err(Trouble::NoFile) => return Ok(nothing),
+            Err(trouble) => return Err(trouble),
         };
         let seen = sha256(&[&bytes]);
         if seen == open.seen {
-            return Ok((false, false));
+            return Ok(nothing);
         }
         let theirs = Vault::open(&bytes, &open.key).map_err(|wrong| if wrong == Wrong::Key { Trouble::OtherPassword } else { wrong.into() })?;
-        let (ours, known) = (open.vault.items(), theirs.items());
-        let mut there = theirs.clone();
-        merge(&mut there.file, &open.vault.file);
+        let (ours, known) = (sums(&open.vault.file), sums(&theirs.file));
         merge(&mut open.vault.file, &theirs.file);
+        let now = sums(&open.vault.file);
+        // The outermost folder can have another number there and still be the same one.
+        let is_more = now.iter().any(|(id, sum)| known.get(id) != Some(sum) && Some(id) != open.vault.first().as_ref());
+        let looked = Looked { is_new: now != ours, is_more };
         open.seen = seen;
-        Ok((open.vault.items() != ours, there.items() != known))
+        open.is_ahead |= looked.is_more;
+        Ok(looked)
     }
 
+    /// Writes everything down. To lock it takes a moment, and somebody else can write the file meanwhile: then that comes in first, and it begins
+    /// anew.
     fn keep(&self, path: &Path, open: &mut Open) -> Result<()> {
-        self.take_in(path, open)?;
-        open.vault.tidy();
-        let bytes = open.vault.file.write(&open.key)?;
-        self.lay_aside(path)?;
-        put(path, &bytes)?;
-        open.seen = sha256(&[&bytes]);
-        Ok(())
+        for _ in 0..TRIES {
+            self.take_in(path, open)?;
+            open.vault.tidy();
+            let bytes = open.vault.file.write(&open.key)?;
+            self.lay_aside(path)?;
+            let seen = open.seen;
+            if put_if(path, &bytes, || Ok(sum_at(path)?.is_none_or(|now| now == seen)))? {
+                open.seen = sha256(&[&bytes]);
+                open.is_ahead = false;
+                let _ = std::fs::remove_file(self.rest(path));
+                return Ok(());
+            }
+        }
+        Err(Trouble::Disk("somebody else writes it again and again".into()))
     }
 
     pub fn copies(&self) -> Vec<(i64, PathBuf)> {
@@ -288,27 +393,35 @@ impl Keeper {
         Ok(())
     }
 
+    /// The same with another password from now on. The one that lies there still has the old one.
+    fn keep_with(&self, path: &Path, open: &mut Open, key: Composite) -> Result<()> {
+        for _ in 0..TRIES {
+            self.take_in(path, open)?;
+            open.vault.file.tree.child_mut("Meta").set("MasterKeyChanged", &time::to_file(time::now()));
+            open.vault.tidy();
+            let bytes = open.vault.file.write(&key)?;
+            self.lay_aside(path)?;
+            let seen = open.seen;
+            if put_if(path, &bytes, || Ok(sum_at(path)?.is_none_or(|now| now == seen)))? {
+                *open = Open { vault: open.vault.clone(), key, seen: sha256(&[&bytes]), is_ahead: false };
+                let _ = std::fs::remove_file(self.rest(path));
+                return Ok(());
+            }
+        }
+        Err(Trouble::Disk("somebody else writes it again and again".into()))
+    }
+
     /// Another password. The old one has to be right, although the file is open: somebody else could be sitting there.
     pub fn change_password(&mut self, old: &str, new: &str) -> Result<()> {
         let path = self.path()?;
         let mut open = self.open.take().ok_or(Trouble::Locked)?;
         let result = if open.key.is(&Composite::from_password(old)) {
-            self.take_in(&path, &mut open).and_then(|_| {
-                let before = std::mem::replace(&mut open.key, Composite::from_password(new));
-                open.vault.file.tree.child_mut("Meta").set("MasterKeyChanged", &time::to_file(time::now()));
-                // The one that lies there still has the old password, and nothing in it is new.
-                open.vault.tidy();
-                let kept = open.vault.file.write(&open.key).map_err(Trouble::from).and_then(|bytes| {
-                    self.lay_aside(&path)?;
-                    put(&path, &bytes)?;
-                    Ok(sha256(&[&bytes]))
-                });
-                match kept {
-                    Ok(seen) => open.seen = seen,
-                    Err(_) => open.key = before,
-                }
-                kept.map(drop)
-            })
+            let before = open.clone();
+            let result = self.keep_with(&path, &mut open, Composite::from_password(new));
+            if result.is_err() {
+                open = before;
+            }
+            result
         } else {
             Err(Trouble::Password)
         };

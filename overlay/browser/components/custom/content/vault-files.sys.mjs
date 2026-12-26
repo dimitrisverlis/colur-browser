@@ -59,9 +59,37 @@ async function countKinds(ids) {
 
 const resultOf = async ({ added, more, same }) => ({ added, more, same, kinds: await countKinds(added) })
 
+/** So many letters go to the program at once. All of it in one piece could be more than it takes. */
+const AT_ONCE = 24 * MEGABYTE
+
+function* partsOf(things) {
+  let part = []
+  let length = 0
+  for (const thing of things) {
+    const more = JSON.stringify(thing).length
+    if (part.length && length + more > AT_ONCE) {
+      yield part
+      part = []
+      length = 0
+    }
+    part.push(thing)
+    length += more
+  }
+  yield part
+}
+
 /** Puts them into the locked file, which has to be open. Gives back { added, more, same, kinds }: the numbers of those that are new, how many that
  * were here have got something more, how many were here as they are, and how many of each kind are new. */
-export const takeIn = async things => resultOf(await ask('takeIn', { all: things }))
+export async function takeIn(things) {
+  const all = { added: [], more: 0, same: 0 }
+  for (const part of partsOf(things)) {
+    const { added, more, same } = await ask('takeIn', { all: part })
+    all.added.push(...added)
+    all.more += more
+    all.same += same
+  }
+  return resultOf(all)
+}
 
 /** The same with a file of KeePass. Its folders and older passwords come along. */
 export const bringKeepass = async (file, password, keyFile) => resultOf(await ask('bring', { file, password, keyFile }))

@@ -1,7 +1,7 @@
 //! The tree inside the file. Whatever another program has put there stays in it, also what nothing here knows.
 
 use super::inner::Stream;
-use super::{Result, Wrong};
+use super::{most, Result, Wrong};
 use base64::prelude::*;
 use quick_xml::events::{BytesStart, Event};
 use std::fmt::Write;
@@ -136,6 +136,22 @@ impl Element {
             .collect()
     }
 
+    /// Whether all of its words together are still no more than such a file has.
+    pub(crate) fn weigh(&self) -> Result<()> {
+        fn go(one: &Element) -> usize {
+            let inside = one.parts.iter().map(|part| match part {
+                Part::Element(inside) => go(inside),
+                Part::Words(words) => words.len(),
+            });
+            one.attributes.iter().map(|(name, value)| name.len() + value.len()).sum::<usize>() + inside.sum::<usize>()
+        }
+        if go(self) > most::WORDS {
+            Err(Wrong::TooMuch)
+        } else {
+            Ok(())
+        }
+    }
+
     /// Calls this with it and with everything inside it.
     pub fn walk(&mut self, each: &mut impl FnMut(&mut Element)) {
         each(self);
@@ -183,8 +199,16 @@ pub(crate) fn read(bytes: &[u8], mut stream: Stream) -> Result<Element> {
     let mut open: Vec<Element> = Vec::new();
     let mut place = Vec::new();
     let mut whole = None;
+    let (mut count, mut parts) = (0, 0);
     while whole.is_none() {
-        place.zeroize();
+        // Only what was used: after one long word all of its room would be emptied again before each short one.
+        place.as_mut_slice().zeroize();
+        place.clear();
+        count += 1;
+        // Words and ends come between the parts.
+        if count > most::PARTS * 4 {
+            return Err(Wrong::TooMuch);
+        }
         let mut done = None;
         let words = |open: &mut Vec<Element>, words: &str| {
             if let (Some(last), false) = (open.last_mut(), words.is_empty()) {
@@ -224,6 +248,10 @@ pub(crate) fn read(bytes: &[u8], mut stream: Stream) -> Result<Element> {
             return Err(NO_TREE);
         }
         if let Some(one) = done {
+            parts += 1;
+            if parts > most::PARTS {
+                return Err(Wrong::TooMuch);
+            }
             match open.last_mut() {
                 Some(around) => around.push(one),
                 None => whole = Some(one),

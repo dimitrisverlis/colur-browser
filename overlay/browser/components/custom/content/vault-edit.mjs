@@ -31,6 +31,8 @@ export function fillEdit(place, item, { signal, done }) {
   const isNew = !item.id
   const wrong = make('p', { className: 'set-hint set-wrong', role: 'status' })
   const fields = new Map()
+  /** The password that stands there now. */
+  let before = ''
 
   const labelOf = name => words.fields[kind === 'card' && name === 'UserName' ? 'holder' : name] ?? name
 
@@ -73,6 +75,7 @@ export function fillEdit(place, item, { signal, done }) {
       ...(fields.has('URL') && { sites }),
       ...(isNew && { ours: { kind } }),
     }
+    if (item.ours?.login && value('Password') !== before) change.ours = { ...item.ours, login: { ...item.ours.login, changed: Date.now() } }
     try {
       const id = isNew ? (await ask('add', { all: [change] }))[0] : item.id
       if (!isNew) await ask('change', { all: [[id, change]] })
@@ -99,6 +102,7 @@ export function fillEdit(place, item, { signal, done }) {
   async function begin() {
     const known = isNew ? {} : await ask('fields', { id: item.id })
     if (signal.aborted) return
+    before = known.Password?.value ?? ''
     const usual = FIELDS[kind] ?? FIELDS.login
     const names = new Set(usual.map(name => name.replace('*', '')))
     // What other programs have added can be changed here as well.

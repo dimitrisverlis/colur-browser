@@ -41,14 +41,32 @@ pub fn who() -> windows::core::Result<String> {
     }
 }
 
-/// All names of ways in begin like this.
+/// All ways in to somebody's passwords have names that begin like this.
 pub const PIPES: &str = r"\\.\pipe\keys.";
+/// And those of tests like this. The browser never asks there, so nobody can wait for it with one that answers everybody.
+const TRIES: &str = r"\\.\pipe\keys-try.";
 
-/// The name of the way in. Each folder with settings has one of its own, and so has each person.
-pub fn name_of_pipe(home: &Path) -> String {
+/// The name of the way in. Each folder with settings has one of its own.
+pub fn name_of_pipe(home: &Path, is_of_person: bool) -> String {
     let sum = sha256(&[who().unwrap_or_default().as_bytes(), home.to_string_lossy().to_lowercase().as_bytes()]);
     let short: String = sum[..12].iter().map(|byte| format!("{byte:02x}")).collect();
-    format!("{PIPES}{short}")
+    format!("{}{short}", if is_of_person { PIPES } else { TRIES })
+}
+
+/// Whether this place lies in that folder, however somebody has written it. One that cannot be looked up counts as inside.
+pub fn is_within(place: &Path, folder: &Path) -> bool {
+    // It may not be there yet, but some part of the way to it is.
+    let real = |path: &Path| {
+        let there = path.ancestors().find(|one| one.exists())?;
+        let rest = path.strip_prefix(there).ok()?;
+        let whole = std::fs::canonicalize(there).ok()?.join(rest);
+        let is_plain = !rest.components().any(|part| matches!(part, std::path::Component::ParentDir));
+        is_plain.then(|| whole.to_string_lossy().to_lowercase())
+    };
+    match (std::path::absolute(place).ok().and_then(|place| real(&place)), real(folder)) {
+        (Some(place), Some(folder)) => place == folder || place.starts_with(&format!("{folder}\\")),
+        _ => true,
+    }
 }
 
 /// Rules for who may do what, from the short way in which Windows writes them.

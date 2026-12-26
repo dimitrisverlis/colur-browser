@@ -4,10 +4,11 @@
  *
  * Its own store stays for the account at Mozilla, whose key it keeps there as if it were a password. */
 
-import { ask, isOn, isOpen, items, open } from './vault.sys.mjs'
+import { ask, CHANGED, isOn, isOpen, items, open } from './vault.sys.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
+  finishMoving: 'resource://custom/vault-move.sys.mjs',
   JSONFile: 'resource://gre/modules/JSONFile.sys.mjs',
   LoginHelper: 'resource://gre/modules/LoginHelper.sys.mjs',
   LoginManagerParent: 'resource://gre/modules/LoginManagerParent.sys.mjs',
@@ -25,16 +26,32 @@ export function originOf(site) {
   return address && /^https?:$/.test(address.protocol) ? address.origin : null
 }
 
+const text = (value, otherwise = '') => (typeof value === 'string' ? value : otherwise)
+
+/** What the browser remembers about the form of a password. Another program can have written anything there, and the engine would stumble over it. */
+export function formOf({ ours }) {
+  const { form, realm, userField, passwordField, changed, guid, origin } = Object(ours?.login)
+  return {
+    form: form ? (originOf(text(form)) ?? '') : '',
+    realm: text(realm, null),
+    userField: text(userField),
+    passwordField: text(passwordField),
+    changed: Number.isSafeInteger(changed) && changed > 0 && changed <= Date.now() ? changed : null,
+    guid: /^\{[\da-f-]{36}\}$/i.test(guid) ? guid : null,
+    origin: text(origin),
+  }
+}
+
 /** One line for each site of a thing. The number of the thing and the place of the site make the name by which the engine knows it. */
-const linesOf = item => item.sites.map((site, at) => ({ item, at, guid: `${item.id}.${at}`, origin: originOf(site), realm: item.ours.login?.realm ?? null })).filter(({ origin }) => origin)
+const linesOf = item => item.sites.map((site, at) => ({ item, at, guid: `${item.id}.${at}`, origin: originOf(site), realm: formOf(item).realm })).filter(({ origin }) => origin)
 
 function loginOf({ item, guid, origin, realm }, { user = item.user, password = '' } = {}) {
-  const { form = '', userField = '', passwordField = '' } = item.ours.login ?? {}
+  const { form, userField, passwordField, changed } = formOf(item)
   const login = Cc['@mozilla.org/login-manager/loginInfo;1'].createInstance(Ci.nsILoginInfo)
   login.init(origin, realm === null ? form : null, realm, user, password, userField, passwordField)
   login.QueryInterface(Ci.nsILoginMetaInfo)
   const [times, last] = used.data?.items[item.id] ?? [1, item.changed * 1000]
-  return Object.assign(login, { guid, timeCreated: item.created * 1000, timeLastUsed: last, timePasswordChanged: item.ours.login?.changed ?? item.changed * 1000, timesUsed: times })
+  return Object.assign(login, { guid, timeCreated: item.created * 1000, timeLastUsed: last, timePasswordChanged: changed ?? item.changed * 1000, timesUsed: times })
 }
 
 /** The same rules as in the engine's own store: '' stands for any, and null for none. */
@@ -157,9 +174,10 @@ export class VaultStorage {
     return this.change(line.item, before, after)
   }
 
+  /** Nobody is asked for the main password for this. Whoever deletes one has seen it a moment before. */
   async removeLoginAsync(login, ...more) {
     if (isAccount(login)) return this.old.removeLoginAsync(login, ...more)
-    if (!(await open())) throw new Error('The passwords are locked')
+    if (!isOpen()) throw new Error('The passwords are locked')
     const line = await this.lineOf(login)
     const [before] = await withPasswords([line])
     // Of a thing for several sites only this one goes.
@@ -225,9 +243,32 @@ function offerToOpen() {
   }
 }
 
+let isGuarded = false
+
+/** An extension that may clear what the browser has stored, and a few pages of the engine, take all passwords at once out of here. Whoever has the
+ * locked file looks at them in its own window, and nothing else empties it. */
+function guard() {
+  if (isGuarded) return
+  isGuarded = true
+  const { LoginHelper } = lazy
+  const { getAllUserFacingLogins: all } = LoginHelper
+  LoginHelper.getAllUserFacingLogins = () => (isOn() ? Promise.resolve([]) : all.call(LoginHelper))
+  // The engine is trying a second store for all passwords, which would get a copy of these.
+  Services.prefs.clearUserPref('signon.rustMirror.enabled')
+  // Somebody can have ended the browser while the passwords were moving.
+  const finish = () => {
+    if (!isOpen()) return
+    Services.obs.removeObserver(finish, CHANGED)
+    lazy.finishMoving().catch(console.error)
+  }
+  Services.obs.addObserver(finish, CHANGED)
+}
+
 /** From now on the engine asks here, or in its own store again. */
 export function useVault(isWanted) {
   const old = engineStore()
   manager()._storage = isWanted ? new VaultStorage(old) : old
-  if (isWanted) offerToOpen()
+  if (!isWanted) return
+  offerToOpen()
+  guard()
 }

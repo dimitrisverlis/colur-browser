@@ -158,6 +158,10 @@ fn new_id() -> [u8; 16] {
     bytes
 }
 
+pub(crate) fn fresh_id() -> Id {
+    new_id().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 const NOBODY: [u8; 16] = [0; 16];
 
 fn strings(entry: &Element) -> impl Iterator<Item = (String, &Element)> {
@@ -210,6 +214,13 @@ fn set_ours(entry: &mut Element, ours: &Ours) {
     item.push(Element::with("Key", OURS));
     item.push(Element::with("Value", &words));
     data.push(item);
+}
+
+/// Leaves nothing of ours there but which kind of thing it is.
+pub(crate) fn only_kind(entry: &mut Element) {
+    if let Some(Ours { kind, .. }) = ours_of(entry) {
+        set_ours(entry, &Ours { kind, ..Default::default() });
+    }
 }
 
 fn time_of(element: &Element, name: &str) -> i64 {
@@ -356,6 +367,11 @@ impl Vault {
         self.file.tree.child_mut("Root").child_mut("Group")
     }
 
+    /// The number of the outermost folder.
+    pub(crate) fn first(&self) -> Option<Id> {
+        self.root().map(id_of)
+    }
+
     /// The number of the folder for what was deleted, if there is one.
     fn bin(&self) -> Option<Id> {
         let meta = self.file.tree.child("Meta")?;
@@ -383,21 +399,21 @@ impl Vault {
     }
 
     pub fn entry(&self, id: &str) -> Option<&Element> {
-        fn go<'a>(group: &'a Element, id: &str) -> Option<&'a Element> {
-            group.all("Entry").find(|entry| id_of(entry) == id).or_else(|| group.all("Group").find_map(|inside| go(inside, id)))
+        fn go<'a>(group: &'a Element, words: &str) -> Option<&'a Element> {
+            group.all("Entry").find(|entry| has_id(entry, words)).or_else(|| group.all("Group").find_map(|inside| go(inside, words)))
         }
-        go(self.root()?, id)
+        go(self.root()?, &uuid_words(id))
     }
 
     fn entry_mut(&mut self, id: &str) -> Option<&mut Element> {
-        fn go<'a>(group: &'a mut Element, id: &str) -> Option<&'a mut Element> {
+        fn go<'a>(group: &'a mut Element, words: &str) -> Option<&'a mut Element> {
             // Looked for twice, because otherwise it would count as taken for the whole way.
-            if group.all("Entry").any(|entry| id_of(entry) == id) {
-                return group.elements_mut().find(|one| one.name == "Entry" && id_of(one) == id);
+            if group.all("Entry").any(|entry| has_id(entry, words)) {
+                return group.elements_mut().find(|one| one.name == "Entry" && has_id(one, words));
             }
-            group.elements_mut().filter(|one| one.name == "Group").find_map(|inside| go(inside, id))
+            group.elements_mut().filter(|one| one.name == "Group").find_map(|inside| go(inside, words))
         }
-        go(self.root_mut(), id)
+        go(self.root_mut(), &uuid_words(id))
     }
 
     /// All fields of a thing, also the secret ones.
@@ -412,15 +428,7 @@ impl Vault {
 
     /// Adds something new and gives back its number.
     pub fn add(&mut self, change: &Change) -> Id {
-        let now = time::now();
-        let mut entry = Element::new("Entry");
-        entry.push(Element::with("UUID", &BASE64_STANDARD.encode(new_id())));
-        entry.push(Element::with("IconID", "0"));
-        entry.push(times(now));
-        for name in USUAL {
-            set_field(&mut entry, name, "", false);
-        }
-        apply(&mut entry, change);
+        let entry = made(change);
         let id = id_of(&entry);
         put_before(&["Group"], self.root_mut(), entry);
         id
@@ -432,15 +440,11 @@ impl Vault {
     }
 
     fn work_on(&mut self, id: &str, work: impl FnOnce(&mut Element)) -> bool {
-        let most = self.meta().words("HistoryMaxItems").parse::<i64>().unwrap_or(10);
+        let most = self.most();
         let Some(entry) = self.entry_mut(id) else { return false };
         let before = entry.clone();
         work(entry);
-        if *entry != before {
-            // Two changes in the same second also come one after the other.
-            set_time(entry, "LastModificationTime", time::now().max(time_of(&before, "LastModificationTime") + 1));
-            remember(entry, before, most);
-        }
+        note_change(entry, before, most);
         true
     }
 
@@ -538,42 +542,45 @@ impl Vault {
         is_there
     }
 
-    /// The same for something that nobody has seen without it yet, so that is not a change of it.
-    fn attach_as_new(&mut self, id: &str, name: &str, bytes: &[u8]) -> bool {
-        let at = self.file.binaries.len();
-        let is_there = self.entry_mut(id).map(|entry| set_file(entry, name, at)).is_some();
-        if is_there {
-            self.file.binaries.push(Binary { is_secret: true, bytes: Zeroizing::new(bytes.to_vec()) });
-        }
-        is_there
-    }
-
     pub fn detach(&mut self, id: &str, name: &str) -> bool {
         self.entry(id).is_some_and(|entry| entry.all("Binary").any(|one| one.words("Key") == name))
             && self.work_on(id, |entry| drop(entry.take(|one| one.name == "Binary" && one.words("Key") == name)))
     }
 
     /// Takes in what another program has written. A thing that is here already does not come a second time: it only gets what it did not have,
-    /// such as a note or the key for its codes.
+    /// such as a note or the key for its codes. Some people bring many thousands, so each is looked up in a list and the tree is walked only twice.
     pub fn take_in(&mut self, all: &[Coming]) -> Came {
-        let mut came = Came::default();
+        let (most, bin) = (self.most(), self.bin());
+        let File { tree, binaries, .. } = &mut self.file;
+        let Some(root) = tree.child("Root").and_then(|root| root.child("Group")) else { return Came::default() };
+        let living = living(root, &bin);
         let mut known: HashMap<[u8; 32], Vec<Id>> = HashMap::new();
-        for item in self.items().into_iter().filter(|item| !item.is_gone) {
-            known.entry(self.face_of(&item)).or_default().push(item.id);
+        for entry in &living {
+            known.entry(face_of(entry, binaries)).or_default().push(id_of(entry));
         }
+        let here: HashMap<Id, &Element> = living.into_iter().map(|entry| (id_of(entry), entry)).collect();
+
+        let mut came = Came::default();
+        let (mut new, mut places, mut touched) = (Vec::<Element>::new(), HashMap::<Id, usize>::new(), HashMap::<Id, Element>::new());
         for one in all {
             let kind = one.change.ours.as_ref().map(|ours| ours.kind).unwrap_or_default();
             let value = |name: &str| one.change.fields.get(name).map_or("", |field| field.value.as_str());
             let face = face(kind, value, one.files.iter().map(|(name, bytes)| (name.as_str(), &bytes.0[..])));
-            let same = known.get(&face).into_iter().flatten().find_map(|id| Some((id.clone(), missing(self.entry(id)?, kind, one)?)));
+            let same = known.get(&face).into_iter().flatten().find_map(|id| {
+                let entry = places.get(id).map(|&at| &new[at]).or_else(|| touched.get(id)).or_else(|| here.get(id).copied())?;
+                Some((id.clone(), missing(entry, kind, one)?))
+            });
             let Some((id, (change, files))) = same else {
-                let id = self.add(&one.change);
+                let mut entry = made(&one.change);
                 for (name, bytes) in &one.files {
-                    self.attach_as_new(&id, name, &bytes.0);
+                    set_file(&mut entry, name, lay(binaries, &bytes.0));
                 }
-                past(self.entry_mut(&id).expect("it was added a moment ago"), one);
+                past(&mut entry, one);
+                let id = id_of(&entry);
                 known.entry(face).or_default().push(id.clone());
+                places.insert(id.clone(), new.len());
                 came.added.push(id);
+                new.push(entry);
                 continue;
             };
             let is_same = change.is_nothing() && files.is_empty();
@@ -581,20 +588,32 @@ impl Vault {
                 came.same += 1;
                 continue;
             }
-            self.change(&id, &change);
+            // One that is new itself and stands there twice is still one.
+            let entry = match places.get(&id) {
+                Some(&at) => &mut new[at],
+                None => touched.entry(id.clone()).or_insert_with(|| here[&id].clone()),
+            };
+            apply(entry, &change);
             for (name, bytes) in files {
-                self.attach(&id, name, &bytes.0);
+                set_file(entry, name, lay(binaries, &bytes.0));
             }
-            // One that is new itself and stands there twice does not count twice.
-            came.more += usize::from(!came.added.contains(&id));
         }
+        came.more = touched.len();
+
+        let root = self.root_mut();
+        exchange(root, &mut touched, most);
+        let at = root.parts.iter().position(|part| matches!(part, Part::Element(one) if one.name == "Group")).unwrap_or(root.parts.len());
+        root.parts.splice(at..at, new.into_iter().map(Part::Element));
         came
     }
 
-    fn face_of(&self, item: &Item) -> [u8; 32] {
-        let fields = self.fields(&item.id).unwrap_or_default();
-        let files: Vec<_> = item.files.iter().filter_map(|name| Some((name.as_str(), self.attachment(&item.id, name)?))).collect();
-        face(item.kind, |name| fields.get(name).map_or("", |field| field.value.as_str()), files.iter().map(|(name, bytes)| (*name, &bytes[..])))
+    /// How many older states of a thing stay.
+    fn most(&self) -> i64 {
+        self.file.tree.child("Meta").and_then(|meta| meta.words("HistoryMaxItems").parse().ok()).unwrap_or(10)
+    }
+
+    fn face_of(&self, id: &str) -> Option<[u8; 32]> {
+        self.entry(id).map(|entry| face_of(entry, &self.file.binaries))
     }
 
     /// Everything came out of another file of this kind (merge.rs), and `before` was here. What the browser has saved for the same name on the same
@@ -603,10 +622,17 @@ impl Vault {
         let (old, new): (Vec<_>, Vec<_>) =
             self.items().into_iter().filter(|item| !item.is_gone && item.kind == Kind::Login).partition(|item| before.contains(&item.id));
         let mut faces: HashMap<[u8; 32], Vec<&Item>> = HashMap::new();
-        new.iter().for_each(|item| faces.entry(self.face_of(item)).or_default().push(item));
+        for item in &new {
+            if let Some(face) = self.face_of(&item.id) {
+                faces.entry(face).or_default().push(item);
+            }
+        }
         let mut count = 0;
         for item in old {
-            let Some(same) = faces.get(&self.face_of(&item)).into_iter().flatten().find(|one| shares_site(&one.sites, &item.sites)) else { continue };
+            let Some(same) = self.face_of(&item.id).and_then(|face| faces.get(&face)).into_iter().flatten().find(|one| shares_site(&one.sites, &item.sites))
+            else {
+                continue;
+            };
             if !self.entry(&item.id).is_some_and(is_plain) {
                 continue;
             }
@@ -713,6 +739,13 @@ fn face<'a>(kind: Kind, value: impl Fn(&str) -> &'a str, files: impl Iterator<It
     sha256(&[&Zeroizing::new(all)])
 }
 
+fn face_of(entry: &Element, binaries: &[Binary]) -> [u8; 32] {
+    let value = |name: &str| strings(entry).find(|(key, _)| key == name).map_or("", |(_, value)| value.text());
+    let files: Vec<_> =
+        entry.all("Binary").filter_map(|one| Some((one.words("Key"), binaries.get(one.child("Value")?.attribute("Ref")?.parse::<usize>().ok()?)?))).collect();
+    face(kind_of(entry, ours_of(entry).as_ref()), value, files.iter().map(|(name, file)| (name.as_str(), &file.bytes[..])))
+}
+
 /// Nothing stands there but what the browser itself writes for a password that it has saved.
 fn is_plain(entry: &Element) -> bool {
     strings(entry).all(|(key, value)| [TITLE, USER, PASSWORD, SITE].contains(&key.as_str()) || key.starts_with(MORE_SITES) || value.text().is_empty())
@@ -805,6 +838,61 @@ fn apply(entry: &mut Element, change: &Change) {
         if ours_of(entry).as_ref() != Some(ours) {
             set_ours(entry, ours);
         }
+    }
+}
+
+/// A thing with nothing in it but what was said.
+fn made(change: &Change) -> Element {
+    let mut entry = Element::new("Entry");
+    entry.push(Element::with("UUID", &BASE64_STANDARD.encode(new_id())));
+    entry.push(Element::with("IconID", "0"));
+    entry.push(times(time::now()));
+    for name in USUAL {
+        set_field(&mut entry, name, "", false);
+    }
+    apply(&mut entry, change);
+    entry
+}
+
+/// Whether this is the thing with that number, as it stands in the file.
+fn has_id(element: &Element, words: &str) -> bool {
+    element.child("UUID").is_some_and(|id| id.text().trim() == words)
+}
+
+/// Everything that does not lie in the bin.
+fn living<'a>(group: &'a Element, bin: &Option<Id>) -> Vec<&'a Element> {
+    let inside = group.all("Group").filter(|inside| bin.as_ref() != Some(&id_of(inside))).flat_map(|inside| living(inside, bin));
+    group.all("Entry").chain(inside).collect()
+}
+
+/// Puts these in the place of the ones with the same number. How those were stays in their history.
+fn exchange(group: &mut Element, new: &mut HashMap<Id, Element>, most: i64) {
+    for one in group.elements_mut() {
+        match one.name.as_str() {
+            _ if new.is_empty() => return,
+            "Group" => exchange(one, new, most),
+            "Entry" => {
+                if let Some(next) = new.remove(&id_of(one)) {
+                    let before = std::mem::replace(one, next);
+                    note_change(one, before, most);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Puts a file among the others and gives back its place.
+fn lay(binaries: &mut Vec<Binary>, bytes: &[u8]) -> usize {
+    binaries.push(Binary { is_secret: true, bytes: Zeroizing::new(bytes.to_vec()) });
+    binaries.len() - 1
+}
+
+fn note_change(entry: &mut Element, before: Element, most: i64) {
+    if *entry != before {
+        // Two changes in the same second also come one after the other.
+        set_time(entry, "LastModificationTime", time::now().max(time_of(&before, "LastModificationTime") + 1));
+        remember(entry, before, most);
     }
 }
 

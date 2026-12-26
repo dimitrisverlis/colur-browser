@@ -2,9 +2,9 @@
 //! `{"n": 1, "wrong": "locked"}` when it cannot be done. Everything that is not about passwords, such as Windows Hello, comes from the machine.
 
 use crate::kdbx::Composite;
-use crate::keeper::{Hello, Keeper, Settings, Trouble};
+use crate::keeper::{read_file, Hello, Keeper, Settings, Trouble};
 use crate::make::{self, Wish};
-use crate::merge::merge;
+use crate::merge::{merge, only_new};
 use crate::otp::Codes;
 use crate::time;
 use crate::vault::{Came, Change, Coming, Vault, CODES, PASSWORD, USER};
@@ -44,6 +44,9 @@ pub struct Desk {
 }
 
 type Answer = Result<Value, Trouble>;
+
+/// One that is larger can only be taken out with another program. As letters it is a third longer, and has to fit into one line (main.rs).
+const LARGEST_FILE: usize = 128 << 20;
 
 /// The part of a question that belongs to one kind of it.
 fn part<T: DeserializeOwned>(ask: &Value, name: &str) -> Result<T, Trouble> {
@@ -196,7 +199,13 @@ impl Desk {
             "earlier" => {
                 Ok(json!(keeper.vault()?.earlier(&id()?).into_iter().map(|(when, fields)| json!({ "when": when, "fields": fields })).collect::<Vec<_>>()))
             }
-            "file" => Ok(json!(BASE64_STANDARD.encode(&*keeper.vault()?.attachment(&id()?, &words(ask, "name")?).ok_or(Trouble::Unknown)?))),
+            "file" => {
+                let bytes = keeper.vault()?.attachment(&id()?, &words(ask, "name")?).ok_or(Trouble::Unknown)?;
+                if bytes.len() > LARGEST_FILE {
+                    return Err(Trouble::TooLarge);
+                }
+                Ok(json!(BASE64_STANDARD.encode(&*bytes)))
+            }
             "code" => {
                 let fields = keeper.vault()?.fields(&id()?).ok_or(Trouble::Unknown)?;
                 let codes = fields.get(CODES).and_then(|field| Codes::read(&field.value)).ok_or(Trouble::Unknown)?;
@@ -253,18 +262,15 @@ impl Desk {
             // Everything out of another file of KeePass, with its folders and its history. What has come once does not come twice.
             "bring" => {
                 let password = part::<Option<String>>(ask, "password")?.map(Zeroizing::new);
-                let key_file = part::<Option<PathBuf>>(ask, "keyFile")?.map(std::fs::read).transpose()?;
+                let key_file = part::<Option<PathBuf>>(ask, "keyFile")?.map(|path| read_file(&path)).transpose()?;
                 let key = Composite::from_parts(password.as_ref().map(|words| words.as_str()), key_file.as_deref());
-                let mut theirs = Vault::open(&std::fs::read(part::<PathBuf>(ask, "file")?)?, &key)?;
-                // What counts for that file as a whole does not count here.
-                theirs.file.tree.take(|one| one.name == "Meta");
+                let mut theirs = Vault::open(&read_file(&part::<PathBuf>(ask, "file")?)?, &key)?;
                 let before: HashSet<_> = keeper.vault()?.items().into_iter().map(|item| item.id).collect();
-                let count = theirs.items().iter().filter(|item| !item.is_gone).count();
                 keeper.change(|vault| {
+                    let same = only_new(&vault.file, &mut theirs.file);
                     merge(&mut vault.file, &theirs.file);
                     let more = vault.fold(&before);
-                    let added: Vec<_> = vault.items().into_iter().filter(|item| !item.is_gone && !before.contains(&item.id)).map(|item| item.id).collect();
-                    let same = count.saturating_sub(added.len());
+                    let added = vault.items().into_iter().filter(|item| !item.is_gone && !before.contains(&item.id)).map(|item| item.id).collect();
                     json!(Came { added, more, same })
                 })
             }
@@ -304,6 +310,7 @@ pub fn wrong(trouble: &Trouble) -> Value {
         Trouble::Password => ("password", None),
         Trouble::OtherPassword => ("otherPassword", None),
         Trouble::Damaged(why) => ("damaged", Some(why)),
+        Trouble::TooLarge => ("tooLarge", None),
         Trouble::Disk(why) => ("disk", Some(why)),
         Trouble::Unknown => ("unknown", None),
     };

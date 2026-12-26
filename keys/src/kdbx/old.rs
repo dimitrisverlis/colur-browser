@@ -2,7 +2,7 @@
 
 use super::inner::{unpack, Stream};
 use super::key::{same, sha256};
-use super::{tree, Binary, Cipher, Composite, Element, File, Kdf, Reader, Result, Wrong};
+use super::{most, tree, Binary, Cipher, Composite, Element, File, Kdf, Reader, Result, Wrong};
 use crate::time;
 use base64::prelude::*;
 use zeroize::Zeroizing;
@@ -75,9 +75,10 @@ pub fn open(bytes: &[u8], version: (u16, u16), key: &Composite) -> Result<File> 
         return Err(Wrong::Key);
     }
     let packed = pieces(&open[32..])?;
-    let words = if header.is_packed { unpack(&packed)? } else { packed };
+    let words = if header.is_packed { unpack(&packed, most::OPEN)? } else { packed };
     let mut tree = tree::read(&words, Stream::new(header.stream, &header.stream_key)?)?;
     let binaries = lift(&mut tree)?;
+    tree.weigh()?;
     tree.walk(&mut renew);
     let _ = version;
     Ok(File { version: (4, 0), cipher, is_packed: true, kdf: Kdf::usual(), public: None, binaries, tree })
@@ -91,9 +92,12 @@ fn lift(tree: &mut Element) -> Result<Vec<Binary>> {
     let all = meta.take(|one| one.name == "Binaries").into_iter().flat_map(|mut list| list.take(|one| one.name == "Binary")).collect::<Vec<_>>();
     let mut binaries = Vec::new();
     let mut names = Vec::new();
+    // Each of them is packed on its own, so all together have to be counted.
+    let mut left = most::OPEN;
     for one in all {
         let bytes = Zeroizing::new(BASE64_STANDARD.decode(one.text().trim()).map_err(|_| odd.clone())?);
-        let bytes = if one.attribute("Compressed").is_some_and(|value| value.eq_ignore_ascii_case("true")) { unpack(&bytes)? } else { bytes };
+        let bytes = if one.attribute("Compressed").is_some_and(|value| value.eq_ignore_ascii_case("true")) { unpack(&bytes, left)? } else { bytes };
+        left = left.checked_sub(bytes.len() as u64).ok_or(Wrong::TooMuch)?;
         names.push(one.attribute("ID").unwrap_or_default().to_string());
         binaries.push(Binary { is_secret: true, bytes });
     }
