@@ -27,6 +27,7 @@ const WORDS = {
     savedOn: day => `αποθηκεύτηκε στις ${day}`,
     from: site => `για το ${site}`,
     allPasswords: 'Όλοι οι κωδικοί σας',
+    unlock: 'Ξεκλείδωμα κωδικών',
     newPassword: 'Νέος δυνατός κωδικός',
     remembered: 'Δεν χρειάζεται να τον θυμάστε. Ο browser τον κρατά σε αυτόν τον υπολογιστή και τον συμπληρώνει μόνος του.',
     willAsk: 'Ο browser θα σας ρωτήσει αν θέλετε να τον κρατήσει, για να μη χρειάζεται να τον θυμάστε.',
@@ -54,6 +55,7 @@ const WORDS = {
     savedOn: day => `saved on ${day}`,
     from: site => `for ${site}`,
     allPasswords: 'All your passwords',
+    unlock: 'Unlock your passwords',
     newPassword: 'New strong password',
     remembered: 'You do not have to remember it. The browser keeps it on this computer and fills it in by itself.',
     willAsk: 'The browser will ask whether to keep it, so that you do not have to remember it.',
@@ -123,6 +125,8 @@ const KINDS = {
 
   /** Signing in without a password: one line for each name that is known, and a last one for everything else. */
   generic({ label, about, isFirst }) {
+    // They lie in the locked file (vault-logins.sys.mjs).
+    if (about.fillMessageName === 'PasswordManager:unlock') return { group: 'new', picture: iconTile('lock'), title: words.unlock }
     const isKnown = Boolean(about.fillMessageData?.selection?.credentialId)
     return { group: 'new', picture: iconTile('fingerprint'), title: isKnown ? label : words.noPassword[isFirst ? 0 : 1], note: isKnown || isFirst ? words.passkey : null }
   },

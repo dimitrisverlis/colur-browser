@@ -18,6 +18,8 @@ import { fillShortcuts } from './setting-shortcuts.mjs'
 import { chooseBrowser, opensLinks } from './system.mjs'
 import { brand, text, version } from './texts.mjs'
 import { versionHead } from './updates.mjs'
+import { isVaultOn, openVault } from './vault.mjs'
+import { words as vaultWords } from './vault-words.mjs'
 import { openWindow, windowOf } from './windows.mjs'
 
 const LOG = 'custom.settings.changes'
@@ -157,7 +159,10 @@ function fillSettings(win) {
     overview: () => overview(shown, go),
     start: () => [...rowsOf('start'), fillEngines(shown.signal)],
     keys: () => [fillShortcuts(shown.signal)],
-    passwords: () => [...rowsOf('passwords', make('div', { className: 'set-row' }, about('folder-open', movingWords.bringPasswords), wordButton(text.open, openMoving))), fillPasswords(shown.signal)],
+    passwords: () => [
+      ...rowsOf('passwords', isVaultOn() ? doorRow({ icon: 'key-round', title: vaultWords.title, hint: vaultWords.settings.open, open: openVault }) : null, make('div', { className: 'set-row' }, about('folder-open', movingWords.bringPasswords), wordButton(text.open, openMoving))),
+      ...(isVaultOn() ? [] : [fillPasswords(shown.signal)]),
+    ],
     sites: () => [...rowsOf('sites'), fillSites(shown.signal)],
     downloads: () => [...rowsOf('downloads'), fillFiles()],
     addons: first => [fillAddons(shown.signal, first)],

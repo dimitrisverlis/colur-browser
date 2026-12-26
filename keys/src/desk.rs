@@ -7,7 +7,7 @@ use crate::make::{self, Wish};
 use crate::merge::merge;
 use crate::otp::Codes;
 use crate::time;
-use crate::vault::{Change, Vault, CODES};
+use crate::vault::{Change, Vault, CODES, PASSWORD, USER};
 use base64::prelude::*;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -85,7 +85,7 @@ impl Desk {
         let what = ask.get("do").and_then(Value::as_str).unwrap_or_default().to_string();
         let result = self.work(&what, &ask);
         let is_new = result.is_ok()
-            && !["state", "items", "fields", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
+            && !["state", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
             && !(what == "look" && result == Ok(json!(false)));
         let mut answer = match result {
             Ok(value) => json!({ "is": value }),
@@ -174,6 +174,18 @@ impl Desk {
 
             "items" => Ok(json!(keeper.vault()?.items())),
             "fields" => Ok(json!(keeper.vault()?.fields(&id()?).ok_or(Trouble::Unknown)?)),
+            // Of several at once, for the browser.
+            "passwords" => {
+                let vault = keeper.vault()?;
+                Ok(json!(ids()?
+                    .iter()
+                    .map(|id| {
+                        let fields = vault.fields(id).unwrap_or_default();
+                        let value = |name: &str| fields.get(name).map_or(String::new(), |field| field.value.clone());
+                        json!({ "user": value(USER), "password": value(PASSWORD) })
+                    })
+                    .collect::<Vec<_>>()))
+            }
             "earlier" => {
                 Ok(json!(keeper.vault()?.earlier(&id()?).into_iter().map(|(when, fields)| json!({ "when": when, "fields": fields })).collect::<Vec<_>>()))
             }

@@ -1,10 +1,30 @@
-/* Settings: passwords, and what fills in forms. */
+/* Settings: passwords, and what fills in forms. Whoever has the locked file (vault.sys.mjs) finds here what belongs to it. */
 
-import { onOff } from './setting-kinds.mjs'
+import { list, onOff } from './setting-kinds.mjs'
+
+const lazy = {}
+ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
+
+const isOn = () => lazy.vault.isOn() && lazy.vault.isThere()
+const windows = () => import('./vault-open.mjs')
+
+/** What the program says of itself. It is not kept among the settings of the browser, because it counts for all browsers here. */
+const ofVault = rest => ({ isHere: isOn, prefs: [], changed: () => false, ...rest })
+const now = async () => lazy.vault.state() ?? lazy.vault.ask('state')
 
 export const settings = {
+  vaultBegin: { icon: 'file-lock', kind: 'actions', isHere: () => lazy.vault.isThere() && !isOn(), actions: { begin: async () => (await windows()).openBegin() } },
   savePasswords: { icon: 'key-round', ...onOff('signon.rememberSignons') },
-  fillPasswords: { icon: 'keyboard', ...onOff('signon.autofillForms') },
+  fillPasswords: { icon: 'keyboard', isHere: () => !isOn(), ...onOff('signon.autofillForms') },
+  vaultLock: list(['5', '15', '60', '240', '0'], ofVault({ icon: 'clock', read: async () => String((await now()).lockAfter), write: value => lazy.vault.ask('lockAfter', { minutes: Number(value) }) })),
+  vaultHello: ofVault({
+    icon: 'fingerprint',
+    kind: 'switch',
+    isHere: () => isOn() && Boolean(lazy.vault.state()?.hello.can),
+    read: async () => (await now()).hello.on,
+    write: async value => (value ? (await windows()).askForHello() : lazy.vault.ask('helloOff')),
+  }),
+  vaultPassword: ofVault({ icon: 'key-round', kind: 'actions', actions: { change: async () => (await windows()).openChange() } }),
   savedDetails: {
     icon: 'map-pin',
     kind: 'actions',
@@ -15,10 +35,23 @@ export const settings = {
     },
   },
   makePasswords: { icon: 'wand-sparkles', isRare: true, ...onOff('signon.generation.enabled') },
+  vaultFile: ofVault({ icon: 'folder-open', isRare: true, kind: 'actions', actions: { show: async () => (await windows()).showFile() } }),
+  vaultEnd: ofVault({ icon: 'undo-2', isRare: true, kind: 'actions', actions: { back: async () => (await windows()).endVault() } }),
 }
 
 export const words = {
   el: {
+    vaultBegin: {
+      title: 'Κωδικοί για όλο τον υπολογιστή',
+      hint: 'Σε ένα κλειδωμένο αρχείο, μαζί με κάρτες και σημειώσεις. Ανοίγει με έναν κύριο κωδικό ή με το δάχτυλό σας.',
+      actions: { begin: 'Ξεκινήστε' },
+      words: 'password manager διαχειριστής κλειδωμένο 1password bitwarden keepass κύριος',
+    },
+    vaultLock: { title: 'Κλείδωμα των κωδικών', hint: 'Όταν δεν αγγίζετε τον υπολογιστή. Κλειδώνουν και μαζί με τα Windows.', options: { 5: 'Μετά από 5 λεπτά', 15: 'Μετά από 15 λεπτά', 60: 'Μετά από 1 ώρα', 240: 'Μετά από 4 ώρες', 0: 'Μόνο μαζί με τα Windows' }, words: 'password κύριος ώρα' },
+    vaultHello: { title: 'Άνοιγμα με δάχτυλο, πρόσωπο ή PIN', hint: 'Αντί για τον κύριο κωδικό, όπως ανοίγετε τα Windows.', words: 'windows hello δακτυλικό αποτύπωμα βιομετρικά' },
+    vaultPassword: { title: 'Κύριος κωδικός', hint: 'Αυτός που ανοίγει το κλειδωμένο αρχείο.', actions: { change: 'Αλλαγή' }, words: 'password master' },
+    vaultFile: { title: 'Το αρχείο με τους κωδικούς', hint: 'Κλειδωμένο. Το ανοίγουν και προγράμματα σαν το KeePass, με τον κύριο κωδικό.', actions: { show: 'Δείτε το' }, words: 'kdbx keepass φάκελος' },
+    vaultEnd: { title: 'Πίσω στον browser', hint: 'Οι κωδικοί για σελίδες γυρίζουν στον browser. Το αρχείο μένει εκεί που είναι, με ό,τι άλλο έχει.', actions: { back: 'Επιστροφή' }, words: 'κλείσιμο διακοπή' },
     savePasswords: {
       title: 'Αποθήκευση κωδικών',
       hint: 'Σας ρωτάμε όταν μπαίνετε σε μια σελίδα για πρώτη φορά.',
@@ -42,6 +75,17 @@ export const words = {
     },
   },
   en: {
+    vaultBegin: {
+      title: 'Passwords for the whole computer',
+      hint: 'In one locked file, with cards and notes. It opens with one main password, or with your finger.',
+      actions: { begin: 'Begin' },
+      words: 'manager locked 1password bitwarden keepass main master',
+    },
+    vaultLock: { title: 'Lock the passwords', hint: 'When you do not touch the computer. They lock together with Windows, too.', options: { 5: 'After 5 minutes', 15: 'After 15 minutes', 60: 'After 1 hour', 240: 'After 4 hours', 0: 'Only together with Windows' }, words: 'main time' },
+    vaultHello: { title: 'Open with a finger, a face or a PIN', hint: 'Instead of the main password, as you open Windows.', words: 'windows hello fingerprint biometric' },
+    vaultPassword: { title: 'Main password', hint: 'The one that opens the locked file.', actions: { change: 'Change' }, words: 'master' },
+    vaultFile: { title: 'The file with the passwords', hint: 'It is locked. Programs such as KeePass open it too, with the main password.', actions: { show: 'Show it' }, words: 'kdbx keepass folder' },
+    vaultEnd: { title: 'Back to the browser', hint: 'The passwords for pages go back to the browser. The file stays where it is, with everything else in it.', actions: { back: 'Go back' }, words: 'stop end' },
     savePasswords: {
       title: 'Save passwords',
       hint: 'We ask when you sign in to a page for the first time.',

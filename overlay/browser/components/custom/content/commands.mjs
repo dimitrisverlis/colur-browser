@@ -13,6 +13,7 @@ import { canPhone, openPhone, phoneWords } from './phone.mjs'
 import { canReport, openReport } from './report.mjs'
 import { SHAPES } from './shapes.mjs'
 import { text } from './texts.mjs'
+import { isVaultOn, openVault } from './vault.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
@@ -52,7 +53,7 @@ export function commandsFor({ windows, openWindow, openSettings }) {
     })),
     ...windows.map(options => named(options.id, options.icon, options.title, () => openWindow(options))),
     named('home', 'house', text.home, goHome),
-    named('passwords', 'key-round', text.passwords, () => openSettings('passwords')),
+    named('passwords', 'key-round', text.passwords, () => (isVaultOn() ? openVault() : openSettings('passwords'))),
     named('addons', 'puzzle', text.addons, () => openSettings('addons')),
     named('newWindow', 'app-window', text.newWindow, newWindow),
     named('privateWindow', 'eye-off', text.privateWindow, privateWindow),

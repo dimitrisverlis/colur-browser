@@ -1,0 +1,319 @@
+/* The window with everything that somebody keeps in the locked file: passwords for pages and programs, cards and notes. On the left what kind,
+ * in the middle the list, and beside it one thing with all that belongs to it. Whatever is secret is fetched only when somebody wants to see
+ * it, and what is copied never comes here at all. */
+
+import { inTheMiddle } from './geometry.mjs'
+import { icon, iconTile, make, pictureButton, siteOf, wordButton } from './make.mjs'
+import { sureButton } from './setting-rows.mjs'
+import { openUnder, part } from './list.mjs'
+import { language, text } from './texts.mjs'
+import { say } from './toast.mjs'
+import { fillEdit } from './vault-edit.mjs'
+import { askToOpen, openBegin } from './vault-open.mjs'
+import { why, words } from './vault-words.mjs'
+import { openWindow } from './windows.mjs'
+import { matches } from './words.mjs'
+
+const lazy = {}
+ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
+ChromeUtils.defineESModuleGetters(lazy, {
+  BIN: 'resource://custom/vault-logins.sys.mjs',
+  originOf: 'resource://custom/vault-logins.sys.mjs',
+})
+
+const GROUPS = { all: 'layout-grid', login: 'globe', card: 'credit-card', note: 'file-text', ssh: 'file-lock', gone: 'trash-2' }
+const KINDS = { login: 'key-round', card: 'credit-card', note: 'file-text', ssh: 'file-lock' }
+const day = new Intl.DateTimeFormat(language, { dateStyle: 'long' })
+
+/** Says what went wrong, in a sentence that somebody can do something with. */
+export const failed = error => {
+  console.error(error)
+  if (error.wrong === 'locked') return askToOpen()
+  return say(why(error.wrong), { picture: 'triangle-alert' })
+}
+
+const nothing = (picture, [title, hint]) => make('div', { className: 'glass-empty' }, icon(picture), make('strong', {}, title), make('p', {}, hint))
+
+/** The picture of its page, and before that is there one for its kind. */
+function pictureOf({ kind, sites }) {
+  const origin = kind === 'login' && sites.length ? lazy.originOf(sites[0]) : null
+  return origin ? make('img', { className: 'vault-picture', src: `page-icon:${origin}`, alt: '', width: 22, height: 22 }) : iconTile(KINDS[kind])
+}
+
+const nameOf = ({ title, sites }) => title || siteOf(sites[0] ?? '') || sites[0] || words.unnamed
+
+/* ---- One thing with everything that belongs to it */
+
+/** Fields that this window has a name for. All others show under the name that somebody has given them. */
+const ORDER = ['UserName', 'Password', 'otp', 'Number', 'Expiry', 'CVV', 'PIN']
+const HIDDEN = '••••••••••'
+const labelOf = (name, kind) => words.fields[kind === 'card' && name === 'UserName' ? 'holder' : name] ?? name
+
+function fillThing(place, item, { signal, change }) {
+  const { ask } = lazy.vault
+  const copy = async field => ((await ask('copy', { id: item.id, field })) ? say(words.copied, { picture: 'copy' }) : null)
+  const line = (label, value, ...buttons) => make('div', { className: 'vault-line' }, make('span', { className: 'vault-label' }, label), value, make('span', { className: 'glass-actions' }, ...buttons.filter(Boolean)))
+  const copyButton = (name, label) => pictureButton('copy', `${words.copy}: ${label}`, () => copy(name).catch(failed))
+
+  function plainLine(name, value) {
+    const label = labelOf(name, item.kind)
+    return line(label, make('span', { className: 'vault-value' }, value), copyButton(name, label))
+  }
+
+  function secretLine(name) {
+    const label = labelOf(name, item.kind)
+    const value = make('span', { className: 'vault-value vault-secret' }, HIDDEN)
+    const eye = pictureButton('eye', `${words.show}: ${label}`, async () => {
+      const isShown = eye.hasAttribute('shown')
+      const { [name]: field } = isShown ? {} : await ask('fields', { id: item.id }).catch(error => (failed(error), {}))
+      if (!isShown && !field) return
+      eye.toggleAttribute('shown', !isShown)
+      eye.replaceChildren(icon(isShown ? 'eye' : 'eye-off'))
+      eye.title = eye.ariaLabel = `${isShown ? words.show : words.hide}: ${label}`
+      value.textContent = isShown ? HIDDEN : field.value
+    })
+    return line(label, value, eye, copyButton(name, label))
+  }
+
+  /** Six digits that change every half a minute, and for how much longer these count. */
+  function codeLine() {
+    const [digits, left] = [make('span', { className: 'vault-value vault-code' }), make('small', { className: 'set-hint' })]
+    const turn = async () => {
+      if (signal.aborted) return
+      try {
+        const { code, left: seconds } = await ask('code', { id: item.id })
+        digits.textContent = code.length === 6 ? `${code.slice(0, 3)} ${code.slice(3)}` : code
+        left.textContent = words.left(seconds)
+        setTimeout(turn, 1000)
+      } catch {
+        digits.textContent = words.otpWrong
+      }
+    }
+    turn()
+    return line(words.fields.otp, make('span', {}, digits, left), copyButton('otp', words.fields.otp))
+  }
+
+  const siteLine = (site, at) => {
+    const origin = lazy.originOf(site)
+    const open = () => openTrustedLinkIn(/^[a-z][\w+.-]*:/i.test(site) ? site : `https://${site}`, 'tab')
+    return line(at ? '' : words.fields.URL, make('span', { className: 'vault-value' }, site.replace(/^https:\/\/(www\.)?/, '')), origin ? pictureButton('external-link', `${words.openSite}: ${site}`, open) : null)
+  }
+
+  async function saveFile(name) {
+    const picker = Cc['@mozilla.org/filepicker;1'].createInstance(Ci.nsIFilePicker)
+    picker.init(window.browsingContext, words.saveFile, Ci.nsIFilePicker.modeSave)
+    picker.defaultString = name
+    if ((await new Promise(resolve => picker.open(resolve))) === Ci.nsIFilePicker.returnCancel) return
+    await IOUtils.write(picker.file.path, Uint8Array.fromBase64(await ask('file', { id: item.id, name })))
+  }
+
+  const top = make(
+    'header',
+    { className: 'vault-head' },
+    pictureOf(item),
+    make('h3', { tabindex: '-1' }, nameOf(item)),
+    item.isGone
+      ? wordButton(words.bringBack, () => ask('bringBack', { ids: [item.id] }).catch(failed))
+      : wordButton(words.edit, () => change(item)),
+  )
+  const lines = make('div', { className: 'set-panel vault-lines' })
+  const earlier = make('div', { className: 'vault-earlier' })
+  const foot = make(
+    'div',
+    { className: 'vault-foot' },
+    make('span', { className: 'set-hint' }, words.changedOn(day.format(item.changed * 1000))),
+    item.isGone
+      ? sureButton(words.erase, words.eraseSure, () => ask('erase', { ids: [item.id] }))
+      : wordButton(words.remove, async () => {
+          try {
+            await ask('remove', { ids: [item.id], bin: lazy.BIN() })
+            say(words.removed(nameOf(item)), { picture: 'trash-2', undo: () => ask('bringBack', { ids: [item.id] }).catch(failed) })
+          } catch (error) {
+            failed(error)
+          }
+        }),
+  )
+  place.replaceChildren(top, lines, earlier, foot)
+
+  const show = async () => {
+    const [fields, before] = await Promise.all([ask('fields', { id: item.id }), ask('earlier', { id: item.id })])
+    if (signal.aborted) return
+    const rest = Object.keys(fields).filter(name => !ORDER.includes(name) && !['Title', 'URL', 'Notes'].includes(name) && !name.startsWith('KP2A_URL'))
+    const has = name => fields[name]?.value
+    const lineOf = name => (name === 'otp' ? codeLine() : fields[name].isSecret ? secretLine(name) : plainLine(name, fields[name].value))
+    lines.replaceChildren(
+      ...[...ORDER, ...rest].filter(has).map(lineOf),
+      ...item.sites.map(siteLine),
+      ...(has('Notes') ? [make('div', { className: 'vault-line vault-notes' }, make('span', { className: 'vault-label' }, words.fields.Notes), make('span', { className: 'vault-value' }, fields.Notes.value))] : []),
+      ...item.files.map((name, at) => line(at ? '' : words.files, make('span', { className: 'vault-value' }, name), pictureButton('download', `${words.saveFile}: ${name}`, () => saveFile(name).catch(failed)))),
+    )
+    const old = before.map(({ when, fields: then }) => ({ when, password: then.Password?.value })).filter(({ password }, at, all) => password && password !== has('Password') && all.findIndex(one => one.password === password) === at)
+    if (!old.length) return
+    const list = make('div', { className: 'set-panel vault-lines', hidden: true })
+    list.append(
+      ...old.map(({ when, password }) => {
+        const value = make('span', { className: 'vault-value vault-secret' }, HIDDEN)
+        const eye = pictureButton('eye', words.show, () => (value.textContent = value.textContent === HIDDEN ? password : HIDDEN))
+        return line(day.format(when * 1000), value, eye)
+      }),
+    )
+    const more = make('button', { type: 'button', className: 'set-rarer', 'aria-expanded': 'false', on: { click: () => (more.ariaExpanded = String((list.hidden = !list.hidden) === false)) } }, icon('chevron-down'), words.earlier)
+    earlier.replaceChildren(more, list)
+  }
+  show().catch(error => signal.aborted || failed(error))
+}
+
+/* ---- The window */
+
+function fillVault(win) {
+  const { ask, CHANGED, isOpen, items } = lazy.vault
+  const { signal } = win.closed
+  const search = make('input', { type: 'text', placeholder: words.search, 'aria-label': words.search, autofocus: true })
+  const list = make('ul', { className: 'glass-list vault-list', role: 'listbox', 'aria-label': words.title })
+  const place = make('section', { className: 'vault-thing' })
+  let group = 'all'
+  let chosen = null
+  let all = []
+  let shown = new AbortController()
+  signal.addEventListener('abort', () => shown.abort())
+
+  const add = pictureButton('plus', words.add, () =>
+    openUnder(add, [part({ id: 'choices', lines: Object.entries(words.kinds).map(([kind, title]) => ({ icon: KINDS[kind], words: title, press: () => change({ kind }) })) })]),
+  )
+  const nav = make(
+    'nav',
+    { className: 'set-nav' },
+    make(
+      'div',
+      { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': words.title },
+      ...Object.entries(GROUPS).map(([id, picture]) => make('button', { type: 'button', role: 'tab', title: words.groups[id], dataset: { group: id }, on: { click: () => go(id) } }, iconTile(picture), make('span', {}, words.groups[id]))),
+    ),
+    wordButton(words.lock, () => ask('lock').catch(failed), { className: 'glass-button vault-lock' }),
+  )
+  nav.querySelector('.vault-lock').prepend(icon('lock'))
+  const board = make('div', { className: 'vault-board' }, make('div', { className: 'vault-side' }, make('div', { className: 'vault-find' }, make('label', { className: 'glass-search' }, icon('search'), search), add), list), place)
+  win.body.classList.add('set-body', 'vault-body')
+  win.body.append(nav, board)
+
+  /** Leaves what was there, with its clock and its secrets. */
+  function fresh() {
+    shown.abort()
+    shown = new AbortController()
+    return shown.signal
+  }
+
+  const isIn = item => (group === 'gone' ? item.isGone : !item.isGone && (group === 'all' || item.kind === group))
+
+  function draw() {
+    const found = all.filter(isIn).filter(item => matches(search.value, [item.title, item.user, ...item.sites, ...item.tags].join(' ')))
+    found.sort((a, b) => nameOf(a).localeCompare(nameOf(b), language))
+    for (const tab of nav.querySelectorAll('[role="tab"]')) {
+      const { group: id } = tab.dataset
+      tab.ariaSelected = String(id === group)
+      // Whoever has no key and nothing in the bin does not have to see these.
+      tab.hidden = ['ssh', 'gone'].includes(id) && id !== group && !all.some(item => (id === 'gone' ? item.isGone : item.kind === id && !item.isGone))
+    }
+    list.replaceChildren(
+      ...found.map(item =>
+        make(
+          'li',
+          { className: 'glass-row vault-row', role: 'option', tabindex: item.id === (chosen ?? found[0].id) ? '0' : '-1', 'aria-selected': String(item.id === chosen), dataset: { id: item.id }, on: { click: () => choose(item.id) } },
+          pictureOf(item),
+          make('div', { className: 'glass-text' }, make('span', { className: 'glass-title' }, nameOf(item)), make('span', { className: 'glass-note' }, item.user || (item.kind === 'login' ? siteOf(item.sites[0] ?? '') : words.kinds[item.kind] ?? words.groups[item.kind]))),
+        ),
+      ),
+    )
+    if (!found.length) list.append(nothing(search.value ? 'search' : GROUPS[group], words.nothing[search.value ? 'found' : group === 'all' || group === 'gone' ? group : 'other']))
+  }
+
+  function choose(id) {
+    chosen = id
+    draw()
+    showThing()
+  }
+
+  function showThing() {
+    const mine = fresh()
+    const item = all.find(one => one.id === chosen)
+    board.toggleAttribute('open', Boolean(item))
+    if (item) fillThing(place, item, { signal: mine, change })
+    else place.replaceChildren(nothing('key-round', words.choose))
+  }
+
+  /** The same place holds the fields for changing it, or for something new. */
+  function change(item) {
+    const mine = fresh()
+    board.setAttribute('open', '')
+    fillEdit(place, item, {
+      signal: mine,
+      done(id) {
+        if (id) chosen = id
+        if (id && !isIn({ ...item, isGone: false })) group = 'all'
+        load().catch(failed)
+      },
+    })
+  }
+
+  function go(id) {
+    group = id
+    chosen = null
+    draw()
+    showThing()
+  }
+
+  async function load() {
+    all = await items()
+    if (signal.aborted) return
+    if (chosen && !all.some(item => item.id === chosen)) chosen = null
+    draw()
+    showThing()
+  }
+
+  list.addEventListener('keydown', event => {
+    const rows = [...list.querySelectorAll('.vault-row')]
+    const at = rows.indexOf(event.target)
+    const next = { ArrowDown: rows[at + 1], ArrowUp: rows[at - 1], Home: rows[0], End: rows.at(-1) }[event.key]
+    if (at < 0 || !next) return
+    event.preventDefault()
+    choose(next.dataset.id)
+    list.querySelector(`[data-id="${next.dataset.id}"]`)?.focus()
+  })
+  search.addEventListener('input', draw)
+  search.addEventListener('keydown', ({ key }) => {
+    const first = list.querySelector('.vault-row')
+    if (key === 'ArrowDown' && first) list.querySelector('[tabindex="0"]')?.focus()
+    if (key === 'Enter' && first) choose(first.dataset.id)
+  })
+
+  // Somebody who is just writing something keeps it, whatever changes elsewhere.
+  let isLoading = false
+  const hear = async () => {
+    if (!isOpen()) return win.close()
+    if (isLoading || place.querySelector('form')) return
+    isLoading = true
+    await load().catch(failed)
+    isLoading = false
+  }
+  Services.obs.addObserver(hear, CHANGED)
+  signal.addEventListener('abort', () => Services.obs.removeObserver(hear, CHANGED))
+  load().catch(failed)
+}
+
+/** Each window can ask for the main password, and the first one asks how things are. */
+export function buildVault() {
+  if (!lazy.vault.isThere()) return
+  lazy.vault.setAsker(window, askToOpen)
+  delayedStartupPromise.then(() => lazy.vault.wake())
+}
+
+/** Whether passwords lie there at all, and not in the engine's own store. */
+export const isVaultOn = () => lazy.vault.isOn() && lazy.vault.isThere()
+
+const vault = { id: 'vault', title: words.title, icon: 'key-round', size: { width: 1000, height: 660 }, place: inTheMiddle, fill: fillVault }
+
+/** Whoever has no such file yet begins with one, and a locked one is opened first. */
+export async function openVault() {
+  if (!lazy.vault.isOn()) return openBegin()
+  await lazy.vault.ask('state').catch(() => {})
+  return (await lazy.vault.open()) ? openWindow(vault) : null
+}

@@ -48,6 +48,7 @@ import { text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { buildTranslationOffer } from './translate-page.mjs'
 import { buildUpdates } from './updates.mjs'
+import { buildVault } from './vault.mjs'
 import { buildWebstore } from './webstore-page.mjs'
 import { buildWholeScreen } from './whole-screen.mjs'
 import { openWindow, toggleWindow } from './windows.mjs'
@@ -133,6 +134,7 @@ function build() {
   buildPhone()
   buildPeople().catch(console.error)
   buildCopies()
+  buildVault()
   bringWished().catch(console.error)
   buildGoogleFile().catch(console.error)
   buildLink()

@@ -18,6 +18,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   startLink: 'resource://custom/google-link.sys.mjs',
   startSleeping: 'resource://custom/page-sleep.sys.mjs',
   TabStateFlusher: 'resource:///modules/sessionstore/TabStateFlusher.sys.mjs',
+  useVault: 'resource://custom/vault-logins.sys.mjs',
 })
 
 const GREEK = /^el\b/
@@ -79,6 +80,8 @@ export const Start = {
     askAboutFiles()
     noteEverythingBeforeLeaving()
     lazy.prepareAccount()
+    // Before the engine looks for the first password in its own store (vault.sys.mjs).
+    if (Services.prefs.getBoolPref('custom.vault.on', false)) lazy.useVault(true)
 
     ChromeUtils.registerWindowActor('CustomPage', {
       child: { esModuleURI: 'resource://custom/actors/PageChild.sys.mjs' },
