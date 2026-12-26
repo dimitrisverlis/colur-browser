@@ -276,3 +276,31 @@
 .vault-which {
   margin-bottom: 12px;
 }
+
+/* A password that wants a look, and how many of them there are. */
+.vault-watch {
+  border-color: color-mix(in oklab, var(--tone-amber) 45%, transparent);
+
+  .set-row {
+    align-items: start;
+  }
+
+  .glass-icon {
+    flex: none;
+    margin-top: 2px;
+    color: var(--tone-amber);
+  }
+
+  .set-words {
+    flex: 1;
+    display: grid;
+    gap: 6px;
+  }
+}
+
+.vault-body .set-nav [data-group="watch"][data-count]:not([data-count=""])::after {
+  content: attr(data-count);
+  margin-inline-start: auto;
+  color: var(--tone-amber);
+  font-variant-numeric: tabular-nums;
+}

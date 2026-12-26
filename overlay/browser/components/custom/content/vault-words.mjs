@@ -5,7 +5,15 @@ import { brand, language } from './texts.mjs'
 const WORDS = {
   el: {
     title: 'Κωδικοί',
-    groups: { all: 'Όλα', login: 'Σελίδες', card: 'Κάρτες', note: 'Σημειώσεις', ssh: 'Κλειδιά SSH', gone: 'Κάδος' },
+    groups: { all: 'Όλα', login: 'Σελίδες', card: 'Κάρτες', note: 'Σημειώσεις', ssh: 'Κλειδιά SSH', watch: 'Θέλουν ματιά', gone: 'Κάδος' },
+    watch: {
+      stolen: (site, when) => `Από το ${site} κλάπηκαν κωδικοί (${when}). Αλλάξτε αυτόν, αν δεν το κάνατε από τότε.`,
+      same: names => `Ο ίδιος κωδικός είναι και εδώ: ${names}. Όποιος μάθει τον έναν μπαίνει παντού.`,
+      weak: 'Αυτός ο κωδικός μαντεύεται εύκολα.',
+      change: 'Αλλαγή στη σελίδα',
+      quiet: 'Το ξέρω',
+      others: count => (count === 1 ? ' και άλλο ένα' : ` και άλλα ${count}`),
+    },
     search: 'Αναζήτηση στους κωδικούς',
     add: 'Προσθήκη',
     bring: 'Από άλλο πρόγραμμα…',
@@ -90,7 +98,15 @@ const WORDS = {
   },
   en: {
     title: 'Passwords',
-    groups: { all: 'All', login: 'Pages', card: 'Cards', note: 'Notes', ssh: 'SSH keys', gone: 'Bin' },
+    groups: { all: 'All', login: 'Pages', card: 'Cards', note: 'Notes', ssh: 'SSH keys', watch: 'Want a look', gone: 'Bin' },
+    watch: {
+      stolen: (site, when) => `Passwords were stolen from ${site} (${when}). Change this one, unless you have done so since.`,
+      same: names => `The same password is here too: ${names}. Whoever learns one of them gets in everywhere.`,
+      weak: 'This password is easy to guess.',
+      change: 'Change it on the page',
+      quiet: 'I know',
+      others: count => ` and ${count} more`,
+    },
     search: 'Search your passwords',
     add: 'Add',
     bring: 'From another program…',

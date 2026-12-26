@@ -1,0 +1,38 @@
+/* Which passwords want a look: the same one in several places, those that somebody would guess, and those of sites from which passwords were stolen
+ * since they were set. The program that holds them says the first two without telling any of them (keys/src/watch.rs). For the last one Mozilla
+ * keeps a list of such sites, which comes to every browser as a whole: nobody hears from here which sites somebody uses. */
+
+import { ask, items } from './vault.sys.mjs'
+import { formOf, originOf } from './vault-logins.sys.mjs'
+
+const lazy = {}
+ChromeUtils.defineESModuleGetters(lazy, { LoginBreaches: 'resource:///modules/LoginBreaches.sys.mjs', setTimeout: 'resource://gre/modules/Timer.sys.mjs' })
+
+/** By the number of a thing: { same, isWeak, stolen }, with the numbers of the others that have the same one, and when passwords were stolen. */
+export async function watchOver() {
+  const [{ watched, quiet }, all] = await Promise.all([ask('lookOver'), items()])
+  const found = new Map(watched.map(({ id, same, isWeak }) => [id, { same, isWeak, stolen: null }]))
+  const isQuiet = new Set(quiet)
+  // Only what the engine looks at: no name and no password.
+  const logins = all
+    .filter(({ id, kind, isGone, has, sites }) => kind === 'login' && !isGone && has.includes('Password') && !isQuiet.has(id) && sites.some(originOf))
+    .map(item => ({ guid: item.id, origin: item.sites.map(originOf).find(Boolean), timePasswordChanged: formOf(item).changed ?? item.changed * 1000 }))
+  const stolen = await lazy.LoginBreaches.getPotentialBreachesByLoginGUID(logins).catch(error => {
+    console.error(error)
+    return new Map()
+  })
+  for (const [id, { BreachDate: when }] of stolen) found.set(id, { same: [], isWeak: false, ...found.get(id), stolen: Date.parse(when) || Date.now() })
+  return found
+}
+
+export const keepQuiet = id => ask('keepQuiet', { id })
+
+const LONGEST = 4000
+
+/** Where somebody changes the password of a site. Many say it at an address that is the same everywhere. */
+export async function changePage(origin) {
+  const address = `${origin}/.well-known/change-password`
+  const signal = AbortSignal.timeout(LONGEST)
+  const answer = await fetch(address, { method: 'HEAD', credentials: 'omit', signal }).catch(() => null)
+  return answer?.ok && answer.url !== address ? answer.url : origin
+}

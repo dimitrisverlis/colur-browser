@@ -19,10 +19,13 @@ ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('re
 ChromeUtils.defineESModuleGetters(lazy, {
   BIN: 'resource://custom/vault-logins.sys.mjs',
   originOf: 'resource://custom/vault-logins.sys.mjs',
+  changePage: 'resource://custom/vault-watch.sys.mjs',
+  keepQuiet: 'resource://custom/vault-watch.sys.mjs',
   waiting: 'resource://custom/vault-move.sys.mjs',
+  watchOver: 'resource://custom/vault-watch.sys.mjs',
 })
 
-const GROUPS = { all: 'layout-grid', login: 'globe', card: 'credit-card', note: 'file-text', ssh: 'file-lock', gone: 'trash-2' }
+const GROUPS = { all: 'layout-grid', login: 'globe', card: 'credit-card', note: 'file-text', ssh: 'file-lock', watch: 'triangle-alert', gone: 'trash-2' }
 const KINDS = { login: 'key-round', card: 'credit-card', note: 'file-text', ssh: 'file-lock' }
 const day = new Intl.DateTimeFormat(language, { dateStyle: 'long' })
 
@@ -57,7 +60,28 @@ const ORDER = ['UserName', 'Password', 'otp', 'Number', 'Expiry', 'CVV', 'PIN']
 const HIDDEN = '••••••••••'
 const labelOf = (name, kind) => words.fields[kind === 'card' && name === 'UserName' ? 'holder' : name] ?? name
 
-function fillThing(place, item, { signal, change, leave }) {
+/** Why a password wants a look, and what somebody can do about it. */
+function watchRow(item, { same, isWeak, stolen }, nameById) {
+  const { watch } = words
+  const [site] = item.sites
+  const names = same.map(nameById).filter(Boolean)
+  const list = names.slice(0, 3).join(', ') + (names.length > 3 ? watch.others(names.length - 3) : '')
+  const month = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' })
+  const reasons = [stolen ? watch.stolen(siteOf(site), month.format(stolen)) : null, names.length ? watch.same(list) : null, isWeak ? watch.weak : null].filter(Boolean)
+  const origin = item.sites.map(lazy.originOf).find(Boolean)
+  const toPage = async ({ currentTarget: button }) => {
+    button.disabled = true
+    openTrustedLinkIn(await lazy.changePage(origin), 'tab')
+    button.disabled = false
+  }
+  return make(
+    'div',
+    { className: 'set-panel vault-watch' },
+    make('div', { className: 'set-row' }, icon('triangle-alert'), make('div', { className: 'set-words' }, ...reasons.map(reason => make('span', {}, reason))), make('span', { className: 'set-actions' }, wordButton(words.watch.quiet, () => lazy.keepQuiet(item.id).catch(failed)), origin ? wordButton(watch.change, toPage) : null)),
+  )
+}
+
+function fillThing(place, item, { signal, change, leave, watched, nameById }) {
   const { ask } = lazy.vault
   const copy = async field => ((await ask('copy', { id: item.id, field })) ? say(words.copied, { picture: 'copy' }) : null)
   const line = (label, value, ...buttons) => make('div', { className: 'vault-line' }, make('span', { className: 'vault-label' }, label), value, make('span', { className: 'glass-actions' }, ...buttons.filter(Boolean)))
@@ -149,7 +173,7 @@ function fillThing(place, item, { signal, change, leave }) {
           }
         }),
   )
-  place.replaceChildren(top, lines, earlier, foot)
+  place.replaceChildren(...[top, watched ? watchRow(item, watched, nameById) : null, lines, earlier, foot].filter(Boolean))
 
   const show = async () => {
     const [fields, before] = await Promise.all([ask('fields', { id: item.id }), ask('earlier', { id: item.id })])
@@ -192,6 +216,7 @@ function fillVault(win) {
   let group = 'all'
   let chosen = null
   let all = []
+  let watched = new Map()
   let shown = new AbortController()
   signal.addEventListener('abort', () => shown.abort())
 
@@ -222,7 +247,7 @@ function fillVault(win) {
     return shown.signal
   }
 
-  const isIn = item => (group === 'gone' ? item.isGone : !item.isGone && (group === 'all' || item.kind === group))
+  const isIn = item => (group === 'gone' ? item.isGone : !item.isGone && (group === 'all' || item.kind === group || (group === 'watch' && watched.has(item.id))))
 
   function draw() {
     const found = all.filter(isIn).filter(item => matches(search.value, [item.title, item.user, ...item.sites, ...item.tags].join(' ')))
@@ -231,7 +256,9 @@ function fillVault(win) {
       const { group: id } = tab.dataset
       tab.ariaSelected = String(id === group)
       // Whoever has no key and nothing in the bin does not have to see these.
-      tab.hidden = ['ssh', 'gone'].includes(id) && id !== group && !all.some(item => (id === 'gone' ? item.isGone : item.kind === id && !item.isGone))
+      const count = { gone: () => all.filter(item => item.isGone).length, ssh: () => all.filter(item => item.kind === 'ssh' && !item.isGone).length, watch: () => watched.size }[id]?.()
+      tab.hidden = count === 0 && id !== group
+      if (id === 'watch') tab.dataset.count = count || ''
     }
     list.replaceChildren(
       ...found.map(item =>
@@ -260,7 +287,11 @@ function fillVault(win) {
     const mine = fresh()
     const item = all.find(one => one.id === chosen)
     board.toggleAttribute('open', Boolean(item))
-    if (item) fillThing(place, item, { signal: mine, change, leave: () => choose(null) })
+    const nameById = id => {
+      const other = all.find(one => one.id === id)
+      return other && nameOf(other)
+    }
+    if (item) fillThing(place, item, { signal: mine, change, leave: () => choose(null), watched: watched.get(item.id), nameById })
     else place.replaceChildren(nothing('key-round', words.choose))
   }
 
@@ -291,6 +322,17 @@ function fillVault(win) {
     if (chosen && !all.some(item => item.id === chosen)) chosen = null
     draw()
     showThing()
+    watch().catch(console.error)
+  }
+
+  /** It takes a moment more, and what somebody is looking at changes only when it is about that. */
+  async function watch() {
+    const before = JSON.stringify(watched.get(chosen))
+    const now = await lazy.watchOver()
+    if (signal.aborted || place.querySelector('form')) return
+    watched = now
+    draw()
+    if (JSON.stringify(watched.get(chosen)) !== before) showThing()
   }
 
   list.addEventListener('keydown', event => {

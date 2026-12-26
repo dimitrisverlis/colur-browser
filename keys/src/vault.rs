@@ -47,6 +47,9 @@ pub struct Ours {
     pub login: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub programs: Vec<serde_json::Value>,
+    /// Somebody does not want to hear any more that this password wants a look (watch.rs). It counts only for the password that stood there then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quiet: Option<String>,
 }
 
 /// One of the things, for a list. Nothing in it is secret.
