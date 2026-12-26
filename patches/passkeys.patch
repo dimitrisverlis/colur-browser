@@ -1,0 +1,288 @@
+diff --git a/dom/webauthn/WebAuthnService.cpp b/dom/webauthn/WebAuthnService.cpp
+index b4b6a39f9d..0b800c99e3 100644
+--- a/dom/webauthn/WebAuthnService.cpp
++++ b/dom/webauthn/WebAuthnService.cpp
+@@ -5,6 +5,7 @@
+ #include "WebAuthnService.h"
+ 
+ #include "WebAuthnEnumStrings.h"
++#include "WebAuthnResult.h"
+ #include "WebAuthnTransportIdentifiers.h"
+ #include "mozilla/Services.h"
+ #include "mozilla/StaticPrefs_security.h"
+@@ -19,7 +20,82 @@ already_AddRefed<nsIWebAuthnService> NewWebAuthnService() {
+   return webauthnService.forget();
+ }
+ 
+-NS_IMPL_ISUPPORTS(WebAuthnService, nsIWebAuthnService)
++NS_IMPL_ISUPPORTS(WebAuthnService, nsIWebAuthnService, nsIWebAuthnKeeping)
++
++NS_IMETHODIMP
++WebAuthnService::GetKeeper(nsIWebAuthnService** aKeeper) {
++  MOZ_ASSERT(NS_IsMainThread());
++  nsCOMPtr<nsIWebAuthnService> keeper = mKeeper ? mKeeper.get() : nullptr;
++  keeper.forget(aKeeper);
++  return NS_OK;
++}
++
++NS_IMETHODIMP
++WebAuthnService::SetKeeper(nsIWebAuthnService* aKeeper) {
++  MOZ_ASSERT(NS_IsMainThread());
++  // A request that has begun stays where it is.
++  mKeeper = aKeeper ? new nsMainThreadPtrHolder<nsIWebAuthnService>(
++                          "WebAuthnService::mKeeper", aKeeper)
++                    : nullptr;
++  mHasKeeper = !!aKeeper;
++  return NS_OK;
++}
++
++NS_IMETHODIMP
++WebAuthnService::GetPlatform(nsIWebAuthnService** aPlatform) {
++  nsCOMPtr<nsIWebAuthnService> platform = PlatformService();
++  platform.forget(aPlatform);
++  return NS_OK;
++}
++
++static Maybe<nsTArray<uint8_t>> OneOf(const nsTArray<nsTArray<uint8_t>>& aAll,
++                                      size_t aIndex) {
++  Maybe<nsTArray<uint8_t>> found;
++  if (aIndex < aAll.Length()) {
++    found.emplace(aAll[aIndex].Clone());
++  }
++  return found;
++}
++
++NS_IMETHODIMP
++WebAuthnService::ResolveRegister(
++    nsIWebAuthnRegisterPromise* aPromise,
++    const nsTArray<uint8_t>& aAttestationObject,
++    const nsTArray<uint8_t>& aCredentialId, bool aCredProps, bool aPrf,
++    const nsTArray<nsTArray<uint8_t>>& aPrfResults) {
++  NS_ENSURE_ARG(aPromise);
++  // The file can lie on a phone too, and that one can answer for this computer.
++  nsTArray<nsString> transports;
++  transports.AppendElement(u"internal"_ns);
++  transports.AppendElement(u"hybrid"_ns);
++  Maybe<bool> prf;
++  if (aPrf) {
++    prf.emplace(true);
++  }
++  RefPtr<WebAuthnRegisterResult> result = new WebAuthnRegisterResult(
++      aAttestationObject, Nothing(), aCredentialId, transports,
++      Some(nsString(u"platform"_ns)), Nothing(), prf, OneOf(aPrfResults, 0),
++      OneOf(aPrfResults, 1));
++  if (aCredProps) {
++    (void)result->SetCredPropsRk(true);
++  }
++  return aPromise->Resolve(result);
++}
++
++NS_IMETHODIMP
++WebAuthnService::ResolveSign(nsIWebAuthnSignPromise* aPromise,
++                             const nsTArray<uint8_t>& aAuthenticatorData,
++                             const nsTArray<uint8_t>& aCredentialId,
++                             const nsTArray<uint8_t>& aSignature,
++                             const nsTArray<uint8_t>& aUserHandle,
++                             const nsTArray<nsTArray<uint8_t>>& aPrfResults) {
++  NS_ENSURE_ARG(aPromise);
++  RefPtr<WebAuthnSignResult> result = new WebAuthnSignResult(
++      aAuthenticatorData, Nothing(), aCredentialId, aSignature, aUserHandle,
++      Some(nsString(u"platform"_ns)), Nothing(), Nothing(), Nothing(),
++      OneOf(aPrfResults, 0), OneOf(aPrfResults, 1));
++  return aPromise->Resolve(result);
++}
+ 
+ void WebAuthnService::ShowAttestationConsentPrompt(
+     const nsString& aOrigin, uint64_t aTransactionId,
+@@ -247,7 +323,12 @@ WebAuthnService::GetAssertion(uint64_t aTransactionId,
+ 
+ NS_IMETHODIMP
+ WebAuthnService::GetIsUVPAA(bool* aAvailable) {
+-  return DefaultService()->GetIsUVPAA(aAvailable);
++  // Not on the main thread, where the keeper lives.
++  if (mHasKeeper) {
++    *aAvailable = true;
++    return NS_OK;
++  }
++  return PlatformService()->GetIsUVPAA(aAvailable);
+ }
+ 
+ NS_IMETHODIMP
+diff --git a/dom/webauthn/WebAuthnService.h b/dom/webauthn/WebAuthnService.h
+index 7f79a43da4..bcb9325e0d 100644
+--- a/dom/webauthn/WebAuthnService.h
++++ b/dom/webauthn/WebAuthnService.h
+@@ -7,9 +7,11 @@
+ 
+ #include "AuthrsBridge_ffi.h"
+ #include "WebAuthnArgs.h"
++#include "mozilla/Atomics.h"
+ #include "mozilla/StaticPrefs_security.h"
+ #include "mozilla/dom/WebAuthnPromiseHolder.h"
+ #include "nsIWebAuthnService.h"
++#include "nsProxyRelease.h"
+ 
+ #ifdef MOZ_WIDGET_ANDROID
+ #  include "AndroidWebAuthnService.h"
+@@ -27,10 +29,12 @@ namespace mozilla::dom {
+ 
+ already_AddRefed<nsIWebAuthnService> NewWebAuthnService();
+ 
+-class WebAuthnService final : public nsIWebAuthnService {
++class WebAuthnService final : public nsIWebAuthnService,
++                              public nsIWebAuthnKeeping {
+  public:
+   NS_DECL_THREADSAFE_ISUPPORTS
+   NS_DECL_NSIWEBAUTHNSERVICE
++  NS_DECL_NSIWEBAUTHNKEEPING
+ 
+   WebAuthnService() {
+     (void)authrs_service_constructor(getter_AddRefs(mAuthrsService));
+@@ -88,13 +92,19 @@ class WebAuthnService final : public nsIWebAuthnService {
+   nsresult DispatchConditionalGetAssertion(const ConditionalGet& aPending,
+                                            nsIWebAuthnSignArgs* aArgs);
+ 
+-  nsIWebAuthnService* DefaultService() {
++  nsIWebAuthnService* PlatformService() {
+     if (StaticPrefs::security_webauth_webauthn_enable_softtoken()) {
+       return mAuthrsService;
+     }
+     return mPlatformService;
+   }
+ 
++  // Whoever keeps passkeys in a file of their own is asked there first.
++  nsIWebAuthnService* DefaultService() {
++    MOZ_ASSERT(NS_IsMainThread());
++    return mKeeper ? mKeeper.get() : PlatformService();
++  }
++
+   // Returns the authrs_bridge service. This is the default service on some
+   // platforms, and it is used as a fallback to workaround platform specific
+   // bugs on others. It is also used for all commands related to the WebDriver
+@@ -111,6 +121,9 @@ class WebAuthnService final : public nsIWebAuthnService {
+ 
+   nsCOMPtr<nsIWebAuthnService> mAuthrsService;
+   nsCOMPtr<nsIWebAuthnService> mPlatformService;
++  // Written in JavaScript, so only the main thread may call it or let go of it.
++  nsMainThreadPtrHandle<nsIWebAuthnService> mKeeper;
++  Atomic<bool> mHasKeeper{false};
+ };
+ 
+ }  // namespace mozilla::dom
+diff --git a/dom/webauthn/nsIWebAuthnArgs.idl b/dom/webauthn/nsIWebAuthnArgs.idl
+index 5a1cb1ddcd..b96fa0f63d 100644
+--- a/dom/webauthn/nsIWebAuthnArgs.idl
++++ b/dom/webauthn/nsIWebAuthnArgs.idl
+@@ -6,7 +6,7 @@
+ 
+ typedef long COSEAlgorithmIdentifier;
+ 
+-[uuid(2fc8febe-a277-11ed-bda2-8f6495a5e75c)]
++[scriptable, builtinclass, uuid(2fc8febe-a277-11ed-bda2-8f6495a5e75c)]
+ interface nsIWebAuthnRegisterArgs : nsISupports {
+     // TODO(Bug 1820035) The origin is only used for prompt callbacks. Refactor and remove.
+     readonly attribute AString origin;
+@@ -71,7 +71,7 @@ interface nsIWebAuthnRegisterArgs : nsISupports {
+     readonly attribute boolean privateBrowsing;
+ };
+ 
+-[uuid(2e621cf4-a277-11ed-ae00-bf41a54ef553)]
++[scriptable, builtinclass, uuid(2e621cf4-a277-11ed-ae00-bf41a54ef553)]
+ interface nsIWebAuthnSignArgs : nsISupports {
+     // TODO(Bug 1820035) The origin is only used for prompt callbacks. Refactor and remove.
+     readonly attribute AString origin;
+diff --git a/dom/webauthn/nsIWebAuthnPromise.idl b/dom/webauthn/nsIWebAuthnPromise.idl
+index ed03cf3567..ef12f35153 100644
+--- a/dom/webauthn/nsIWebAuthnPromise.idl
++++ b/dom/webauthn/nsIWebAuthnPromise.idl
+@@ -5,18 +5,18 @@
+ #include "nsISupports.idl"
+ #include "nsIWebAuthnResult.idl"
+ 
+-[rust_sync, uuid(3c969aec-e0e0-4aa4-9422-394b321e6918)]
++[scriptable, builtinclass, rust_sync, uuid(3c969aec-e0e0-4aa4-9422-394b321e6918)]
+ interface nsIWebAuthnRegisterPromise : nsISupports
+ {
+     [noscript] void resolve(in nsIWebAuthnRegisterResult aResult);
+-    [noscript] void reject(in nsresult error);
++    void reject(in nsresult error);
+ };
+ 
+-[rust_sync, uuid(35e35bdc-5369-4bfe-8d5c-bdf7b782b735)]
++[scriptable, builtinclass, rust_sync, uuid(35e35bdc-5369-4bfe-8d5c-bdf7b782b735)]
+ interface nsIWebAuthnSignPromise : nsISupports
+ {
+     [noscript] void resolve(in nsIWebAuthnSignResult aResult);
+-    [noscript] void reject(in nsresult error);
++    void reject(in nsresult error);
+ };
+ 
+ interface nsIWebAuthnAutoFillEntry;
+diff --git a/dom/webauthn/nsIWebAuthnService.idl b/dom/webauthn/nsIWebAuthnService.idl
+index c4c64e9656..192ca3ef4c 100644
+--- a/dom/webauthn/nsIWebAuthnService.idl
++++ b/dom/webauthn/nsIWebAuthnService.idl
+@@ -38,14 +38,12 @@ interface nsIWebAuthnService : nsISupports
+     // IsUserVerifyingPlatformAuthenticatorAvailable
+     readonly attribute boolean isUVPAA;
+ 
+-    [noscript]
+     void makeCredential(
+         in uint64_t aTransactionId,
+         in uint64_t browsingContextId,
+         in nsIWebAuthnRegisterArgs args,
+         in nsIWebAuthnRegisterPromise promise);
+ 
+-    [noscript]
+     void getAssertion(
+         in uint64_t aTransactionId,
+         in uint64_t browsingContextId,
+@@ -55,7 +53,7 @@ interface nsIWebAuthnService : nsISupports
+     // Cancel the ongoing transaction and any prompts that are shown, but do not reject
+     // its promise. This is used by the IPC parent when it receives an abort signal.
+     // The IPC child has already rejected the promises at this point.
+-    [noscript] void reset();
++    void reset();
+ 
+     // Cancel the ongoing transaction. Reject its promise, but do not cancel
+     // prompts. This is used by WebAuthnPromptHelper when the user hits the
+@@ -83,7 +81,7 @@ interface nsIWebAuthnService : nsISupports
+     // service implementations of this method should perform the platform
+     // credential query and invoke aCallback when the result is available.
+     // Top-level callers should use `getAutoFillEntries` instead.
+-    [noscript] void getAutoFillEntriesForRpId(
++    void getAutoFillEntriesForRpId(
+         in AString aRpId,
+         in Array<Array<uint8_t> > aAllowList,
+         in nsIWebAuthnAutoFillEntriesCallback aCallback);
+@@ -147,3 +145,30 @@ interface nsIWebAuthnService : nsISupports
+     void listen();
+     void runCommand(in ACString aCommand);
+ };
++
++// Somebody can keep passkeys in a locked file of their own. Then `keeper` hears
++// of every request before anybody else, and passes on to `platform` whatever is
++// not for that file. The same object as nsIWebAuthnService.
++[scriptable, builtinclass, uuid(8f0f1d5e-6a0c-4a55-9d1c-2f6f3a5f7c41)]
++interface nsIWebAuthnKeeping : nsISupports
++{
++    attribute nsIWebAuthnService keeper;
++    readonly attribute nsIWebAuthnService platform;
++
++    // Gives a page what the keeper has made for it. The results of the prf
++    // extension, if there are any, are the first one and the second one.
++    void resolveRegister(
++        in nsIWebAuthnRegisterPromise aPromise,
++        in Array<octet> aAttestationObject,
++        in Array<octet> aCredentialId,
++        in boolean aCredProps,
++        in boolean aPrf,
++        in Array<Array<octet> > aPrfResults);
++    void resolveSign(
++        in nsIWebAuthnSignPromise aPromise,
++        in Array<octet> aAuthenticatorData,
++        in Array<octet> aCredentialId,
++        in Array<octet> aSignature,
++        in Array<octet> aUserHandle,
++        in Array<Array<octet> > aPrfResults);
++};

@@ -87,7 +87,9 @@ test('whoever is deleted takes along what the program has kept for them, and not
   assert.equal(place.forPerson('--forget'), 0, 'somebody has to be named')
   assert.deepEqual([maria, nikos].map(existsSync), [true, true])
   // Whoever names the folder of a person as if it was that of a test gets nothing at all.
-  for (const odd of [maria, `${maria}\\..\\${path.basename(maria)}`, maria.toUpperCase()]) assert.equal(place.forPerson('--talk', '--home', odd), 0)
+  const question = `${JSON.stringify({ n: 1, do: 'state' })}\n`
+  assert.match(place.said(question, '--talk', '--home', place.home), /"hasFile":false/, 'any other folder will do')
+  for (const odd of [maria, `${maria}\\`, `${maria}\\..\\${path.basename(maria)}`, maria.toUpperCase(), path.join(maria, 'deeper')]) assert.equal(place.said(question, '--talk', '--home', odd), '', odd)
   assert.equal(place.forPerson('--forget', '--person', path.basename(maria)), 0)
   assert.deepEqual([maria, nikos].map(existsSync), [false, true])
   assert.equal(place.forPerson('--forget', '--everybody'), 0)

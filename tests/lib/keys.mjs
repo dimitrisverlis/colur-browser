@@ -54,6 +54,9 @@ export function keys(t, program = keysPath) {
     return one
   }
   /** As it is started for a person, but with a made-up folder in the place of the one where Windows keeps what belongs to programs. */
-  const forPerson = (...how) => spawnSync(keysPath(), how, { env: { ...process.env, LOCALAPPDATA: folder } }).status
-  return { folder, home, talk, end: () => spawnSync(keysPath(), ['--end', '--home', home]).status, forPerson }
+  const asPerson = (input, how) => spawnSync(keysPath(), how, { input, env: { ...process.env, LOCALAPPDATA: folder } })
+  const forPerson = (...how) => asPerson('', how).status
+  /** The same, with something to ask. What it answers. */
+  const said = (question, ...how) => asPerson(question, how).stdout.toString()
+  return { folder, home, talk, end: () => spawnSync(keysPath(), ['--end', '--home', home]).status, forPerson, said }
 }

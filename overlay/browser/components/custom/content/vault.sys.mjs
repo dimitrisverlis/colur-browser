@@ -18,6 +18,9 @@ export const CHANGED = 'custom-vault'
 export const ON = 'custom.vault.on'
 /** Only in tests: another folder for the program. */
 const HOME = 'custom.vault.test'
+/** Then it also stands for the person's own folder, where ssh and Git keep their things: no test may look into a real one. */
+export const homeOf = () => prefs.getStringPref(HOME, '') || dirsvc.get('Home', Ci.nsIFile).path
+export const isTrial = () => prefs.prefHasUserValue(HOME)
 /** The word by which the program knows this person. It stays with their things, wherever these go. */
 const PERSON = 'custom.vault.person'
 
