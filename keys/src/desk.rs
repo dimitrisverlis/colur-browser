@@ -33,6 +33,10 @@ pub trait Machine: Send {
     fn are_keys_taken(&self) -> bool {
         false
     }
+    /// Where ssh finds the keys, as long as somebody listens there.
+    fn ssh_pipe(&self) -> Option<String> {
+        None
+    }
     /// Whether another program answers to ssh already.
     fn is_ssh_taken(&self) -> bool {
         false
@@ -83,7 +87,7 @@ impl Desk {
             "hello": { "can": self.machine.can_hello(), "on": settings.hello.is_some() },
             "keys": { "on": settings.has_keys, "areTaken": self.machine.are_keys_taken() },
             "begins": settings.begins,
-            "ssh": { "on": settings.has_ssh, "isTaken": self.machine.is_ssh_taken(), "count": settings.ssh.len() },
+            "ssh": { "on": settings.has_ssh, "isTaken": self.machine.is_ssh_taken(), "count": settings.ssh.len(), "pipe": self.machine.ssh_pipe() },
         })
     }
 

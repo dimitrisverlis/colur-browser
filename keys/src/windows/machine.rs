@@ -29,6 +29,15 @@ const CF_UNICODETEXT: u32 = 13;
 /// How long something secret stays on the clipboard.
 const STAYS: Duration = Duration::from_secs(30);
 
+/// For a test: it asks nobody for a finger and does not touch the clipboard, but says where ssh finds its keys.
+pub struct ForTests;
+
+impl Machine for ForTests {
+    fn ssh_pipe(&self) -> Option<String> {
+        super::agent::pipe_now()
+    }
+}
+
 impl Machine for Windows {
     fn can_hello(&self) -> bool {
         begin();
@@ -46,6 +55,10 @@ impl Machine for Windows {
         if let Ok(asked) = KeyCredentialManager::DeleteAsync(&HSTRING::from(&self.name)) {
             let _ = asked.join();
         }
+    }
+
+    fn ssh_pipe(&self) -> Option<String> {
+        super::agent::pipe_now()
     }
 
     fn is_ssh_taken(&self) -> bool {
