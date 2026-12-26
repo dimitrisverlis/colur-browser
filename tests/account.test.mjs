@@ -216,7 +216,7 @@ test('what somebody clears here does not come back from another device, and show
   assert.equal(await home.run(`await A.lookNow().catch(() => A.lookNow()); return (await A.pagesThere()).flatMap(({ pages }) => pages).some(({ address }) => address.includes('example.invalid'))`), true)
 
   // Nothing ever came from another browser here, and what was cleared counts all the same.
-  await home.run(`await wait(1100); const { SETTINGS } = await import('chrome://custom/content/setting-list.mjs'); await SETTINGS.forget.actions.everything(); await wait(1200)`)
+  await home.run(`await wait(1100); const { clear } = await import('chrome://custom/content/clear.mjs'); await clear(['pages', 'signIns', 'cache', 'forms', 'downloads'], 'all'); await wait(1200)`)
   assert.deepEqual([await visits('https://often.test/'), await visits('https://once.test/')], [0, 0])
   await work.run(`await PlacesUtils.history.insert({ url: 'https://often.test/', title: 'Often', visits: [{}] }); await settle()`)
   await home.run(`await settle()`)
