@@ -102,7 +102,7 @@ const BEGINNINGS = [/^-----BEGIN [A-Z ]*PRIVATE KEY-----/, /^PuTTY-User-Key-File
 
 /** Where ssh keeps them, with the names of the files that begin like a key. Nothing else of them is read here. */
 async function keysThere() {
-  const folder = PathUtils.join(Services.dirsvc.get('Home', Ci.nsIFile).path, '.ssh')
+  const folder = PathUtils.join(lazy.vault.homeOf(), '.ssh')
   const found = []
   for (const path of await IOUtils.getChildren(folder, { ignoreAbsent: true }).catch(() => [])) {
     const { type, size } = await IOUtils.stat(path)

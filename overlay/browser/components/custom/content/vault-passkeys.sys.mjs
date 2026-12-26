@@ -12,10 +12,6 @@ export const PASSKEYS = 'custom.vault.passkeys'
 /** The number in the rules for passkeys for the only kind of key that the program makes. Every site takes it. */
 const ES256 = -7
 
-/** An engine without our part of it has no place for this. */
-const keeping = 'nsIWebAuthnKeeping' in Ci ? Cc['@mozilla.org/webauthn/service;1'].getService(Ci.nsIWebAuthnKeeping) : null
-export const canKeep = Boolean(keeping)
-
 const HOW = { alphabet: 'base64url' }
 /** Bytes for the engine are letters for the program. */
 const toLetters = bytes => Uint8Array.from(bytes).toBase64({ ...HOW, omitPadding: true })
@@ -29,6 +25,10 @@ function said(read) {
     return undefined
   }
 }
+
+/** An engine without our part of it has no place for this. */
+const keeping = said(() => Cc['@mozilla.org/webauthn/service;1'].getService(Ci.nsIWebAuthnKeeping).QueryInterface(Ci.nsIWebAuthnKeeping)) ?? null
+export const canKeep = Boolean(keeping)
 
 /** Two words of the page out of which it gets keys for its own locks. The second one can be missing. */
 const wordsFor = (first, second) => (first ? [first, second].filter(Boolean).map(toLetters) : undefined)

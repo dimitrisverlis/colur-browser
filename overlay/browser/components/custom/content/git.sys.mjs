@@ -1,11 +1,10 @@
 /* What Git has to know to use keys out of the locked file: it has a program of its own for signing in to servers, which cannot reach them, so it
  * gets that of Windows. Everything is written into Git's own settings for this person, and can be put back as it was. */
 
+import { homeOf, isTrial } from './vault.sys.mjs'
+
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, { Subprocess: 'resource://gre/modules/Subprocess.sys.mjs' })
-
-/** Only in tests: another file for the settings of Git. */
-const TEST = 'custom.vault.git'
 
 const slashes = path => path.replaceAll('\\', '/')
 const ofWindows = name => slashes(PathUtils.join(Services.dirsvc.get('SysD', Ci.nsIFile).path, 'OpenSSH', name))
@@ -20,8 +19,10 @@ export const findGit = () => (found ??= lazy.Subprocess.pathSearch('git').catch(
 async function git(...words) {
   const command = await findGit()
   if (!command) throw new Error('There is no Git on this computer')
-  const file = Services.prefs.getStringPref(TEST, '')
-  const { stdout, exitPromise } = await lazy.Subprocess.call({ command, arguments: words, environmentAppend: true, environment: file ? { GIT_CONFIG_GLOBAL: file } : {} })
+  // A test has settings of its own for Git.
+  const environment = isTrial() ? { GIT_CONFIG_GLOBAL: PathUtils.join(homeOf(), '.gitconfig') } : {}
+  // Without a way for complaints the engine hears nothing at all of a program that ends so soon.
+  const { stdout, exitPromise } = await lazy.Subprocess.call({ command, arguments: words, environmentAppend: true, environment, stderr: 'pipe' })
   let said = ''
   for (let part; (part = await stdout.readString()); ) said += part
   const { exitCode } = await exitPromise
