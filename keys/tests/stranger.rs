@@ -200,6 +200,12 @@ fn a_tree_that_would_fill_the_memory_is_refused() {
     words.push_str(&"<a/>".repeat(3_200_000));
     words.push_str("</KeePassFile>");
     assert_eq!(keys::kdbx::read_plain(words.as_bytes()).err(), Some(Wrong::TooMuch));
+    // One with very many attributes, and very many with some.
+    let many: String = (0..400_000).map(|at| format!(" a{at}=\"\"")).collect();
+    assert_eq!(keys::kdbx::read_plain(format!("<KeePassFile{many}/>").as_bytes()).err(), Some(Wrong::TooMuch));
+    let some: String = (0..30).map(|at| format!(" a{at}=\"\"")).collect();
+    let words = format!("<KeePassFile>{}</KeePassFile>", format!("<a{some}/>").repeat(120_000));
+    assert_eq!(keys::kdbx::read_plain(words.as_bytes()).err(), Some(Wrong::TooMuch));
     // Too many words can neither be written nor read.
     assert_eq!(with_tree(Element::with("KeePassFile", &"a".repeat(65 << 20))).err(), Some(Wrong::TooMuch));
     assert!(begin.elapsed() < Duration::from_secs(20), "{:?}", begin.elapsed());

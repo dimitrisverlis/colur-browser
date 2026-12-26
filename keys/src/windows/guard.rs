@@ -61,10 +61,11 @@ pub fn is_within(place: &Path, folder: &Path) -> bool {
         let rest = path.strip_prefix(there).ok()?;
         let whole = std::fs::canonicalize(there).ok()?.join(rest);
         let is_plain = !rest.components().any(|part| matches!(part, std::path::Component::ParentDir));
-        is_plain.then(|| whole.to_string_lossy().to_lowercase())
+        is_plain.then(|| PathBuf::from(whole.to_string_lossy().to_lowercase()))
     };
     match (std::path::absolute(place).ok().and_then(|place| real(&place)), real(folder)) {
-        (Some(place), Some(folder)) => place == folder || place.starts_with(&format!("{folder}\\")),
+        // Name by name: `keys2` does not lie in `keys`, and it does not matter how many strokes stand at the end.
+        (Some(place), Some(folder)) => place.starts_with(&folder),
         _ => true,
     }
 }
@@ -193,4 +194,36 @@ pub fn browser() -> Option<PathBuf> {
 /// A name for Windows' own functions.
 pub(crate) fn pointer(words: &windows::core::HSTRING) -> PCWSTR {
     PCWSTR(words.as_ptr())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_inside_is_known_however_it_is_written() {
+        let around = std::env::temp_dir().join(format!("guard-{}", std::process::id()));
+        let folder = around.join("Keys");
+        std::fs::create_dir_all(folder.join("alice")).unwrap();
+        std::fs::create_dir_all(around.join("Keys2")).unwrap();
+        let words = folder.to_string_lossy().into_owned();
+        let inside = [
+            folder.clone(),
+            folder.join("alice"),
+            folder.join("alice").join("not").join("yet"),
+            PathBuf::from(format!("{words}\\alice\\")),
+            PathBuf::from(format!("{}/ALICE", words.to_uppercase())),
+            PathBuf::from(format!(r"\\?\{words}\alice")),
+            around.join("Keys2").join("..").join("Keys").join("alice"),
+        ];
+        for place in inside {
+            assert!(is_within(&place, &folder), "{}", place.display());
+        }
+        for place in [around.clone(), around.join("Keys2"), around.join("Keys2").join("Keys"), std::env::temp_dir()] {
+            assert!(!is_within(&place, &folder), "{}", place.display());
+        }
+        // A folder that is not there yet has nothing in it, but its place is known.
+        assert!(is_within(&around.join("later").join("bob"), &around.join("later")));
+        std::fs::remove_dir_all(&around).unwrap();
+    }
 }

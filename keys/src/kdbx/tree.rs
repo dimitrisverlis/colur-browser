@@ -161,11 +161,19 @@ impl Element {
 
 const NO_TREE: Wrong = Wrong::Damaged("the tree in it cannot be read");
 
-fn begin(tag: &BytesStart) -> Result<Element> {
+/// No program writes more than two or three into one element. Each is compared with all before it, so very many would take hours.
+const FEW: usize = 32;
+
+/// Its attributes count as parts of the tree, because they take as much memory.
+fn begin(tag: &BytesStart, parts: &mut usize) -> Result<Element> {
     let words = |bytes: &[u8]| std::str::from_utf8(bytes).map(String::from).map_err(|_| NO_TREE);
     let mut new = Element::new(&words(tag.name().as_ref())?);
     for attribute in tag.attributes() {
         let attribute = attribute.map_err(|_| NO_TREE)?;
+        *parts += 1;
+        if new.attributes.len() == FEW || *parts > most::PARTS {
+            return Err(Wrong::TooMuch);
+        }
         new.attributes.push((words(attribute.key.as_ref())?, attribute.unescape_value().map_err(|_| NO_TREE)?.into_owned()));
     }
     Ok(new)
@@ -216,8 +224,8 @@ pub(crate) fn read(bytes: &[u8], mut stream: Stream) -> Result<Element> {
             }
         };
         match from.read_event_into(&mut place).map_err(|_| NO_TREE)? {
-            Event::Start(tag) => open.push(begin(&tag)?),
-            Event::Empty(tag) => done = Some(begin(&tag)?),
+            Event::Start(tag) => open.push(begin(&tag, &mut parts)?),
+            Event::Empty(tag) => done = Some(begin(&tag, &mut parts)?),
             Event::End(_) => {
                 let mut last = open.pop().ok_or(NO_TREE)?;
                 end(&mut last, &mut stream)?;
