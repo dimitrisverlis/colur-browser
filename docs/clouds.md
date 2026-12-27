@@ -1,0 +1,29 @@
+# The locked file at Google, Microsoft or Dropbox
+
+Whoever has their passwords in the locked file ([passwords.md](passwords.md)) can have the same file in their own Google Drive, OneDrive or Dropbox, from where a phone and other computers get it. There is no server of ours. These companies see one file that is locked.
+
+## How it goes there
+
+- `cloud.sys.mjs` signs in and has three ways to look for a file, to read one state of it and to write a new one. It knows nothing about passwords, so other things of a person could lie there in the same way.
+- `vault-cloud.sys.mjs` makes both files alike: after each change a few seconds later, every five minutes while the passwords are open, and when the internet or the computer comes back. The program for passwords makes one of both (`meet` in `keeper.rs`), and nothing gets lost.
+- **The order of the steps matters**, because a phone can write between any two of them, and some programs on phones only write over what lies there. `keys/tests/cloud.rs` tells these steps as thousands of stories. Whoever changes `turn` changes it there first.
+- Google takes any new state, whoever has written since, so we look right before and right after, and read what came in between out of its list of older states. Microsoft and Dropbox refuse a state that does not follow the one that is there.
+- When the file there has another main password somebody is asked for it once, and of the two passwords the one that was chosen last counts from then on.
+- The permission is only for what this browser puts there itself (`drive.file`, `Files.ReadWrite.AppFolder`, a folder for the program at Dropbox). The key for it is locked by Windows (`secret.sys.mjs`), and nobody can use it on another computer.
+- **Without any sign-in** the file can also move into a folder that Google Drive, OneDrive or Dropbox keep up to date on this computer.
+
+## Before anybody can sign in
+
+Each company gives a permission only to programs that it knows. Their numbers stand in `brand.json`, and as long as one is empty nobody sees that company in the window. The owner has to register the program, with an account of their own. It costs nothing.
+
+| | Where | What to choose | What goes into `brand.json` |
+|---|---|---|---|
+| Google | [console.cloud.google.com](https://console.cloud.google.com/auth/clients) | A project, the Google Drive API switched on, the scope `drive.file`, a client of the kind «Desktop app», and the app published («In production»). This scope needs no check by Google. Only for the name and the picture on the page of the permission it wants to see a site with a privacy page | `googleId`, `googleKey` |
+| Microsoft | [entra.microsoft.com](https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade), «App registrations» | «Accounts in any organizational directory and personal Microsoft accounts», the platform «Mobile and desktop applications» with `http://localhost`, public client flows allowed, and the permission `Files.ReadWrite.AppFolder` | `microsoftId` |
+| Dropbox | [dropbox.com/developers/apps](https://www.dropbox.com/developers/apps) | «Scoped access», «App folder», the permissions `files.metadata.read`, `files.content.read` and `files.content.write`, and these addresses: `http://localhost:53682`, `http://localhost:53683`, `http://localhost:53684`. For more than 50 people Dropbox wants to look at the program first | `dropboxId` |
+
+`googleKey` is what Google calls the secret of the client. For a program on a computer it is none, because it lies in every copy of it; Google wants it all the same.
+
+## Trying it
+
+`tests/vault-cloud.test.mjs` has a Google Drive, a OneDrive and a Dropbox of our own (`tests/lib/clouds.mjs`), and a second program for passwords that plays the phone. Only the quick build believes them. The real three were never asked by a test. They have to be tried by hand once the program is registered, and so do Keepass2Android and KeePassium on a real phone: their buttons are named in `vault-cloud.mjs` as they stood in their sources in December 2026.

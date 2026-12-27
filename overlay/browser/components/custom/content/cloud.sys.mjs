@@ -297,9 +297,6 @@ export async function fetchState(name, mark) {
 
 /* ---- Beginning and ending */
 
-/** Where a company asks for the permission. */
-export const permissionPlace = place => new URL(addressOf(place, 'permission')).origin
-
 /** Asks somebody for the permission. `openPage` shows them the page of that company, wherever they are signed in. Its answer comes to this
  * computer (local-answer.sys.mjs), and `page` is what stands there then. Gives back whether there is a permission now. */
 export async function signIn(place, { openPage, page, signal }) {

@@ -18,7 +18,7 @@ import { openWindow } from './windows.mjs'
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
 ChromeUtils.defineLazyGetter(lazy, 'cloud', () => ChromeUtils.importESModule('resource://custom/vault-cloud.sys.mjs'))
-ChromeUtils.defineESModuleGetters(lazy, { peopleElsewhere: 'resource://custom/old-browser.sys.mjs', permissionPlace: 'resource://custom/cloud.sys.mjs' })
+ChromeUtils.defineESModuleGetters(lazy, { peopleElsewhere: 'resource://custom/old-browser.sys.mjs' })
 
 /** Where the phone gets the program that opens such a file. Neither of them is ours. */
 const STORES = {
@@ -27,6 +27,8 @@ const STORES = {
 }
 const FILE = 'Passwords.kdbx'
 const NAMES = { google: 'Google Drive', microsoft: 'OneDrive', dropbox: 'Dropbox' }
+/** What stands beside the lock on their pages. Microsoft has two, for accounts of its own and for those from work. */
+const SITES = { google: ['google.com'], microsoft: ['live.com', 'microsoftonline.com'], dropbox: ['dropbox.com'] }
 
 const WORDS = {
   el: {
@@ -35,6 +37,7 @@ const WORDS = {
     accounts: { google: 'Με τον λογαριασμό σας στην Google.', microsoft: 'Με τον λογαριασμό σας στη Microsoft.', dropbox: 'Με τον λογαριασμό σας στο Dropbox.' },
     connect: 'Σύνδεση',
     folder: ['Σε φάκελο αυτού του υπολογιστή', 'Για παράδειγμα σε έναν που συγχρονίζουν ήδη το Google Drive, το OneDrive ή το Dropbox.'],
+    choose: 'Επιλογή…',
     moved: 'Το αρχείο μετακόμισε',
     exists: 'Εκεί υπάρχει ήδη ένα τέτοιο αρχείο. Διαλέξτε άλλον φάκελο',
     notMoved: 'Δεν έγινε. Το αρχείο έμεινε εκεί που ήταν',
@@ -114,6 +117,7 @@ const WORDS = {
     accounts: { google: 'With your account at Google.', microsoft: 'With your account at Microsoft.', dropbox: 'With your account at Dropbox.' },
     connect: 'Connect',
     folder: ['In a folder on this computer', 'For example in one that Google Drive, OneDrive or Dropbox keeps up to date already.'],
+    choose: 'Choose…',
     moved: 'The file has moved',
     exists: 'There is such a file already. Choose another folder',
     notMoved: 'That did not work. The file has stayed where it was',
@@ -217,7 +221,7 @@ function fillSignIn(win, place, done) {
     if (win.isInFront) win.takeKeyboard()
   }
   const again = () => wordButton(words.retry, () => begin(openHere), main)
-  const site = new URL(lazy.permissionPlace(place)).hostname.split('.').slice(-2).join('.')
+  const site = new Intl.ListFormat(language, { type: 'disjunction' }).format(SITES[place])
 
   const openHere = (address, isOver) => openPermission(address, isOver, ({ filePath }) => place === 'google' && REJECTED.test(filePath) && offerOther())
   async function offerOther() {
@@ -265,7 +269,7 @@ export const askToSignIn = (place, own) =>
       })
       fillSignIn(win, place, () => (isDone = true))
     }
-    openWindow({ id: 'cloud-link', title: words.signIn(NAMES[place]), icon: 'cloud', size: { width: 420, height: 330 }, place: firstPlace, isSimple: true, fill }, { anew: true })
+    openWindow({ id: 'cloud-link', title: words.signIn(NAMES[place]), icon: 'cloud', size: { width: 420, height: 290 }, place: firstPlace, isSimple: true, fill }, { anew: true })
   })
 
 /** One row for each company that knows our program. `press` gets its name. */
@@ -304,7 +308,7 @@ function phonePart(place) {
     below.replaceChildren(stepsFor(phone, place))
   }
   show('android')
-  return group(words.phone, panel(choice.element), below, panel(row(about('monitor', ...words.computer))))
+  return group(words.phone, make('div', { className: 'moving' }, panel(choice.element), below, panel(row(about('monitor', ...words.computer)))))
 }
 
 /* ---- The window */
@@ -386,7 +390,7 @@ function fill(win) {
     if (drawn !== place) {
       drawn = place
       status = place ? statusRow() : null
-      const folder = row(about('folder-open', ...words.folder), wordButton(text.choose, moveFile))
+      const folder = row(about('folder-open', ...words.folder), wordButton(words.choose, moveFile))
       above.replaceChildren(panel(...(status ? [status.element] : [...placeRows(places, connect), folder])))
       // What to press on the phone is different for each place.
       body.querySelector('.set-group')?.remove()
