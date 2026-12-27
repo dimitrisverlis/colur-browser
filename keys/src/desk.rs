@@ -10,12 +10,12 @@ use crate::ssh::key;
 use crate::ssh::things::{shown, thing, Shown};
 use crate::otp::Codes;
 use crate::time;
-use crate::vault::{Came, Change, Coming, Vault, CODES, PASSWORD, USER};
+use crate::vault::{Came, Change, Coming, Field, Vault, CODES, PASSWORD, USER};
 use crate::watch::{keep_quiet, look_over};
 use base64::prelude::*;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use zeroize::Zeroizing;
 
@@ -77,6 +77,12 @@ fn words(ask: &Value, name: &str) -> Result<Zeroizing<String>, Trouble> {
     part::<String>(ask, name).map(Zeroizing::new)
 }
 
+/// What leaves the program of a thing. The keys of passkeys sign here, and nobody outside has to see them.
+fn without_inner(mut fields: BTreeMap<String, Field>) -> BTreeMap<String, Field> {
+    fields.retain(|name, _| !passkey::is_inner(name));
+    fields
+}
+
 impl Desk {
     pub fn new(keeper: Keeper, machine: Box<dyn Machine>) -> Desk {
         Desk { keeper, machine }
@@ -116,7 +122,7 @@ impl Desk {
         let what = ask.get("do").and_then(Value::as_str).unwrap_or_default().to_string();
         let result = self.work(&what, &ask);
         let is_new = result.is_ok()
-            && !["state", "check", "lookOver", "passkeys", "passkeySign", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
+            && !["state", "check", "isProved", "prove", "unprove", "lookOver", "passkeys", "passkeyPlace", "passkeySign", "passkeysBefore", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
             && !(what == "look" && result == Ok(json!(false)))
             && !(what == "meet" && result.as_ref().is_ok_and(|looked| looked["isNew"] == false));
         if is_new {
@@ -187,6 +193,22 @@ impl Desk {
                 if !keeper.key()?.is(&Composite::from_password(&words(ask, "password")?)) {
                     return Err(Trouble::Password);
                 }
+                keeper.prove(true);
+                Ok(json!(true))
+            }
+            // Some sites want to know that it is really this person at this moment (passkey.rs). Without a password Windows Hello is asked.
+            "isProved" => Ok(json!(keeper.is_proved())),
+            "prove" => {
+                let key = keeper.key()?.clone();
+                let hello = keeper.settings.hello.clone().ok_or(Trouble::Unknown)?;
+                if !key.is(&self.open_with_hello(&hello)?) {
+                    return Err(Trouble::Password);
+                }
+                self.keeper.prove(true);
+                Ok(json!(true))
+            }
+            "unprove" => {
+                keeper.prove(false);
                 Ok(json!(true))
             }
             "lock" => {
@@ -283,17 +305,30 @@ impl Desk {
                     passkey::Wrong::Exists => Trouble::Exists,
                     passkey::Wrong::Kind => Trouble::Damaged("kind".into()),
                 })?;
-                keeper.change(|vault| json!(passkey::make(vault, &wanted)))
+                let is_proved = keeper.is_proved();
+                keeper.change(|vault| json!(passkey::make(vault, &wanted, is_proved)))
+            }
+            // Whether one that somebody has now would go for it.
+            "passkeyPlace" => Ok(json!(passkey::takes_place(keeper.vault()?, &part::<Wanted>(ask, "wanted")?))),
+            "passkeyTakeBack" => {
+                let (id, credential) = (id()?, part::<Letters>(ask, "credential")?);
+                keeper.change(|vault| json!(passkey::take_back(vault, &id, &credential)))
+            }
+            "passkeysBefore" => Ok(json!(passkey::before(keeper.vault()?, &id()?))),
+            "passkeyBack" => {
+                let (id, credential) = (id()?, part::<Letters>(ask, "credential")?);
+                keeper.change(|vault| json!(passkey::bring_back(vault, &id, &credential)))
             }
             "passkeySign" => {
                 let (site, credential, sum) = (part::<String>(ask, "site")?, part::<Letters>(ask, "credential")?, part::<Letters>(ask, "sum")?);
-                Ok(json!(passkey::answer(keeper.vault()?, &site, &credential, &sum.0, &part(ask, "more")?).ok_or(Trouble::Unknown)?))
+                let is_proved = keeper.is_proved();
+                Ok(json!(passkey::answer(keeper.vault()?, &site, &credential, &sum.0, &part(ask, "more")?, is_proved).ok_or(Trouble::Unknown)?))
             }
             "passkeyRemove" => {
                 let (id, bin) = (id()?, part::<String>(ask, "bin")?);
                 keeper.change(|vault| json!(passkey::remove(vault, &id, &bin)))
             }
-            "fields" => Ok(json!(keeper.vault()?.fields(&id()?).ok_or(Trouble::Unknown)?)),
+            "fields" => Ok(json!(without_inner(keeper.vault()?.fields(&id()?).ok_or(Trouble::Unknown)?))),
             // Of several at once, for the browser.
             "passwords" => {
                 let vault = keeper.vault()?;
@@ -307,7 +342,7 @@ impl Desk {
                     .collect::<Vec<_>>()))
             }
             "earlier" => {
-                Ok(json!(keeper.vault()?.earlier(&id()?).into_iter().map(|(when, fields)| json!({ "when": when, "fields": fields })).collect::<Vec<_>>()))
+                Ok(json!(keeper.vault()?.earlier(&id()?).into_iter().map(|(when, fields)| json!({ "when": when, "fields": without_inner(fields) })).collect::<Vec<_>>()))
             }
             "file" => {
                 let bytes = keeper.vault()?.attachment(&id()?, &words(ask, "name")?).ok_or(Trouble::Unknown)?;
@@ -329,6 +364,7 @@ impl Desk {
                         let fields = keeper.vault()?.fields(&id()?).ok_or(Trouble::Unknown)?;
                         fields.get(CODES).and_then(|field| Codes::read(&field.value)).ok_or(Trouble::Unknown)?.at(time::now()).0
                     }
+                    name if passkey::is_inner(name) => return Err(Trouble::Unknown),
                     name => keeper.vault()?.fields(&id()?).and_then(|mut fields| fields.remove(name)).ok_or(Trouble::Unknown)?.value,
                 });
                 Ok(json!(self.machine.copy(&value)))

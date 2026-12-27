@@ -5,7 +5,6 @@ import { test } from 'node:test'
 import { skip } from './lib/keys.mjs'
 import { begin, MADE, PASSWORD } from './lib/vault.mjs'
 
-
 test('somebody sees which ones they are and why, and can say that they know', { skip, timeout: 90_000 }, async t => {
   const { home, run, sound } = await begin(t)
   const seen = await run(
@@ -34,5 +33,21 @@ test('somebody sees which ones they are and why, and can say that they know', { 
      return (await until(() => !tab.checkVisibility())) && tab.hidden`,
   )
   assert.equal(left, true, 'and with other passwords nothing is left')
+  await sound()
+})
+
+test('one press leads to where the site changes passwords', { skip, timeout: 90_000 }, async t => {
+  // This one answers at the address for it, and leads nowhere from there. So its first page is as good as it gets.
+  const { home, run, sound, web } = await begin(t, { pages: { '/.well-known/change-password': '<!doctype html><title>Nothing about that</title>' } })
+  const seen = await run(
+    `${MADE} const secret = value => ({ value, isSecret: true }), plain = value => ({ value })
+     await vault.ask('add', { all: [{ fields: { Title: plain('Forum'), UserName: plain('maria'), Password: secret('maria1234') }, sites: [args[2]], ours: { kind: 'login', login: {} } }] })
+     window.openTrustedLinkIn('about:logins', 'tab'); const card = await until(() => $('#vault .vault-row') && $('#vault')); await press(card.querySelector('.vault-row')); const go = await until(() => button('Change it on the page', card)); const count = gBrowser.tabs.length
+     await press(go); await until(() => gBrowser.tabs.length > count); await until(() => gBrowser.selectedTab.label === 'Page one'); return { more: gBrowser.tabs.length - count, at: gBrowser.selectedBrowser.currentURI.spec, isOff: go.disabled }`,
+    home,
+    PASSWORD,
+    web.url,
+  )
+  assert.deepEqual(seen, { more: 1, at: new URL('/', web.url).href, isOff: false })
   await sound()
 })

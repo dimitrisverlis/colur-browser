@@ -6,7 +6,7 @@ import { ask, items } from './vault.sys.mjs'
 import { formOf, originOf } from './vault-logins.sys.mjs'
 
 const lazy = {}
-ChromeUtils.defineESModuleGetters(lazy, { LoginBreaches: 'resource:///modules/LoginBreaches.sys.mjs', setTimeout: 'resource://gre/modules/Timer.sys.mjs' })
+ChromeUtils.defineESModuleGetters(lazy, { clearTimeout: 'resource://gre/modules/Timer.sys.mjs', LoginBreaches: 'resource:///modules/LoginBreaches.sys.mjs', setTimeout: 'resource://gre/modules/Timer.sys.mjs' })
 
 /** By the number of a thing: { same, isWeak, stolen }, with the numbers of the others that have the same one, and when passwords were stolen. */
 export async function watchOver() {
@@ -32,7 +32,10 @@ const LONGEST = 4000
 /** Where somebody changes the password of a site. Many say it at an address that is the same everywhere. */
 export async function changePage(origin) {
   const address = `${origin}/.well-known/change-password`
-  const signal = AbortSignal.timeout(LONGEST)
-  const answer = await fetch(address, { method: 'HEAD', credentials: 'omit', signal }).catch(() => null)
+  // The engine knows no `AbortSignal.timeout` outside of a window.
+  const patience = new AbortController()
+  const end = lazy.setTimeout(() => patience.abort(), LONGEST)
+  const answer = await fetch(address, { method: 'HEAD', credentials: 'omit', signal: patience.signal }).catch(() => null)
+  lazy.clearTimeout(end)
   return answer?.ok && answer.url !== address ? answer.url : origin
 }

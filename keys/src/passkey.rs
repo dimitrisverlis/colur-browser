@@ -2,7 +2,7 @@
 //! lie in the file the way that KeePassXC writes them, so its relatives on the phone sign in with the same ones.
 
 use crate::kdbx::sha256;
-use crate::vault::{Change, Field, Id, Item, Kind, Vault, SITE, TITLE, USER};
+use crate::vault::{Change, Field, Id, Item, Kind, Ours, Vault, SITE, TITLE, USER};
 use base64::prelude::*;
 use p256::elliptic_curve::sec1::ToSec1Point;
 use p256::pkcs8::{DecodePrivateKey, EncodePrivateKey, LineEnding};
@@ -88,6 +88,7 @@ pub struct Wanted {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Made {
+    /// The thing in which it stands now.
     pub id: Id,
     pub credential: Letters,
     pub attestation: Letters,
@@ -103,6 +104,14 @@ pub struct Signed {
     pub handle: Letters,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub more: Option<Vec<Letters>>,
+}
+
+/// One that somebody had before for the same account, and until when.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Before {
+    pub credential: Letters,
+    pub user: String,
+    pub until: i64,
 }
 
 /// Why none was made.
@@ -191,11 +200,12 @@ fn words(some: &str) -> Vec<u8> {
     [head(3, some.len()), some.as_bytes().to_vec()].concat()
 }
 
-/// For which site, that the person was there and has shown who they are, and that nobody counts how often.
-fn data(site: &str, signs: u8) -> Vec<u8> {
+/// For which site, that somebody was there and has said yes, whether they have shown a moment ago who they are, and that nobody counts how often.
+fn data(site: &str, signs: u8, is_proved: bool) -> Vec<u8> {
     const WAS_THERE: u8 = 0x01;
     const IS_THEM: u8 = 0x04;
-    [&sha256(&[site.as_bytes()])[..], &[WAS_THERE | IS_THEM | signs], &[0; 4]].concat()
+    let proof = if is_proved { IS_THEM } else { 0 };
+    [&sha256(&[site.as_bytes()])[..], &[WAS_THERE | proof | signs], &[0; 4]].concat()
 }
 
 /// Two numbers on a curve, as every site expects them.
@@ -257,6 +267,19 @@ fn place(vault: &Vault, wanted: &Wanted) -> Option<Id> {
     fitting.into_iter().next().map(|item| item.id)
 }
 
+/// What a page says about itself and about somebody: one line, without signs that turn the words around, and no longer than a name is.
+fn tidy(words: &str) -> String {
+    const LONGEST: usize = 100;
+    let is_odd = |letter: &char| letter.is_control() || matches!(letter, '\u{61C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}');
+    let line = words.chars().take(4 * LONGEST).map(|letter| if letter.is_whitespace() { ' ' } else { letter }).filter(|letter| !is_odd(letter));
+    line.take(LONGEST).collect::<String>().trim().into()
+}
+
+/// Whether a new one would take the place of one that somebody signs in with now.
+pub fn takes_place(vault: &Vault, wanted: &Wanted) -> bool {
+    can_make(vault, wanted).is_ok() && all(vault, &wanted.site).iter().any(|(_, passkey)| passkey.handle == wanted.handle)
+}
+
 /// Whether one can be made here for what the site wants.
 pub fn can_make(vault: &Vault, wanted: &Wanted) -> Result<(), Wrong> {
     if !wanted.kinds.is_empty() && !wanted.kinds.contains(&ES256) {
@@ -268,7 +291,9 @@ pub fn can_make(vault: &Vault, wanted: &Wanted) -> Result<(), Wrong> {
     Ok(())
 }
 
-pub fn make(vault: &mut Vault, wanted: &Wanted) -> Made {
+/// `is_proved` is whether somebody has shown a moment ago who they are.
+pub fn make(vault: &mut Vault, wanted: &Wanted, is_proved: bool) -> Made {
+    let wanted = &Wanted { title: tidy(&wanted.title), user: tidy(&wanted.user), ..wanted.clone() };
     let random = |count: usize| {
         let mut bytes = Zeroizing::new(vec![0; count]);
         getrandom::fill(&mut bytes).expect("Windows gives no random numbers");
@@ -318,18 +343,18 @@ pub fn make(vault: &mut Vault, wanted: &Wanted) -> Made {
     const HAS_KEY: u8 = 0x40;
     // No word about the program that keeps it: sixteen times nothing.
     let about = [&[0; 16][..], &(credential.0.len() as u16).to_be_bytes(), &credential.0, &public(&key)].concat();
-    let all = [data(&wanted.site, HAS_KEY | 0x18), about].concat();
+    let all = [data(&wanted.site, HAS_KEY | 0x18, is_proved), about].concat();
     let attestation = [vec![0xA3], words("fmt"), words("none"), words("attStmt"), vec![0xA0], words("authData"), bytes(&all)].concat();
     Made { id, credential, attestation: Letters(attestation), more: more_of(secret.as_ref().map(|secret| &secret[..]), &wanted.more) }
 }
 
 /// Signs in to `site`, and only there. `sum` stands for everything that the site and the browser have said to each other.
-pub fn answer(vault: &Vault, site: &str, credential: &Letters, sum: &[u8], more: &Option<Vec<Letters>>) -> Option<Signed> {
+pub fn answer(vault: &Vault, site: &str, credential: &Letters, sum: &[u8], more: &Option<Vec<Letters>>, is_proved: bool) -> Option<Signed> {
     let (_, passkey) = all(vault, site).into_iter().find(|(_, passkey)| passkey.credential == *credential)?;
     if sum.len() != 32 {
         return None;
     }
-    let data = data(&passkey.site, passkey.travel);
+    let data = data(&passkey.site, passkey.travel, is_proved);
     let signature = sign(&passkey.key, &[&data[..], sum].concat())?;
     Some(Signed {
         more: more_of(passkey.more.as_ref().map(|secret| &secret[..]), more),
@@ -340,10 +365,68 @@ pub fn answer(vault: &Vault, site: &str, credential: &Letters, sum: &[u8], more:
     })
 }
 
+fn is_of_passkey(name: &str) -> bool {
+    name.starts_with("KPEX_PASSKEY_") || name == EARLIER[1].1
+}
+
+/// The parts of a thing that no window needs to see, not even that of whoever they belong to: with them anybody could sign in from anywhere.
+pub fn is_inner(name: &str) -> bool {
+    name == KEY || name == MORE
+}
+
+fn ours_of(vault: &Vault, id: &str) -> Ours {
+    vault.items().into_iter().find(|item| item.id == id).map(|item| Ours { kind: item.kind, ..item.ours }).unwrap_or_default()
+}
+
+/// Those that this thing had before, the newest first.
+pub fn before(vault: &Vault, id: &str) -> Vec<Before> {
+    let now = vault.fields(id).and_then(read).map(|passkey| passkey.credential);
+    let unheard = ours_of(vault, id).unheard;
+    let mut all: Vec<Before> = vec![];
+    for (until, fields) in vault.earlier(id) {
+        let Some(passkey) = read(fields) else { continue };
+        let is_known = !unheard.contains(&passkey.credential.to_string());
+        if is_known && Some(&passkey.credential) != now.as_ref() && all.iter().all(|one| one.credential != passkey.credential) {
+            all.push(Before { credential: passkey.credential, user: passkey.user, until });
+        }
+    }
+    all
+}
+
+/// Puts what stands about a passkey in these fields into the thing, and nothing of what stood there until now.
+fn put(vault: &mut Vault, id: &str, fields: &BTreeMap<String, Field>, ours: Option<Ours>) -> bool {
+    let Some(now) = vault.fields(id) else { return false };
+    let names = now.keys().chain(fields.keys()).filter(|name| is_of_passkey(name));
+    let fields = names.map(|name| (name.clone(), fields.get(name).cloned().unwrap_or_default())).collect();
+    vault.change(id, &Change { fields, ours, ..Default::default() })
+}
+
+/// One from before counts again: some sites have not taken the new one, and know only that one.
+pub fn bring_back(vault: &mut Vault, id: &str, credential: &Letters) -> bool {
+    let found = vault.earlier(id).into_iter().map(|(_, fields)| fields).find(|fields| read(fields.clone()).is_some_and(|passkey| passkey.credential == *credential));
+    found.is_some_and(|fields| put(vault, id, &fields, None))
+}
+
+/// The page has gone before it heard of this one. So everything is as it was before that, and nobody is ever shown a passkey that no site knows.
+pub fn take_back(vault: &mut Vault, id: &str, credential: &Letters) -> bool {
+    if vault.fields(id).and_then(read).is_none_or(|passkey| passkey.credential != *credential) {
+        return false;
+    }
+    match vault.earlier(id).into_iter().next() {
+        Some((_, fields)) => {
+            let mut ours = ours_of(vault, id);
+            ours.unheard.push(credential.to_string());
+            put(vault, id, &fields, Some(ours))
+        }
+        // It was made for this one alone.
+        None => vault.erase(id),
+    }
+}
+
 /// Takes it off a thing. Whatever has nothing else goes to the deleted ones, from where it can come back.
 pub fn remove(vault: &mut Vault, id: &str, bin: &str) -> bool {
     let Some(fields) = vault.fields(id) else { return false };
-    let names: Vec<_> = fields.keys().filter(|name| name.starts_with("KPEX_PASSKEY_") || *name == EARLIER[1].1).cloned().collect();
+    let names: Vec<_> = fields.keys().filter(|name| is_of_passkey(name)).cloned().collect();
     if names.is_empty() {
         return false;
     }
@@ -383,7 +466,7 @@ mod tests {
     #[test]
     fn a_site_knows_its_person_again() {
         let mut vault = Vault::new("a");
-        let made = make(&mut vault, &wanted());
+        let made = make(&mut vault, &wanted(), true);
         assert_eq!(made.credential.0.len(), 32);
         // fmt "none", attStmt {}, authData with a length of two bytes or one.
         assert!(made.attestation.0.starts_with(b"\xA3\x63fmt\x64none\x67attStmt\xA0\x68authData\x58"));
@@ -395,7 +478,7 @@ mod tests {
         assert_eq!(data[55..87], made.credential.0[..]);
 
         let sum = [7; 32];
-        let signed = answer(&vault, "example.com", &made.credential, &sum, &None).unwrap();
+        let signed = answer(&vault, "example.com", &made.credential, &sum, &None, true).unwrap();
         assert_eq!(signed.data.0.len(), 37);
         assert_eq!(signed.data.0[32], 0x1D);
         assert_eq!(signed.handle, wanted().handle);
@@ -403,9 +486,9 @@ mod tests {
         let what = [&signed.data.0[..], &sum].concat();
         key_in(&made.attestation).verify(&what, &signature).expect("the site believes it");
 
-        assert!(answer(&vault, "example.org", &made.credential, &sum, &None).is_none(), "it is for no other site");
-        assert!(answer(&vault, "example.com", &made.credential, &sum[..31], &None).is_none());
-        assert!(answer(&vault, "example.com", &Letters(vec![1]), &sum, &None).is_none());
+        assert!(answer(&vault, "example.org", &made.credential, &sum, &None, true).is_none(), "it is for no other site");
+        assert!(answer(&vault, "example.com", &made.credential, &sum[..31], &None, true).is_none());
+        assert!(answer(&vault, "example.com", &Letters(vec![1]), &sum, &None, true).is_none());
     }
 
     #[test]
@@ -413,17 +496,17 @@ mod tests {
         let mut vault = Vault::new("a");
         let (other, same) = (login(&mut vault, "nikos", "https://example.com/"), login(&mut vault, "Maria", "https://www.example.com:8080/login?a=b"));
         login(&mut vault, "maria", "https://notexample.com/");
-        let made = make(&mut vault, &wanted());
+        let made = make(&mut vault, &wanted(), true);
         assert_eq!(made.id, same);
         assert_eq!(vault.fields(&same).unwrap()[PASSWORD].value, "secret");
         // Another one for the same account takes its place, and how it was stays in the history.
-        let next = make(&mut vault, &wanted());
+        let next = make(&mut vault, &wanted(), true);
         assert_eq!(next.id, same);
         assert_ne!(next.credential, made.credential);
         assert_eq!(list(&vault, "example.com", &[]).len(), 1);
         assert_eq!(vault.earlier(&same)[0].1[CREDENTIAL].value, made.credential.to_string());
         // Another account becomes a thing of its own.
-        let third = make(&mut vault, &Wanted { user: "eleni".into(), handle: Letters(vec![9]), ..wanted() });
+        let third = make(&mut vault, &Wanted { user: "eleni".into(), handle: Letters(vec![9]), ..wanted() }, true);
         assert!(![&other, &same].contains(&&third.id));
         let fields = vault.fields(&third.id).unwrap();
         assert_eq!([TITLE, USER, SITE].map(|name| fields[name].value.as_str()), ["Example", "eleni", "https://example.com"]);
@@ -455,7 +538,7 @@ mod tests {
                 .into();
             fields.extend(travels.map(|words| (MAY_TRAVEL.to_string(), secret(words))));
             let id = vault.add(&Change { fields, ..Default::default() });
-            let signed = answer(&vault, "example.com", &Letters(vec![1, 2]), &[3; 32], &None);
+            let signed = answer(&vault, "example.com", &Letters(vec![1, 2]), &[3; 32], &None, true);
             vault.erase(&id);
             signed
         };
@@ -475,10 +558,59 @@ mod tests {
     fn a_site_gets_the_same_key_for_its_locks_each_time() {
         let mut vault = Vault::new("a");
         let asked = Some(vec![Letters(b"one".to_vec()), Letters(b"two".to_vec())]);
-        let made = make(&mut vault, &Wanted { more: asked.clone(), ..wanted() });
+        let made = make(&mut vault, &Wanted { more: asked.clone(), ..wanted() }, true);
         let more = made.more.unwrap();
         assert!(more.len() == 2 && more[0] != more[1] && more[0].0.len() == 32);
-        assert_eq!(answer(&vault, "example.com", &made.credential, &[0; 32], &asked).unwrap().more, Some(more));
-        assert_eq!(answer(&vault, "example.com", &made.credential, &[0; 32], &None).unwrap().more, None);
+        assert_eq!(answer(&vault, "example.com", &made.credential, &[0; 32], &asked, true).unwrap().more, Some(more));
+        assert_eq!(answer(&vault, "example.com", &made.credential, &[0; 32], &None, true).unwrap().more, None);
+    }
+
+    #[test]
+    fn a_site_hears_whether_somebody_has_shown_who_they_are() {
+        let mut vault = Vault::new("a");
+        let made = make(&mut vault, &wanted(), false);
+        assert_eq!(made.attestation.0[made.attestation.0.len() - 132], 0x59);
+        let flags = |is_proved| answer(&vault, "example.com", &made.credential, &[0; 32], &None, is_proved).unwrap().data.0[32];
+        assert_eq!((flags(false), flags(true)), (0x19, 0x1D));
+    }
+
+    #[test]
+    fn a_new_one_that_no_site_has_heard_of_leaves_nothing_behind() {
+        let mut vault = Vault::new("a");
+        let same = login(&mut vault, "maria", "https://example.com");
+        // Beside a password, for nobody else, and in the place of an older one.
+        let first = make(&mut vault, &wanted(), true);
+        assert!(!takes_place(&Vault::new("b"), &wanted()) && takes_place(&vault, &wanted()));
+        let second = make(&mut vault, &wanted(), true);
+        assert!(!take_back(&mut vault, &same, &first.credential), "it is another one by now");
+        assert!(take_back(&mut vault, &same, &second.credential));
+        assert_eq!(list(&vault, "example.com", &[])[0].credential, first.credential);
+        assert_eq!(before(&vault, &same), [], "nobody is shown one that no site knows");
+        assert!(!takes_place(&vault, &Wanted { not: vec![first.credential.clone()], ..wanted() }), "the site does not want a second one");
+        let third = make(&mut vault, &Wanted { user: "eleni".into(), handle: Letters(vec![9]), ..wanted() }, true);
+        assert!(take_back(&mut vault, &third.id, &third.credential));
+        assert!(vault.items().iter().all(|item| item.id != third.id));
+    }
+
+    #[test]
+    fn an_older_one_can_count_again() {
+        let mut vault = Vault::new("a");
+        let (first, second) = (make(&mut vault, &wanted(), true), make(&mut vault, &wanted(), true));
+        assert_eq!(before(&vault, &second.id).into_iter().map(|one| one.credential).collect::<Vec<_>>(), [first.credential.clone()]);
+        assert!(bring_back(&mut vault, &second.id, &first.credential));
+        assert_eq!(list(&vault, "example.com", &[]).into_iter().map(|one| one.credential).collect::<Vec<_>>(), [first.credential.clone()]);
+        assert!(answer(&vault, "example.com", &first.credential, &[0; 32], &None, true).is_some());
+        assert_eq!(before(&vault, &second.id)[0].credential, second.credential);
+        assert!(!bring_back(&mut vault, &second.id, &Letters(vec![1])));
+    }
+
+    #[test]
+    fn a_page_cannot_fill_the_file_or_the_window_with_its_words() {
+        let mut vault = Vault::new("a");
+        let long = format!("a\u{202E}b\n{}", "word ".repeat(1_000_000));
+        let made = make(&mut vault, &Wanted { title: long.clone(), user: long, ..wanted() }, true);
+        let fields = vault.fields(&made.id).unwrap();
+        assert!(fields[TITLE].value.starts_with("ab word") && fields[TITLE].value.chars().count() <= 100, "{}", fields[TITLE].value);
+        assert!(fields[USER].value.chars().count() <= 100 && fields[NAME].value.chars().count() <= 100);
     }
 }

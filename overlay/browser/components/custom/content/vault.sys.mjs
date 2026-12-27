@@ -113,7 +113,7 @@ async function begin() {
 const TURNS = ['create', 'take', 'unlock', 'hello', 'lock', 'forget']
 
 /** Whatever else is asked can change what lies there. */
-const ONLY_LOOKS = ['state', 'check', 'items', 'fields', 'passwords', 'earlier', 'file', 'code', 'password', 'copies', 'copy', 'speak']
+const ONLY_LOOKS = ['state', 'check', 'isProved', 'prove', 'items', 'fields', 'passwords', 'earlier', 'file', 'code', 'password', 'copies', 'copy', 'speak', 'lookOver', 'passkeys', 'passkeyPlace', 'passkeySign', 'passkeysBefore']
 
 /** Asks the program, which begins with the first question. Gives back what it says, or throws a Trouble. */
 export async function ask(what, more) {

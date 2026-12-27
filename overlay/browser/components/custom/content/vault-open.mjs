@@ -308,10 +308,13 @@ export const openBegin = () => openWindow({ id: 'vault-begin', title: words.begi
 
 /* ---- Small things about the main password */
 
-/** A small window with password fields. `work` gets what was typed, and the window goes when that has worked. Resolves with whether it has. */
-const askWords = ({ title, hint, picture, labels, go: label, work }) =>
+/** A small window with password fields. `work` gets what was typed, and the window goes when that has worked, or with the `signal` when nobody
+ * needs it any more. Resolves with whether it has. */
+const askWords = ({ title, hint, picture, labels, go: label, work, signal }) =>
   new Promise(resolve => {
+    if (signal?.aborted) return resolve(false)
     const fill = win => {
+      signal?.addEventListener('abort', () => win.close(), { signal: win.closed.signal })
       const wrong = wrongLine()
       const fields = labels.map((one, at) => passwordField(one, { autofocus: !at }))
       const go = wordButton(
@@ -345,6 +348,10 @@ const askWords = ({ title, hint, picture, labels, go: label, work }) =>
 
 /** Asks for the main password of another file. `work` gets it, and throws a Trouble when it is not the right one. */
 export const askOther = (hint, work) => askWords({ title: words.unlock.title, hint, picture: 'key-round', labels: [words.unlock.field], go: words.next, work: typed => asTyped(typed, work).then(() => '') })
+
+/** Some sites want to hear that it is really this person who sits here now (vault-passkeys.sys.mjs). */
+export const askToProve = (site, signal) =>
+  askWords({ title: words.prove.title, hint: words.prove.hint(site), picture: 'key-round', labels: [words.unlock.field], go: words.next, signal, work: typed => asTyped(typed, password => lazy.vault.ask('check', { password })).then(() => '') })
 
 /** Only whoever knows the main password can let a finger open it. */
 export async function askForHello() {

@@ -30,6 +30,7 @@ const WORDS = {
     delete: 'Σβήστε το αρχείο',
     deleteSure: 'Ναι, να σβηστεί',
     deleted: 'Το αρχείο σβήστηκε',
+    changed: 'Το αρχείο άλλαξε από τότε που το φέραμε, και έμεινε εκεί',
     password: name => `Το «${name}» έχει δικό του κωδικό`,
     passwordHint: 'Γράψτε τον μία φορά. Εδώ δεν θα χρειάζεται πια.',
     wrong: 'Δεν είναι αυτός ο κωδικός.',
@@ -41,6 +42,7 @@ const WORDS = {
       title: 'Ρύθμιση του Git',
       head: ['Να παίρνει το Git τα κλειδιά από εδώ', 'Αλλάζει μόνο τις δικές σας ρυθμίσεις του Git.'],
       none: ['Δεν βρέθηκε Git σε αυτόν τον υπολογιστή', 'Εγκαταστήστε το και ανοίξτε ξανά αυτό το παράθυρο.'],
+      noSsh: ['Λείπει το ssh των Windows', 'Προσθέστε το «OpenSSH Client» από τις Ρυθμίσεις των Windows, στις Προαιρετικές δυνατότητες, και ανοίξτε ξανά αυτό το παράθυρο.'],
       sign: ['Και υπογραφή σε κάθε αλλαγή', 'Το GitHub δείχνει δίπλα της «Verified».'],
       which: 'Με ποιο κλειδί;',
       change: 'Τι θα γραφτεί',
@@ -48,6 +50,8 @@ const WORDS = {
       same: 'είναι ήδη έτσι',
       go: 'Αλλάξτε τα',
       done: 'Το Git παίρνει τα κλειδιά από εδώ',
+      back: 'Όπως ήταν πριν',
+      isBack: 'Οι ρυθμίσεις του Git είναι όπως ήταν πριν',
       failed: 'Το Git δεν δέχτηκε την αλλαγή, και έμειναν όλα όπως ήταν',
     },
   },
@@ -66,6 +70,7 @@ const WORDS = {
     delete: 'Delete the file',
     deleteSure: 'Yes, delete it',
     deleted: 'The file has been deleted',
+    changed: 'The file has changed since it was brought here, and has stayed there',
     password: name => `“${name}” has a password of its own`,
     passwordHint: 'Type it once. Here it is not needed any more.',
     wrong: 'This is not the password.',
@@ -77,6 +82,7 @@ const WORDS = {
       title: 'Set up Git',
       head: ['Let Git take the keys from here', 'It changes only your own settings of Git.'],
       none: ['There is no Git on this computer', 'Install it and open this window again.'],
+      noSsh: ['The ssh of Windows is missing', 'Add “OpenSSH Client” in the Settings of Windows, in Optional features, and open this window again.'],
       sign: ['And sign every change', 'GitHub shows “Verified” beside it.'],
       which: 'With which key?',
       change: 'What will be written',
@@ -84,6 +90,8 @@ const WORDS = {
       same: 'it is like that already',
       go: 'Change them',
       done: 'Git takes the keys from here',
+      back: 'As it was before',
+      isBack: 'The settings of Git are as they were before',
       failed: 'Git did not take the change, and everything has stayed as it was',
     },
   },
@@ -99,6 +107,9 @@ const headOf = (picture, [title, hint]) => make('header', {}, iconTile(picture),
 /* ---- Keys that lie openly in a folder */
 
 const BEGINNINGS = [/^-----BEGIN [A-Z ]*PRIVATE KEY-----/, /^PuTTY-User-Key-File-/]
+
+/** By this somebody can tell whether a file is still the same. The part for others beside it stays there: ssh can need it to choose the right key. */
+const sumOf = path => IOUtils.computeHexDigest(path, 'sha256').catch(() => null)
 
 /** Where ssh keeps them, with the names of the files that begin like a key. Nothing else of them is read here. */
 async function keysThere() {
@@ -180,16 +191,17 @@ function fill(win) {
       about('file', PathUtils.filename(path)),
       wordButton(words.bring, async ({ currentTarget: button }) => {
         button.disabled = true
+        const sum = await sumOf(path)
         const key = await bring(path, line)
         button.disabled = false
         if (!key) return
         line.replaceChildren(
           about('circle-check', PathUtils.filename(path), words.here),
           sureButton(words.delete, words.deleteSure, async () => {
-            await IOUtils.remove(path)
-            // The part for others lies beside it and is of no use alone.
-            await IOUtils.remove(`${path}.pub`, { ignoreAbsent: true })
-            line.replaceChildren(about('trash-2', words.deleted))
+            // Another key can have come under the same name meanwhile, and that one is nowhere else.
+            const isSame = (await sumOf(path)) === sum
+            if (isSame) await IOUtils.remove(path)
+            line.replaceChildren(about(...(isSame ? ['trash-2', words.deleted] : ['info', words.changed])))
           }),
         )
       }),
@@ -241,9 +253,10 @@ async function fillGit(win) {
   const { git: about_ } = words
   win.body.classList.add('moving-body')
   if (!(await git.findGit())) return void win.body.append(headOf('info', about_.none))
+  if (!(await git.hasSsh())) return void win.body.append(headOf('info', about_.noSsh))
   if (!(await open()) || signal.aborted) return void win.close()
   const keys = await Promise.all((await items()).filter(({ kind, isGone }) => kind === 'ssh' && !isGone).map(async item => ({ title: item.title, key: (await ask('fields', { id: item.id }))['Public key']?.value })))
-  const usable = keys.filter(({ key }) => key)
+  const usable = keys.filter(({ key }) => key && git.plainKey(key))
   let signsWith = null
   const list = make('div', { className: 'set-panel vault-lines' })
   const go = wordButton(
@@ -251,8 +264,8 @@ async function fillGit(win) {
     async () => {
       go.disabled = true
       try {
-        const undo = await git.set(git.wanted(signsWith))
-        say(about_.done, { picture: 'circle-check', undo })
+        await git.set(git.wanted(signsWith))
+        say(about_.done, { picture: 'circle-check', undo: git.putBack })
         win.close()
       } catch (error) {
         console.error(error)
@@ -262,6 +275,18 @@ async function fillGit(win) {
     },
     { className: 'glass-button primary moving-go' },
   )
+  /** Also much later, and for whoever turns the locked passwords off. */
+  const back = wordButton(about_.back, async () => {
+    try {
+      await git.putBack()
+      say(about_.isBack, { picture: 'undo-2' })
+      win.close()
+    } catch (error) {
+      console.error(error)
+      say(about_.failed, { picture: 'triangle-alert', stays: true })
+    }
+  })
+  back.hidden = !git.canPutBack()
   /** Each line with what it will be, and what it is now. */
   async function show() {
     const wanted = git.wanted(signsWith)
@@ -289,7 +314,7 @@ async function fillGit(win) {
     show()
   })
   sign.show(false)
-  win.body.append(headOf('git-branch', about_.head), make('div', { className: 'moving' }, usable.length ? panel(sign.element, which.element) : '', make('section', { className: 'set-group' }, make('h4', {}, about_.change), list), make('div', { className: 'people-foot' }, wordButton(text.cancel, () => win.close()), go)))
+  win.body.append(headOf('git-branch', about_.head), make('div', { className: 'moving' }, usable.length ? panel(sign.element, which.element) : '', make('section', { className: 'set-group' }, make('h4', {}, about_.change), list), make('div', { className: 'people-foot' }, back, wordButton(text.cancel, () => win.close()), go)))
   await show()
 }
 

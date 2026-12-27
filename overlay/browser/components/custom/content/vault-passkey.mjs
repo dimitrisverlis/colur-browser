@@ -1,9 +1,12 @@
 /* The question when a page wants a passkey (vault-passkeys.sys.mjs). It hangs from the name of the page, as every other one does, so no page can
- * draw over it or press in it. */
+ * draw over it or press in it, and somebody sees for which page it is. */
 
 import { make, wordButton } from './make.mjs'
+import { onceRead } from './setting-rows.mjs'
 import { say } from './toast.mjs'
+import { askToProve } from './vault-open.mjs'
 import { why, words } from './vault-words.mjs'
+import { tidy } from './words.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'passkeys', () => ChromeUtils.importESModule('resource://custom/vault-passkeys.sys.mjs'))
@@ -24,15 +27,56 @@ function build() {
   document.getElementById('password-notification').after(element)
 }
 
+/** Who wants it, when that is not simply the page in front: an extension, or a part of the page that comes from somebody else. */
+async function whoAsks(browser, origin) {
+  const { from } = words.passkey
+  const { hostname, protocol } = new URL(origin)
+  if (protocol === 'moz-extension:') return from.extension(await extensionCalled(hostname))
+  const { originNoSuffix: inFront } = browser.contentPrincipal
+  return inFront === origin ? '' : from.page(hostname, URL.parse(inFront)?.hostname)
+}
+
+/** Here the engine calls an extension by the sum of its number, with letters from a to p as digits (WebAuthnUtil.cpp). */
+async function extensionCalled(host) {
+  for (const { id, name } of WebExtensionPolicy.getActiveExtensions()) {
+    const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id))).toHex()
+    if (sum.replace(/./g, digit => 'abcdefghijklmnop'[parseInt(digit, 16)]) === host) return tidy(name)
+  }
+  return '?'
+}
+
+/** A page that fills the screen covers its own name. So none does while the question stands, and our bar stays, too. Gives back how that ends. */
+function keepNameInSight() {
+  const topics = {
+    'fullscreen-painted': subject => subject === window && FullScreen.exitDomFullScreen(),
+    'fullscreen-nav-toolbox': (subject, what) => what === 'hidden' && subject === gNavToolbox && FullScreen.showNavToolbox(),
+  }
+  const hear = (subject, topic, what) => topics[topic](subject, what)
+  for (const topic of Object.keys(topics)) Services.obs.addObserver(hear, topic)
+  FullScreen.exitDomFullScreen()
+  if (window.fullScreen) FullScreen.showNavToolbox()
+  return () => Object.keys(topics).forEach(topic => Services.obs.removeObserver(hear, topic))
+}
+
 /** Resolves with one of `all`, with true for a yes, with «elsewhere», or with null when somebody wants none of it. */
-function ask({ browser, signal, kind, site, user, all = null }) {
+async function ask({ browser, signal, origin, kind, site, user = '', all = null }) {
   const { title, hint, yes, elsewhere } = words.passkey[kind]
+  const about = hint(tidy(all?.length === 1 ? all[0].user : user), all?.length ?? 0)
   let chosen = all?.[0] ?? true
+  const who = await whoAsks(browser, origin)
+  if (signal.aborted) return null
+  const release = keepNameInSight()
   return new Promise(resolve => {
     let note = null
+    let isOver = false
     const end = answer => {
+      if (isOver) return
+      isOver = true
+      release()
       resolve(answer)
       signal.removeEventListener('abort', leave)
+      // The keyboard goes back to the page.
+      if (browser === gBrowser.selectedBrowser) browser.focus()
     }
     const leave = () => {
       end(null)
@@ -43,13 +87,17 @@ function ask({ browser, signal, kind, site, user, all = null }) {
         'label',
         { className: 'passkey-row' },
         make('input', { type: 'radio', name: ID, checked: one === chosen, on: { change: () => (chosen = one) } }),
-        make('span', {}, make('b', {}, one.user || words.unnamed), one.title && one.title !== one.user ? make('small', {}, one.title) : null),
+        make('span', {}, make('b', {}, tidy(one.user) || words.unnamed), one.title && one.title !== one.user ? make('small', {}, tidy(one.title)) : null),
       )
     const fill = () => {
-      const other = wordButton(elsewhere, () => {
-        end('elsewhere')
-        note.remove()
-      })
+      // Somebody can be typing in the page when it comes, and the keyboard goes to it.
+      const other = wordButton(
+        elsewhere,
+        onceRead(() => {
+          end('elsewhere')
+          note.remove()
+        }),
+      )
       place.replaceChildren(...(all?.length > 1 ? [make('div', { className: 'passkey-list', role: 'radiogroup', 'aria-label': title.replace('<>', site) }, ...all.map(row))] : []), other)
     }
     signal.addEventListener('abort', leave)
@@ -62,7 +110,9 @@ function ask({ browser, signal, kind, site, user, all = null }) {
       [{ label: words.passkey.cancel, accessKey: words.passkey.cancel[0], callback: () => end(null), disableSecurityDelay: true }],
       {
         name: site,
-        hintText: hint(all?.length === 1 ? all[0].user : user, all?.length ?? 0),
+        hintText: [who, about].filter(Boolean).join(' '),
+        // As with the window that Windows shows for it: from now on the page hears no key, and cannot tell the two apart.
+        autofocus: true,
         persistent: true,
         hideClose: true,
         eventCallback(what) {
@@ -86,6 +136,6 @@ export function buildPasskeys() {
   const { canKeep, setPasskeyAsker, usePasskeys } = lazy.passkeys
   if (!canKeep) return
   build()
-  setPasskeyAsker(window, { ask, tell })
+  setPasskeyAsker(window, { ask, prove: askToProve, tell })
   usePasskeys()
 }

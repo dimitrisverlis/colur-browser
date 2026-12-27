@@ -2,7 +2,10 @@
  * chooses: it stays among their passwords, or it goes elsewhere as before, to Windows, to a phone or to a key in a plug. The program makes the
  * keys and signs with them (keys/src/passkey.rs). Nobody here ever sees one. */
 
-import { ask, CHANGED, isOn, isOpen, isThere, ON, open } from './vault.sys.mjs'
+import { ask, CHANGED, isOn, isOpen, isThere, ON, open, state } from './vault.sys.mjs'
+
+const lazy = {}
+ChromeUtils.defineESModuleGetters(lazy, { clearTimeout: 'resource://gre/modules/Timer.sys.mjs', setTimeout: 'resource://gre/modules/Timer.sys.mjs' })
 
 const { obs, prefs } = Services
 
@@ -38,35 +41,64 @@ const wordsFor = (first, second) => (first ? [first, second].filter(Boolean).map
 
 /* ---- Asking somebody */
 
-/** Each window says how it asks (vault-passkey.mjs). */
+/** Each window says how it does that (vault-passkey.mjs): `ask` with a question, `prove` for somebody to show who they are, and `tell`. */
 const askers = new WeakMap()
 export const setPasskeyAsker = (window, asker) => askers.set(window, asker)
 
 /* ---- What a page wants, from the moment when it asks until somebody has answered */
+
+/** For so long a question waits, and then once more for a password. The rules for passkeys recommend that much, so that there is time for
+ * everybody. What the page says about it the engine has cut to two minutes already. */
+const WAIT = 'custom.vault.passkeys.wait'
+const LONGEST = 5 * 60_000
 
 /** Only one page can ask at a time: the engine ends the one before it. */
 let now = null
 
 class Turn {
   #gone = new AbortController()
-  constructor({ tid, contextId, promise, pass }) {
+  #waiting = 0
+  constructor({ tid, contextId, args, promise, pass }) {
     const browser = BrowsingContext.get(contextId)?.top.embedderElement
     const window = browser?.documentGlobal.browsingContext.topChromeWindow
-    Object.assign(this, { tid, promise, pass, browser, asker: window && askers.get(window), isPassed: false })
+    // Our question hangs from the name of a page. The small window of an extension has none.
+    const asker = window?.gBrowser?.getTabForBrowser(browser) && askers.get(window)
+    Object.assign(this, { tid, origin: args.origin, promise, pass, browser, asker, isPassed: false })
   }
 
   get signal() {
     return this.#gone.signal
   }
 
+  /** Whether nobody waits here any more, because the page has gone or has got its answer from somewhere. */
+  get isOver() {
+    return this.signal.aborted || this.isPassed
+  }
+
+  /** From now on there is so much time again. */
+  wait() {
+    lazy.clearTimeout(this.#waiting)
+    if (!this.isOver) this.#waiting = lazy.setTimeout(() => this.refuse(), prefs.getIntPref(WAIT, LONGEST))
+  }
+
+  /** What somebody says to it: «elsewhere», nothing, or with a yes the one that they have chosen. */
+  async ask(kind, more) {
+    this.wait()
+    const answer = await this.asker.ask({ browser: this.browser, signal: this.signal, origin: this.origin, kind, ...more })
+    this.wait()
+    return answer
+  }
+
   end() {
+    lazy.clearTimeout(this.#waiting)
     this.#gone.abort()
     if (now === this) now = null
   }
 
-  /** To Windows, to a phone or to a key in a plug. These have their own questions, and answer the page themselves. */
+  /** To Windows, to a phone or to a key in a plug. These have their own questions and limits, and answer the page themselves. */
   elsewhere() {
-    if (this.signal.aborted) return
+    if (this.isOver) return
+    lazy.clearTimeout(this.#waiting)
     this.isPassed = true
     this.pass()
   }
@@ -81,14 +113,6 @@ class Turn {
     if (this.isPassed) platform().reset()
     this.refuse()
   }
-
-  /** Nobody can answer twice, and not for a page that has gone. */
-  async answer(find, give) {
-    const found = await find()
-    if (this.signal.aborted) return
-    give(found)
-    this.end()
-  }
 }
 
 function begin(turn, work) {
@@ -97,18 +121,32 @@ function begin(turn, work) {
   if (!turn.asker) return turn.elsewhere()
   work(turn).catch(error => {
     console.error(error)
-    if (turn.signal.aborted) return
+    if (turn.isOver) return
     turn.asker.tell(error.wrong ?? 'other')
     turn.refuse()
   })
 }
 
+/** Whether what we say to the site about it is true: some want to hear that this person has just shown who they are. Opening the file counts for
+ * five minutes (keys/src/keeper.rs). Later Windows Hello is asked, and without that the main password, but only for a site that insists. The
+ * others hear that nobody has shown it. */
+async function prove(turn, { rpId: site, userVerification: wish }) {
+  if (wish === 'discouraged' || (await ask('isProved'))) return true
+  turn.wait()
+  if (state()?.hello.on) {
+    try {
+      return await ask('prove')
+    } catch (error) {
+      // There somebody has said no.
+      if (error.wrong === 'locked') return false
+      console.error(error)
+    }
+  }
+  return wish !== 'required' || turn.asker.prove(site, turn.signal)
+}
+
 async function make(turn, args) {
   const { rpId: site, userName: user } = args
-  const answer = await turn.asker.ask({ browser: turn.browser, signal: turn.signal, kind: 'make', site, user })
-  if (answer === 'elsewhere') return turn.elsewhere()
-  if (!answer || !(await open())) return turn.refuse()
-  if (turn.signal.aborted) return
   const isMore = args.prf
   const wanted = {
     site,
@@ -119,14 +157,26 @@ async function make(turn, args) {
     not: args.excludeList.map(toLetters),
     more: isMore ? (wordsFor(said(() => args.prfEvalFirst), said(() => args.prfEvalSecond)) ?? []) : null,
   }
+  /** Somebody can have one for this account already, with which they would not get in any more. Only an open file says so. */
+  const kindNow = async () => (isOpen() && (await ask('passkeyPlace', { wanted })) ? 'replace' : 'make')
+  const agree = async kind => {
+    const answer = await turn.ask(kind, { site, user })
+    if (answer === 'elsewhere') turn.elsewhere()
+    else if (!answer || !(await open())) turn.refuse()
+    return !turn.isOver
+  }
+  const kind = await kindNow()
+  if (!(await agree(kind))) return
+  if (kind === 'make' && (await kindNow()) === 'replace' && !(await agree('replace'))) return
+  if (!(await prove(turn, args))) return turn.refuse()
+  if (turn.isOver) return
   try {
-    await turn.answer(
-      () => ask('passkeyMake', { wanted }),
-      ({ attestation, credential, more }) => {
-        keeping.resolveRegister(turn.promise, toBytes(attestation), toBytes(credential), args.credProps, isMore, (more ?? []).map(toBytes))
-        turn.asker.tell('made', site)
-      },
-    )
+    const { id, attestation, credential, more } = await ask('passkeyMake', { wanted })
+    // The page has gone meanwhile. The site does not know this one, and somebody would lose the one that it knows.
+    if (turn.isOver) return void (await ask('passkeyTakeBack', { id, credential }))
+    keeping.resolveRegister(turn.promise, toBytes(attestation), toBytes(credential), args.credProps, isMore, (more ?? []).map(toBytes))
+    turn.asker.tell('made', site)
+    turn.end()
   } catch (error) {
     if (error.wrong !== 'exists') throw error
     turn.asker.tell('exists', site)
@@ -138,36 +188,31 @@ async function signIn(turn, args) {
   const { rpId: site, conditionallyMediated: isFromList } = args
   const only = args.allowList.map(toLetters)
   const list = () => ask('passkeys', { site, only })
-  const wasOpen = isOpen()
-  let all = wasOpen ? await list() : null
+  let all = isOpen() ? await list() : null
   // Nobody is asked for something that is not here. In the list under a field ours stand only while the file is open.
   if (all ? !all.length : isFromList && only.length === 1) return turn.elsewhere()
-  // Somebody has chosen this one under a field a moment ago.
-  let [chosen] = isFromList && all?.length === 1 && only.length === 1 ? all : []
-  const choose = () => turn.asker.ask({ browser: turn.browser, signal: turn.signal, kind: all ? 'use' : 'open', site, all })
-  if (!chosen) {
-    let answer = await choose()
-    if (answer && answer !== 'elsewhere' && !all) {
-      if (!(await open())) return turn.refuse()
-      all = await list()
-      if (turn.signal.aborted) return
-      if (!all.length) {
-        turn.asker.tell('none', site)
-        return turn.elsewhere()
-      }
-      // Opening it was the yes. Only who has several names there has something left to choose.
-      answer = all.length === 1 ? all[0] : await choose()
+  // A page can bring that list under a mouse that is just pressing something else. So nobody signs in without a yes to our own question, also not
+  // whoever has chosen a line there.
+  let chosen = await turn.ask(all ? 'use' : 'open', { site, all })
+  if (chosen && chosen !== 'elsewhere' && !all) {
+    if (!(await open())) return turn.refuse()
+    all = await list()
+    if (turn.isOver) return
+    if (!all.length) {
+      turn.asker.tell('none', site)
+      return turn.elsewhere()
     }
-    if (answer === 'elsewhere') return turn.elsewhere()
-    if (!answer) return turn.refuse()
-    chosen = answer
+    // Opening it was the yes. Only who has several names there has something left to choose.
+    chosen = all.length === 1 ? all[0] : await turn.ask('use', { site, all })
   }
-  if (turn.signal.aborted) return
+  if (chosen === 'elsewhere') return turn.elsewhere()
+  if (!chosen || !(await prove(turn, args))) return turn.refuse()
+  if (turn.isOver) return
   const { credential } = chosen
-  await turn.answer(
-    () => ask('passkeySign', { site, credential, sum: toLetters(args.clientDataHash), more: args.prf ? moreFor(args, credential) : null }),
-    ({ data, signature, handle, more }) => keeping.resolveSign(turn.promise, toBytes(data), toBytes(credential), toBytes(signature), toBytes(handle), (more ?? []).map(toBytes)),
-  )
+  const { data, signature, handle, more } = await ask('passkeySign', { site, credential, sum: toLetters(args.clientDataHash), more: args.prf ? moreFor(args, credential) : null })
+  if (turn.isOver) return
+  keeping.resolveSign(turn.promise, toBytes(data), toBytes(credential), toBytes(signature), toBytes(handle), (more ?? []).map(toBytes))
+  turn.end()
 }
 
 /** A page can have its own words for each passkey, or the same for all. */
@@ -185,14 +230,14 @@ const keeper = {
   QueryInterface: ChromeUtils.generateQI(['nsIWebAuthnService']),
 
   makeCredential(tid, contextId, args, promise) {
-    const turn = new Turn({ tid, contextId, promise, pass: () => platform().makeCredential(tid, contextId, args, promise) })
+    const turn = new Turn({ tid, contextId, args, promise, pass: () => platform().makeCredential(tid, contextId, args, promise) })
     // Some pages want a key in a plug, or something that only Windows can do.
-    const isForOthers = said(() => args.authenticatorAttachment) === 'cross-platform' || args.hints[0] === 'security-key' || said(() => args.largeBlobSupportRequired) || !args.coseAlgs.includes(ES256)
+    const isForOthers = said(() => args.authenticatorAttachment) === 'cross-platform' || args.hints[0] === 'security-key' || said(() => args.largeBlobSupportRequired) || said(() => args.enforceCredentialProtectionPolicy) || !args.coseAlgs.includes(ES256)
     begin(turn, isForOthers ? async () => turn.elsewhere() : () => make(turn, args))
   },
 
   getAssertion(tid, contextId, args, promise) {
-    begin(new Turn({ tid, contextId, promise, pass: () => platform().getAssertion(tid, contextId, args, promise) }), turn => signIn(turn, args))
+    begin(new Turn({ tid, contextId, args, promise, pass: () => platform().getAssertion(tid, contextId, args, promise) }), turn => signIn(turn, args))
   },
 
   /** For the list under a field: ours, and then those that Windows knows. */

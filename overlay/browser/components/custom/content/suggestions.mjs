@@ -33,6 +33,7 @@ const WORDS = {
     willAsk: 'Ο browser θα σας ρωτήσει αν θέλετε να τον κρατήσει, για να μη χρειάζεται να τον θυμάστε.',
     noPassword: ['Είσοδος χωρίς κωδικό', 'Άλλος τρόπος χωρίς κωδικό'],
     passkey: 'Με δακτυλικό αποτύπωμα, πρόσωπο ή PIN',
+    withPasskey: 'Με passkey, χωρίς κωδικό',
     bring: browser => `Φέρτε τους κωδικούς σας από το ${browser}`,
     bringHint: site => `για το ${site} και για άλλες σελίδες`,
     addresses: 'Με ένα πάτημα συμπληρώνονται και τα υπόλοιπα',
@@ -61,6 +62,7 @@ const WORDS = {
     willAsk: 'The browser will ask whether to keep it, so that you do not have to remember it.',
     noPassword: ['Sign in without a password', 'Another way without a password'],
     passkey: 'With your fingerprint, your face or a PIN',
+    withPasskey: 'With a passkey, without a password',
     bring: browser => `Bring your passwords from ${browser}`,
     bringHint: site => `for ${site} and other pages`,
     addresses: 'One press fills in the other details too',
@@ -128,7 +130,7 @@ const KINDS = {
     // They lie in the locked file (vault-logins.sys.mjs).
     if (about.fillMessageName === 'PasswordManager:unlock') return { group: 'new', picture: iconTile('lock'), title: words.unlock }
     const isKnown = Boolean(about.fillMessageData?.selection?.credentialId)
-    return { group: 'new', picture: iconTile('fingerprint'), title: isKnown ? label : words.noPassword[isFirst ? 0 : 1], note: isKnown || isFirst ? words.passkey : null }
+    return { group: 'new', picture: iconTile('fingerprint'), title: isKnown ? label : words.noPassword[isFirst ? 0 : 1], note: isKnown ? words.withPasskey : isFirst ? words.passkey : null }
   },
 
   importableLogins: ({ label, about }) => ({ group: 'new', picture: iconTile('download'), title: words.bring(BROWSERS[label] ?? label), note: words.bringHint(about.hostname.replace(/^www\./, '')) }),

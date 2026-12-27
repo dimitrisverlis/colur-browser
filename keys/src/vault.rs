@@ -50,6 +50,9 @@ pub struct Ours {
     /// Somebody does not want to hear any more that this password wants a look (watch.rs). It counts only for the password that stood there then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
+    /// Passkeys of which no site has ever heard, because the page had gone (passkey.rs). They stand only in the history, and nobody is shown them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unheard: Vec<String>,
 }
 
 /// One of the things, for a list. Nothing in it is secret.
@@ -458,6 +461,8 @@ impl Vault {
                 )
             })
             .collect();
+        // The last one stands at the end. Several can be from the same second.
+        all.reverse();
         all.sort_by_key(|(when, _)| -when);
         all
     }

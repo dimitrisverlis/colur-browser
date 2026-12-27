@@ -36,6 +36,15 @@ export function begins(search, where) {
 /** Greek words end in another letter than the one inside them. Some search engines forget that. */
 export const wellWritten = words => words.replace(/(?<=\p{Script=Greek})σ(?!\p{L})/gu, 'ς')
 
+/** Signs that nobody sees, among them those that turn the letters around them. */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu
+
+/** A name that a stranger has given, for a sentence of ours: one line that cannot push the rest out of sight. */
+export function tidy(name, longest = 64) {
+  const letters = [...name.slice(0, 8 * longest).replace(/\s+/g, ' ').replace(UNSEEN, '').trim()]
+  return letters.length > longest ? `${letters.slice(0, longest).join('')}…` : letters.join('')
+}
+
 /** The text in pieces, each with whether its letters were typed: [['Χρώ', true], ['ματα', false]]. */
 export function marks(where, search) {
   const letters = [...where]

@@ -9,7 +9,7 @@ use crate::vault::Vault;
 use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Why something could not be done. Each of these has words of its own in the browser.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,7 +127,12 @@ pub struct Keeper {
     pub settings: Settings,
     open: Option<Open>,
     session: u64,
+    /// When somebody has last shown who they are, with the main password or with Windows Hello.
+    proved: Option<Instant>,
 }
+
+/// For so long that counts for a site that wants to know it. Afterwards somebody else can sit there.
+const PROOF: Duration = Duration::from_secs(5 * 60);
 
 const SETTINGS: &str = "settings.json";
 const COPIES: &str = "copies";
@@ -203,7 +208,7 @@ impl Keeper {
     /// `home` is the folder for the settings and the older files.
     pub fn new(home: &Path) -> Keeper {
         let settings = std::fs::read(home.join(SETTINGS)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
-        Keeper { home: home.into(), settings, open: None, session: 0 }
+        Keeper { home: home.into(), settings, open: None, session: 0, proved: None }
     }
 
     pub fn keep_settings(&self) -> Result<()> {
@@ -253,7 +258,17 @@ impl Keeper {
         self.settings = Settings { file: Some(path.into()), hello: None, ..self.settings.clone() };
         self.keep_settings()?;
         self.open = Some(Open { vault, key, seen: sha256(&[&bytes]), is_ahead: false });
+        self.prove(true);
         Ok(())
+    }
+
+    pub fn is_proved(&self) -> bool {
+        self.is_open() && self.proved.is_some_and(|when| when.elapsed() < PROOF)
+    }
+
+    /// Somebody has just shown who they are, or that does not count any more.
+    pub fn prove(&mut self, is_proved: bool) {
+        self.proved = is_proved.then(Instant::now);
     }
 
     /// The same file lies somewhere else from now on, for example in a folder of a cloud. The old one goes only when the new one is there.
@@ -290,6 +305,7 @@ impl Keeper {
         let mut open = Open { vault, key, seen: sha256(&[&bytes]), is_ahead: false };
         self.take_rest(path, &mut open);
         self.open = Some(open);
+        self.prove(true);
         Ok(())
     }
 
@@ -330,6 +346,7 @@ impl Keeper {
 
     pub fn lock(&mut self) {
         self.open = None;
+        self.prove(false);
         self.session += 1;
     }
 

@@ -77,9 +77,10 @@ export function buildQuestions() {
         const hintText = options.hintText || text.questionHints[id]
         // This one would go away with a press in the page, and the way back to it is hidden here.
         const persistent = options.persistent || (id === 'password' && !options.dismissed)
-        // Somebody has just asked for it, maybe with the keyboard. So the next press of Tab goes to its buttons.
+        // Somebody has just asked for it, maybe with the keyboard. So the next press of Tab goes to its buttons. One about a passkey takes the
+        // keyboard away from a page that could mean it badly (vault-passkey.mjs).
         const isUnasked = Boolean(options.customElementOptions?.strings.isUnasked)
-        const autofocus = id === 'addon-webext-permissions' && !isUnasked
+        const autofocus = (id === 'addon-webext-permissions' && !isUnasked) || id === 'vault-passkey'
         // It is about the extension and not about the page behind it, which can go on to other ones as often as it wants.
         const persistence = isUnasked ? Infinity : options.persistence
         return show.call(this, browser, id, message, place, main, others, { ...options, hintText, persistent, persistence, autofocus })

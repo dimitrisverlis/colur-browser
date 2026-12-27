@@ -60,6 +60,17 @@ const ORDER = ['UserName', 'Password', 'otp', 'Number', 'Expiry', 'CVV', 'PIN']
 const HIDDEN = '••••••••••'
 const labelOf = (name, kind) => words.fields[kind === 'card' && name === 'UserName' ? 'holder' : name] ?? name
 
+/** What hardly anybody ever needs: only its name, until somebody opens it. */
+function folded(label, lines, hint) {
+  const inside = make('div', { className: 'vault-earlier', hidden: true }, hint ? make('p', { className: 'set-hint' }, hint) : null, make('div', { className: 'set-panel vault-lines' }, ...lines))
+  const turn = () => {
+    inside.hidden = !inside.hidden
+    more.ariaExpanded = String(!inside.hidden)
+  }
+  const more = make('button', { type: 'button', className: 'set-rarer', 'aria-expanded': 'false', on: { click: turn } }, icon('chevron-down'), label)
+  return [more, inside]
+}
+
 /** Why a password wants a look, and what somebody can do about it. */
 function watchRow(item, { same, isWeak, stolen }, nameById) {
   const { watch } = words
@@ -71,8 +82,11 @@ function watchRow(item, { same, isWeak, stolen }, nameById) {
   const origin = item.sites.map(lazy.originOf).find(Boolean)
   const toPage = async ({ currentTarget: button }) => {
     button.disabled = true
-    openTrustedLinkIn(await lazy.changePage(origin), 'tab')
-    button.disabled = false
+    try {
+      openTrustedLinkIn(await lazy.changePage(origin), 'tab')
+    } finally {
+      button.disabled = false
+    }
   }
   return make(
     'div',
@@ -145,6 +159,15 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
     return line('Passkey', value, item.isGone ? null : sureButton(words.remove, words.passkey.removeSure, remove))
   }
 
+  /** One that a newer one has taken the place of. A site that did not take the newer one still knows this one. */
+  function earlierPasskey({ credential, user, until }) {
+    const again = () =>
+      ask('passkeyBack', { id: item.id, credential })
+        .then(() => say(words.passkey.isBack, { picture: 'fingerprint' }))
+        .catch(failed)
+    return line(day.format(until * 1000), make('span', { className: 'vault-value' }, user), item.isGone ? null : wordButton(words.passkey.bringBack, again))
+  }
+
   async function saveFile(name) {
     const picker = Cc['@mozilla.org/filepicker;1'].createInstance(Ci.nsIFilePicker)
     picker.init(window.browsingContext, words.saveFile, Ci.nsIFilePicker.modeSave)
@@ -183,7 +206,7 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
   place.replaceChildren(...[top, watched ? watchRow(item, watched, nameById) : null, lines, earlier, foot].filter(Boolean))
 
   const show = async () => {
-    const [fields, before] = await Promise.all([ask('fields', { id: item.id }), ask('earlier', { id: item.id })])
+    const [fields, before, passkeys] = await Promise.all([ask('fields', { id: item.id }), ask('earlier', { id: item.id }), ask('passkeysBefore', { id: item.id })])
     if (signal.aborted) return
     const rest = Object.keys(fields).filter(name => !ORDER.includes(name) && !['Title', 'URL', 'Notes'].includes(name) && !/^(KP2A_URL|KP.._PASSKEY_)/.test(name))
     const has = name => fields[name]?.value
@@ -198,17 +221,15 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
       ...item.files.filter(name => name !== 'KeeAgent.settings').map((name, at) => line(at ? '' : words.files, make('span', { className: 'vault-value' }, name), pictureButton('download', `${words.saveFile}: ${name}`, () => saveFile(name).catch(failed)))),
     )
     const old = before.map(({ when, fields: then }) => ({ when, password: then.Password?.value })).filter(({ password }, at, all) => password && password !== has('Password') && all.findIndex(one => one.password === password) === at)
-    if (!old.length) return
-    const list = make('div', { className: 'set-panel vault-lines', hidden: true })
-    list.append(
-      ...old.map(({ when, password }) => {
-        const value = make('span', { className: 'vault-value vault-secret' }, HIDDEN)
-        const eye = pictureButton('eye', words.show, () => (value.textContent = value.textContent === HIDDEN ? password : HIDDEN))
-        return line(day.format(when * 1000), value, eye)
-      }),
+    const oldLine = ({ when, password }) => {
+      const value = make('span', { className: 'vault-value vault-secret' }, HIDDEN)
+      const eye = pictureButton('eye', words.show, () => (value.textContent = value.textContent === HIDDEN ? password : HIDDEN))
+      return line(day.format(when * 1000), value, eye)
+    }
+    earlier.replaceChildren(
+      ...(old.length ? folded(words.earlier, old.map(oldLine)) : []),
+      ...(passkeys.length ? folded(words.passkey.earlier, passkeys.map(earlierPasskey), words.passkey.earlierHint) : []),
     )
-    const more = make('button', { type: 'button', className: 'set-rarer', 'aria-expanded': 'false', on: { click: () => (more.ariaExpanded = String((list.hidden = !list.hidden) === false)) } }, icon('chevron-down'), words.earlier)
-    earlier.replaceChildren(more, list)
   }
   show().catch(error => signal.aborted || failed(error))
 }

@@ -1,5 +1,6 @@
 //! What the browser asks and what it hears, with a machine of our own in the place of Windows.
 
+use base64::prelude::*;
 use keys::desk::{Desk, Machine};
 use keys::keeper::Keeper;
 use serde_json::{json, Value};
@@ -83,6 +84,35 @@ fn a_site_asks_for_a_passkey() {
     let has = room.ask(json!({ "do": "items" }))[0]["has"].to_string();
     assert!(has.contains("KPEX_PASSKEY_PRIVATE_KEY_PEM") && has.contains("KPEX_PASSKEY_USER_HANDLE"), "{has}");
 
+    // The key itself never leaves, whoever asks.
+    let id = list[0]["id"].clone();
+    let fields = room.ask(json!({ "do": "fields", "id": id })).to_string();
+    assert!(fields.contains("KPEX_PASSKEY_RELYING_PARTY") && !fields.contains("PRIVATE KEY"), "{fields}");
+    assert_eq!(room.ask(json!({ "do": "copy", "id": id, "field": "KPEX_PASSKEY_PRIVATE_KEY_PEM" }))["wrong"], "unknown");
+
+    // Whoever has opened it a moment ago has shown who they are. Later that does not count any more.
+    let flags = |signed: &Value| BASE64_URL_SAFE_NO_PAD.decode(signed["data"].as_str().unwrap()).unwrap()[32];
+    assert_eq!((room.ask(json!({ "do": "isProved" })), flags(&signed)), (json!(true), 0x1D));
+    room.ask(json!({ "do": "unprove" }));
+    let later = room.ask(sign.clone());
+    assert_eq!((room.ask(json!({ "do": "isProved" })), flags(&later)), (json!(false), 0x19));
+    assert_eq!(room.ask(json!({ "do": "prove" }))["wrong"], "unknown", "nobody has turned Windows Hello on");
+    assert_eq!(room.ask(json!({ "do": "check", "password": "wrong" }))["wrong"], "password");
+    assert_eq!(room.ask(json!({ "do": "isProved" })), false);
+    room.ask(json!({ "do": "helloOn", "password": "one two three" }));
+    assert_eq!(room.ask(json!({ "do": "prove" })), true);
+    assert_eq!(flags(&room.ask(sign.clone())), 0x1D);
+
+    // A new one takes its place, and goes again when the page has not heard of it.
+    assert_eq!(room.ask(json!({ "do": "passkeyPlace", "wanted": wanted })), true);
+    let next = room.ask(make.clone());
+    assert_eq!(next["id"], id);
+    let earlier = room.ask(json!({ "do": "earlier", "id": id })).to_string();
+    assert!(!earlier.contains("PRIVATE KEY"), "{earlier}");
+    assert_eq!(room.ask(json!({ "do": "passkeysBefore", "id": id }))[0]["credential"], credential);
+    assert_eq!(room.ask(json!({ "do": "passkeyTakeBack", "id": id, "credential": next["credential"] })), true);
+    assert_eq!(room.ask(sign.clone())["handle"], "AQID");
+
     let mut again = make.clone();
     again["wanted"]["not"] = json!([credential]);
     assert_eq!(room.ask(again)["wrong"], "exists");
@@ -93,7 +123,6 @@ fn a_site_asks_for_a_passkey() {
     assert_eq!(room.ask(sign.clone())["wrong"], "locked");
     room.ask(json!({ "do": "unlock", "password": "one two three" }));
     assert_eq!(room.ask(sign.clone())["handle"], "AQID");
-    let id = list[0]["id"].clone();
     assert_eq!(room.ask(json!({ "do": "passkeyRemove", "id": id, "bin": "Bin" })), true);
     assert_eq!(room.ask(sign)["wrong"], "unknown");
 }
