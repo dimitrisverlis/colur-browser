@@ -22,8 +22,10 @@ export function identity(...names) {
   const [version, number] = [piece(0xa0, piece(0x02, Buffer.from([2]))), piece(0x02, Buffer.from([1]))]
   const about = list(version, number, how, owner, list(day(-1), day(1)), owner, publicKey.export({ type: 'spki', format: 'der' }), ...more)
   const whole = list(about, how, piece(0x03, Buffer.from([0]), sign('sha256', about, privateKey)))
+  // No empty line may come before the end, or it counts as broken.
+  const lines = whole.toString('base64').match(/.{1,64}/g).join('\n')
   return {
-    cert: `-----BEGIN CERTIFICATE-----\n${whole.toString('base64').replace(/.{64}/g, '$&\n')}\n-----END CERTIFICATE-----`,
+    cert: `-----BEGIN CERTIFICATE-----\n${lines}\n-----END CERTIFICATE-----`,
     key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
   }
 }
