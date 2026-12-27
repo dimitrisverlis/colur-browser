@@ -68,7 +68,7 @@
   display: none;
 }
 
-.own .vault-back {
+.vault-head > .glass-control.vault-back {
   display: none;
 }
 
@@ -226,6 +226,21 @@
   user-select: text;
 }
 
+/* The part of an ssh key that others get (vault-ssh.mjs): one long word that may break anywhere. */
+.vault-given {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.vault-public {
+  grid-area: 2 / 1 / 3 / 3;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  word-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
 @container (width < 640px) {
   .set-nav > .vault-lock > span:last-child {
     display: none;
@@ -233,7 +248,7 @@
 }
 
 @container (width < 760px) {
-  .own .vault-back {
+  .vault-head > .glass-control.vault-back {
     display: grid;
   }
 
@@ -281,20 +296,27 @@
 .vault-watch {
   border-color: color-mix(in oklab, var(--tone-amber) 45%, transparent);
 
-  .set-row {
+  /* There can be three reasons, so they get the whole width, and the buttons stand below. */
+  div.set-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
+    gap: 12px;
   }
 
   .glass-icon {
-    flex: none;
     margin-top: 2px;
     color: var(--tone-amber);
   }
 
   .set-words {
-    flex: 1;
     display: grid;
     gap: 6px;
+  }
+
+  .set-actions {
+    grid-column: 2;
+    justify-content: start;
   }
 }
 

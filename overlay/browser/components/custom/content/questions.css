@@ -217,14 +217,27 @@
   gap: 10px;
   margin-top: 14px;
 
+  /* The third way, for the few who want it. It shall not look like the two below. */
   > .glass-button {
     justify-self: start;
-    height: auto;
-    min-height: 34px;
-    padding: 6px 12px;
-    font-size: 13px;
+    min-height: 30px;
+    margin: 0;
+    padding: 2px 0;
+    border: 0;
+    background: none;
+    color: var(--look-accent);
+    font: 600 13px/1.4 var(--look-font);
     text-align: start;
-    white-space: normal;
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--look-accent);
+      outline-offset: 3px;
+      border-radius: 4px;
+    }
   }
 }
 
