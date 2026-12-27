@@ -285,3 +285,45 @@ fn what_lost_against_a_later_change_is_still_there_after_locking() {
     assert_eq!(std::fs::read(folder.file()).unwrap(), written);
     keys::time::stop_at(None);
 }
+
+#[test]
+fn it_goes_to_another_folder_and_takes_everything_along() {
+    let folder = Folder::new("moves");
+    let mut keeper = begin(&folder);
+    let there_ = folder.0.join("Drive").join("Κωδικοί.kdbx");
+    keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+    // The folder is not made for anybody who has only typed a wrong name.
+    assert_eq!(keeper.move_to(&there_), Err(Trouble::NoFile));
+    std::fs::create_dir_all(there_.parent().unwrap()).unwrap();
+    std::fs::write(&there_, "somebody else's").unwrap();
+    assert_eq!(keeper.move_to(&there_), Err(Trouble::Exists));
+    assert_eq!(std::fs::read(&there_).unwrap(), b"somebody else's");
+    std::fs::remove_file(&there_).unwrap();
+    // A phone has written into the old one at the last moment.
+    on_the_phone(&std::fs::read(folder.file()).unwrap(), &folder.file(), |vault| drop(vault.add(&word(TITLE, "From the phone"))));
+    keeper.move_to(&there_).unwrap();
+    assert!(!folder.file().exists());
+    assert_eq!(there(&there_, "one"), ["From the phone", "Shop"]);
+    keeper.change(|vault| vault.add(&word(TITLE, "Later"))).unwrap();
+    assert_eq!(there(&there_, "one").len(), 3);
+    keeper.lock();
+    assert_eq!(keeper.move_to(&folder.file()), Err(Trouble::Locked));
+    let mut again = Keeper::new(&folder.home());
+    again.unlock(Composite::from_password("one")).unwrap();
+    assert_eq!(again.settings.file.as_deref(), Some(there_.as_path()));
+}
+
+#[test]
+fn a_file_that_is_too_heavy_for_a_phone_gets_lighter_once() {
+    let folder = Folder::new("light");
+    let mut keeper = begin(&folder);
+    let id = keeper.change(|vault| {
+        vault.file.kdf = Kdf::Argon2 { is_id: true, version: 0x13, salt: vec![], lanes: 2, memory: 64 << 20, turns: 2, secret: vec![], note: vec![] };
+        vault.add(&word(TITLE, "Shop"))
+    });
+    assert!(id.is_ok());
+    assert_eq!((keeper.lighten(), keeper.lighten()), (Ok(true), Ok(false)));
+    let kdf = Vault::open(&std::fs::read(folder.file()).unwrap(), &Composite::from_password("one")).unwrap().file.kdf;
+    assert!(matches!(kdf, Kdf::Argon2 { memory, turns: 8, .. } if memory == 32 << 20));
+    assert_eq!(there(&folder.file(), "one"), ["Shop"]);
+}

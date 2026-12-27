@@ -11,7 +11,7 @@ import { say } from './toast.mjs'
 import { fillEdit } from './vault-edit.mjs'
 import { askToOpen, openBegin } from './vault-open.mjs'
 import { why, words } from './vault-words.mjs'
-import { isUsedLast, openWindow } from './windows.mjs'
+import { hearLate, isUsedLast, openWindow } from './windows.mjs'
 import { matches } from './words.mjs'
 
 const lazy = {}
@@ -380,6 +380,7 @@ export function buildVault() {
   delayedStartupPromise.then(() => {
     lazy.vault.wake()
     buildPasskeys()
+    hearLate('custom-cloud-news', async () => (await import('./vault-cloud.mjs')).sayEnded())
     // A copy of everything has brought a locked file along (copies.sys.mjs). Somebody is asked for its password once by itself.
     if (Services.prefs.prefHasUserValue(WAITS) && !lazy.waiting().isAsked && isUsedLast()) openBegin()
   })

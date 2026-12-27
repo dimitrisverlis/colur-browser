@@ -20,6 +20,8 @@ const MINUTE = 60 * SECOND
 
 /** Whoever shows something of it hears here that it is different now. */
 export const CHANGED = 'custom-cloud'
+/** Somebody has to hear this, whatever they are doing: that the permission has gone without them. */
+export const NEWS = 'custom-cloud-news'
 
 /** Only a test has places of its own on this computer. Never in what people get. */
 const forTests = () => (AppConstants.MOZ_REQUIRE_SIGNING ? '' : Services.prefs.getStringPref('custom.cloud.test', ''))
@@ -120,6 +122,7 @@ async function turn() {
 async function leave() {
   now = { words: '', until: 0 }
   await save({ key: null, ended: true })
+  Services.obs.notifyObservers(null, NEWS)
 }
 
 /** Asks for something with the key. `known` are answers that say something, all others are trouble. */

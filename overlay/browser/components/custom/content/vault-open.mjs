@@ -2,6 +2,7 @@
  * it. Whoever does not want them any more gets the passwords for pages back into the browser. */
 
 import { inTheMiddle } from './geometry.mjs'
+import { openUnder, part } from './list.mjs'
 import { iconTile, make, wordButton } from './make.mjs'
 import { about, choiceRow, onceRead, pressOnce, switchRow, words as settingWords } from './setting-rows.mjs'
 import { language, text } from './texts.mjs'
@@ -13,7 +14,11 @@ import { openWindow } from './windows.mjs'
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
 ChromeUtils.defineESModuleGetters(lazy, {
+  cloudState: 'resource://custom/cloud.sys.mjs',
+  fetchTo: 'resource://custom/vault-cloud.sys.mjs',
   moveBack: 'resource://custom/vault-move.sys.mjs',
+  signOut: 'resource://custom/vault-cloud.sys.mjs',
+  startSync: 'resource://custom/vault-cloud.sys.mjs',
   leaveWaiting: 'resource://custom/vault-move.sys.mjs',
   me: 'resource://custom/people.sys.mjs',
   moveIn: 'resource://custom/vault-move.sys.mjs',
@@ -149,7 +154,7 @@ async function fillBegin(win) {
   const { signal } = win.closed
   win.body.classList.add('moving-body')
   await ask('state')
-  const [count, ready, usual] = await Promise.all([lazy.waitingIn(), ask('password', { words: WORDS, language }), usualPlace()])
+  const [count, ready, usual, { places }] = await Promise.all([lazy.waitingIn(), ask('password', { words: WORDS, language }), usualPlace(), lazy.cloudState()])
   if (signal.aborted) return
   /** A copy of everything has brought it along, and it only needs its password. */
   const brought = lazy.waiting()
@@ -208,6 +213,22 @@ async function fillBegin(win) {
     const chosen = await choose(modeOpen)
     if (chosen) openOld(chosen)
   }
+  /** On another computer it goes to a cloud already (vault-cloud.mjs). */
+  const there = make('div', { className: 'set-row' }, about('cloud', ...begin.cloud))
+  const connect = wordButton(begin.connect, () => openUnder(connect, [part({ id: 'places', lines: places.map(name => ({ icon: 'cloud', words: { google: 'Google Drive', microsoft: 'OneDrive', dropbox: 'Dropbox' }[name], press: () => fetchFrom(name) })) })]))
+  there.append(connect)
+  async function fetchFrom(name) {
+    const { askToSignIn } = await import('./vault-cloud.mjs')
+    if (!(await askToSignIn(name, win))) return
+    try {
+      const { free } = await usualPlace()
+      if (await lazy.fetchTo(free)) return openOld(free)
+      say(begin.notThere, { picture: 'info', stays: true })
+    } catch (error) {
+      console.error(error)
+      say(begin.notFetched, { picture: 'triangle-alert' })
+    }
+  }
   const hello = switchRow(about('fingerprint', ...begin.hello), value => (wantsHello = value))
   hello.show(wantsHello)
 
@@ -233,6 +254,7 @@ async function fillBegin(win) {
           ? await asTyped(word, password => (brought ? lazy.takeWaiting(password, usual.free) : ask('take', { file: path, password })))
           : await ask('create', { file: path, password: word, name: words.title }).then(() => word)
         await lazy.moveIn()
+        lazy.startSync().catch(console.error)
         if (wantsHello) await ask('helloOn', { password: right }).catch(console.error)
         say(begin.done, { picture: 'circle-check' })
         win.close()
@@ -255,7 +277,7 @@ async function fillBegin(win) {
 
   const parts = pressOnce(make('div', { className: 'moving' }), signal)
   const foot = make('div', { className: 'people-foot' }, go)
-  parts.append(...[panel(ways.element, ready_, typed), panel(place, state()?.hello.can ? hello.element : null, have), count ? make('p', { className: 'set-hint' }, begin.come(count)) : null, foot].filter(Boolean))
+  parts.append(...[panel(ways.element, ready_, typed), panel(place, state()?.hello.can ? hello.element : null, have, places.length ? there : null), count ? make('p', { className: 'set-hint' }, begin.come(count)) : null, foot].filter(Boolean))
   win.body.append(headOf('key-round', brought ? begin.brought : begin.about), parts)
   if (brought) {
     openOld(brought.file)
@@ -320,6 +342,9 @@ const askWords = ({ title, hint, picture, labels, go: label, work }) =>
     }
     openWindow({ id: 'vault-ask', title, icon: picture, size: { width: 500, height: 230 + 80 * labels.length }, place: inTheMiddle, isSimple: true, fill }, { anew: true })
   })
+
+/** Asks for the main password of another file. `work` gets it, and throws a Trouble when it is not the right one. */
+export const askOther = (hint, work) => askWords({ title: words.unlock.title, hint, picture: 'key-round', labels: [words.unlock.field], go: words.next, work: typed => asTyped(typed, work).then(() => '') })
 
 /** Only whoever knows the main password can let a finger open it. */
 export async function askForHello() {
@@ -386,6 +411,7 @@ export async function showFile() {
 export async function endVault() {
   if (!(await lazy.vault.open())) return false
   await lazy.moveBack()
+  await lazy.signOut()
   say(words.end.done, { picture: 'circle-check' })
   return true
 }

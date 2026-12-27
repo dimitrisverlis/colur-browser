@@ -11,7 +11,7 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 
 ## The file
 
-- **KDBX 4, the format of KeePass**, so that KeePassXC, Keepass2Android and KeePassium open it too, and nobody is tied to us. New files use Argon2id (64 MiB, 4 turns) and AES. Older ones (KDBX 3, AES as the key derivation, Twofish, ChaCha20) are read, and stay what they are except that 3 becomes 4.
+- **KDBX 4, the format of KeePass**, so that KeePassXC, Keepass2Android and KeePassium open it too, and nobody is tied to us. New files use Argon2id (32 MiB, 8 turns: an iPhone gives the part that fills in passwords no more memory) and AES. Older ones (KDBX 3, AES as the key derivation, Twofish, ChaCha20) are read, and stay what they are except that 3 becomes 4.
 - **Read and written by our own code** (`keys/src/kdbx`). The libraries that there are leave out whatever they do not know. Ours keeps the whole tree, so an unknown field of another program is still there after a change. After writing it opens its own result once more and compares before that goes to the disk.
 - **Everything stands where other programs expect it**: codes in `otp`, more sites in `KP2A_URL…`, passkeys in `KPEX_PASSKEY_…`. Only what no other program knows is ours: which kind of thing it is, what the browser remembers about a form, and with which programs it goes (`CustomData`, `keys.item`).
 - **One step.** It is written beside the old one, forced onto the disk, and then takes its place. The old one goes to the older copies first: the last ten, and the last of each of thirty days.

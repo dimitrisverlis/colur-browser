@@ -5,6 +5,7 @@ import { firstPlace } from './geometry.mjs'
 import { icon, iconTile, make, wordButton } from './make.mjs'
 import { about, pressOnce, sureButton } from './setting-rows.mjs'
 import { askByItself } from './moving-file.mjs'
+import { lastPage, openPermission } from './permission-page.mjs'
 import { canOpenOther, openInOther } from './system.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
@@ -12,7 +13,7 @@ import { hearLate, openWindow, windowOf } from './windows.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'link', () => ChromeUtils.importESModule('resource://custom/google-link.sys.mjs'))
-ChromeUtils.defineESModuleGetters(lazy, { keepOut: 'resource://custom/driving/closed.sys.mjs', peopleElsewhere: 'resource://custom/old-browser.sys.mjs' })
+ChromeUtils.defineESModuleGetters(lazy, { peopleElsewhere: 'resource://custom/old-browser.sys.mjs' })
 
 const WORDS = {
   el: {
@@ -83,7 +84,6 @@ const WORDS = {
     doneHint: 'Όσα γράψει η Google θα έρθουν μόνα τους. Την πρώτη φορά μπορεί να πάρει από λίγα λεπτά ως μερικές μέρες.',
     parts: { favourites: 'αγαπημένα', history: 'ιστορικό', later: 'λίστα ανάγνωσης' },
     only: list => `Η άδεια είναι μόνο για ${list}. Για τα υπόλοιπα δοκιμάστε ξανά, και διαλέξτε τα όλα. Αυτή η άδεια τότε σταματά, και δίνετε καινούρια.`,
-    page: ['Έτοιμο', 'Μπορείτε να κλείσετε αυτή τη σελίδα και να γυρίσετε στον browser σας.'],
 
     keyArrived: ['Ήρθε το κλειδί του έργου σας από την Google', 'Με αυτό μπορείτε να συνδέσετε τον λογαριασμό σας.'],
     otherKey: ['Ήρθε άλλο κλειδί από την Google', 'Αν το χρησιμοποιήσετε, σταματά η τωρινή σύνδεση.'],
@@ -159,7 +159,6 @@ const WORDS = {
     doneHint: 'What Google writes down will come by itself. The first time can take from a few minutes up to a few days.',
     parts: { favourites: 'favourites', history: 'history', later: 'reading list' },
     only: list => `The permission is only for ${list}. For the rest try again, and tick all of them. This permission then ends, and you give a new one.`,
-    page: ['Done', 'You can close this page and go back to your browser.'],
 
     keyArrived: ['The key of your project is here from Google', 'With it you can connect your account.'],
     otherKey: ['Another key is here from Google', 'If you use it, the present link ends.'],
@@ -238,11 +237,6 @@ function whyIn(query) {
   }
 }
 
-/** What stands on the page to which Google leads in the end. In another browser it stays open. */
-const lastPage = () => `<!doctype html><html lang="${language}"><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${words.page[0]}</title>
-<style>body { margin: 0; min-height: 100vh; display: grid; place-content: center; text-align: center; font: 17px/1.5 "Segoe UI", system-ui, sans-serif } h1 { margin: 0 0 8px; font-size: 28px }</style>
-<div><h1>${words.page[0]}</h1><p>${words.page[1]}</p></div></html>`
-
 function fill(win) {
   const { signal } = win.closed
   const place = pressOnce(make('div', { className: 'moving', role: 'status' }))
@@ -276,46 +270,13 @@ function fill(win) {
     show(told('triangle-alert', words.notGiven[why], why === 'invalid_request' ? toPage(words.toAccount, PERMISSIONS) : null, again()))
   }
 
-  /** Opens Google's page here. What it leads to in the end holds a key, so nothing of that tab goes into the history. Gives back what
-   * closes it. */
-  function openHere(address, isOver) {
-    let tab = gBrowser.addTrustedTab('about:blank')
-    const { linkedBrowser: browser } = tab
-    const keepQuiet = ({ linkedBrowser }) => {
-      linkedBrowser.setAttribute('disableglobalhistory', 'true')
-      linkedBrowser.browsingContext.useGlobalHistory = false
-    }
-    keepQuiet(tab)
-    lazy.keepOut(browser)
-    gBrowser.selectedTab = tab
-    const listener = {
-      onLocationChange(one, progress, _request, { prePath, filePath, query }) {
-        if (one !== browser || !progress.isTopLevel || prePath !== lazy.link.permissionPlace()) return
-        if (REJECTED.test(filePath)) offerOther()
-        else if (NOT_GIVEN.test(filePath)) sayWhy(query)
-      },
-    }
-    gBrowser.addTabsProgressListener(listener)
-    // Whoever closes it does not want to go on. But it can also go on in another window of the browser, and there it is another page for
-    // the engine.
-    function closed({ detail }) {
-      if (!detail.adoptedBy) return isOver.abort()
-      tab = detail.adoptedBy
-      tab.addEventListener('TabClose', closed)
-      // With a whole window it goes without another word.
-      tab.documentGlobal.addEventListener('unload', () => isOver.abort(), { signal: isOver.signal })
-      setTimeout(() => tab.isConnected && keepQuiet(tab))
-    }
-    tab.addEventListener('TabClose', closed)
-    browser.fixupAndLoadURIString(address, { triggeringPrincipal: Services.scriptSecurityManager.createNullPrincipal({}) })
-    browser.focus()
-    return () => {
-      gBrowser.removeTabsProgressListener(listener)
-      tab.removeEventListener('TabClose', closed)
-      // Nor does it lie among the pages that were just closed.
-      if (tab.isConnected) tab.documentGlobal.gBrowser.removeTab(tab, { skipSessionStore: true })
-    }
-  }
+  /** Google's own page says in its address when it gives nothing. */
+  const openHere = (address, isOver) =>
+    openPermission(address, isOver, ({ prePath, filePath, query }) => {
+      if (prePath !== lazy.link.permissionPlace()) return
+      if (REJECTED.test(filePath)) offerOther()
+      else if (NOT_GIVEN.test(filePath)) sayWhy(query)
+    })
 
   let isAsking = null
   async function offerOther() {

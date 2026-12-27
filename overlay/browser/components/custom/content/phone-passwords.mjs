@@ -8,6 +8,7 @@ import { SETTINGS } from './setting-list.mjs'
 import { about, choiceRow, pressOnce, settingRow } from './setting-rows.mjs'
 import { squareCode } from './share.mjs'
 import { language, text } from './texts.mjs'
+import { isVaultOn } from './vault.mjs'
 import { openWindow } from './windows.mjs'
 
 const PROGRAM = SUGGESTIONS.find(({ page }) => page === 'bitwarden-password-manager')
@@ -178,4 +179,7 @@ function fill(win) {
   show('android')
 }
 
-export const openPhonePasswords = () => openWindow({ id: 'phone-passwords', title: words.title, icon: 'key-round', size: { width: 640, height: 660 }, place: inTheMiddle, isSimple: true, fill })
+const openBitwarden = () => openWindow({ id: 'phone-passwords', title: words.title, icon: 'key-round', size: { width: 640, height: 660 }, place: inTheMiddle, isSimple: true, fill })
+
+/** Whoever has the locked file (vault.sys.mjs) has the same one on the phone, and needs no other program for passwords here. */
+export const openPhonePasswords = async () => (isVaultOn() ? (await import('./vault-cloud.mjs')).openCloud() : openBitwarden())

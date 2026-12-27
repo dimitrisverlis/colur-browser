@@ -1,7 +1,7 @@
 //! Holds the file while it is open, locks it again, and writes it so that it is never half there. Whatever goes wrong on the way, the file as
 //! it was a moment before still lies in its place, and older ones lie beside it.
 
-use crate::kdbx::{most, sha256, Composite, Wrong};
+use crate::kdbx::{most, sha256, Composite, Kdf, Wrong};
 use crate::merge::{merge, Held};
 use crate::ssh::things::Shown;
 use crate::time;
@@ -254,6 +254,29 @@ impl Keeper {
         Ok(())
     }
 
+    /// The same file lies somewhere else from now on, for example in a folder of a cloud. The old one goes only when the new one is there.
+    pub fn move_to(&mut self, path: &Path) -> Result<()> {
+        let old = self.path()?;
+        // Whatever still has to be written goes into it first.
+        self.look()?;
+        if self.is_ahead() || !self.is_open() {
+            return Err(Trouble::Locked);
+        }
+        let bytes = read_file(&old)?;
+        if !put_if(path, &bytes, || Ok(!path.exists()))? {
+            return Err(Trouble::Exists);
+        }
+        let before = std::mem::replace(&mut self.settings.file, Some(path.into()));
+        if let Err(trouble) = self.keep_settings() {
+            self.settings.file = before;
+            let _ = std::fs::remove_file(path);
+            return Err(trouble);
+        }
+        // One that somebody else holds at this moment stays there, as locked as before.
+        let _ = patiently(|| std::fs::remove_file(&old));
+        Ok(())
+    }
+
     /// From now on this file is the one, if the password opens it.
     pub fn take(&mut self, path: &Path, key: Composite) -> Result<()> {
         let bytes = read_file(path)?;
@@ -311,6 +334,15 @@ impl Keeper {
     /// Another number after each time that it was locked.
     pub fn session(&self) -> u64 {
         self.session
+    }
+
+    /// Makes sure that a phone can open it, too. Gives back whether it could not before.
+    pub fn lighten(&mut self) -> Result<bool> {
+        let is_heavy = self.vault()?.file.kdf.is_heavy();
+        if is_heavy {
+            self.change(|vault| vault.file.kdf = Kdf::usual())?;
+        }
+        Ok(is_heavy)
     }
 
     /// Changes something and writes it down. When it cannot be written it is as if nothing had happened.

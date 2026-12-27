@@ -101,15 +101,21 @@ const AES_KDF_EARLY: [u8; 16] = [0x7C, 0x02, 0xBB, 0x82, 0x79, 0xA7, 0x4A, 0xC0,
 const ARGON2D: [u8; 16] = [0xEF, 0x63, 0x6D, 0xDF, 0x8C, 0x29, 0x44, 0x4B, 0x91, 0xF7, 0xA9, 0xA4, 0x03, 0xE3, 0x0A, 0x0C];
 const ARGON2ID: [u8; 16] = [0x9E, 0x29, 0x8B, 0x19, 0x56, 0xDB, 0x47, 0x73, 0xB2, 0x3D, 0xFC, 0x3E, 0xC6, 0xF0, 0xA1, 0xE6];
 
-/// As much memory as an iPhone gives the part of a program that fills in passwords.
-const MEMORY: u64 = 64 << 20;
-const TURNS: u64 = 4;
+/// An iPhone gives the part of a program that fills in passwords about 120 MB for everything, and KeePassium wants no more than this for the lock
+/// (support.keepassium.com/kb/autofill-memory). To make up for that there are more turns.
+const MEMORY: u64 = 32 << 20;
+const TURNS: u64 = 8;
 const LANES: u32 = 4;
 
 impl Kdf {
     /// For a new file.
     pub fn usual() -> Kdf {
         Kdf::Argon2 { is_id: true, version: 0x13, salt: random::<32>().to_vec(), lanes: LANES, memory: MEMORY, turns: TURNS, secret: vec![], note: vec![] }
+    }
+
+    /// Whether a phone may not have the memory for it.
+    pub fn is_heavy(&self) -> bool {
+        matches!(self, Kdf::Argon2 { memory, .. } if *memory > MEMORY)
     }
 
     fn read(all: &Dictionary) -> Result<Kdf> {

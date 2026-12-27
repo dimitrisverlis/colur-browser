@@ -47,6 +47,7 @@ export const settings = {
     },
   }),
   vaultGit: ofVault({ icon: 'git-branch', isRare: true, kind: 'actions', actions: { open: async () => (await import('./vault-ssh.mjs')).openGit() } }),
+  vaultCloud: ofVault({ icon: 'smartphone', kind: 'actions', actions: { open: async () => (await import('./vault-cloud.mjs')).openCloud() } }),
   vaultBring: ofVault({ icon: 'download', kind: 'actions', actions: { bring: async () => (await import('./vault-bring.mjs')).openBring() } }),
   vaultPassword: ofVault({ icon: 'key-round', kind: 'actions', actions: { change: async () => (await windows()).openChange() } }),
   savedDetails: {
@@ -79,6 +80,7 @@ export const words = {
     vaultSsh: { title: 'Κλειδιά SSH', hint: 'Τα δίνει στο ssh, στο Git και στο PuTTY, αφού σας ρωτήσει κάθε φορά ποιο πρόγραμμα το ζητά.', words: 'ssh git putty winscp github κλειδί agent' },
     vaultGit: { title: 'Ρύθμιση του Git', hint: 'Για να παίρνει τα κλειδιά από εδώ και να υπογράφει τις αλλαγές σας.', actions: { open: 'Δείτε την' }, words: 'commit github gpg υπογραφή' },
     vaultBegins: { title: 'Μαζί με τα Windows', hint: 'Για να έχετε τους κωδικούς σας και με κλειστό browser.', words: 'εκκίνηση startup άνοιγμα' },
+    vaultCloud: { title: 'Και στο κινητό', hint: 'Το κλειδωμένο αρχείο και στο Google Drive, στο OneDrive ή στο Dropbox σας.', actions: { open: 'Δείτε πώς' }, words: 'phone κινητό τηλέφωνο cloud drive onedrive dropbox συγχρονισμός sync android iphone' },
     vaultBring: { title: 'Από άλλο πρόγραμμα', hint: 'Φέρτε εδώ ό,τι έχετε στο 1Password, στο Bitwarden, στο KeePass ή σε άλλο.', actions: { bring: 'Φέρτε τα' }, words: 'εισαγωγή import lastpass dashlane csv 1pux kdbx' },
     vaultPassword: { title: 'Κύριος κωδικός', hint: 'Αυτός που ανοίγει το κλειδωμένο αρχείο.', actions: { change: 'Αλλαγή' }, words: 'password master' },
     vaultSheet: { title: 'Φύλλο για το συρτάρι', hint: 'Σε χαρτί: ο κύριος κωδικός, πού είναι το αρχείο και πώς ανοίγει.', actions: { print: 'Εκτύπωση' }, words: 'χαρτί εκτύπωση emergency kit ξέχασα' },
@@ -120,6 +122,7 @@ export const words = {
     vaultSsh: { title: 'SSH keys', hint: 'Gives them to ssh, Git and PuTTY, after asking you each time which program wants one.', words: 'git putty winscp github agent' },
     vaultGit: { title: 'Set up Git', hint: 'So that it takes the keys from here and signs your changes.', actions: { open: 'Look at it' }, words: 'commit github gpg sign' },
     vaultBegins: { title: 'Together with Windows', hint: 'So that you have your passwords while the browser is closed, too.', words: 'start startup open' },
+    vaultCloud: { title: 'On your phone too', hint: 'The locked file in your Google Drive, OneDrive or Dropbox, too.', actions: { open: 'Show how' }, words: 'phone cloud drive onedrive dropbox sync android iphone' },
     vaultBring: { title: 'From another program', hint: 'Bring here what you have in 1Password, Bitwarden, KeePass or another one.', actions: { bring: 'Bring them' }, words: 'import lastpass dashlane csv 1pux kdbx' },
     vaultPassword: { title: 'Main password', hint: 'The one that opens the locked file.', actions: { change: 'Change' }, words: 'master' },
     vaultSheet: { title: 'A sheet for the drawer', hint: 'On paper: the main password, where the file lies and how it opens.', actions: { print: 'Print' }, words: 'paper emergency kit forgot' },

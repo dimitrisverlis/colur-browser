@@ -13,5 +13,9 @@
   "updateHost": "updates.invalid",
   "reportUrl": "https://reports.invalid",
   "bridgeId": "hjbboihjnhbnonldnbcmgohkfabghgho",
-  "bridgeStore": ""
+  "bridgeStore": "",
+  "googleId": "",
+  "googleKey": "",
+  "microsoftId": "",
+  "dropboxId": ""
 }

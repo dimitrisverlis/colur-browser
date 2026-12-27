@@ -144,6 +144,12 @@ impl Desk {
                 keeper.take(&part::<PathBuf>(ask, "file")?, Composite::from_password(&words(ask, "password")?))?;
                 Ok(json!(true))
             }
+            // Before it goes to where a phone fetches it.
+            "lighten" => Ok(json!(keeper.lighten()?)),
+            "move" => {
+                keeper.move_to(&part::<PathBuf>(ask, "file")?)?;
+                Ok(json!(true))
+            }
             "unlock" => {
                 keeper.unlock(Composite::from_password(&words(ask, "password")?))?;
                 Ok(json!(true))

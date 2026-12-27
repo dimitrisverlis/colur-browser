@@ -17,6 +17,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   startFollowing: 'resource://custom/follow.sys.mjs',
   startLink: 'resource://custom/google-link.sys.mjs',
   startSleeping: 'resource://custom/page-sleep.sys.mjs',
+  startSync: 'resource://custom/vault-cloud.sys.mjs',
   TabStateFlusher: 'resource:///modules/sessionstore/TabStateFlusher.sys.mjs',
   useVault: 'resource://custom/vault-logins.sys.mjs',
 })
@@ -144,6 +145,7 @@ export const Start = {
     tidyAfterMoving()
     lazy.startFollowing()
     lazy.startLink()
+    if (Services.prefs.getBoolPref('custom.vault.on', false)) lazy.startSync().catch(console.error)
     lazy.startSleeping()
     lazy.startAccount().catch(console.error)
     lazy.startBridge().catch(console.error)
