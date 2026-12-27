@@ -28,6 +28,8 @@ pub struct Words {
     pub unlock: &'static str,
     pub hello: &'static str,
     pub wrong: &'static str,
+    /// The browser asks more about it than fits here.
+    other: &'static str,
     pub failed: &'static str,
     sure: fn(&str) -> String,
     first_time: fn(&str, &Program) -> String,
@@ -51,6 +53,7 @@ const GREEK: Words = Words {
     unlock: "Ξεκλείδωμα",
     hello: "Με δάχτυλο ή PIN",
     wrong: "Δεν είναι αυτός ο κωδικός.",
+    other: "Ο κύριος κωδικός του αρχείου έχει αλλάξει. Ξεκλειδώστε το μία φορά από τον browser.",
     failed: "Δεν έγινε. Δοκιμάστε ξανά.",
     sure: |name| format!("Να γραφτεί στο «{name}»;"),
     first_time: |title, program| {
@@ -76,6 +79,7 @@ const ENGLISH: Words = Words {
     unlock: "Unlock",
     hello: "With a finger or a PIN",
     wrong: "This is not the password.",
+    other: "The main password of the file is another one now. Unlock it once in the browser.",
     failed: "That did not work. Please try again.",
     sure: |name| format!("Type it into “{name}”?"),
     first_time: |title, program| {
@@ -150,7 +154,14 @@ pub fn lock_parts(room: &Room, note: [&str; 2], wrong: &str) -> Vec<Part> {
 /// What a press there does. `typed` is what stands in the field. Gives back why it is still locked.
 pub fn unlock(room: &Room, button: u32, typed: &str) -> Result<(), String> {
     let words = words(room);
-    let say = |wrong: String| if wrong == "password" { words.wrong.to_string() } else { words.failed.to_string() };
+    let say = |wrong: String| {
+        match wrong.as_str() {
+            "password" => words.wrong,
+            "otherPassword" | "stranger" => words.other,
+            _ => words.failed,
+        }
+        .to_string()
+    };
     if button == HELLO {
         return ask(room, &json!({ "do": "hello" })).map(drop).map_err(say);
     }

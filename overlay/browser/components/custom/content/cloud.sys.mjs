@@ -11,6 +11,7 @@ import { AppConstants } from 'resource://gre/modules/AppConstants.sys.mjs'
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   lock: 'resource://custom/secret.sys.mjs',
+  setTimeout: 'resource://gre/modules/Timer.sys.mjs',
   unlock: 'resource://custom/secret.sys.mjs',
   waitForAnswer: 'resource://custom/local-answer.sys.mjs',
 })
@@ -74,11 +75,24 @@ export async function cloudState() {
 let going = new AbortController()
 Services.obs.addObserver(() => going.abort(), 'quit-application-granted')
 
+/** Nobody waits any more for what is under way there. */
+export function stop() {
+  going.abort()
+  going = new AbortController()
+}
+
+/** So long one question may take, with its answer. Whoever has a slow line needs more for a large file. */
+const LONGEST = Services.prefs.getIntPref('custom.cloud.patience', 0) || MINUTE
+const timeFor = size => LONGEST + size / 10
+
 /** Nothing that somebody has open goes along: no cookies, and not from where it comes. */
-const fetchThere = (address, how) =>
-  fetch(address, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: going.signal, ...how }).catch(error => {
+const fetchThere = (address, { time = LONGEST, ...how } = {}) => {
+  const late = new AbortController()
+  lazy.setTimeout(() => late.abort(), time)
+  return fetch(address, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.any([going.signal, late.signal]), ...how }).catch(error => {
     throw new Trouble('away', `${error}`)
   })
+}
 
 const toBase64 = bytes => new Uint8Array(bytes).toBase64({ alphabet: 'base64url', omitPadding: true })
 const chance = () => toBase64(crypto.getRandomValues(new Uint8Array(32)))
@@ -87,7 +101,8 @@ const addressOf = (place, name) => (forTests() ? `${forTests()}${place}/${name}`
 /** Asks for keys. When there are none, the word of the company says why. */
 async function askForKeys(place, what) {
   const [id, key] = knownAs(place)
-  const answer = await fetchThere(addressOf(place, 'keys'), { method: 'POST', body: new URLSearchParams({ client_id: id, ...(key && { client_secret: key }), ...what }) })
+  // Whatever goes along here is as good as a key, and it may go nowhere else.
+  const answer = await fetchThere(addressOf(place, 'keys'), { method: 'POST', redirect: 'error', body: new URLSearchParams({ client_id: id, ...(key && { client_secret: key }), ...what }) })
   const words = await answer.json().catch(() => ({}))
   if (answer.ok) return words
   throw new Trouble(answer.status >= 500 || answer.status === 429 ? 'away' : ENDED.includes(words.error) ? 'ended' : 'odd', `${place} ${answer.status} ${words.error}`)
@@ -143,17 +158,28 @@ const askJson = async (address, how) => (await ask(address, how)).json()
 
 /* ---- The three of them. Each can look for a file, read one state of it, and write a new one.
  *
- * `look` gives back nothing when there is no such file, or { mark, marks }: by what the state is known that lies there now, and all that came after
- * the mark `since`, the last one at the end. A phone that has not looked first writes over what somebody else has written, and what lies under it
- * can still be read. */
+ * `look` gives back nothing when there is no such file, or { mark, marks, isKnown }: by what the state is known that lies there now, all that came
+ * after the mark `since`, the last one at the end, and whether that one is still known there. A phone that has not looked first writes over what
+ * somebody else has written, and what lies under it can still be read. */
 
 const FOLDER = '{{name}}'
+
+/** How large each state is, as they say. One that arrives with another size has not arrived. */
+const sizes = new Map()
+
+/** All of these states, each { mark, size }, seen from `since`. */
+function after(states, since) {
+  for (const { mark, size } of states) sizes.set(mark, Number(size))
+  const all = states.map(({ mark }) => mark)
+  const isKnown = all.includes(since)
+  return { mark: all.at(-1), marks: isKnown ? all.slice(all.indexOf(since) + 1) : all.slice(-1), isKnown }
+}
 
 const google = {
   addresses: {
     permission: 'https://accounts.google.com/o/oauth2/v2/auth',
+    // Its own way to end a permission would end it on all computers of this person. So the key is only forgotten here.
     keys: 'https://oauth2.googleapis.com/token',
-    end: 'https://oauth2.googleapis.com/revoke',
     files: 'https://www.googleapis.com/drive/v3/files',
     upload: 'https://www.googleapis.com/upload/drive/v3/files',
   },
@@ -174,28 +200,40 @@ const google = {
   async look(name, since) {
     const id = await this.find(name)
     if (!id) return null
-    const { revisions } = await askJson(`${addressOf('google', 'files')}/${id}/revisions?fields=revisions(id)&pageSize=1000`)
-    const all = revisions.map(one => one.id)
-    return { mark: all.at(-1), marks: all.includes(since) ? all.slice(all.indexOf(since) + 1) : all.slice(-1) }
+    const { revisions } = await askJson(`${addressOf('google', 'files')}/${id}/revisions?fields=revisions(id,size)&pageSize=1000`)
+    return after(revisions.map(({ id: mark, size }) => ({ mark, size })), since)
   },
-  async read(name, mark) {
-    return ask(`${addressOf('google', 'files')}/${await this.find(name)}/revisions/${encodeURIComponent(mark)}?alt=media`)
+  async read(name, mark, time) {
+    return ask(`${addressOf('google', 'files')}/${await this.find(name)}/revisions/${encodeURIComponent(mark)}?alt=media`, { time })
   },
   /** It takes any new state, whoever has written since. So we look right before, and whoever calls this looks once more after it. */
   async write(name, body, mark) {
     const there = await this.look(name, mark)
     if ((there?.mark ?? null) !== mark) throw new Trouble('other')
-    const [files, upload] = ['files', 'upload'].map(one => addressOf('google', one))
-    let id = cloud.ids[name]
-    if (!there) {
-      const isFolder = { mimeType: 'application/vnd.google-apps.folder' }
-      const found = await askJson(`${files}?${new URLSearchParams({ q: `name = '${FOLDER}' and mimeType = '${isFolder.mimeType}' and trashed = false`, orderBy: 'createdTime', fields: 'files(id)' })}`)
-      const folder = found.files[0] ?? (await askJson(`${files}?fields=id`, { method: 'POST', headers: JSON_, body: JSON.stringify({ name: FOLDER, ...isFolder }) }))
-      ;({ id } = await askJson(`${files}?fields=id`, { method: 'POST', headers: JSON_, body: JSON.stringify({ name, parents: [folder.id], mimeType: KIND }) }))
-      await save({ ids: { ...cloud.ids, [name]: id } })
-    }
-    const { headRevisionId } = await askJson(`${upload}/${id}?uploadType=media&fields=headRevisionId`, { method: 'PATCH', headers: { 'Content-Type': KIND }, body })
-    return headRevisionId
+    if (there) return (await this.send('PATCH', `/${cloud.ids[name]}`, {}, body)).headRevisionId ?? this.isOther()
+    const files = addressOf('google', 'files')
+    const all = async q => (await askJson(`${files}?${new URLSearchParams({ q: `${q} and trashed = false`, orderBy: 'createdTime', fields: 'files(id)' })}`)).files.map(one => one.id)
+    const isFolder = { mimeType: 'application/vnd.google-apps.folder' }
+    const [folder = (await askJson(`${files}?fields=id`, { method: 'POST', headers: JSON_, body: JSON.stringify({ name: FOLDER, ...isFolder }) })).id] = await all(`name = '${FOLDER}' and mimeType = '${isFolder.mimeType}'`)
+    const { id, headRevisionId } = await this.send('POST', '', { name, parents: [folder], mimeType: KIND }, body)
+    // Two computers can begin at the same moment. Then the first file stays, and the other one goes into the bin there.
+    const [first = id] = await all(`name = '${name}'`)
+    await save({ ids: { ...cloud.ids, [name]: first } })
+    if (first !== id) await ask(`${files}/${id}`, { method: 'PATCH', headers: JSON_, body: JSON.stringify({ trashed: true }) })
+    return (first === id && headRevisionId) || this.isOther()
+  },
+  /** First what it is, and then all of it at once. If it breaks off nothing has happened there. */
+  async send(method, which, what, body) {
+    const where = `${addressOf('google', 'upload')}${which}`
+    const answer = await ask(`${where}?uploadType=resumable&fields=id,headRevisionId`, { method, headers: { ...JSON_, 'X-Upload-Content-Type': KIND }, body: JSON.stringify(what) })
+    const next = answer.headers.get('Location')
+    // The key goes along once more, and only to them.
+    if (URL.parse(next)?.origin !== new URL(where).origin) throw new Trouble('odd', 'an upload leads elsewhere')
+    return askJson(next, { method: 'PUT', body, time: timeFor(body.length) })
+  },
+  /** Nobody can say which of the states there is ours. The next look finds it, and brings nothing new. */
+  isOther() {
+    throw new Trouble('other')
   },
 }
 
@@ -213,25 +251,44 @@ const microsoft = {
     const answer = await ask(`${addressOf('microsoft', 'files')}/${encodeURIComponent(name)}`, { known: [404] })
     return answer.ok ? answer.json() : null
   },
+  /** The mark of what is in a file. The other one that they have changes also when only something about it does. */
+  markOf: ({ cTag, eTag }) => cTag ?? eTag,
   async look(name, since) {
     const there = await this.about(name)
-    return there && { mark: there.eTag, marks: there.eTag === since ? [] : [there.eTag] }
+    return there && after([{ mark: this.markOf(there), size: there.size }], since)
   },
   /** What lies there now. When that is newer than the mark, it comes once more with the next look and brings nothing new. */
-  async read(name) {
-    const { '@microsoft.graph.downloadUrl': address } = await this.about(name)
+  async read(name, mark, time) {
+    const { '@microsoft.graph.downloadUrl': address, size } = (await this.about(name)) ?? {}
+    if (!address) throw new Trouble('away', 'it has just gone')
+    sizes.set(mark, size)
     // It leads elsewhere, and that place gets no key of ours.
-    const answer = await fetchThere(address)
+    const answer = await fetchThere(address, { time })
     if (!answer.ok) throw new Trouble('away', `${answer.status}`)
     return answer
   },
+  /** Only in this way do they say what happens when somebody else has written it meanwhile. */
   async write(name, body, mark) {
-    const where = `${addressOf('microsoft', 'files')}/${encodeURIComponent(name)}:/content`
-    const answer = await ask(mark ? where : `${where}?@microsoft.graph.conflictBehavior=fail`, { method: 'PUT', known: [409, 412], headers: { 'Content-Type': KIND, ...(mark && { 'If-Match': mark }) }, body })
-    if (!answer.ok) throw new Trouble('other')
-    return (await answer.json()).eTag
+    const begun = await ask(`${addressOf('microsoft', 'files')}/${encodeURIComponent(name)}:/createUploadSession`, {
+      method: 'POST',
+      known: [409, 412],
+      headers: { ...JSON_, ...(mark && { 'If-Match': mark }) },
+      body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': mark ? 'replace' : 'fail' } }),
+    })
+    if (!begun.ok) throw new Trouble('other')
+    const { uploadUrl } = await begun.json()
+    for (let from = 0; ; from += PIECE) {
+      const piece = body.subarray(from, from + PIECE)
+      // No key goes there either.
+      const answer = await fetchThere(uploadUrl, { method: 'PUT', headers: { 'Content-Range': `bytes ${from}-${from + piece.length - 1}/${body.length}` }, body: piece, time: timeFor(piece.length) })
+      if (answer.status === 409 || answer.status === 412) throw new Trouble('other')
+      if (!answer.ok) throw new Trouble(answer.status === 507 ? 'full' : 'away', `${answer.status}`)
+      if (answer.status !== 202) return this.markOf(await answer.json()) ?? google.isOther()
+    }
   },
 }
+/** They take less than 60 MB at once, in pieces that are a number of times as large as 320 KB. */
+const PIECE = 32 * 320 * 1024
 
 /** Its words for a file stand in the head of a question, where only plain letters may be. */
 const plainJson = what => JSON.stringify(what).replace(/[\u007f-\uffff]/g, letter => `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`)
@@ -247,21 +304,21 @@ const dropbox = {
   },
   wants: { token_access_type: 'offline' },
   host: 'localhost',
-  /** Dropbox leads only to addresses that it has been told, with their number. */
-  ports: [53682, 53683, 53684],
+  /** Dropbox leads only to addresses that it has been told, with their number. Windows keeps whole rows of numbers for itself, so these lie far
+   * apart, and below those that it gives away. */
+  ports: [17392, 28461, 39573],
 
   async look(name, since) {
     const answer = await ask(addressOf('dropbox', 'about'), { method: 'POST', known: [409], headers: JSON_, body: JSON.stringify({ path: `/${name}`, mode: 'path', limit: 100 }) })
     if (!answer.ok) return null
     const { entries, is_deleted: isDeleted } = await answer.json()
     if (isDeleted || !entries.length) return null
-    const all = entries.map(one => one.rev).reverse()
-    return { mark: all.at(-1), marks: all.includes(since) ? all.slice(all.indexOf(since) + 1) : all.slice(-1) }
+    return after(entries.map(({ rev: mark, size }) => ({ mark, size })).reverse(), since)
   },
-  read: (_name, mark) => ask(addressOf('dropbox', 'download'), { method: 'POST', headers: { 'Dropbox-API-Arg': plainJson({ path: `rev:${mark}` }) } }),
+  read: (_name, mark, time) => ask(addressOf('dropbox', 'download'), { method: 'POST', time, headers: { 'Dropbox-API-Arg': plainJson({ path: `rev:${mark}` }) } }),
   async write(name, body, mark) {
     const how = { path: `/${name}`, mode: mark ? { '.tag': 'update', update: mark } : 'add', autorename: false, mute: true, strict_conflict: true }
-    const answer = await ask(addressOf('dropbox', 'upload'), { method: 'POST', known: [409], headers: { 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': plainJson(how) }, body })
+    const answer = await ask(addressOf('dropbox', 'upload'), { method: 'POST', known: [409], headers: { 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': plainJson(how) }, body, time: timeFor(body.length) })
     if (answer.ok) return (await answer.json()).rev
     const words = await answer.text()
     throw new Trouble(words.includes('insufficient_space') ? 'full' : words.includes('conflict') ? 'other' : 'odd', words.slice(0, 200))
@@ -283,15 +340,28 @@ export const write = async (name, bytes, mark) => (await here()).write(name, byt
 
 /** No file with passwords is as large as this. */
 const LARGEST = 128 * 1024 * 1024
+const tooLarge = () => new Trouble('tooLarge')
+
+/** One state of the file, whole. Whoever can write there can also put a file there that never ends. */
 export async function fetchState(name, mark) {
-  const answer = await (await here()).read(name, mark)
-  if (Number(answer.headers.get('content-length')) > LARGEST) throw new Trouble('odd', 'too large')
-  const bytes = new Uint8Array(
-    await answer.arrayBuffer().catch(error => {
-      throw new Trouble('away', `${error}`)
-    }),
-  )
-  if (bytes.length > LARGEST) throw new Trouble('odd', 'too large')
+  if (sizes.get(mark) > LARGEST) throw tooLarge()
+  const answer = await (await here()).read(name, mark, timeFor(sizes.get(mark) || 0))
+  const reader = answer.body.getReader()
+  const parts = []
+  let size = 0
+  try {
+    for (let part; !(part = await reader.read()).done; ) {
+      parts.push(part.value)
+      size += part.value.length
+      if (size > LARGEST) throw tooLarge()
+    }
+  } catch (error) {
+    reader.cancel().catch(() => {})
+    throw error instanceof Trouble ? error : new Trouble('away', `${error}`)
+  }
+  if (sizes.has(mark) && !Number.isNaN(sizes.get(mark)) && sizes.get(mark) !== size) throw new Trouble('away', `only ${size} of ${sizes.get(mark)} have arrived`)
+  const bytes = new Uint8Array(size)
+  parts.reduce((at, part) => (bytes.set(part, at), at + part.length), 0)
   return bytes
 }
 
@@ -313,6 +383,8 @@ export async function signIn(place, { openPage, page, signal }) {
     const said = await answer
     if (!said?.get('code')) return false
     const keys = await askForKeys(place, { grant_type: 'authorization_code', code: said.get('code'), redirect_uri: address, code_verifier: proof })
+    // Whoever has closed our window meanwhile does not want it any more.
+    if (signal.aborted) return false
     // At Google somebody can take the only tick out of its box.
     if (!keys.refresh_token || (place === 'google' && !keys.scope?.includes('drive.file'))) return false
     // Whoever ends a permission from before at the same company ends this one too: for them it is one and the same.
@@ -326,7 +398,7 @@ export async function signIn(place, { openPage, page, signal }) {
   }
 }
 
-/** Ends it here, and tells the company. The file stays where it is. */
+/** Ends it here, and tells the company if it has a way for one computer alone. The file stays where it is. */
 export async function signOut() {
   const { place, key } = await read()
   if (!place) return
@@ -335,11 +407,10 @@ export async function signOut() {
     // Without the internet they hear nothing of it, and in their account it still stands among the permissions.
     await lazy
       .unlock(key)
-      .then(async words => (place === 'google' ? fetchThere(end, { method: 'POST', body: new URLSearchParams({ token: words }) }) : ask(end, { method: 'POST' })))
+      .then(() => ask(end, { method: 'POST' }))
       .catch(console.error)
   }
-  going.abort()
-  going = new AbortController()
+  stop()
   now = { words: '', until: 0 }
   await save(none())
 }

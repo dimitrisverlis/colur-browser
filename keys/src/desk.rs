@@ -95,6 +95,10 @@ impl Desk {
             "hasFile": self.keeper.has_file(),
             "isOpen": self.keeper.is_open(),
             "file": settings.file,
+            // Another word after each opening, whether a damaged file was mended since then, and whether most phones cannot open it.
+            "opening": self.keeper.opening(),
+            "isMended": self.keeper.is_mended(),
+            "isHeavy": self.keeper.is_heavy(),
             "lockAfter": settings.lock_after,
             "hello": { "can": self.machine.can_hello(), "on": settings.hello.is_some() },
             "keys": { "on": settings.has_keys, "areTaken": self.machine.are_keys_taken(), "areHere": self.machine.has_keys() },
@@ -122,7 +126,7 @@ impl Desk {
         let what = ask.get("do").and_then(Value::as_str).unwrap_or_default().to_string();
         let result = self.work(&what, &ask);
         let is_new = result.is_ok()
-            && !["state", "check", "isProved", "prove", "unprove", "lookOver", "passkeys", "passkeyPlace", "passkeySign", "passkeysBefore", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
+            && !["state", "sum", "check", "isProved", "prove", "unprove", "lookOver", "passkeys", "passkeyPlace", "passkeySign", "passkeysBefore", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
             && !(what == "look" && result == Ok(json!(false)))
             && !(what == "meet" && result.as_ref().is_ok_and(|looked| looked["isNew"] == false));
         if is_new {
@@ -158,15 +162,20 @@ impl Desk {
                 Ok(json!(true))
             }
             "unlock" => {
-                keeper.unlock(Composite::from_password(&words(ask, "password")?))?;
+                keeper.unlock(Composite::from_password(&words(ask, "password")?), part(ask, "whose")?)?;
+                Ok(json!(true))
+            }
+            // Somebody has put another file in the place of theirs. With the password from before they get back what was here last.
+            "restore" => {
+                keeper.restore(Composite::from_password(&words(ask, "password")?))?;
                 Ok(json!(true))
             }
             "hello" => {
                 let Some(hello) = keeper.settings.hello.clone() else { return Err(Trouble::Unknown) };
                 let key = self.open_with_hello(&hello)?;
-                match self.keeper.unlock(key) {
+                match self.keeper.unlock(key, None) {
                     // The file has another password since then.
-                    Err(Trouble::Password) => {
+                    Err(Trouble::Password | Trouble::OtherPassword) => {
                         self.keeper.settings.hello = None;
                         self.keeper.keep_settings()?;
                         Err(Trouble::OtherPassword)
@@ -285,8 +294,11 @@ impl Desk {
             "meet" => {
                 let password = part::<Option<String>>(ask, "password")?.map(Zeroizing::new);
                 let key = password.map(|words| Composite::from_password(&words));
-                keeper.meet(&read_file(&part::<PathBuf>(ask, "file")?)?, key).map(|looked| json!(looked))
+                let looked = keeper.meet(&read_file(&part::<PathBuf>(ask, "file")?)?, key.as_ref(), part(ask, "whose")?)?;
+                Ok(json!({ "isNew": looked.is_new, "isMore": looked.is_more, "sum": keeper.sum()? }))
             }
+            // Only a file with this sum is one of which everything is here. Whoever sends it anywhere looks at that first.
+            "sum" => Ok(json!(keeper.sum()?)),
             "copies" => Ok(json!(keeper.copies().into_iter().map(|(when, path)| json!({ "when": when, "path": path })).collect::<Vec<_>>())),
 
             "items" => Ok(json!(keeper.vault()?.items())),
@@ -455,7 +467,9 @@ pub fn wrong(trouble: &Trouble) -> Value {
         Trouble::Exists => ("exists", None),
         Trouble::Password => ("password", None),
         Trouble::OtherPassword => ("otherPassword", None),
+        Trouble::Stranger => ("stranger", None),
         Trouble::Damaged(why) => ("damaged", Some(why)),
+        Trouble::Newer(why) => ("newer", Some(why)),
         Trouble::TooLarge => ("tooLarge", None),
         Trouble::Disk(why) => ("disk", Some(why)),
         Trouble::Unknown => ("unknown", None),

@@ -1,10 +1,10 @@
 // The locked passwords in the browser: how somebody begins with them, that pages get their passwords from there and nowhere else, that nothing of
 // it is near a page while they are locked, and the way back. The program behind it is tried in keys-program.test.mjs.
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { skip } from './lib/keys.mjs'
+import { keys, skip } from './lib/keys.mjs'
 import { begin, MADE, PASSWORD } from './lib/vault.mjs'
 
 const FORM = `<!doctype html><title>Page sign in</title><body style="margin:0"><form action="/in" style="padding:40px"><p><input id="user" name="user" autocomplete="username" style="width:300px;height:30px"></p>
@@ -216,4 +216,41 @@ test('what the program does without the browser is chosen here, and a program th
   )
   assert.deepEqual(seen, { before: [true, true, true, true], off: [false, false, false, false], shown: ['false', 'false', 'false', 'false'], on: [true, true, true, true], line: 'ProgramsSteam (Valve Corp.)', left: false })
   await sound()
+})
+
+// The file can lie in a folder that somebody else can write into, too, for example in that of a cloud.
+test('nobody takes the file of somebody else for theirs without having been asked', { skip, timeout: 120_000 }, async t => {
+  const { home, run, sound } = await begin(t)
+  const other = keys(t).talk()
+  const [file, theirs] = ['a.kdbx', 'theirs.kdbx'].map(name => path.join(home, name))
+  await run(`${MADE} await vault.ask('add', { all: [{ fields: { Title: { value: 'Bank' } } }] })`, home, PASSWORD)
+  assert.equal(await other.ask('create', { file: theirs, password: 'maria1985', name: 'Passwords' }), true)
+  await other.ask('add', { all: [{ fields: { Title: { value: 'Theirs' } } }] })
+  const put = async () => {
+    await run(`await vault.ask('lock'); await until(() => !vault.isOpen())`)
+    copyFileSync(theirs, file)
+  }
+  const HELP = `const titles = async () => (await vault.items()).map(one => one.title); const lock = async words => { if (!$('#vault-lock')) window.openTrustedLinkIn('about:logins', 'tab'); const card = await until(() => $('#vault-lock')); card.querySelector('input').value = words; await push('Unlock', card); await until(() => !$('#vault-lock') || card.querySelector('.set-wrong').textContent); return card.querySelector('.set-wrong').textContent };`
+
+  // They type what was right until now, and hear what has happened.
+  await put()
+  assert.equal(await run(`${HELP} return lock('not this one')`), 'This is not the password.')
+  assert.match(await run(`${HELP} return lock(args[0])`, PASSWORD), /^This was the right one, but the file has another one now/)
+  const back = await run(`${HELP} await wait(1100); await push('I have not changed it', $('#vault-lock')); await until(() => !$('#vault-lock')); const words = said(); await until(() => $('#vault .vault-row')); $('#vault .glass-close').click(); return [words, await titles()]`)
+  assert.deepEqual(back, ['Your file is in its place again', ['Bank']])
+
+  // Or they type one that opens the other file, because they have used it somewhere else.
+  await put()
+  assert.match(await run(`${HELP} return lock('maria1985')`), /Have you changed it yourself\?$/)
+  assert.equal(await run(`return vault.isOpen()`), false)
+  const before = await run(`${HELP} const card = $('#vault-lock'); await push('No', card); return [card.querySelector('.set-wrong').textContent, card.querySelector('input').value]`)
+  assert.deepEqual(before, ['Then somebody has put another file in the place of yours. Type the password that you had, and yours comes back.', ''])
+  assert.equal(await run(`${HELP} return lock('maria1985')`), 'This is not the password.')
+  await run(`${HELP} await lock(args[0]); await until(() => $('#vault .vault-row')); $('#vault .glass-close').click()`, PASSWORD)
+  assert.deepEqual(await run(`${HELP} return titles()`), ['Bank'])
+
+  // And whoever has really done that themselves goes on with it.
+  await put()
+  assert.deepEqual(await run(`${HELP} await lock('maria1985'); await wait(1100); await push('Yes, I have', $('#vault-lock')); await until(() => !$('#vault-lock')); return titles()`), ['Theirs'])
+  await sound().catch(error => assert.match(String(error), /Passwords: (password|otherPassword|stranger)/))
 })

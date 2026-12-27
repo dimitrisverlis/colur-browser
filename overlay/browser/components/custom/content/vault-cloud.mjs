@@ -6,7 +6,7 @@ import { firstPlace, inTheMiddle } from './geometry.mjs'
 import { icon, iconTile, make, wordButton } from './make.mjs'
 import { lastPage, openPermission } from './permission-page.mjs'
 import { way } from './phone-passwords.mjs'
-import { about, choiceRow, pressOnce, sureButton } from './setting-rows.mjs'
+import { about, choiceRow, onceRead, pressOnce, sureButton } from './setting-rows.mjs'
 import { squareCode } from './share.mjs'
 import { canOpenOther, openInOther } from './system.mjs'
 import { brand, language, text } from './texts.mjs'
@@ -65,10 +65,25 @@ const WORDS = {
     wrong: {
       away: 'Δεν απαντά τώρα. Θα δοκιμάσουμε ξανά μόνοι μας.',
       full: 'Ο χώρος σας εκεί γέμισε. Μόλις αδειάσει λίγο, συνεχίζουν.',
-      password: 'Εκεί υπάρχει ήδη αρχείο με άλλον κύριο κωδικό. Γράψτε τον μία φορά, για να γίνουν ένα.',
+      password: 'Εκεί υπάρχει αρχείο με άλλον κύριο κωδικό. Αν είναι δικό σας, γράψτε τον μία φορά για να γίνουν ένα.',
+      foreign: 'Εκεί υπάρχει αρχείο με το ίδιο όνομα, που δεν ανοίγει εδώ.',
       odd: 'Κάτι δεν πάει καλά. Θα δοκιμάσουμε ξανά μόνοι μας.',
     },
     type: 'Γράψτε τον',
+    notMine: 'Δεν είναι δικό μου',
+    putMine: 'Να μπει το δικό μου',
+    aboutMine: ['Το δικό σας αρχείο θα μπει στη θέση του', 'Αν το άλλο είναι κάποιου που χρησιμοποιεί τον ίδιο λογαριασμό, συνδεθείτε καλύτερα με δικό σας. Αν δεν ξέρετε ποιος το έβαλε, αλλάξτε τον κωδικό αυτού του λογαριασμού.'],
+    whose: {
+      title: 'Ποιος κύριος κωδικός θα ισχύει;',
+      head: ['Το αρχείο άνοιξε', 'Δεν φαίνεται όμως αν ο κωδικός του είναι νεότερος από τον δικό σας εδώ. Διαλέξτε ποιος θα ισχύει παντού από εδώ και πέρα.'],
+      ours: ['Αυτός που έχω εδώ', 'Ό,τι έχει το άλλο αρχείο έρχεται μέσα στο δικό σας.'],
+      theirs: ['Αυτός που έγραψα τώρα', 'Μόνο αν τον διαλέξατε εσείς, στο κινητό ή σε άλλον υπολογιστή. Όποιος τον ξέρει θα ανοίγει όλους τους κωδικούς σας.'],
+      go: 'Συνέχεια',
+      failed: 'Δεν έγινε. Δοκιμάστε ξανά',
+    },
+    heavy: ['Το αρχείο σας είναι πολύ βαρύ για κινητό', 'Άλλο πρόγραμμα το κλείδωσε έτσι ώστε να θέλει πολλή μνήμη για να ανοίξει. Τα περισσότερα κινητά δεν τη δίνουν.'],
+    lighten: 'Ελαφρύτερο',
+    lightened: 'Τώρα θα ανοίγει και στο κινητό',
     ended: ['Η άδεια δεν ισχύει πια', 'Οι κωδικοί σας είναι εδώ. Για να πηγαίνουν και εκεί, συνδεθείτε ξανά.'],
     again: 'Σύνδεση ξανά',
     over: place => `Οι κωδικοί σας δεν πηγαίνουν πια στο ${place}`,
@@ -145,10 +160,25 @@ const WORDS = {
     wrong: {
       away: 'It does not answer now. We will try again by ourselves.',
       full: 'Your place there is full. They go on as soon as there is some room.',
-      password: 'There is a file with another main password already. Type that one once, so that both become one.',
+      password: 'There is a file with another main password. If it is yours, type that one once, so that both become one.',
+      foreign: 'There is a file with the same name that does not open here.',
       odd: 'Something is wrong. We will try again by ourselves.',
     },
     type: 'Type it',
+    notMine: 'It is not mine',
+    putMine: 'Put mine there',
+    aboutMine: ['Your file will take its place', 'If the other one belongs to somebody who uses the same account, sign in with one of your own instead. If you do not know who has put it there, change the password of this account.'],
+    whose: {
+      title: 'Which main password shall count?',
+      head: ['The file has opened', 'But nobody can tell whether its password is newer than the one that you have here. Choose which one counts everywhere from now on.'],
+      ours: ['The one that I have here', 'Whatever is in the other file comes into yours.'],
+      theirs: ['The one that I have just typed', 'Only if you have chosen it yourself, on your phone or on another computer. Whoever knows it will be able to open all of your passwords.'],
+      go: 'Go on',
+      failed: 'That did not work. Try again',
+    },
+    heavy: ['Your file is too heavy for a phone', 'Another program has locked it so that it takes a lot of memory to open. Most phones do not give that much.'],
+    lighten: 'Make it lighter',
+    lightened: 'Now it opens on a phone, too',
     ended: ['The permission is no longer valid', 'Your passwords are here. Connect again so that they go there, too.'],
     again: 'Connect again',
     over: place => `Your passwords do not go to ${place} any more`,
@@ -275,6 +305,35 @@ export const askToSignIn = (place, own) =>
 /** One row for each company that knows our program. `press` gets its name. */
 export const placeRows = (places, press) => places.map(place => row(about('cloud', NAMES[place], words.accounts[place]), wordButton(words.connect, () => press(place))))
 
+/** The password has opened the file there, and nobody can tell who has chosen it. The one that is here stays unless somebody says something else. */
+const askWhose = password => {
+  const { title, head, go: label, failed, ...ways } = words.whose
+  const fill = win => {
+    let whose = 'ours'
+    const choice = choiceRow(
+      about('key-round', title),
+      ['ours', 'theirs'].map(value => ({ value, title: ways[value][0], note: ways[value][1] })),
+      value => choice.show((whose = value)),
+      { look: 'cards', label: title },
+    )
+    choice.show(whose)
+    const go = wordButton(
+      label,
+      onceRead(async () => {
+        go.disabled = true
+        const wrong = await lazy.cloud.syncNow({ password, whose })
+        go.disabled = false
+        if (wrong) return say(failed, { picture: 'triangle-alert' })
+        return win.close()
+      }),
+      { className: 'glass-button primary moving-go' },
+    )
+    win.body.classList.add('moving-body')
+    win.body.append(headOf('key-round', head), make('div', { className: 'moving' }, panel(choice.element), make('div', { className: 'people-foot' }, go)))
+  }
+  openWindow({ id: 'vault-whose', title, icon: 'key-round', size: { width: 560, height: 470 }, place: inTheMiddle, isSimple: true, fill }, { anew: true })
+}
+
 /* ---- What to press on the phone */
 
 const step = (title, ...parts) => make('li', {}, make('div', {}, make('strong', {}, title), ...parts.filter(Boolean)))
@@ -295,6 +354,23 @@ function stepsFor(phone, place) {
   )
 }
 
+/** Some files from other programs. Nobody makes the lock of theirs weaker without having been asked. */
+function heavyRow() {
+  const { ask } = lazy.vault
+  const lighten = async () => {
+    try {
+      await ask('lighten')
+      say(words.lightened, { picture: 'circle-check' })
+      line.remove()
+    } catch (error) {
+      console.error(error)
+      say(words.whose.failed, { picture: 'triangle-alert' })
+    }
+  }
+  const line = panel(row(about('hourglass', ...words.heavy), wordButton(words.lighten, lighten)))
+  return line
+}
+
 function phonePart(place) {
   const below = make('div', { className: 'moving' })
   const choice = choiceRow(
@@ -308,7 +384,7 @@ function phonePart(place) {
     below.replaceChildren(stepsFor(phone, place))
   }
   show('android')
-  return group(words.phone, make('div', { className: 'moving' }, panel(choice.element), below, panel(row(about('monitor', ...words.computer)))))
+  return group(words.phone, make('div', { className: 'moving' }, lazy.vault.state()?.isHeavy ? heavyRow() : null, panel(choice.element), below, panel(row(about('monitor', ...words.computer)))))
 }
 
 /* ---- The window */
@@ -326,8 +402,6 @@ function fill(win) {
   async function connect(place) {
     // It goes there right away, and for that it has to be open.
     if (!(await open()) || !(await askToSignIn(place, win))) return
-    // Some files are too heavy for the memory that a phone has for this.
-    await ask('lighten').catch(console.error)
     syncNow()
   }
 
@@ -337,7 +411,6 @@ function fill(win) {
     picker.init(window.browsingContext, words.folder[0], Ci.nsIFilePicker.modeGetFolder)
     if ((await new Promise(resolve => picker.open(resolve))) !== Ci.nsIFilePicker.returnOK) return
     try {
-      await ask('lighten')
       await ask('move', { file: PathUtils.join(picker.file.path, PathUtils.filename((await ask('state')).file)) })
       say(words.moved, { picture: 'circle-check' })
     } catch (error) {
@@ -349,16 +422,22 @@ function fill(win) {
   /** The one there has another main password than ours. */
   const askPassword = () =>
     askOther(words.wrong.password, async password => {
-      if ((await syncNow(password)) === 'wrongPassword') throw Object.assign(new Error('Another password'), { wrong: 'password' })
+      const said = await syncNow({ password })
+      if (said === 'wrongPassword') throw Object.assign(new Error('Another password'), { wrong: 'password' })
+      if (said === 'stranger') askWhose(password)
     })
+  /** Somebody else can have put it there, or it is one of their own of which they have forgotten the password. */
+  const notMine = line =>
+    sureButton(words.notMine, words.putMine, () => syncNow({ isOurs: true }), { line, tell: () => [about('triangle-alert', ...words.aboutMine)] })
 
   /** How it stands: a picture, what there is to say, and the button for what somebody can do about it. */
-  function statusOf({ place, ended, when, wrong, isBusy }) {
+  function statusOf({ place, ended, when, wrong, isBusy }, line) {
     const primary = { className: 'glass-button primary' }
     if (ended) return ['triangle-alert', ...words.ended, () => wordButton(words.again, () => connect(place), primary)]
     const on = words.on(NAMES[place])
     if (!isOpen()) return ['lock', on, words.locked, () => wordButton(usual.unlock.go, () => open())]
-    if (wrong === 'password') return ['triangle-alert', on, words.wrong.password, () => wordButton(words.type, askPassword, primary)]
+    if (wrong === 'password') return ['triangle-alert', on, words.wrong.password, () => actions(notMine(line), wordButton(words.type, askPassword, primary))]
+    if (wrong === 'foreign') return ['triangle-alert', on, words.wrong.foreign, () => notMine(line)]
     // Once in a while they are brought up to date, and nobody has to see that each time.
     if (isBusy && !when) return ['refresh-cw', on, words.busy, () => '']
     const said = wrong ? (words.wrong[wrong] ?? words.wrong.odd) : when ? words.same(whenOf(when)) : words.first
@@ -372,7 +451,7 @@ function fill(win) {
     return {
       element: row(said, actions(sureButton(words.leave, words.sure, () => signOut().then(() => say(words.left, { picture: 'circle-check' })), { danger: false }), button)),
       show(now) {
-        const [picture, title, more, makeButton] = statusOf(now)
+        const [picture, title, more, makeButton] = statusOf(now, said)
         if (last === title + more) return
         last = title + more
         said.replaceChildren(...about(picture, title, more).childNodes)

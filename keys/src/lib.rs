@@ -8,6 +8,7 @@ pub mod merge;
 pub mod otp;
 pub mod passkey;
 pub mod programs;
+pub mod retired;
 pub mod room;
 pub mod ssh;
 pub mod time;

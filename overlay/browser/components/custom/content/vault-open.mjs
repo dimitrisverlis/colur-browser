@@ -64,29 +64,61 @@ function fillLock(win, done) {
   const { unlock } = words
   const wrong = wrongLine()
   const field = passwordField(unlock.field, { autofocus: true, autocomplete: 'off' })
+  const more = make('div', { className: 'people-foot', hidden: true })
   const finish = () => {
     done(true)
     win.close()
   }
-  const go = wordButton(
-    unlock.go,
-    async () => {
-      if (!field.value) return field.focus()
-      go.disabled = true
-      wrong.textContent = ''
-      try {
-        await asTyped(field.value, password => ask('unlock', { password }))
-        return finish()
-      } catch (error) {
-        console.error(error)
+  /** What the password is for: the file that lies there, or what was there before somebody else has put that one in its place. */
+  let way = 'unlock'
+  const begin = async how => {
+    if (!field.value) return field.focus()
+    go.disabled = true
+    more.hidden = true
+    wrong.textContent = ''
+    try {
+      await asTyped(field.value, password => ask(way, { password, ...how }))
+      if (way === 'restore') say(unlock.isBack, { picture: 'circle-check' })
+      return finish()
+    } catch (error) {
+      console.error(error)
+      if (way === 'unlock' && OTHERS[error.wrong]) OTHERS[error.wrong]()
+      else {
         wrong.textContent = why(error.wrong)
-        go.disabled = false
         field.select()
-        return field.focus()
       }
+      go.disabled = false
+      return field.focus()
+    }
+  }
+  const go = wordButton(unlock.go, () => begin(), { className: 'glass-button primary moving-go' })
+  const offer = (sentence, ...buttons) => {
+    wrong.textContent = sentence
+    more.replaceChildren(...buttons)
+    more.hidden = false
+  }
+  /** The file can lie where others write too (docs/passwords.md). So nobody takes another one for theirs without having been asked. */
+  const OTHERS = {
+    // It was the right one until now.
+    otherPassword() {
+      const mine = () => {
+        way = 'restore'
+        begin()
+      }
+      offer(unlock.changed, wordButton(unlock.notMe, onceRead(mine)))
+      field.select()
     },
-    { className: 'glass-button primary moving-go' },
-  )
+    stranger() {
+      const no = () => {
+        way = 'restore'
+        more.hidden = true
+        wrong.textContent = unlock.before
+        field.value = ''
+        field.focus()
+      }
+      offer(unlock.stranger, wordButton(text.no, no), wordButton(unlock.byMe, onceRead(() => begin({ whose: 'theirs' }))))
+    },
+  }
   const hello = async () => {
     wrong.textContent = ''
     try {
@@ -94,13 +126,13 @@ function fillLock(win, done) {
       finish()
     } catch (error) {
       console.error(error)
-      wrong.textContent = error.wrong === 'locked' ? unlock.locked : why(error.wrong)
+      wrong.textContent = error.wrong === 'locked' ? unlock.locked : error.wrong === 'otherPassword' ? unlock.other : why(error.wrong)
     }
   }
   onEnter(field, () => go.click())
   const canHello = state()?.hello.on
   win.body.classList.add('moving-body')
-  win.body.append(headOf('lock', unlock.head), make('div', { className: 'moving' }, panel(fieldRow(about('key-round', unlock.field), wrong, asField(field))), make('div', { className: 'people-foot' }, canHello ? wordButton(unlock.hello, hello) : null, go)))
+  win.body.append(headOf('lock', unlock.head), make('div', { className: 'moving' }, panel(fieldRow(about('key-round', unlock.field), wrong, asField(field))), more, make('div', { className: 'people-foot' }, canHello ? wordButton(unlock.hello, hello) : null, go)))
   // Whoever has chosen that wants it at once, without a press.
   if (canHello) hello()
   // It can also be opened elsewhere meanwhile, for example from the picture beside the clock.
@@ -417,8 +449,8 @@ export async function showFile() {
 /** The passwords for pages go back into the browser, and the file stays. */
 export async function endVault() {
   if (!(await lazy.vault.open())) return false
-  await lazy.moveBack()
   await lazy.signOut()
+  await lazy.moveBack()
   say(words.end.done, { picture: 'circle-check' })
   return true
 }

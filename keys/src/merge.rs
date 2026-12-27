@@ -59,9 +59,11 @@ fn together(id: &str, all: &HashMap<&str, Vec<&One>>, own: &Element) -> Element 
 type Rank = (i64, String);
 
 /// What a file holds, as sums, so that two can be compared: each folder and each thing as it is and where it lies, every state in which a thing has
-/// been, and what was deleted for good. The outermost folder has another number in each file that somebody has begun, and is always the same one.
+/// been, what was deleted for good, and what counts for the file as a whole. The outermost folder has another number in each file that somebody has
+/// begun, and is always the same one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
+    about: [u8; 32],
     now: BTreeMap<String, [u8; 32]>,
     states: BTreeSet<(String, [u8; 32])>,
     gone: BTreeSet<String>,
@@ -86,12 +88,12 @@ impl Held {
                 states.extend(std::iter::once(&one.own).chain(before).map(|state| (one.id.clone(), sum(state, ""))));
             }
         }
-        Held { now, states, gone: deleted(file).into_keys().collect() }
+        Held { about: sum_about(file), now, states, gone: deleted(file).into_keys().collect() }
     }
 
     /// Whether the other one does not know something that stands here.
     pub fn is_more_than(&self, other: &Held) -> bool {
-        self.now != other.now || !self.states.is_subset(&other.states) || !self.gone.is_subset(&other.gone)
+        self.about != other.about || self.now != other.now || !self.states.is_subset(&other.states) || !self.gone.is_subset(&other.gone)
     }
 }
 
@@ -285,7 +287,9 @@ pub fn merge(ours: &mut File, theirs: &File) {
     for mut other in others {
         bring_files(ours, theirs, &mut other.own);
         let Some(&at) = place.get(&other.id) else {
-            if !is_gone(&other, &gone_here) {
+            // A folder comes along first, and what lies in it says below whether it stays. Otherwise the two sides could disagree for ever: that
+            // one would keep it because of what lies in it, and this one would put the same thing somewhere else.
+            if other.is_group || !is_gone(&other, &gone_here) {
                 place.insert(other.id.clone(), all.len());
                 all.push(other);
             }
@@ -397,22 +401,43 @@ fn rank(meta: &Element, stamp: &str, names: &[&str]) -> (i64, Vec<String>) {
     (time::from_file(&meta.words(stamp)).unwrap_or(0), names.iter().map(|name| meta.words(name)).collect())
 }
 
-/// What counts for the whole file: of each part the later one.
+/// What counts for the whole file, each with the time that stands beside it.
+const ABOUT: [(&str, &[&str]); 6] = [
+    ("DatabaseNameChanged", &["DatabaseName"]),
+    ("DatabaseDescriptionChanged", &["DatabaseDescription"]),
+    ("DefaultUserNameChanged", &["DefaultUserName"]),
+    ("RecycleBinChanged", &BIN),
+    ("EntryTemplatesGroupChanged", &["EntryTemplatesGroup"]),
+    ("SettingsChanged", &["HistoryMaxItems", "HistoryMaxSize", "MaintenanceHistoryDays", "Color"]),
+];
+
+/// Lists for the whole file, and by what one of their parts is known.
+const LISTS: [(&str, &str); 2] = [("CustomIcons", "UUID"), ("CustomData", "Key")];
+
+/// All of that as one sum. Of the lists only the names count: when both have the same one, each keeps its own.
+fn sum_about(file: &File) -> [u8; 32] {
+    let Some(meta) = file.tree.child("Meta") else { return [0; 32] };
+    let mut all = String::new();
+    for (stamp, names) in ABOUT {
+        let (time, words) = rank(meta, stamp, names);
+        all.push_str(&format!("{time} {words:?}\n"));
+    }
+    for (list, name) in LISTS {
+        let names: BTreeSet<_> = meta.child(list).into_iter().flat_map(|list| list.elements()).map(|one| one.words(name)).collect();
+        all.push_str(&format!("{names:?}\n"));
+    }
+    sha256(&[all.as_bytes()])
+}
+
+/// Of each part the later one.
 fn about(ours: &mut Element, theirs: &Element) {
-    for (stamp, names) in [
-        ("DatabaseNameChanged", &["DatabaseName"][..]),
-        ("DatabaseDescriptionChanged", &["DatabaseDescription"]),
-        ("DefaultUserNameChanged", &["DefaultUserName"]),
-        ("RecycleBinChanged", &BIN),
-        ("EntryTemplatesGroupChanged", &["EntryTemplatesGroup"]),
-        ("SettingsChanged", &["HistoryMaxItems", "HistoryMaxSize", "MaintenanceHistoryDays", "Color"]),
-    ] {
+    for (stamp, names) in ABOUT {
         if rank(theirs, stamp, names) > rank(ours, stamp, names) {
             names.iter().chain([&stamp]).for_each(|name| ours.set(name, &theirs.words(name)));
         }
     }
     // Pictures and notes of other programs: whatever is missing here comes along.
-    for (list, name) in [("CustomIcons", "UUID"), ("CustomData", "Key")] {
+    for (list, name) in LISTS {
         let Some(all) = theirs.child(list) else { continue };
         let here = ours.child_mut(list);
         for one in all.elements() {

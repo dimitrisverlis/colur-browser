@@ -3,8 +3,8 @@
  * (keys/src/merge.rs). In which order that has to happen is told there in thousands of stories (keys/tests/cloud.rs): whoever changes `turn`
  * changes it there first. */
 
-import { cloudState, fetchState, look, signIn as signInThere, signOut as signOutThere, Trouble, write } from './cloud.sys.mjs'
-import { ask, CHANGED, isOn, isOpen, state } from './vault.sys.mjs'
+import { cloudState, fetchState, look, signIn as signInThere, signOut as signOutThere, stop, Trouble, write } from './cloud.sys.mjs'
+import { ask, CHANGED, isOn, isOpen } from './vault.sys.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, { clearTimeout: 'resource://gre/modules/Timer.sys.mjs', setTimeout: 'resource://gre/modules/Timer.sys.mjs' })
@@ -23,9 +23,11 @@ export const SYNCED = 'custom-vault-cloud'
 
 const file = () => PathUtils.join(PathUtils.profileDir, 'vault-cloud.json')
 
-/** Everything up to the state `seen` of the file there is here. `same` is the sum of ours at a time when that one lacked nothing of it. `when` both
- * were last alike, and `wrong` is what is in the way: a word of a Trouble, or «password» as long as the state `odd` there has another main password. */
-const none = () => ({ seen: null, same: '', when: null, wrong: '', odd: null })
+/** Everything up to the state `seen` of the file there is here, as long as ours is the one from the same `opening`: after another one it can be another
+ * file, and then that state is looked at once more. `same` is the sum of ours at a time when that one lacked nothing of it. `when` both were last
+ * alike, and `wrong` is what is in the way: a word of a Trouble, «password» when the file there has another main password, or «foreign» when nobody
+ * can open it here at all. `odd` is such a state: { mark, wrong }. */
+const none = () => ({ seen: null, opening: '', same: '', when: null, wrong: '', odd: null })
 let kept = null
 let reading = null
 const read = () => (reading ??= IOUtils.readJSON(file()).catch(() => ({})).then(known => (kept = { ...none(), ...known })))
@@ -46,57 +48,88 @@ export async function syncState() {
 
 const sumOf = async bytes => new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)).toHex()
 
-/** Lets the program take in what lay there. It is locked, so it may lie here for a moment. */
-async function meet(bytes, password) {
+/** Lets the program take in what lay there. It is locked, so it may lie here for a moment. `how` has the password that somebody has typed for it. */
+async function meet(bytes, how) {
   const path = await IOUtils.createUniqueFile(PathUtils.profileDir, 'vault-cloud.tmp')
   try {
     await IOUtils.write(path, bytes)
-    return await ask('meet', { file: path, password })
+    return await ask('meet', { file: path, ...how })
   } finally {
     await IOUtils.remove(path, { ignoreAbsent: true })
   }
 }
 
-class OtherPassword extends Error {
-  wrong = 'otherPassword'
+class Odd extends Error {
+  constructor(wrong) {
+    super(`Passwords there: ${wrong}`)
+    this.wrong = wrong
+  }
 }
 
-async function putAside(error, mark) {
-  if (error.wrong === 'otherPassword') await save({ odd: mark })
-  throw error
-}
+/** What only somebody who sits here can do something about. */
+const ODD = ['otherPassword', 'tooLarge', 'newer']
 
+/** Brings in one of the states there. Gives back whether that one lacks something of ours, and the sum of ours from then on. */
+async function takeIn(mark, how) {
+  const bytes = await fetchState(NAME, mark)
+  return meet(bytes, how).catch(error => {
+    // Somebody was cut off in the middle of writing it. All of it has come here, so nothing is lost when ours takes its place.
+    if (error.wrong === 'damaged') return { isMore: true }
+    throw error
+  })
+}
 /** So often somebody else may come in between. */
 const TRIES = 6
 
-/** `password` is that of the file there, when it has another one than ours. */
-async function turn(password) {
+/** With `password` and `whose` somebody has said how the file there opens (`meet` in keeper.rs). With `isOurs` they have said that it is none of
+ * theirs, and that ours shall take its place. */
+async function turn({ isOurs = false, ...how } = {}) {
   await read()
+  const { opening, file: path } = await ask('state')
+  let isSure = kept.opening === opening
   for (let left = TRIES; left; left--) {
     const there = await look(NAME, kept.seen)
-    // Somebody has to say its password first. Until then it does not have to be fetched again and again.
-    if (there && there.mark === kept.odd && !password) throw new OtherPassword()
-    if (there?.marks.length) {
-      let isMore = false
-      for (const mark of there.marks) ({ isMore } = await meet(await fetchState(NAME, mark), password).catch(error => putAside(error, mark)))
-      // Only the last state counts here: what lies under it nobody sees any more.
-      await save({ seen: there.mark, same: isMore ? '' : await sumOf(await IOUtils.read(state().file)), odd: null })
+    if (isOurs && there) {
+      await save({ seen: there.mark, opening, same: '', odd: null })
+      there.marks = []
     }
-    const bytes = await IOUtils.read(state().file)
+    // Until somebody has said something about it, it does not have to be fetched again and again.
+    else if (there && there.mark === kept.odd?.mark && !how.password) throw new Odd(kept.odd.wrong)
+    else {
+      const marks = !there ? [] : isSure || !there.isKnown ? there.marks : [kept.seen, ...there.marks]
+      let last = { isMore: true }
+      for (const mark of marks) {
+        last = await takeIn(mark, how).catch(async error => {
+          if (!ODD.includes(error.wrong)) throw error
+          // What lies under another one was written over by somebody who can still open the one above.
+          if (mark !== marks.at(-1)) return console.error(error)
+          await save({ odd: { mark, wrong: error.wrong } })
+          throw error
+        })
+      }
+      // Only the last state counts here: what lies under it nobody sees any more.
+      if (marks.length || !isSure) await save({ seen: there?.mark ?? null, opening, same: last.isMore ? '' : last.sum, odd: null })
+    }
+    isSure = true
+    isOurs = false
+    const bytes = await IOUtils.read(path)
     const sum = await sumOf(bytes)
     if (there && sum === kept.same) return
+    // Somebody has just written it, or it was damaged. Only what the program knows goes there, and it sees to that in a moment.
+    if (sum !== (await ask('sum'))) throw new Odd('unsettled')
     const since = there?.mark ?? null
     try {
       const mark = await write(NAME, bytes, since)
       // At the same moment somebody else can have written, and that lies under ours now. It comes in, and then ours is another one than that which
       // was sent. If all of this ends here, the next look finds both.
       const after = await look(NAME, since)
-      for (const one of after.marks.filter(one => one !== mark)) await meet(await fetchState(NAME, one), password).catch(error => putAside(error, one))
+      for (const one of after.marks.filter(one => one !== mark)) await takeIn(one, how).catch(error => (ODD.includes(error.wrong) ? console.error(error) : Promise.reject(error)))
       await save({ seen: mark, same: sum })
     } catch (error) {
       if (error.wrong !== 'other') throw error
     }
   }
+  throw new Trouble('odd', 'somebody else writes there again and again, or something else has this name')
 }
 
 let working = null
@@ -105,12 +138,12 @@ let misses = 0
 let timer = null
 let isOver = false
 
-/** Makes both alike, if that is possible now. Resolves with what is in the way, or with nothing. */
-export async function syncNow(password) {
+/** Makes both alike, if that is possible now. Resolves with what is in the way, or with nothing. `how` is for `turn`. */
+export async function syncNow(how) {
   // One that has begun already does not know it.
-  if (password) await working
+  if (how) await working
   if (isOver) return ''
-  working ??= work(password).finally(() => {
+  working ??= work(how).finally(() => {
     working = null
     obs.notifyObservers(null, SYNCED)
     rest()
@@ -118,22 +151,23 @@ export async function syncNow(password) {
   return working
 }
 
-async function work(password) {
+async function work(how) {
   if (!isOn() || !isOpen() || !(await cloudState()).place || (await cloudState()).ended) return ''
   obs.notifyObservers(null, SYNCED)
   try {
-    await turn(password)
+    await turn(how)
     misses = 0
     await save({ when: Date.now(), wrong: '' })
     return ''
   } catch (error) {
-    // It was locked meanwhile, and goes on when it is open again.
-    if (error.wrong === 'locked') return ''
+    // It was locked meanwhile, and goes on when it is open again. Or it goes on when the program has looked at the file.
+    if (error.wrong === 'locked' || error.wrong === 'unsettled') return ''
     console.error(error)
     misses++
-    const wrong = { otherPassword: 'password', password: 'password' }[error.wrong] ?? (error instanceof Trouble ? error.wrong : 'odd')
+    const wrong = { password: 'password', otherPassword: 'password', stranger: 'password', tooLarge: 'foreign', newer: 'foreign' }[error.wrong] ?? (error instanceof Trouble && error.wrong !== 'other' ? error.wrong : 'odd')
     await save({ wrong })
-    return error.wrong === 'password' ? 'wrongPassword' : wrong
+    // What somebody has typed does not open it, or it does and nobody can tell whose it is.
+    return { password: 'wrongPassword', stranger: 'stranger' }[error.wrong] ?? wrong
   }
 }
 
@@ -166,6 +200,7 @@ export async function signIn(place, how) {
 
 /** The file there and the one here stay as they are, and nobody carries anything any more. */
 export async function signOut() {
+  stop()
   await working
   await signOutThere()
   await save(none())
@@ -176,9 +211,7 @@ export async function fetchTo(path) {
   await read()
   const there = await look(NAME, null)
   if (!there) return false
-  const bytes = await fetchState(NAME, there.mark)
-  await IOUtils.write(path, bytes, { mode: 'create' })
-  await save({ seen: there.mark, same: await sumOf(bytes) })
+  await IOUtils.write(path, await fetchState(NAME, there.mark), { mode: 'create' })
   return true
 }
 
@@ -199,5 +232,7 @@ export function follow() {
 
 /** Goes on with it when the browser starts, for whoever has signed in. */
 export async function startSync() {
+  // The browser can have ended while one of these lay here (`meet`).
+  for (const path of await IOUtils.getChildren(PathUtils.profileDir)) if (/^vault-cloud(-\d+)?\.tmp$/.test(PathUtils.filename(path))) await IOUtils.remove(path, { ignoreAbsent: true })
   if (isOn() && (await cloudState()).place) follow()
 }

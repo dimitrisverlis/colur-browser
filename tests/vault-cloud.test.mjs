@@ -1,7 +1,7 @@
 // The locked file in somebody's own place at Google, Microsoft and Dropbox, with ones of our own on this computer. A second program for passwords is
 // the phone: it fetches the file from there, changes it, and writes over whatever lies there then.
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { clouds, skip as noClouds } from './lib/clouds.mjs'
@@ -30,13 +30,15 @@ const HELP = `
   const SpecialPowersPress = (tab, id) => tab.linkedBrowser.browsingContext.currentWindowGlobal.getActor('MarionetteCommands').executeScript('document.getElementById("' + id + '").click()', [], { sandboxName: null }).catch(() => {})
 `
 
-async function start(t, { rest = 700 } = {}) {
+async function start(t, { rest = 700, settings } = {}) {
   const all = await clouds()
   t.after(all.close)
-  const browser = await begin(t, { settings: { 'custom.cloud.test': all.url, 'custom.cloud.rest': rest, 'custom.secret.name': 'Browser secrets of a test' } })
+  const browser = await begin(t, { settings: { 'custom.cloud.test': all.url, 'custom.cloud.rest': rest, 'custom.secret.name': 'Browser secrets of a test', ...settings } })
   const run = (code, ...args) => browser.run(HELP + code, ...args)
   /** What a phone does with the file there. */
   const phone = keys(t).talk()
+  // Nobody may be touching this computer while the tests run, and then it would lock at once.
+  await phone.ask('lockAfter', { minutes: 0 })
   const local = path.join(browser.home, '..', 'phone.kdbx')
   const fetch = async (place, password = PASSWORD) => {
     writeFileSync(local, all[place].last(FILE).bytes)
@@ -69,7 +71,7 @@ for (const place of ['google', 'microsoft', 'dropbox']) {
     // What the company was asked: one permission, a proof, and no sign-in of anybody's own.
     const [asked] = there.asked
     assert.equal(asked.query.get('code_challenge_method'), 'S256')
-    assert.match(asked.query.get('redirect_uri'), place === 'google' ? /^http:\/\/127\.0\.0\.1:\d+$/ : place === 'dropbox' ? /^http:\/\/localhost:5368[234]$/ : /^http:\/\/localhost:\d+$/)
+    assert.match(asked.query.get('redirect_uri'), place === 'google' ? /^http:\/\/127\.0\.0\.1:\d+$/ : place === 'dropbox' ? /^http:\/\/localhost:(17392|28461|39573)$/ : /^http:\/\/localhost:\d+$/)
     if (place !== 'dropbox') assert.equal(asked.query.get('scope'), { google: 'https://www.googleapis.com/auth/drive.file', microsoft: 'Files.ReadWrite.AppFolder offline_access' }[place])
     assert.ok(there.asked.filter(({ way }) => !way.endsWith('permission')).every(({ cookie }) => !cookie), 'nothing that somebody has open goes along')
 
@@ -101,7 +103,8 @@ for (const place of ['google', 'microsoft', 'dropbox']) {
 
     const left = await run(`const card = $('#vault-cloud'); await push('Disconnect', card); await wait(1100); await push('Yes, stop it', card); await until(() => /In a folder on this computer/.test(card.textContent)); return said()`)
     assert.equal(left, 'It has stopped. The file has stayed both there and here')
-    if (place !== 'microsoft') assert.ok(there.isEnded, 'the company has heard of it')
+    // Google would end it on all computers of this person, and Microsoft has no way for it.
+    assert.equal(there.isEnded, place === 'dropbox')
     const after = there.files.get(FILE).length
     await run(`await add('Only here', 'seven')`)
     await wait(1500)
@@ -142,12 +145,12 @@ test('a file with another main password there, a full place, and a permission th
   await run(`${MADE} await add('Bank', 'one')`, home, PASSWORD)
   const row = `[...$('#vault-cloud').querySelectorAll('.set-row')][0].textContent`
   const asked = await run(
-    `const card = await show(); await wait(1100); await push('Connect', [...card.querySelectorAll('.set-row')].find(one => one.textContent.includes('Dropbox'))); await allow('yes'); await until(() => /another main password already/.test(card.textContent)); await push('Type it', card); const ask = await until(() => $('#vault-ask')); const field = ask.querySelector('input'); field.value = 'wrong'; await push('Go on', ask); const wrong = await until(() => ask.querySelector('.set-wrong').textContent)
-     field.value = args[0]; await push('Go on', ask); await until(() => !$('#vault-ask')); await until(() => /The same there and here/.test(card.textContent)); return [wrong, await titles()]`,
+    `const card = await show(); await wait(1100); await push('Connect', [...card.querySelectorAll('.set-row')].find(one => one.textContent.includes('Dropbox'))); await allow('yes'); await until(() => /another main password/.test(card.textContent)); await push('Type it', card); const ask = await until(() => $('#vault-ask')); const field = ask.querySelector('input'); field.value = 'wrong'; await push('Go on', ask); const wrong = await until(() => ask.querySelector('.set-wrong').textContent)
+     field.value = args[0]; await push('Go on', ask); await until(() => !$('#vault-ask')); const before = await titles(); const whose = await until(() => $('#vault-whose')); const chosen = whose.querySelector('input:checked, [aria-checked="true"]')?.closest('label, [role="radio"]').textContent ?? ''; await wait(1100); await push('Go on', whose); await until(() => !$('#vault-whose')); await until(() => /The same there and here/.test(card.textContent)); return [wrong, before, /The one that I have here/.test(chosen), await titles()]`,
     'another one altogether',
   )
-  assert.deepEqual(asked, ['This is not the password.', ['Bank', 'Older']])
-  // Ours was chosen later, so it counts there too from now on.
+  assert.deepEqual(asked, ['This is not the password.', ['Bank'], true, ['Bank', 'Older']])
+  // Ours was chosen, so it counts there too from now on.
   assert.deepEqual(await titles('dropbox'), ['Bank', 'Older'])
 
   all.dropbox.isFull = true
@@ -165,4 +168,112 @@ test('a file with another main password there, a full place, and a permission th
   assert.equal(await run(`$('#vault-cloud .glass-close').click(); await until(() => /do not go to/.test(said()), 15000); return said()`), 'Your passwords do not go to Dropbox any more')
   assert.deepEqual(await run(`return titles()`), ['Bank', 'No room', 'Older', 'Without the internet'])
   assert.ok(connect)
+})
+
+/** A file that somebody else has made, locked with a password that they know. */
+async function stranger(phone, local, title, password) {
+  await phone.ask('forget')
+  rmSync(local, { force: true })
+  await phone.ask('create', { file: local, password, name: 'Passwords' })
+  await phone.ask('add', { all: [{ fields: { Title: { value: title } } }] })
+  return readFileSync(local)
+}
+
+test('whoever gets into that cloud can neither read anything nor take anything away', { skip, timeout: 200_000 }, async t => {
+  const { all, connect, home, local, phone, run, sound, titles } = await start(t)
+  await run(`${MADE} await add('Bank', 'one')`, home, PASSWORD)
+  await connect('dropbox')
+  const row = `[...$('#vault-cloud').querySelectorAll('.set-row')][0].textContent`
+  const good = all.dropbox.last(FILE).bytes
+  const theirs = await stranger(phone, local, 'Theirs', 'maria1985')
+
+  // Nothing, half of a file, and something else. Ours takes its place again, and nobody has to do anything.
+  for (const bytes of [Buffer.alloc(0), good.subarray(0, good.length / 2), Buffer.alloc(3000, 7)]) {
+    all.dropbox.put(FILE, bytes)
+    await until(`ours is there again after ${bytes.length}`, async () => all.dropbox.last(FILE).bytes.length === good.length)
+    assert.deepEqual(await titles('dropbox'), ['Bank'])
+  }
+
+  // One of their own. Whoever does not know it can put theirs there, and hears what that means.
+  all.dropbox.put(FILE, theirs)
+  const about = await run(`const card = $('#vault-cloud'); await until(() => /another main password/.test(${row}), 15000); await push('It is not mine', card); await until(() => /Your file will take its place/.test(${row})); const seen = ${row}; await wait(700); await push('Put mine there', card); await until(() => /The same there and here/.test(${row}), 15000); return seen`)
+  assert.match(about, /If you do not know who has put it there, change the password of this account/)
+  assert.deepEqual(await titles('dropbox'), ['Bank'])
+  assert.deepEqual(await run(`return titles()`), ['Bank'])
+
+  // Or they know that password, because it is one that they use somewhere. Theirs stays the one that counts unless they say something else.
+  all.dropbox.put(FILE, theirs)
+  await run(`const card = $('#vault-cloud'); await until(() => /another main password/.test(${row}), 15000); await push('Type it', card); const ask = await until(() => $('#vault-ask')); ask.querySelector('input').value = 'maria1985'; await push('Go on', ask); const whose = await until(() => $('#vault-whose')); await wait(1100); await push('Go on', whose); await until(() => !$('#vault-whose')); await until(() => /The same there and here/.test(${row}), 15000)`)
+  assert.deepEqual(await titles('dropbox'), ['Bank', 'Theirs'], 'it opens with the main password of this person')
+
+  // A file that never ends, and one with a beginning that would keep the program busy for minutes.
+  let sent = 0
+  all.dropbox.put(FILE, theirs)
+  all.dropbox.instead = async ({ way }, response) => {
+    if (way !== 'download') return false
+    response.writeHead(200)
+    const part = Buffer.alloc(1 << 20, 7)
+    for (let gone = false; !gone && sent < 700; sent++) if (!response.write(part)) await new Promise(resolve => response.once('drain', resolve).once('close', () => resolve((gone = true))))
+    response.end()
+    return true
+  }
+  await run(`await until(() => /with the same name that does not open here/.test(${row}), 30000)`)
+  assert.ok(sent < 260, `${sent} MB`)
+  all.dropbox.instead = null
+  await run(`const card = $('#vault-cloud'); await push('It is not mine', card); await wait(700); await push('Put mine there', card); await until(() => /The same there and here/.test(${row}), 15000)`)
+  assert.deepEqual(await titles('dropbox'), ['Bank', 'Theirs'])
+  await sound().catch(error => assert.match(String(error), /Passwords there|Cloud: /))
+})
+
+test('only what is whole and really ours goes there', { skip, timeout: 200_000 }, async t => {
+  const { all, connect, fetch, home, run, titles } = await start(t)
+  await run(`${MADE} await add('Bank', 'one')`, home, PASSWORD)
+  await connect('dropbox')
+  const file = path.join(home, 'a.kdbx')
+  const count = () => all.dropbox.files.get(FILE).length
+
+  // Something has damaged the file on this computer. That does not go anywhere, and a moment later it is mended.
+  const before = count()
+  writeFileSync(file, Buffer.alloc(5000, 7))
+  await run(`cloud.syncNow(); await wait(4000)`)
+  assert.equal(count(), before)
+  await run(`await until(() => /has been damaged|was damaged/.test(said()), 40000)`)
+  await until('it is mended', async () => (await fetch('dropbox')) && (await titles('dropbox')).join() === 'Bank')
+  assert.ok(readFileSync(file).length !== 5000)
+
+  // Somebody begins anew with another file. The one that lies there is looked at first, whoever knew it before.
+  const old = all.dropbox.last(FILE).bytes
+  await run(`await vault.ask('forget'); await vault.ask('create', { file: PathUtils.join(args[0], 'b.kdbx'), password: 'quite another one', name: 'Passwords' }); await until(() => /another main password/.test($('#vault-cloud').textContent), 20000)`, home)
+  assert.ok(all.dropbox.last(FILE).bytes.equals(old), 'nobody has written over it')
+
+  // Two computers begin at Google at the same moment. The other one was faster, so theirs is the file.
+  await run(`const card = $('#vault-cloud'); await push('Disconnect', card); await wait(1100); await push('Yes, stop it', card); await until(() => /In a folder on this computer/.test(card.textContent))`)
+  const other = await run(`return Array.from(await IOUtils.read(PathUtils.join(args[0], 'b.kdbx')))`, home)
+  all.google.before = () => {
+    all.google.ids.set(FILE, 'id of the other one')
+    all.google.put(FILE, Buffer.from(other))
+  }
+  await run(`await add('From here', 'two'); $('#vault-cloud .glass-close').click(); await wait(300)`)
+  await connect('google')
+  assert.equal(all.google.trashed.length, 1)
+  assert.equal(await fetch('google', 'quite another one'), true)
+})
+
+test('it stops when somebody says so, also when nobody answers', { skip, timeout: 150_000 }, async t => {
+  const { all, connect, home, run } = await start(t, { settings: { 'custom.cloud.patience': 4000 } })
+  await run(`${MADE} await add('Bank', 'one')`, home, PASSWORD)
+  // Whoever closes the window after having given the permission does not want it any more.
+  all.dropbox.instead = async ({ way }) => (way === 'keys' ? void (await wait(1500)) : false)
+  const seen = await run(`const card = await show(); await wait(1100); await push('Connect', [...card.querySelectorAll('.set-row')].find(one => one.textContent.includes('Dropbox'))); await allow('yes'); await wait(500); $('#cloud-link .glass-close').click(); await wait(2500); const { place } = await cloud.syncState(); $('#vault-cloud .glass-close').click(); await wait(300); return place`)
+  assert.equal(seen, '')
+  assert.ok(!all.dropbox.files.has(FILE))
+  all.dropbox.instead = null
+  await connect('dropbox')
+
+  // An answer that never comes.
+  all.dropbox.instead = ({ way }) => way === 'about' && new Promise(() => {})
+  const row = `[...$('#vault-cloud').querySelectorAll('.set-row')][0].textContent`
+  await run(`await until(() => /does not answer now/.test(${row}), 20000)`)
+  const took = await run(`cloud.syncNow(); await wait(300); const from = performance.now(); await cloud.signOut(); return performance.now() - from`)
+  assert.ok(took < 2500, `${took}`)
 })

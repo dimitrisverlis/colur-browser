@@ -25,6 +25,10 @@ function onePlace(name) {
     isFull: false,
     /** Called once right before the next new state is taken, as if a phone had been a moment faster. */
     before: null,
+    /** What was begun and has not arrived yet: by its number, what is to be done with all of it. */
+    begun: new Map(),
+    /** Called with what was asked, before anything is answered. It can keep the asker waiting, or answer in its own way. */
+    instead: null,
     count: 0,
   }
   place.put = (file, bytes) => {
@@ -69,9 +73,17 @@ export async function clouds() {
     return [200, `<!doctype html><title>Permission at ${name}</title><a id="yes" href="${to({ code: `${name} code` })}">Allow</a> <a id="no" href="${to({ error: 'access_denied' })}">Cancel</a>`]
   }
 
-  /** Google: a file has a number, and any new state is taken. */
-  const google = { ids: new Map(), folders: [] }
+  /** Google: a file has a number, and any new state is taken. Several can have the same name, the oldest one first. */
+  const google = { ids: new Map(), folders: [], trashed: [] }
   const byId = id => [...google.ids].find(([, one]) => one === id)?.[0]
+  all.google.ids = google.ids
+  all.google.trashed = google.trashed
+  /** First what it is, then in a second question all of it. */
+  const later = (name, address, work) => {
+    const number = `${++all[name].count}`
+    all[name].begun.set(number, work)
+    return `${address}later/${number}`
+  }
   const GOOGLE = {
     'GET files'({ query }) {
       const [, wanted] = /name = '([^']+)'/.exec(query.get('q'))
@@ -79,43 +91,66 @@ export async function clouds() {
       return [200, { files: google.ids.has(wanted) ? [{ id: google.ids.get(wanted) }] : [] }]
     },
     'POST files'({ body }) {
-      const { name, mimeType, parents } = JSON.parse(body)
-      const id = `id${google.folders.length + google.ids.size + 1}`
-      if (mimeType === 'application/vnd.google-apps.folder') google.folders.push({ id, name })
-      else {
-        google.ids.set(name, id)
-        all.google.parents = parents
-      }
+      const id = `folder${google.folders.length + 1}`
+      google.folders.push({ id, name: JSON.parse(body).name })
       return [200, { id }]
     },
+    'PATCH files/:id'({ id, body }) {
+      if (JSON.parse(body).trashed) google.trashed.push(id)
+      return [200, {}]
+    },
     'GET files/:id': ({ id }) => (byId(id) ? [200, { id, trashed: false }] : [404, {}]),
-    'GET files/:id/revisions': ({ id }) => [200, { revisions: (all.google.files.get(byId(id)) ?? []).map(({ mark }) => ({ id: mark })) }],
+    'GET files/:id/revisions': ({ id }) => [200, { revisions: (all.google.files.get(byId(id)) ?? []).map(({ mark, bytes, size = bytes.length }) => ({ id: mark, size: `${size}` })) }],
     'GET files/:id/revisions/:mark': ({ id, mark }) => [200, all.google.files.get(byId(id)).find(one => one.mark === mark).bytes],
-    'PATCH upload/:id'({ id, bytes }) {
+    'POST upload'({ query, body, address }) {
+      const { name, parents } = JSON.parse(body)
+      if (query.get('uploadType') !== 'resumable') return [400, {}]
+      const work = bytes => {
+        all.google.faster(name)
+        const id = `id${google.ids.size + 1}`
+        // Another computer was a moment faster, and theirs is the older one.
+        if (google.ids.has(name)) return [200, { id: `${id} too`, headRevisionId: 'another' }]
+        google.ids.set(name, id)
+        all.google.parents = parents
+        return [200, { id, headRevisionId: all.google.put(name, bytes) }]
+      }
+      return [200, '', { location: later('google', address, work) }]
+    },
+    'PATCH upload/:id'({ id, address, query }) {
+      if (query.get('uploadType') !== 'resumable') return [400, {}]
       if (all.google.isFull) return [403, { error: { errors: [{ reason: 'storageQuotaExceeded' }] } }]
-      all.google.faster(byId(id))
-      return [200, { headRevisionId: all.google.put(byId(id), bytes) }]
+      const work = bytes => {
+        all.google.faster(byId(id))
+        return [200, { id, headRevisionId: all.google.put(byId(id), bytes) }]
+      }
+      return [200, '', { location: later('google', address, work) }]
     },
   }
 
   /** Microsoft: whoever writes says which state they know, and hears when it is another one. */
-  const microsoft = ({ way, method, headers, query, bytes, address }) => {
-    const [, name, content] = /^files\/([^/:]+)(:\/content)?$/.exec(way) ?? []
+  const microsoft = ({ way, method, headers, body, address }) => {
+    const [, name, begins] = /^files\/([^/:]+)(:\/createUploadSession)?$/.exec(way) ?? []
     const place = all.microsoft
     const file = name && decodeURIComponent(name)
-    if (method === 'GET') return place.last(file) ? [200, { eTag: place.last(file).mark, '@microsoft.graph.downloadUrl': `${address}open/${file}` }] : [404, {}]
-    if (!content) return [404, {}]
+    const about = ({ mark, bytes }) => ({ cTag: mark, eTag: `${mark} ${Date.now()}`, size: bytes.length })
+    if (method === 'GET') return place.last(file) ? [200, { ...about(place.last(file)), '@microsoft.graph.downloadUrl': `${address}open/${file}` }] : [404, {}]
+    if (!begins) return [404, {}]
     if (place.isFull) return [507, {}]
     place.faster(file)
     const now = place.last(file)?.mark
-    if (headers['if-match'] ? headers['if-match'] !== now : now && query.get('@microsoft.graph.conflictBehavior') === 'fail') return [now && !headers['if-match'] ? 409 : 412, {}]
-    return [200, { eTag: place.put(file, bytes) }]
+    const isNew = JSON.parse(body).item['@microsoft.graph.conflictBehavior'] === 'fail'
+    if (headers['if-match'] ? headers['if-match'] !== now : now && isNew) return [now && !headers['if-match'] ? 409 : 412, {}]
+    const work = bytes => {
+      place.put(file, bytes)
+      return [200, about(place.last(file))]
+    }
+    return [200, { uploadUrl: later('microsoft', address, work) }]
   }
 
   const DROPBOX = {
     'POST about'({ body }) {
       const states = all.dropbox.files.get(JSON.parse(body).path.slice(1))
-      return states ? [200, { is_deleted: false, entries: states.map(({ mark }) => ({ rev: mark })).reverse() }] : [409, { error_summary: 'path/not_found/' }]
+      return states ? [200, { is_deleted: false, entries: states.map(({ mark, bytes }) => ({ rev: mark, size: bytes.length })).reverse() }] : [409, { error_summary: 'path/not_found/' }]
     },
     'POST download'({ headers }) {
       const mark = JSON.parse(headers['dropbox-api-arg']).path.slice('rev:'.length)
@@ -143,11 +178,20 @@ export async function clouds() {
       place.isEnded = true
       return [200, {}]
     }
+    const [, number] = /^later\/(\d+)$/.exec(way) ?? []
+    if (number) {
+      // At Google the key goes along once more, at Microsoft it may not.
+      if (Boolean(headers.authorization) !== (name === 'google')) return [401, {}]
+      const [, first, last, size] = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(headers['content-range'] ?? `bytes 0-${asked.bytes.length - 1}/${asked.bytes.length}`).map(Number)
+      const parts = place.begun.get(number)
+      place.half = Buffer.concat([first ? place.half : Buffer.alloc(0), asked.bytes])
+      return last + 1 < size ? [202, {}] : parts(place.half)
+    }
     if (place.isEnded || !place.keys.has(headers.authorization)) return [401, {}]
     if (name === 'microsoft') return microsoft(asked)
     if (name === 'dropbox') return DROPBOX[`${method} ${way}`]?.(asked) ?? [404, {}]
     const parts = way.split('/')
-    const shape = parts[0] === 'upload' ? 'upload/:id' : ['files', ':id', 'revisions', ':mark'].slice(0, parts.length).join('/')
+    const shape = parts[0] === 'upload' ? ['upload', ':id'].slice(0, parts.length).join('/') : ['files', ':id', 'revisions', ':mark'].slice(0, parts.length).join('/')
     return GOOGLE[`${method} ${shape}`]?.({ ...asked, id: parts[1], mark: parts[3] }) ?? [404, {}]
   }
 
@@ -161,9 +205,10 @@ export async function clouds() {
     if (!all[name]) return response.writeHead(404).end()
     const asked = { name, way, method: request.method, query, headers: request.headers, bytes, body: bytes.toString(), address: `${all.url}${name}/` }
     all[name].asked.push({ way: `${request.method} ${way}`, query, body: asked.body.slice(0, 2000), cookie: request.headers.cookie ?? '' })
-    const [status, what] = answer(asked)
+    if (await all[name].instead?.(asked, response)) return
+    const [status, what, more] = answer(asked)
     const kind = Buffer.isBuffer(what) ? 'application/octet-stream' : typeof what === 'string' ? 'text/html' : 'application/json'
-    response.writeHead(status, { 'content-type': kind, 'set-cookie': 'account=person; Path=/' })
+    response.writeHead(status, { 'content-type': kind, 'set-cookie': 'account=person; Path=/', ...more })
     return response.end(kind === 'application/json' ? JSON.stringify(what) : what)
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))

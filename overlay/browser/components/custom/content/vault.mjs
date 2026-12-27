@@ -402,9 +402,24 @@ export function buildVault() {
     lazy.vault.wake()
     buildPasskeys()
     hearLate('custom-cloud-news', async () => (await import('./vault-cloud.mjs')).sayEnded())
+    sayWhenMended()
     // A copy of everything has brought a locked file along (copies.sys.mjs). Somebody is asked for its password once by itself.
     if (Services.prefs.prefHasUserValue(WAITS) && !lazy.waiting().isAsked && isUsedLast()) openBegin()
   })
+}
+
+/** Only the window that was used last says it, and only once for each opening of the file. */
+let mended = ''
+function sayWhenMended() {
+  const { CHANGED, state } = lazy.vault
+  const hear = () => {
+    const { isMended, opening } = state() ?? {}
+    if (!isMended || mended === opening) return
+    mended = opening
+    if (isUsedLast()) say(words.unlock.mended, { picture: 'file-lock', stays: true })
+  }
+  Services.obs.addObserver(hear, CHANGED)
+  window.addEventListener('unload', () => Services.obs.removeObserver(hear, CHANGED))
 }
 
 /** Pages can ask for passkeys as soon as somebody has the locked file, and before that nothing of it is needed. */

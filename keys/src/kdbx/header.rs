@@ -1,5 +1,6 @@
 //! The open part at the beginning: how the rest is locked, and how much work it takes to open it.
 
+use super::key::{MOST_IN_ALL, MOST_ROUNDS};
 use super::{random, Dictionary, Reader, Result, Value, Wrong};
 use aes::Aes256;
 use cbc::cipher::{block_padding::Pkcs7, BlockDecryptMut, BlockEncryptMut, KeyIvInit, StreamCipher};
@@ -116,6 +117,14 @@ impl Kdf {
     /// Whether a phone may not have the memory for it.
     pub fn is_heavy(&self) -> bool {
         matches!(self, Kdf::Argon2 { memory, .. } if *memory > MEMORY)
+    }
+
+    /// Whether it takes no more than a quarter of the work that we do at all.
+    pub fn is_quick(&self) -> bool {
+        match self {
+            Kdf::Aes { rounds, .. } => *rounds <= MOST_ROUNDS / 4,
+            Kdf::Argon2 { memory, turns, .. } => (memory / 1024).saturating_mul(*turns) <= MOST_IN_ALL / 4,
+        }
     }
 
     fn read(all: &Dictionary) -> Result<Kdf> {
