@@ -35,6 +35,10 @@ pub trait Machine: Send {
     fn are_keys_taken(&self) -> bool {
         false
     }
+    /// Whether they lead here, and not to the passwords of somebody else who uses this browser.
+    fn has_keys(&self) -> bool {
+        false
+    }
     /// Where ssh finds the keys, as long as somebody listens there.
     fn ssh_pipe(&self) -> Option<String> {
         None
@@ -87,7 +91,7 @@ impl Desk {
             "file": settings.file,
             "lockAfter": settings.lock_after,
             "hello": { "can": self.machine.can_hello(), "on": settings.hello.is_some() },
-            "keys": { "on": settings.has_keys, "areTaken": self.machine.are_keys_taken() },
+            "keys": { "on": settings.has_keys, "areTaken": self.machine.are_keys_taken(), "areHere": self.machine.has_keys() },
             "begins": settings.begins,
             "ssh": { "on": settings.has_ssh, "isTaken": self.machine.is_ssh_taken(), "count": settings.ssh.len(), "pipe": self.machine.ssh_pipe() },
         })

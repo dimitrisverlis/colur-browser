@@ -88,6 +88,7 @@ fn main() {
     let result = match Way::read(&words) {
         Some(Way { person: Some(person), .. }) if has("--forget") => forget(&person),
         None if has("--forget") && has("--everybody") => forget_all(),
+        None if has("--leave") => leave(),
         Some(way) if has("--end") => close(&way.pipe()),
         Some(way) if has("--talk") => talk(&way),
         Some(way) if has("--stay") => stay(&way),
@@ -148,10 +149,11 @@ fn stay(way: &Way) -> io::Result<()> {
     });
     // The name that ssh of Windows knows, except in a test.
     let ssh = if way.person.is_some() { agent::USUAL.to_string() } else { way.pipe().replace("keys-try.", "keys-try-ssh.") };
-    if way.person.is_none() && std::env::args().any(|word| word == "--pageant") {
+    let is_test_of = |what: &str| way.person.is_none() && std::env::args().any(|word| word == what);
+    if is_test_of("--pageant") {
         agent::listen_like_pageant(&room);
     }
-    Ok(tray::run(room, NAME, way.person.as_deref(), &ssh)?)
+    Ok(tray::run(room, NAME, way.person.as_deref(), &ssh, is_test_of("--keys"))?)
 }
 
 /// One line, or nothing when the other side has gone.
@@ -305,15 +307,23 @@ fn forget(person: &str) -> io::Result<()> {
     }
 }
 
+/// Everybody who has something here.
+fn everybody() -> Vec<String> {
+    let all = all_homes().and_then(|all| std::fs::read_dir(all).ok()).into_iter().flatten().flatten();
+    all.filter_map(|one| one.file_name().into_string().ok()).filter(|name| is_word(name)).collect()
+}
+
 fn forget_all() -> io::Result<()> {
-    let Some(all) = all_homes() else { return Ok(()) };
-    for one in std::fs::read_dir(&all).into_iter().flatten().flatten() {
-        if let Some(person) = one.file_name().to_str().filter(|name| is_word(name)) {
-            forget(person)?;
-        }
-    }
+    everybody().iter().try_for_each(|person| forget(person))?;
     // Whatever somebody else has put there stays.
-    let _ = std::fs::remove_dir(&all);
+    let _ = all_homes().map(std::fs::remove_dir);
+    Ok(())
+}
+
+/// The browser goes, and what people have here stays. Without this Windows would look for this program each time that it begins.
+fn leave() -> io::Result<()> {
+    pipe::all().iter().for_each(|name| drop(close(name)));
+    everybody().iter().for_each(|person| tray::begin_with_windows(NAME, person, false));
     Ok(())
 }
 

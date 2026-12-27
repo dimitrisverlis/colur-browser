@@ -394,6 +394,9 @@ Outcome Remove(const Place& place, const Tell& tell, std::wstring& detail) {
   Run(L"\"" + place.Program() + L"\" --backgroundtask uninstall", 20'000);
   if (!CloseBrowser(place)) return Outcome::InUse;
 
+  // And the one with the passwords knows for whom it begins with Windows.
+  if (Exists(place.folder + L"\\" KEYS)) Run(L"\"" + place.folder + L"\\" KEYS L"\" --leave", 10'000);
+
   tell(0.6, Step::Finish);
   // The program goes first. If that is not possible everything stays as it was.
   if (!Patiently([&] { return DeleteFileW(place.Program().c_str()) || !Exists(place.Program()); })) return Problem(L"program", detail);

@@ -35,15 +35,15 @@ const THINGS = [
 ]
 
 /** The program on that desktop, and somebody who talks with it from here. */
-async function begin(t) {
+async function begin(t, more = '') {
   const place = keys(t)
-  spawn(...script('hidden', ['-Program', keysPath(), '-Line', `--stay --home "${place.home}"`]), { stdio: 'ignore' })
+  spawn(...script('hidden', ['-Program', keysPath(), '-Line', `--stay --home "${place.home}"${more}`]), { stdio: 'ignore' })
   await wait(1500)
   const one = place.talk()
   await one.ask('create', { file: path.join(place.folder, 'a.kdbx'), password: 'three pears', name: 'Passwords' })
   await one.ask('lockAfter', { minutes: 0 })
   await one.ask('add', { all: THINGS })
-  return one
+  return Object.assign(one, { place })
 }
 
 test('it finds what somebody looks for, and goes with Escape', { skip, timeout: 60_000 }, async t => {
@@ -82,4 +82,27 @@ test('a locked file is opened there first', { skip, timeout: 60_000 }, async t =
   await one.ask('pick')
   await wait(500)
   assert.equal(hands('-Do', 'list', '-Kind', 'KeysPanel').length, 1, 'never two of them')
+})
+
+test('of several people the keys go to whoever has opened their passwords last', { skip, timeout: 60_000 }, async t => {
+  // Not the usual keys: these stand on no keyboard, and nobody who works here loses theirs meanwhile.
+  const [maria, nikos] = [await begin(t, ' --keys'), await begin(t, ' --keys')]
+  const all = () => Promise.all([maria, nikos].map(async one => (await one.ask('state')).keys))
+  const here = async () => (await all()).map(one => one.areHere)
+  const are = (...wanted) => until(`the keys: ${wanted}`, async () => String(await here()) === String(wanted))
+  await are(false, true)
+  assert.deepEqual((await all()).map(one => one.areTaken), [false, false], 'one of us is no stranger')
+  await nikos.ask('lock')
+  await are(true, false)
+  await maria.ask('lock')
+  assert.equal((await here()).filter(Boolean).length, 1, 'with none open one of them still asks for its password')
+  await nikos.ask('unlock', { password: 'three pears' })
+  await are(false, true)
+  await nikos.ask('alone', { keys: false })
+  await are(true, false)
+  await nikos.ask('alone', { keys: true })
+  assert.equal((await here()).filter(Boolean).length, 1)
+  // When one ends the other one notices.
+  maria.place.end()
+  await until('the keys go to the one that is left', async () => (await nikos.ask('state')).keys.areHere)
 })

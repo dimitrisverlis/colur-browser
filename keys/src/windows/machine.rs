@@ -36,6 +36,14 @@ impl Machine for ForTests {
     fn ssh_pipe(&self) -> Option<String> {
         super::agent::pipe_now()
     }
+
+    fn are_keys_taken(&self) -> bool {
+        super::tray::are_keys_taken()
+    }
+
+    fn has_keys(&self) -> bool {
+        super::tray::has_keys()
+    }
 }
 
 impl Machine for Windows {
@@ -67,6 +75,10 @@ impl Machine for Windows {
 
     fn are_keys_taken(&self) -> bool {
         super::tray::are_keys_taken()
+    }
+
+    fn has_keys(&self) -> bool {
+        super::tray::has_keys()
     }
 
     fn copy(&self, words: &str) -> bool {
