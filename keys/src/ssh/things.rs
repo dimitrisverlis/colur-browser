@@ -39,7 +39,7 @@ pub fn thing(key: &PrivateKey, title: &str) -> Coming {
 
 /// The key of a thing, also of one that another program has put there. Some lock it once more, with the password of the thing.
 pub fn key_of(vault: &Vault, item: &Item) -> Option<PrivateKey> {
-    let password = vault.fields(&item.id)?.remove(PASSWORD).map(|field| Zeroizing::new(field.value)).filter(|password| !password.is_empty());
+    let password = vault.fields(&item.id)?.remove(PASSWORD).map(|field| Zeroizing::new(field.into_words())).filter(|password| !password.is_empty());
     item.files.iter().filter(|name| *name != FOR_OTHERS).find_map(|name| {
         let bytes = vault.attachment(&item.id, name)?;
         read(std::str::from_utf8(&bytes).ok()?, password.as_ref().map(|words| words.as_str())).ok()

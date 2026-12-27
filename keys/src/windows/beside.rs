@@ -11,6 +11,7 @@ use crate::vault::Item;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
@@ -197,11 +198,16 @@ unsafe extern "system" fn receive(window: HWND, message: u32, what: WPARAM, more
 
 /* ---- Where somebody is asked for a password */
 
-/// The field in which the keyboard is, if a password belongs there or stands in the same window. Some programs take long to answer, and some never do.
+/// The field in which the keyboard is, if a password belongs there or stands in the same window. Some programs take long to answer, and some never do:
+/// these are not asked again before they have.
 fn field_of(front: &Front) -> Option<RECT> {
+    static IS_ASKING: AtomicBool = AtomicBool::new(false);
+    if IS_ASKING.swap(true, Ordering::SeqCst) {
+        return None;
+    }
     let (tell, hear) = channel();
     let (window, process) = (front.window().0 as usize, front.process());
-    let _ = std::thread::Builder::new().spawn(move || unsafe {
+    let begun = std::thread::Builder::new().spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let look = || -> Result<Option<RECT>> {
             let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
@@ -220,8 +226,13 @@ fn field_of(front: &Front) -> Option<RECT> {
             let place = field.CurrentBoundingRectangle()?;
             Ok((place.right - place.left > 30 && place.bottom - place.top > 8).then_some(place))
         };
-        let _ = tell.send(look().ok().flatten());
+        let found = look().ok().flatten();
+        IS_ASKING.store(false, Ordering::SeqCst);
+        let _ = tell.send(found);
     });
+    if begun.is_err() {
+        IS_ASKING.store(false, Ordering::SeqCst);
+    }
     hear.recv_timeout(Duration::from_millis(700)).ok().flatten()
 }
 
@@ -293,7 +304,8 @@ impl Watch {
             self.front = self.find();
         }
         let Some((front, items)) = &self.front else { return self.rest() };
-        if !front.is_still() {
+        // Also when the passwords have been locked meanwhile: then not even the names stay there.
+        if !front.is_still() || !self.room.desk().keeper.is_open() {
             return self.begin(true);
         }
         let shown = CARD.with(|card| card.borrow().as_ref().map(|card| (card.place, card.since)));
@@ -364,7 +376,6 @@ static IS_WANTED: OnceLock<std::sync::atomic::AtomicBool> = OnceLock::new();
 
 /// Looks after this from now on, or leaves every program alone. It begins only once.
 pub fn follow(room: &Arc<Room>, is_wanted: bool) {
-    use std::sync::atomic::{AtomicBool, Ordering};
     if let Some(known) = IS_WANTED.get() {
         return known.store(is_wanted, Ordering::Relaxed);
     }

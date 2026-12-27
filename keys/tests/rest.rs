@@ -113,7 +113,7 @@ fn something(vault: &mut Vault, dice: &mut Dice, words: &str, now: i64, is_carel
     let id = ids.get(dice.next(ids.len() + 1)).cloned();
     let all = folders(vault);
     let some = all[dice.next(all.len())].clone();
-    match (dice.next(14), id) {
+    match (dice.next(if is_careless { 15 } else { 14 }), id) {
         (0 | 1, Some(id)) => drop(vault.change(&id, &secret(words))),
         (2, Some(id)) => drop(vault.remove(&id, "Bin")),
         (3, Some(id)) => drop(vault.bring_back(&id)),
@@ -149,6 +149,11 @@ fn something(vault: &mut Vault, dice: &mut Dice, words: &str, now: i64, is_carel
             let (name, stamp, value) = [("HistoryMaxItems", "SettingsChanged", ["0", "1", "2", "10", "-1"][dice.next(5)]), ("DatabaseName", "DatabaseNameChanged", words)][dice.next(2)];
             meta.set(name, value);
             meta.set(stamp, &time::to_file(now));
+        }
+        // A copy with the same number, as only a broken program makes one.
+        (14, Some(id)) => {
+            let one = vault.entry(&id).unwrap().clone();
+            folder_mut(top(vault), &some).unwrap().push(one);
         }
         // A folder goes for good with all that is in it.
         (13, _) if some != all[0] => {

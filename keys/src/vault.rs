@@ -78,10 +78,26 @@ pub struct Item {
 
 /// One value. The secret ones are locked once more in the file.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[serde(rename_all = "camelCase")]
 pub struct Field {
+    #[serde(default)]
     pub value: String,
+    #[serde(default)]
     pub is_secret: bool,
+}
+
+/// Nothing of it stays in the memory when nobody needs it any more.
+impl Drop for Field {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.value);
+    }
+}
+
+impl Field {
+    /// Only the words, for whoever takes them over.
+    pub fn into_words(mut self) -> String {
+        std::mem::take(&mut self.value)
+    }
 }
 
 /// How a thing shall be from now on. Whatever is not named stays as it is, and a field with nothing in it goes.

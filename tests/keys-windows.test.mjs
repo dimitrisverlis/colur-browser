@@ -50,7 +50,8 @@ test('it finds what somebody looks for, and goes with Escape', { skip, timeout: 
   const one = await begin(t)
   await one.ask('pick')
   const seen = await until('the window', own)
-  assert.equal(seen.title, 'Passwords')
+  // A screen reader hears all that stands there, and in a test that it is one.
+  assert.match(seen.title, /^Passwords: TEST\. Type no password of your own here/)
   assert.deepEqual(rows(seen), ['> Card, ', 'Steam, nikos', 'Τράπεζα, maria'], 'a note cannot be typed anywhere')
   type('nothing like it')
   await until('none', () => rows(own()).length === 0)

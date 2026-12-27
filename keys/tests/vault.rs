@@ -231,3 +231,21 @@ fn what_the_browser_had_saved_makes_room_for_the_one_from_keepass() {
     assert_eq!(items[1].ours.login.as_ref().unwrap()["form"], "x");
     assert_eq!(items[1].sites, ["shop.test", "https://shop.gr", "https://shop.eu"]);
 }
+
+/// The clocks of two devices are never quite the same.
+#[test]
+fn what_is_deleted_stays_away_also_when_the_other_clock_is_ahead() {
+    let secret = |value: &str| Change { fields: [(PASSWORD.to_string(), Field { value: value.into(), is_secret: true })].into(), ..Change::default() };
+    keys::time::stop_at(Some(1_800_000_120));
+    let mut phone = Vault::new("Passwords");
+    let (one, other) = (phone.add(&secret("one")), phone.add(&secret("other")));
+    phone.remove(&other, "Bin");
+    keys::time::stop_at(Some(1_800_000_000));
+    let mut here = again(&phone);
+    assert!(here.erase(&one) && here.bring_back(&other));
+    keys::merge::merge(&mut here.file, &phone.file);
+    assert_eq!(here.items().iter().map(|item| (&item.id, item.is_gone)).collect::<Vec<_>>(), [(&other, false)]);
+    keys::merge::merge(&mut phone.file, &here.file);
+    assert_eq!(phone.items().iter().map(|item| (&item.id, item.is_gone)).collect::<Vec<_>>(), [(&other, false)]);
+    keys::time::stop_at(None);
+}

@@ -48,8 +48,9 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 ## In other programs
 
 - **Ctrl Shift Space** opens a small window of the program itself (`windows/pick.rs`, drawn by `panel.rs` and `look.rs`), also while the browser is closed. What goes with the program in front stands first. Enter types the name, a Tab and the password, or only the password when the keyboard stands in a field for one already.
-- **Which program it is** is said by its file and by who has signed it (`front.rs`, `programs.rs`), and never by the title of a window, which anybody can copy. The first time somebody is asked, and sees who has signed it, or that nobody has. The yes stands in the locked file, where no other program can add one, and can be taken back in the window with the passwords.
-- **Typing** (`typing.rs`) looks before each letter whether the same window is still in front, and stops when it is not.
+- **Which program it is** is said by its file, by who has signed it and by the folder in which it lies (`front.rs`, `programs.rs`), and never by the title of a window, which anybody can copy. A copy of a signed program in another folder is another one, because something else can lie beside it there that it then runs. For one that nobody has signed the sum of the file counts. The first time somebody is asked, and sees who has signed it, or that nobody has. The yes stands in the locked file, where no other program can add one, and can be taken back in the window with the passwords.
+- **Some programs only show what others have written** (`Shows`): browsers, Java, terminals, the screen of another computer. Nobody outside sees which page that is, so the question comes each time and says so, and nothing is remembered. In our own browser nothing is typed at all: it knows its pages, and a page to which it offers nothing may not be the one that somebody thinks it is.
+- **Typing** (`typing.rs`) looks before each letter whether the same window is still in front, and stops when it is not. What has something in it that would count as Enter or Tab is only copied: in a terminal it could run what stands before it.
 - **Beside the field** (`beside.rs`) a small card says which password belongs there, in programs of which somebody has said yes before, and only while the passwords are open. All others are not asked anything: a program that is asked about its fields works with its helpers for screen readers from then on, and that makes many of them slower. The card takes no keyboard, and goes when somebody types, moves on, or waits too long.
 - A program that runs as an administrator, and the windows of Windows itself, take no keys from us. There the password is offered for copying.
 - When several people use the browser, each has a program here, but Windows gives the keys to one only. It is that of whoever opened their passwords last (`follow_keys` in `tray.rs`). They ask each other with messages, and nothing secret is in these.
@@ -58,7 +59,11 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 ## Keys for ssh and Git
 
 - The program answers at the place where ssh of Windows looks for its agent (`\\.\pipe\openssh-ssh-agent`), and like Pageant for PuTTY and WinSCP (`windows/agent.rs`). It does so only while somebody has a key here. When another program is there already it says so and leaves that one alone.
-- **Before a key signs, somebody is asked** which program wants it and which key, and says for how long: this once, eight hours, or until the passwords are locked. A yes counts for that program and that key. Which keys there are, and their public parts, anybody may ask at any time, as with every agent.
+- **Before a key signs, somebody is asked** which program wants it, which key and what for, and says for how long: this once, eight hours, or until the passwords are locked. A yes counts for that key, for the same program started by the same ones, and for one server and one name there. Which keys there are, and their public parts, anybody may ask at any time, as with every agent.
+- **With which server ssh is talking** it says and proves itself (`session-bind@openssh.com`, since OpenSSH 8.9). The question gives the name that stands for it in `known_hosts`. Whoever has gone to a server with `ssh -A` lets that server ask, too, through the same ssh. Such a question says that a server asks, and a yes counts for that once only. Without a word about the server it also counts only once.
+- Whoever comes by the way of Pageant can say any name for themselves, so there a yes is never remembered either.
+- After a no the same program hears nothing for ten seconds, and a server nothing for ten minutes. When somebody turns the keys for ssh off, every connection ends and every yes is forgotten.
+- **A key out of a file from somebody else** can be locked so that it takes hours to open. Which keys there are is read from the part that stands openly in it, and one that asks for too much work is never opened.
 - Keys are made here (Ed25519) or read out of files of OpenSSH, OpenSSL and PuTTY (`ssh/key.rs`). They lie in the locked file as KeePassXC and KeeAgent keep them. A file in `.ssh` is deleted only when somebody says so, after the key is here, and only while it is still the same file. The public part beside it stays: ssh can need it to choose the right key.
 - Git has a program of its own for ssh, which cannot reach us. So `git.sys.mjs` can tell it to use that of Windows, and to sign with it. The window shows each line before it is written. What stood there before is remembered (`custom.vault.git.before`), so the same window can put it back whenever somebody wants that, except where they have changed something by hand since.
 
@@ -75,7 +80,7 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 
 ## Which ones want a look
 
-`watch.rs` finds the same password in several places, and those that would be guessed soon, and names only the things and never a password. For sites from which passwords were stolen the engine has a list, which comes to every browser as a whole, so nobody hears which sites somebody uses. «I know» is remembered in the locked file, and counts only for the password that stands there then.
+`watch.rs` finds the same password in several places, and those that would be guessed soon, and names only the things and never a password. It goes through all of them once, however many a file has. For sites from which passwords were stolen the engine has a list, which comes to every browser as a whole, so nobody hears which sites somebody uses. «I know» is remembered in the locked file, and counts only for the password that stands there then.
 
 ## Each person has their own
 
@@ -98,7 +103,7 @@ A program that runs cannot be written over. The browser ends it before it closes
 | In the browser | `tests/vault.test.mjs`, `tests/vault-bring.test.mjs`, `tests/vault-ssh.test.mjs`, `tests/vault-watch.test.mjs` |
 | Passkeys | `tests/vault-passkeys.test.mjs`, only with a compiled build (`BUILD=release`) |
 
-Each test has a folder of its own (`--home`), which also stands for the person's own one with `.ssh` and `.gitconfig`. There it asks nobody for a finger, does not touch the clipboard, takes no keys that somebody uses, and writes nothing into what begins with Windows, because somebody may be sitting at this computer. So Windows Hello, the clipboard, the picture beside the clock, locking with Windows, typing into another program and Pageant's window have to be tried by hand.
+Each test has a folder of its own (`--home`), which also stands for the person's own one with `.ssh` and `.gitconfig`. Anybody could start the program that way with a folder that leads to a real file, so every window says then that it is a test. There it asks nobody for a finger, does not touch the clipboard, takes no keys that somebody uses, and writes nothing into what begins with Windows, because somebody may be sitting at this computer. So Windows Hello, the clipboard, the picture beside the clock, locking with Windows, typing into another program and Pageant's window have to be tried by hand.
 
 ## Whose work is in it
 

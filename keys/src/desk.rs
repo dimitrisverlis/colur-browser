@@ -377,7 +377,7 @@ impl Desk {
                         fields.get(CODES).and_then(|field| Codes::read(&field.value)).ok_or(Trouble::Unknown)?.at(time::now()).0
                     }
                     name if passkey::is_inner(name) => return Err(Trouble::Unknown),
-                    name => keeper.vault()?.fields(&id()?).and_then(|mut fields| fields.remove(name)).ok_or(Trouble::Unknown)?.value,
+                    name => keeper.vault()?.fields(&id()?).and_then(|mut fields| fields.remove(name)).ok_or(Trouble::Unknown)?.into_words(),
                 });
                 Ok(json!(self.machine.copy(&value)))
             }

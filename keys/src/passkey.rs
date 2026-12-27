@@ -138,7 +138,7 @@ struct Passkey {
 fn read(mut fields: BTreeMap<String, Field>) -> Option<Passkey> {
     let mut take = |name: &str| {
         let earlier = EARLIER.iter().find(|(now, _)| *now == name).and_then(|(_, before)| fields.remove(*before));
-        fields.remove(name).or(earlier).map(|field| field.value).filter(|words| !words.is_empty())
+        fields.remove(name).or(earlier).map(Field::into_words).filter(|words| !words.is_empty())
     };
     // Without a word about it a copy travels, as with the program from which the names are.
     let mut sign = |name: &str, place: u8| take(name).is_none_or(|words| words == "1" || words.eq_ignore_ascii_case("true")).then_some(place).unwrap_or(0);
