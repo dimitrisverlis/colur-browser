@@ -279,6 +279,11 @@ const microsoft = {
     const { uploadUrl } = await begun.json()
     for (let from = 0; ; from += PIECE) {
       const piece = body.subarray(from, from + PIECE)
+      // They look at the mark only when it begins, and on a slow line it can take minutes. So we look once more before the last piece.
+      if (mark && from + piece.length === body.length && this.markOf((await this.about(name)) ?? {}) !== mark) {
+        await fetchThere(uploadUrl, { method: 'DELETE' }).catch(() => {})
+        throw new Trouble('other')
+      }
       // No key goes there either.
       const answer = await fetchThere(uploadUrl, { method: 'PUT', headers: { 'Content-Range': `bytes ${from}-${from + piece.length - 1}/${body.length}` }, body: piece, time: timeFor(piece.length) })
       if (answer.status === 409 || answer.status === 412) throw new Trouble('other')

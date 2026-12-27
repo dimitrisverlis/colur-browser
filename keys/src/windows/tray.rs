@@ -346,15 +346,15 @@ fn turn(window: HWND) {
         if !desk.keeper.is_open() {
             return;
         }
-        (desk.keeper.settings.lock_after, desk.keeper.settings.file.clone(), desk.keeper.is_ahead() || desk.keeper.is_damaged())
+        (desk.keeper.settings.lock_after, desk.keeper.settings.file.clone(), desk.keeper.is_waiting())
     };
     if after > 0 && quiet() >= Duration::from_secs(u64::from(after) * 60) {
         return room.lock();
     }
     let now = file.and_then(|path| std::fs::metadata(&path).ok().and_then(|about| Some((path, about.modified().ok()?, about.len()))));
     let mut seen = SEEN.lock().unwrap_or_else(|broken| broken.into_inner());
-    // Something that could not be written is tried again until it can, and something damaged is mended when it stays that way.
-    if is_waiting || now.is_some() && *seen != now {
+    // Something that could not be written is tried again until it can, and something damaged is mended when it stays that way. It can also have gone.
+    if is_waiting || *seen != now {
         *seen = now;
         // To open it takes a moment, and nobody should wait for that here.
         let room = room.clone();

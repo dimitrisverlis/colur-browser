@@ -179,6 +179,8 @@ export async function clouds() {
       return [200, {}]
     }
     const [, number] = /^later\/(\d+)$/.exec(way) ?? []
+    // Somebody does not want to go on with it.
+    if (number && method === 'DELETE') return place.begun.delete(number) ? [204, ''] : [404, {}]
     if (number) {
       // At Google the key goes along once more, at Microsoft it may not.
       if (Boolean(headers.authorization) !== (name === 'google')) return [401, {}]

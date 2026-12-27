@@ -1,6 +1,6 @@
 //! Which program is in front of somebody, and whether it is still the same one a moment later.
 
-use super::guard::{browser, is_frame, is_of_windows, program_of};
+use super::guard::{began, browser, is_frame, is_of_windows, program_of};
 use super::wide;
 use crate::kdbx::sha256;
 use crate::programs::{shown_by, tidy, Program, Shows};
@@ -92,6 +92,11 @@ impl Seen {
         &self.path
     }
 
+    /// By this Windows knows it: its number, and when it began.
+    pub fn process(&self) -> Option<(u32, u64)> {
+        Some((self.process, began(self.process)?))
+    }
+
     pub fn look(self) -> Front {
         self.look_with(None)
     }
@@ -177,15 +182,16 @@ pub fn about(path: &Path) -> Program {
     } else {
         shown_by(&file)
     };
-    Program { name: tidy(&own_name), file, publisher, path: words, sum, shows }
+    Program { name: tidy(&own_name), file, publisher, path: words, sum, page: None, shows }
 }
 
-/// Programs out of the store lie where only Windows writes, in a folder whose name ends with a sum of who has made them:
-/// `WindowsApps\Name_1.2.3.0_x64__8wekyb3d8bbwe\app.exe`.
+/// Programs that come as a package, from the store or from elsewhere, lie where only Windows writes. The name of their folder ends with a sum of who has
+/// signed the package: `WindowsApps\Name_1.2.3.0_x64__8wekyb3d8bbwe\app.exe`.
 fn from_store(path: &Path) -> Option<String> {
     let rest = path.strip_prefix(Path::new(&std::env::var_os("ProgramFiles")?).join("WindowsApps")).ok()?;
     let (_, maker) = rest.iter().next()?.to_str()?.rsplit_once('_')?;
-    Some(format!("Microsoft Store ({maker})"))
+    const MICROSOFT: &str = "8wekyb3d8bbwe";
+    Some(if maker == MICROSOFT { "Microsoft Corporation".into() } else { format!("{maker} (Windows package)") })
 }
 
 /// The sum of a program that nobody has signed. One that is larger than this is asked about each time.
@@ -296,7 +302,8 @@ mod tests {
         assert!(other.is_same(&about(&copy)));
         std::fs::remove_file(copy).unwrap();
         let store = Path::new(&std::env::var("ProgramFiles").unwrap()).join("WindowsApps").join("Microsoft.WindowsTerminal_1.21.2361.0_x64__8wekyb3d8bbwe").join("wt.exe");
-        assert_eq!(from_store(&store).as_deref(), Some("Microsoft Store (8wekyb3d8bbwe)"));
+        assert_eq!(from_store(&store).as_deref(), Some("Microsoft Corporation"));
+        assert_eq!(from_store(&store.parent().unwrap().with_file_name("Tool_1.0.0.0_x64__abc").join("tool.exe")).as_deref(), Some("abc (Windows package)"));
         // Whoever has a browser on this computer has told Windows about it.
         assert!(browsers().iter().all(|one| !one.contains('"')));
     }

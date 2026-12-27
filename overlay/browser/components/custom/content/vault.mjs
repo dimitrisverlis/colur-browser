@@ -10,6 +10,7 @@ import { language } from './texts.mjs'
 import { say } from './toast.mjs'
 import { fillEdit } from './vault-edit.mjs'
 import { askToOpen, openBegin } from './vault-open.mjs'
+import { placeBar, sayTrouble } from './vault-place.mjs'
 import { why, words } from './vault-words.mjs'
 import { hearLate, isUsedLast, openWindow } from './windows.mjs'
 import { matches } from './words.mjs'
@@ -148,9 +149,9 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
 
   /** Into which program it was typed before. Without this one somebody is asked again. */
   function programLine(program, at) {
-    const { name, publisher } = program
+    const { name, publisher, page } = program
     const forget = () => ask('change', { all: [[item.id, { ours: { ...item.ours, programs: item.ours.programs.toSpliced(at, 1) } }]] }).catch(failed)
-    return line(at ? '' : words.programs, make('span', { className: 'vault-value' }, publisher ? `${name} (${publisher})` : name), item.isGone ? null : pictureButton('x', words.forgetProgram(name), forget))
+    return line(at ? '' : words.programs, make('span', { className: 'vault-value' }, publisher ? `${name} (${publisher})` : name, page ? make('small', { className: 'set-hint' }, ` ${siteOf(page)}`) : null), item.isGone ? null : pictureButton('x', words.forgetProgram(name), forget))
   }
 
   /** Its secret part never comes here (keys/src/passkey.rs). */
@@ -268,7 +269,7 @@ function fillVault(win) {
   )
   const board = make('div', { className: 'vault-board' }, make('div', { className: 'vault-side' }, make('div', { className: 'vault-find' }, make('label', { className: 'glass-search' }, icon('search'), search), add), list), place)
   win.body.classList.add('set-body', 'vault-body')
-  win.body.append(nav, board)
+  win.body.append(nav, make('div', { className: 'vault-main' }, placeBar(signal), board))
 
   /** Leaves what was there, with its clock and its secrets. */
   function fresh() {
@@ -403,21 +404,29 @@ export function buildVault() {
     lazy.vault.wake()
     buildPasskeys()
     hearLate('custom-cloud-news', async () => (await import('./vault-cloud.mjs')).sayEnded())
-    sayWhenMended()
+    sayWhatIsWrong()
     // A copy of everything has brought a locked file along (copies.sys.mjs). Somebody is asked for its password once by itself.
     if (Services.prefs.prefHasUserValue(WAITS) && !lazy.waiting().isAsked && isUsedLast()) openBegin()
   })
 }
 
-/** Only the window that was used last says it, and only once for each opening of the file. */
-let mended = ''
-function sayWhenMended() {
+/** Something has happened to the file. Only the window that was used last says it, and only once for each opening. When it is over nobody has to read
+ * it any more. */
+const told = { mended: '', trouble: '' }
+let takeBack = null
+function sayWhatIsWrong() {
   const { CHANGED, state } = lazy.vault
   const hear = () => {
-    const { isMended, opening } = state() ?? {}
-    if (!isMended || mended === opening) return
-    mended = opening
-    if (isUsedLast()) say(words.unlock.mended, { picture: 'file-lock', stays: true })
+    const { isMended, opening, trouble } = state() ?? {}
+    const now = { mended: isMended ? opening : '', trouble: trouble ? `${trouble} ${opening}` : '' }
+    const isNew = name => now[name] && now[name] !== told[name]
+    const [wasMended, isWrong] = [isNew('mended'), isNew('trouble')]
+    if (now.trouble !== told.trouble) takeBack?.()
+    Object.assign(told, now)
+    if (!isUsedLast()) return
+    if (wasMended) say(words.unlock.mended, { picture: 'file-lock', stays: true })
+    // The window with the passwords says it by itself, and opens a moment after they were unlocked.
+    if (isWrong) setTimeout(() => (takeBack = state()?.trouble === trouble && !document.getElementById('vault') ? sayTrouble(trouble, openVault) : null), 1200)
   }
   Services.obs.addObserver(hear, CHANGED)
   window.addEventListener('unload', () => Services.obs.removeObserver(hear, CHANGED))

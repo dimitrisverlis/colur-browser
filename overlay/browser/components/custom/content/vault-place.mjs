@@ -1,0 +1,113 @@
+/* What somebody hears when something is wrong with the place of the locked file: it has gone from there, or something else lies there now. Until they do
+ * something about it everything goes on with what was here last, and whatever is new stays only on this computer (keys/src/keeper.rs). */
+
+import { icon, make, wordButton } from './make.mjs'
+import { onceRead, pressOnce } from './setting-rows.mjs'
+import { brand, language } from './texts.mjs'
+import { say } from './toast.mjs'
+import { askOther, askToOpen, chooseFile } from './vault-open.mjs'
+
+const lazy = {}
+ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
+
+/** For each trouble: what it is, what it means, and what somebody can do about it. The last button is the one that most people want. */
+const WORDS = {
+  el: {
+    here: 'Μέχρι να λυθεί αυτό, ό,τι αλλάζετε μένει μόνο σε αυτόν τον υπολογιστή.',
+    noFile: { title: 'Το αρχείο με τους κωδικούς δεν είναι πια στη θέση του', hint: file => `Ήταν εδώ: ${file}. Τους κωδικούς σας τους έχετε όλους.`, do: { elsewhere: 'Το έβαλα αλλού…', back: 'Βάλτε το πίσω' } },
+    otherPassword: { title: 'Το αρχείο με τους κωδικούς έχει τώρα άλλον κύριο κωδικό', hint: () => 'Αν τον αλλάξατε εσείς σε άλλη συσκευή, γράψτε τον καινούριο.', do: { back: 'Δεν τον άλλαξα εγώ', type: 'Να τον γράψω' } },
+    stranger: { title: 'Στο αρχείο με τους κωδικούς μπήκαν πολλά καινούρια μαζί', hint: () => 'Είναι κλειδωμένο με τον προηγούμενο κύριο κωδικό σας. Αν δεν τα βάλατε εσείς, τα έβαλε κάποιος που τον ξέρει.', do: { back: 'Δεν είναι δικά μου', takeIn: 'Είναι δικά μου' } },
+    newer: { title: 'Το αρχείο με τους κωδικούς το έγραψε νεότερο πρόγραμμα', hint: () => `Ανοίγει μόλις ενημερωθεί το ${brand} και εδώ.`, do: { back: 'Να μπει αυτό που είχα' } },
+    tooLarge: { title: 'Στη θέση του αρχείου με τους κωδικούς υπάρχει άλλο', hint: () => 'Δεν ανοίγει εδώ. Το δικό σας το κρατάμε.', do: { back: 'Να μπει το δικό μου' } },
+    disk: { title: 'Το αρχείο με τους κωδικούς δεν γράφεται τώρα', hint: () => 'Ίσως το κρατά άλλο πρόγραμμα. Θα δοκιμάσουμε ξανά μόνοι μας.', do: { again: 'Δοκιμή ξανά' } },
+    look: 'Δείτε γιατί',
+    isBack: 'Το αρχείο σας είναι πάλι στη θέση του',
+    follows: 'Το αρχείο σας είναι τώρα εκεί που το βάλατε',
+    there: 'Εκεί το αρχείο έχει άλλον κύριο κωδικό. Γράψτε τον.',
+    notTheSame: 'Αυτό είναι άλλο αρχείο, όχι το δικό σας',
+    failed: 'Δεν έγινε. Αν το αρχείο είναι σε άλλον δίσκο, συνδέστε τον πρώτα',
+  },
+  en: {
+    here: 'Until this is sorted out, whatever you change stays only on this computer.',
+    noFile: { title: 'The file with your passwords is not in its place any more', hint: file => `It was here: ${file}. You still have all of your passwords.`, do: { elsewhere: 'I have put it elsewhere…', back: 'Put it back' } },
+    otherPassword: { title: 'The file with your passwords has another main password now', hint: () => 'If you have changed it on another device, type the new one.', do: { back: 'I have not changed it', type: 'Type it' } },
+    stranger: { title: 'Many new things have come into the file with your passwords at once', hint: () => 'It is locked with your earlier main password. If you have not put them there, somebody who knows that one has.', do: { back: 'They are not mine', takeIn: 'They are mine' } },
+    newer: { title: 'A newer program has written the file with your passwords', hint: () => `It opens as soon as ${brand} is up to date here, too.`, do: { back: 'Put mine there' } },
+    tooLarge: { title: 'Something else is in the place of the file with your passwords', hint: () => 'It does not open here. We still have yours.', do: { back: 'Put mine there' } },
+    disk: { title: 'The file with your passwords cannot be written now', hint: () => 'Another program may be holding it. We will try again by ourselves.', do: { again: 'Try again' } },
+    look: 'See why',
+    isBack: 'Your file is in its place again',
+    follows: 'Your file is where you have put it now',
+    there: 'The file there has another main password. Type it.',
+    notTheSame: 'This is another file, and not yours',
+    failed: 'That did not work. If the file is on another disk, connect that first',
+  },
+}
+const words = WORDS[language]
+
+const WORK = {
+  async back() {
+    await lazy.vault.ask('restore')
+    say(words.isBack, { picture: 'circle-check' })
+  },
+  async elsewhere() {
+    const file = await chooseFile()
+    if (!file) return
+    const follow = password => lazy.vault.ask('followTo', { file, password })
+    try {
+      await follow()
+    } catch (error) {
+      if (error.wrong !== 'otherPassword') throw error
+      if (!(await askOther(words.there, follow))) return
+    }
+    say(words.follows, { picture: 'circle-check' })
+  },
+  /** It opens with the new one, and then whatever was new here goes there. */
+  async type() {
+    await lazy.vault.ask('lock')
+    await askToOpen()
+  },
+  takeIn: () => lazy.vault.ask('look', { whose: 'ours' }),
+  again: () => lazy.vault.ask('look'),
+}
+
+function rowFor(trouble, file) {
+  const { title, hint, do: ways } = words[trouble]
+  const buttons = Object.entries(ways).map(([way, label], at, all) => {
+    const press = onceRead(async () => {
+      button.disabled = true
+      try {
+        await WORK[way]()
+      } catch (error) {
+        console.error(error)
+        say(error.wrong === 'stranger' ? words.notTheSame : words.failed, { picture: 'triangle-alert' })
+      } finally {
+        button.disabled = false
+      }
+    })
+    const button = wordButton(label, press, at === all.length - 1 ? { className: 'glass-button primary' } : {})
+    return button
+  })
+  return make('div', { className: 'set-row' }, icon('triangle-alert'), make('div', { className: 'set-words' }, make('strong', {}, title), make('span', { className: 'set-hint' }, `${hint(file)} ${words.here}`)), make('span', { className: 'set-actions' }, ...buttons))
+}
+
+/** For the top of a window: there as long as something is wrong. */
+export function placeBar(signal) {
+  const { CHANGED, state } = lazy.vault
+  const bar = pressOnce(make('div', { className: 'set-panel vault-watch vault-place', role: 'status', hidden: true }), signal)
+  let last = null
+  const hear = () => {
+    const { trouble, file } = state() ?? {}
+    if (last === (trouble ?? null)) return
+    last = trouble ?? null
+    bar.hidden = !last
+    bar.replaceChildren(...(last ? [rowFor(last, file)] : []))
+  }
+  Services.obs.addObserver(hear, CHANGED)
+  signal.addEventListener('abort', () => Services.obs.removeObserver(hear, CHANGED))
+  hear()
+  return bar
+}
+
+/** Whoever is doing something else hears it once, and `open` leads to that bar. */
+export const sayTrouble = (trouble, open) => say(words[trouble].title, { picture: 'triangle-alert', stays: true, isUnasked: true, button: [words.look, open] })

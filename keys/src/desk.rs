@@ -4,7 +4,7 @@
 use crate::kdbx::Composite;
 use crate::keeper::{read_file, Hello, Keeper, Settings, Trouble};
 use crate::make::{self, Wish};
-use crate::merge::{merge, only_new};
+use crate::merge::{merge, only_new, By};
 use crate::passkey::{self, Letters, Wanted};
 use crate::ssh::key;
 use crate::ssh::things::{shown, thing, Shown};
@@ -61,6 +61,8 @@ impl Machine for Bare {}
 pub struct Desk {
     pub keeper: Keeper,
     machine: Box<dyn Machine>,
+    /// The way back for the passkey that was made last, as long as the file stays open.
+    made: Option<(String, passkey::Undo)>,
 }
 
 type Answer = Result<Value, Trouble>;
@@ -85,7 +87,7 @@ fn without_inner(mut fields: BTreeMap<String, Field>) -> BTreeMap<String, Field>
 
 impl Desk {
     pub fn new(keeper: Keeper, machine: Box<dyn Machine>) -> Desk {
-        Desk { keeper, machine }
+        Desk { keeper, machine, made: None }
     }
 
     /// How everything is, for whoever shows it. Nothing in it is secret.
@@ -98,6 +100,8 @@ impl Desk {
             // Another word after each opening, whether a damaged file was mended since then, and whether most phones cannot open it.
             "opening": self.keeper.opening(),
             "isMended": self.keeper.is_mended(),
+            // What is wrong with the place of the file. Whatever is new stays here until that is over.
+            "trouble": self.keeper.trouble().map(|trouble| wrong(trouble)["wrong"].clone()),
             "isHeavy": self.keeper.is_heavy(),
             "lockAfter": settings.lock_after,
             "hello": { "can": self.machine.can_hello(), "on": settings.hello.is_some() },
@@ -106,6 +110,12 @@ impl Desk {
             "beside": settings.has_beside,
             "ssh": { "on": settings.has_ssh, "isTaken": self.machine.is_ssh_taken(), "count": settings.ssh.len(), "pipe": self.machine.ssh_pipe() },
         })
+    }
+
+    /// Nothing of what was open stays, and neither does the passkey from before that somebody could have wanted back.
+    pub fn lock(&mut self) {
+        self.keeper.lock();
+        self.made = None;
     }
 
     /// The keys that others may ask for. While the file is open it says which ones there are, and that is remembered for later.
@@ -162,26 +172,31 @@ impl Desk {
                 Ok(json!(true))
             }
             "unlock" => {
-                keeper.unlock(Composite::from_password(&words(ask, "password")?), part(ask, "whose")?)?;
+                let before = part::<Option<String>>(ask, "before")?.map(Zeroizing::new).map(|words| Composite::from_password(&words));
+                keeper.unlock(Composite::from_password(&words(ask, "password")?), part(ask, "whose")?, before.as_ref())?;
                 Ok(json!(true))
             }
-            // Somebody has put another file in the place of theirs. With the password from before they get back what was here last.
+            // Something else lies in the place of theirs. They get back what was here last, with the password from before, or with Windows Hello, or because
+            // it is open.
             "restore" => {
-                keeper.restore(Composite::from_password(&words(ask, "password")?))?;
+                let key = match part::<Option<String>>(ask, "password")?.map(Zeroizing::new) {
+                    Some(words) => Some(Composite::from_password(&words)),
+                    None if keeper.is_open() => None,
+                    None => Some(self.key_from_hello()?),
+                };
+                self.keeper.restore(key)?;
+                Ok(json!(true))
+            }
+            // The same file lies somewhere else now.
+            "followTo" => {
+                let key = part::<Option<String>>(ask, "password")?.map(Zeroizing::new).map(|words| Composite::from_password(&words));
+                keeper.follow_to(&part::<PathBuf>(ask, "file")?, key.as_ref())?;
                 Ok(json!(true))
             }
             "hello" => {
-                let Some(hello) = keeper.settings.hello.clone() else { return Err(Trouble::Unknown) };
-                let key = self.open_with_hello(&hello)?;
-                match self.keeper.unlock(key, None) {
-                    // The file has another password since then.
-                    Err(Trouble::Password | Trouble::OtherPassword) => {
-                        self.keeper.settings.hello = None;
-                        self.keeper.keep_settings()?;
-                        Err(Trouble::OtherPassword)
-                    }
-                    other => other.map(|()| json!(true)),
-                }
+                let key = self.key_from_hello()?;
+                self.keeper.unlock_with_hello(key)?;
+                Ok(json!(true))
             }
             "helloOn" => {
                 let key = keeper.key()?.clone();
@@ -221,7 +236,7 @@ impl Desk {
                 Ok(json!(true))
             }
             "lock" => {
-                keeper.lock();
+                self.lock();
                 Ok(json!(true))
             }
             "lockAfter" => {
@@ -282,14 +297,15 @@ impl Desk {
             }
             // Nothing is there any more to look into, and the file stays where it is.
             "forget" => {
-                keeper.lock();
+                self.lock();
+                let keeper = &mut self.keeper;
                 keeper.settings.file = None;
                 keeper.settings.hello = None;
                 keeper.keep_settings()?;
                 self.machine.forget_hello();
                 Ok(json!(true))
             }
-            "look" => keeper.look().map(|is_new| json!(is_new)),
+            "look" => keeper.look(part(ask, "whose")?).map(|is_new| json!(is_new)),
             // The same passwords as they lie at Google or elsewhere. The browser has fetched the file, and it is as locked as ours.
             "meet" => {
                 let password = part::<Option<String>>(ask, "password")?.map(Zeroizing::new);
@@ -318,13 +334,22 @@ impl Desk {
                     passkey::Wrong::Kind => Trouble::Damaged("kind".into()),
                 })?;
                 let is_proved = keeper.is_proved();
-                keeper.change(|vault| json!(passkey::make(vault, &wanted, is_proved)))
+                let (made, undo) = keeper.change(|vault| passkey::make(vault, &wanted, is_proved))?;
+                // Something from elsewhere can have come in with the same step, and when the clock there is ahead that one is taken for the later one
+                // (merge.rs). The site knows only this one from now on.
+                if !passkey::counts(keeper.vault()?, &made.id, &made.credential) {
+                    keeper.change(|vault| passkey::bring_back(vault, &made.id, &made.credential))?;
+                }
+                self.made = Some((self.keeper.opening().into(), undo));
+                Ok(json!(made))
             }
             // Whether one that somebody has now would go for it.
             "passkeyPlace" => Ok(json!(passkey::takes_place(keeper.vault()?, &part::<Wanted>(ask, "wanted")?))),
             "passkeyTakeBack" => {
                 let (id, credential) = (id()?, part::<Letters>(ask, "credential")?);
-                keeper.change(|vault| json!(passkey::take_back(vault, &id, &credential)))
+                let undo = self.made.take().filter(|(opening, undo)| opening == keeper.opening() && undo.is_for(&id, &credential));
+                let (_, undo) = undo.ok_or(Trouble::Unknown)?;
+                keeper.change(|vault| json!(passkey::take_back(vault, &undo)))
             }
             "passkeysBefore" => Ok(json!(passkey::before(keeper.vault()?, &id()?))),
             "passkeyBack" => {
@@ -425,7 +450,7 @@ impl Desk {
                 let mut theirs = Vault::open(&read_file(&part::<PathBuf>(ask, "file")?)?, &key)?;
                 let before: HashSet<_> = keeper.vault()?.items().into_iter().map(|item| item.id).collect();
                 keeper.change(|vault| {
-                    let same = only_new(&vault.file, &mut theirs.file);
+                    let same = only_new(&vault.file, &mut theirs.file, By::Somebody);
                     merge(&mut vault.file, &theirs.file);
                     let more = vault.fold(&before);
                     let added = vault.items().into_iter().filter(|item| !item.is_gone && !before.contains(&item.id)).map(|item| item.id).collect();
@@ -434,6 +459,18 @@ impl Desk {
             }
             _ => Err(Trouble::Unknown),
         }
+    }
+
+    /// The key of the file, for opening it. Whoever has made a new PIN gets other answers from Windows, and then nobody can use what was kept.
+    fn key_from_hello(&mut self) -> Result<Composite, Trouble> {
+        let hello = self.keeper.settings.hello.clone().ok_or(Trouble::Unknown)?;
+        let key = self.open_with_hello(&hello);
+        if key.as_ref().is_err_and(|trouble| *trouble == Trouble::OtherPassword) {
+            self.keeper.settings.hello = None;
+            self.keeper.keep_settings()?;
+            return Err(Trouble::Unknown);
+        }
+        key
     }
 
     /// The key of the file, locked with what only Windows Hello can say.
@@ -468,6 +505,7 @@ pub fn wrong(trouble: &Trouble) -> Value {
         Trouble::Password => ("password", None),
         Trouble::OtherPassword => ("otherPassword", None),
         Trouble::Stranger => ("stranger", None),
+        Trouble::Place => ("place", None),
         Trouble::Damaged(why) => ("damaged", Some(why)),
         Trouble::Newer(why) => ("newer", Some(why)),
         Trouble::TooLarge => ("tooLarge", None),

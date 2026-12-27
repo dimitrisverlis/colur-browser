@@ -203,7 +203,7 @@ test('a site hears that it is really this person only when they have just shown 
   await run(`const card = $('#vault-ask'); card.querySelector('input').value = args[0]; await push('Go on', card); await until(() => !$('#vault-ask'))`, PASSWORD)
   assert.ok(knows(made, await seen(), origin))
 
-  // Whoever closes that window has said no, and a page that goes takes it along.
+  // Whoever closes that window has said no. When the page gives up it stays, and only says so.
   await run(`await vault.ask('unprove')`)
   await use('required')
   await run(`(await until(() => $('#vault-ask .glass-close'))).click()`)
@@ -211,8 +211,8 @@ test('a site hears that it is really this person only when they have just shown 
   await use('required')
   await run(`await until(() => $('#vault-ask'))`)
   await page(`document.dispatchEvent(new Event('give-up'))`)
-  assert.equal(await run(`await until(() => !$('#vault-ask')); return $('#vault-ask')`), null)
   assert.deepEqual(await seen(), { error: 'AbortError' })
+  assert.equal(await run(`const card = $('#vault-ask'); const says = await until(() => card.querySelector('.set-wrong').textContent); await push('Go on', card); await until(() => !$('#vault-ask')); return says`), 'The page does not wait for it any more.')
   await want({ user: 'nikos', number: 2 })
   await run(`await on('make'); await asked(); await answer('yes'); (await until(() => $('#vault-ask .glass-close'))).click()`)
   assert.deepEqual(await seen(), { error: 'NotAllowedError' })
@@ -338,5 +338,108 @@ test('somebody sees who asks, whatever the page does', { skip, timeout: 200_000 
   await send('Addon:Install', { path: folder, temporary: true })
   const weather = await run(`const tab = gBrowser.addTrustedTab('moz-extension://' + WebExtensionPolicy.getByID('weather@example.com').mozExtensionHostname + '/page.html'); gBrowser.selectedTab = tab; const { hint } = await asked(); await answer('no'); await until(() => tab.label === 'NotAllowedError'); return [hint, tab.label]`)
   assert.deepEqual(weather, ['The extension “Weather” asks for it. With the passkey for the name maria.', 'NotAllowedError'])
+  await sound()
+})
+
+// It writes down every key that it hears, and when it has the keyboard. `do` runs what the test wants, with the rights of the page.
+const EARS = more => `<!doctype html><title>Page with keys</title><body style="margin:0">${more ?? '<input id="field" autofocus>'}<script>
+  const { dataset } = document.body, log = []
+  const say = (...what) => { log.push([Math.round(performance.now()), ...what]); dataset.log = JSON.stringify(log) }
+  addEventListener('keydown', ({ key }) => (dataset.heard = (dataset.heard ?? '') + (key.length === 1 ? key : '<' + key + '>')))
+  for (const name of ['blur', 'focus']) addEventListener(name, () => say(name))
+  const bytes = letters => Uint8Array.fromBase64(letters, { alphabet: 'base64url' })
+  const ask = (name, more, how) => navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), rpId: 'localhost', ...more }, ...how }).then(() => say(name, 'signed in'), error => say(name, error.name))
+  document.addEventListener('do', () => eval(dataset.code))
+  </script>`
+
+/** Somebody who types as people do, one letter after the other. */
+const SLOWLY = `const slowly = async (words, each = 90) => { for (const letter of words) { hands.synthesizeKey(letter, {}, window); await wait(each) } };`
+
+const ears = ({ page }) => ({
+  does: code => page(`document.body.dataset.code = arguments[0]; document.dispatchEvent(new Event('do'))`, code),
+  heard: () => page('return document.body.dataset.heard ?? ""'),
+  log: async () => JSON.parse((await page('return document.body.dataset.log ?? "[]"')) ?? '[]'),
+})
+
+test('a page hears nothing of what somebody types elsewhere', { skip, timeout: 200_000 }, async t => {
+  const browser = await start(t, { page: EARS() })
+  const { run, sound } = browser
+  const { does, heard, log } = ears(browser)
+  await run(`await there('maria', 5); await vault.ask('unprove'); gBrowser.selectedBrowser.focus(); await wait(300)`)
+
+  // It wants to be sure who that is, and gives up while they are typing their main password.
+  await does(`window.stop_ = new AbortController(); ask('insists', { userVerification: 'required' }, { signal: stop_.signal })`)
+  await run(`await asked(); await answer('yes'); await until(() => $('#vault-ask')); await wait(300)`)
+  await does(`setTimeout(() => stop_.abort(), 500)`)
+  assert.equal(await run(`${SLOWLY} await slowly(args[0]); return $('#vault-ask input').value`, PASSWORD), PASSWORD)
+  await run(`await push('Go on', $('#vault-ask')); await until(() => !$('#vault-ask')); await wait(1200)`)
+  assert.equal(await heard(), '')
+
+  // They go on typing an address, and the question stands meanwhile.
+  await does(`window.stop_ = new AbortController(); ask('stands', {}, { signal: stop_.signal })`)
+  await run(`await asked(); hands.synthesizeKey('k', { ctrlKey: true }, window); await wait(900)`)
+  await does(`setTimeout(() => stop_.abort(), 500)`)
+  await run(`${SLOWLY} await slowly('a secret address'); await wait(1500)`)
+  assert.equal(await heard(), '')
+
+  // They unlock their passwords, and it asks again as soon as it can.
+  await run(`document.activeElement.blur(); await vault.ask('lock'); await until(() => !vault.isOpen()); await press(pageAt(60, 10)); await wait(200)`)
+  await does(`window.isEager = true; addEventListener('focus', () => { if (!isEager) return; const again = new AbortController(); ask('again', {}, { signal: again.signal }); setTimeout(() => again.abort(), 900) }); ask('first', {})`)
+  const typed = await run(`${SLOWLY} await asked(); await press(question().querySelector('.popup-notification-primary-button')); const card = await until(() => $('#vault-lock')); await wait(400); await slowly(args[0]); return card.querySelector('input').value`, PASSWORD)
+  assert.equal(typed, PASSWORD)
+  await run(`await push('Unlock', $('#vault-lock')); await until(() => !$('#vault-lock')); await wait(600)`)
+  assert.equal(await heard(), '')
+  assert.ok((await log()).some(([, name, what]) => name === 'first' && what === 'signed in'), JSON.stringify(await log()))
+
+  // Whoever has answered types in the page again.
+  await does('isEager = false')
+  await run(`if (question()) await answer('no'); await wait(1300); ${SLOWLY} await slowly('abc')`)
+  assert.equal(await heard(), 'abc')
+  await sound()
+})
+
+test('a page cannot tell from the keyboard whether something is here', { skip, timeout: 120_000 }, async t => {
+  const browser = await start(t, { page: EARS() })
+  const { run, sound } = browser
+  const { does, log } = ears(browser)
+  const { credential } = await run(`return there('maria', 5)`)
+  await run(`gBrowser.selectedBrowser.focus(); await wait(300)`)
+  const looks = async id => {
+    await does(`log.length = 0; say('begin'); const stop = new AbortController(); ask('silent', { allowCredentials: [{ type: 'public-key', id: bytes('${id}') }] }, { signal: stop.signal }); addEventListener('blur', () => setTimeout(() => stop.abort(), 20), { once: true })`)
+    await run(`await wait(2200)`)
+    const all = (await log()).filter(([, what]) => what !== 'silent')
+    return { order: all.map(([, what]) => what), back: all.at(-1)[0] - all[0][0] }
+  }
+  const [here, elsewhere] = [await looks(credential), await looks(Buffer.alloc(32, 7).toString('base64url'))]
+  assert.deepEqual(here.order, ['begin', 'blur', 'focus'])
+  assert.deepEqual(elsewhere.order, here.order)
+  assert.ok(Math.abs(here.back - elsewhere.back) < 250, JSON.stringify([here, elsewhere]))
+  await sound()
+})
+
+test('whoever fills in a form without looking has not said yes', { skip, timeout: 150_000 }, async t => {
+  const fields = `<form onsubmit="event.preventDefault(); say('sent')">${[0, 1, 2, 3].map(at => `<p><input id="f${at}">`).join('')}<button>Send</button></form>`
+  const film = '<!doctype html><title>Film</title><body style="margin:0"><button style="position:absolute;left:0;top:0;width:300px;height:200px" onclick="document.documentElement.requestFullscreen()">Large</button>'
+  const settings = { 'full-screen-api.transition-duration.enter': '0 0', 'full-screen-api.transition-duration.leave': '0 0', 'full-screen-api.warning.timeout': 300 }
+  const browser = await start(t, { page: EARS(fields), pages: { '/film': film }, settings })
+  const { port, run, sound } = browser
+  const { does, log } = ears(browser)
+  await run(`await there('maria', 5); gBrowser.selectedBrowser.focus(); await wait(300)`)
+  await does(`document.getElementById('f0').focus(); document.getElementById('f1').addEventListener('focus', () => ask('form', {}), { once: true })`)
+  const stands = await run(`const words = ['Maria', 'Papadopoulou', 'Athens', 'maria@mail.test']; for (const [at, word] of words.entries()) { for (const letter of word) { hands.synthesizeKey(letter, {}, window); await wait(60) } hands.synthesizeKey(at < 3 ? 'KEY_Tab' : 'KEY_Enter', {}, window); await wait(110) } await wait(500); return Boolean(question())`)
+  assert.equal(stands, true)
+  assert.ok(!(await log()).some(([, name]) => name === 'form'), JSON.stringify(await log()))
+
+  // With the keyboard, and with some peace, somebody can say it all the same.
+  const said_ = await run(`await until(question); await wait(1300); const names = []; for (let n = 0; n < 6; n++) { hands.synthesizeKey('KEY_Tab', {}, window); await wait(80); const at = document.activeElement; names.push(at.label || at.textContent.trim()); if (/Sign in/.test(names.at(-1))) break } hands.synthesizeKey('KEY_Enter', {}, window); await until(() => !question()); return names`)
+  assert.equal(said_.at(-1), 'Sign in')
+  await run(`await wait(700)`)
+  assert.deepEqual((await log()).filter(([, name]) => name === 'form').map(([, , what]) => what), ['signed in'])
+
+  // A film in another tab has nothing to do with a question here, and may fill the screen.
+  await does(`ask('stands', {})`)
+  const isFull = await run(`await asked(); const mine = gBrowser.selectedTab, tab = gBrowser.addTrustedTab('http://localhost:' + args[0] + '/film'); gBrowser.selectedTab = tab; await until(() => tab.label === 'Film'); await wait(600); await press(pageAt(100, 100)); await wait(1200); const is = Boolean(document.fullscreenElement); FullScreen.exitDomFullScreen(); await wait(600); gBrowser.selectedTab = mine; await until(question); return is`, port)
+  assert.equal(isFull, true)
+  await run(`await wait(700); await answer('no')`)
   await sound()
 })

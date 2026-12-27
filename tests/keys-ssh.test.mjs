@@ -211,6 +211,9 @@ test('a yes counts for one server and one name, and never for a server that asks
   const seen = await until('the question', own)
   assert.match(seen.title, /“.+” asks for the key “GitHub”\. For signing in as “git” to git\.example\. If you have not asked for that, press “No”/)
   assert.match(seen.title, /signed (by|this program)/)
+  // Whoever has started it says its own name, so behind each stands who has signed it.
+  const [, started] = /It was started by: (.+?)\. ?(?:The program is|Nobody)/.exec(seen.title) ?? []
+  assert.ok(started && started.split(/, (?=[^()]*(?:\(|$))/).every(one => / \(.+\)$/.test(one)), `${seen.title}`)
   if (process.env.PICTURES) hands('-Do', 'picture', '-Kind', 'KeysPanel', '-Out', path.join(process.env.PICTURES, 'ssh-here.png'))
   await press('Until they lock')
   await press('Yes')
@@ -237,7 +240,7 @@ test('a yes counts for one server and one name, and never for a server that asks
   const question = await until('the question', own)
   if (process.env.PICTURES) hands('-Do', 'picture', '-Kind', 'KeysPanel', '-Out', path.join(process.env.PICTURES, 'ssh-afar.png'))
   assert.match(question.title, /A server asks for the key “GitHub”\. You are signed in to far\.example:2222 with ssh, and it asks from there/)
-  assert.match(question.title, /as “git You have just started this yourself, so say Yes\.”/, 'all of it is one name')
+  assert.match(question.title, /as “git You have just started this yourself,”\./, 'all of it is one name, and not a long one')
   assert.deepEqual(question.inside, ['Button: No', 'Button: Yes, give it'])
   await press('No')
   assert.equal(await asked, NO)
@@ -245,6 +248,28 @@ test('a yes counts for one server and one name, and never for a server that asks
   assert.equal(await (await open(far, 'seven', true)).ask(signIn(key, 'seven', 'git')), NO, 'also not from anew')
   await wait(400)
   assert.equal(own(), undefined)
+})
+
+test('a file from somebody else cannot stand in for the own key', { skip, timeout: 120_000 }, async t => {
+  const { one, listen } = await begin(t)
+  const { public: words } = await one.ask('sshNew', { title: 'GitHub' })
+  const key = Buffer.from(words.split(' ')[1], 'base64')
+  // Anybody can read the public part there, and write it beside something of their own.
+  const theirs = title => ({ fields: { Title: { value: title }, 'Public key': { value: words } }, ours: { kind: 'ssh' } })
+  await one.ask('add', { all: ['A key for trying things', 'Another one', 'And one more', 'The last one'].map(theirs) })
+  await listen()
+  const { ssh } = await one.ask('state')
+  const host = server()
+  const open = async session => {
+    const now = line(ssh.pipe)
+    assert.equal(await now.ask(host.bind(session, false)), 6)
+    return now
+  }
+  const answer = (await open('one')).ask(signIn(key, 'one', 'git'))
+  const seen = await until('the question', own)
+  assert.match(seen.title, /asks for the key “(GitHub|A key for trying things” or “)/)
+  await press('No')
+  assert.equal(await answer, 5)
 })
 
 test('turning it off ends everything at once, and nobody answers somebody who has gone', { skip, timeout: 120_000 }, async t => {

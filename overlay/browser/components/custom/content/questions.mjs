@@ -65,6 +65,43 @@ function guideKeyboard() {
   })
 }
 
+/** Whether neither a field of ours nor the page has the keyboard. */
+export function isKeyboardFree() {
+  const at = document.activeElement
+  return !at || at === document.body || at === document.documentElement || document.getElementById('notification-popup').contains(at)
+}
+
+const holding = new WeakMap()
+
+/** Whatever closes here gives the keyboard to the page below it. As long as somebody holds it this page does not get it that way, and only by a press
+ * in it. Gives back how that ends. */
+export function holdKeyboard(browser) {
+  let isHeld = true
+  holding.set(browser, (holding.get(browser) ?? 0) + 1)
+  browser.focus = () => {}
+  return () => {
+    if (!isHeld) return
+    isHeld = false
+    holding.set(browser, holding.get(browser) - 1)
+    if (!holding.get(browser)) delete browser.focus
+  }
+}
+
+/** When a question goes the engine gives the keyboard to its page, also while somebody is typing an address or a password. A page can bring that
+ * about at any moment, and would hear the rest. So it gets the keyboard only when nobody else has it. */
+function keepKeyboard() {
+  const { _dismiss } = PopupNotifications
+  PopupNotifications._dismiss = function (...how) {
+    const { browser } = this.panel.firstElementChild?.notification ?? {}
+    const release = browser && !isKeyboardFree() ? holdKeyboard(browser) : null
+    try {
+      return _dismiss.apply(this, how)
+    } finally {
+      release?.()
+    }
+  }
+}
+
 export function buildQuestions() {
   askAboutExtensions()
   guideKeyboard()
@@ -72,15 +109,16 @@ export function buildQuestions() {
     'load',
     () => {
       const { show } = PopupNotifications
+      keepKeyboard()
       PopupNotifications._getVisibleAnchorElement = anchor
       PopupNotifications.show = function (browser, id, message, place, main, others, options = {}) {
         const hintText = options.hintText || text.questionHints[id]
         // This one would go away with a press in the page, and the way back to it is hidden here.
         const persistent = options.persistent || (id === 'password' && !options.dismissed)
-        // Somebody has just asked for it, maybe with the keyboard. So the next press of Tab goes to its buttons. One about a passkey takes the
-        // keyboard away from a page that could mean it badly (vault-passkey.mjs).
+        // Somebody has just asked for it, maybe with the keyboard. So the next press of Tab goes to its buttons. The one about a passkey says itself
+        // whether that is so (vault-passkey.mjs).
         const isUnasked = Boolean(options.customElementOptions?.strings.isUnasked)
-        const autofocus = (id === 'addon-webext-permissions' && !isUnasked) || id === 'vault-passkey'
+        const autofocus = (id === 'addon-webext-permissions' && !isUnasked) || (id === 'vault-passkey' && options.autofocus)
         // It is about the extension and not about the page behind it, which can go on to other ones as often as it wants.
         const persistence = isUnasked ? Infinity : options.persistence
         return show.call(this, browser, id, message, place, main, others, { ...options, hintText, persistent, persistence, autofocus })

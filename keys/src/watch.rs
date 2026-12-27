@@ -46,9 +46,12 @@ pub fn is_weak(password: &str, user: &str, sites: &[String], title: &str) -> boo
     if password.chars().nth(LONG).is_some() {
         return false;
     }
+    // Only the beginning of each: a file from somebody else can bring a name of millions of letters along.
+    let short = |words: &'_ str| words.char_indices().nth(200).map_or(words.len(), |(at, _)| at);
     let known: Vec<String> = [user, title]
         .into_iter()
-        .chain(sites.iter().map(String::as_str))
+        .chain(sites.iter().take(20).map(String::as_str))
+        .map(|words| &words[..short(words)])
         .flat_map(|words| plainly(words).split(|letter: char| !letter.is_alphanumeric()).map(String::from).collect::<Vec<_>>())
         .filter(|word| word.chars().count() > 2)
         .collect();

@@ -2,6 +2,7 @@
  * draw over it or press in it, and somebody sees for which page it is. */
 
 import { make, wordButton } from './make.mjs'
+import { holdKeyboard, isKeyboardFree } from './questions.mjs'
 import { onceRead } from './setting-rows.mjs'
 import { say } from './toast.mjs'
 import { askToProve } from './vault-open.mjs'
@@ -45,15 +46,62 @@ async function extensionCalled(host) {
   return '?'
 }
 
-/** A page that fills the screen covers its own name. So none does while the question stands, and our bar stays, too. Gives back how that ends. */
-function keepNameInSight() {
+/* ---- The keyboard. While a page asks for something it belongs to nobody, to our question or to a window of ours. The page gets it back when nobody can
+ * be typing something that is not meant for it, and not before all of that is over. */
+
+/** When Windows shows nothing for so long, the page has the keyboard again. And first it gets its answer: some ask for the next one as soon as they
+ * have the keyboard, and that would end the one before it. */
+const LATER = 1000
+const SOON = 200
+
+/** Takes it from the page, which does not fill the screen any more either. Gives back how it gets the keyboard again: `isNow` after somebody has
+ * answered. When the page itself gives up, that is as late as for one for which nothing was here, and nobody can tell the two apart. */
+function takeFrom(browser) {
+  const since = performance.now()
+  const isInFront = () => browser === gBrowser.selectedBrowser
+  if (isInFront()) FullScreen.exitDomFullScreen()
+  if (document.activeElement === browser) Services.focus.clearFocus(window)
+  const release = holdKeyboard(browser)
+  const give = () => {
+    release()
+    if (isInFront() && isKeyboardFree()) browser.focus()
+  }
+  // Windows can have a window of its own in front for it. When that one goes, this one is in use again.
+  const look = () => (Services.focus.activeWindow === window ? give() : window.addEventListener('activate', give, { once: true }))
+  return isNow => (isNow ? setTimeout(give, SOON) : setTimeout(look, Math.max(0, LATER - (performance.now() - since))))
+}
+
+/** So long after the last letter somebody can still be typing something that was meant for the page. */
+const TYPING = 1000
+
+/** Hears the keys while the question stands. Whoever fills in a form without looking would go from one of its buttons to the next, and press one
+ * in the end. `calm` lets the question begin anew. Gives back how that ends. */
+function hearKeys(calm) {
+  let last = performance.now()
+  const hear = event => {
+    if (!isKeyboardFree() || event.ctrlKey || event.altKey || event.metaKey || event.key === 'Escape') return
+    const isLetter = event.isComposing || (event.key.length === 1 && event.key !== ' ') || ['Process', 'Dead', 'Backspace', 'Delete'].includes(event.key)
+    if (isLetter) {
+      last = performance.now()
+      Services.focus.clearFocus(window)
+      calm()
+    } else if (performance.now() - last > TYPING) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
+  }
+  window.addEventListener('keydown', hear, true)
+  return () => window.removeEventListener('keydown', hear, true)
+}
+
+/** A page that fills the screen covers its own name. So this one does not while the question stands, and our bar stays, too. Gives back how that
+ * ends. */
+function keepNameInSight(browser) {
   const topics = {
-    'fullscreen-painted': subject => subject === window && FullScreen.exitDomFullScreen(),
+    'fullscreen-painted': subject => subject === window && browser === gBrowser.selectedBrowser && FullScreen.exitDomFullScreen(),
     'fullscreen-nav-toolbox': (subject, what) => what === 'hidden' && subject === gNavToolbox && FullScreen.showNavToolbox(),
   }
   const hear = (subject, topic, what) => topics[topic](subject, what)
   for (const topic of Object.keys(topics)) Services.obs.addObserver(hear, topic)
-  FullScreen.exitDomFullScreen()
   if (window.fullScreen) FullScreen.showNavToolbox()
   return () => Object.keys(topics).forEach(topic => Services.obs.removeObserver(hear, topic))
 }
@@ -65,18 +113,16 @@ async function ask({ browser, signal, origin, kind, site, user = '', all = null 
   let chosen = all?.[0] ?? true
   const who = await whoAsks(browser, origin)
   if (signal.aborted) return null
-  const release = keepNameInSight()
   return new Promise(resolve => {
     let note = null
     let isOver = false
+    const releases = [keepNameInSight(browser), hearKeys(() => note && (note.timeShown = ChromeUtils.now()))]
     const end = answer => {
       if (isOver) return
       isOver = true
-      release()
+      for (const release of releases) release()
       resolve(answer)
       signal.removeEventListener('abort', leave)
-      // The keyboard goes back to the page.
-      if (browser === gBrowser.selectedBrowser) browser.focus()
     }
     const leave = () => {
       end(null)
@@ -111,8 +157,8 @@ async function ask({ browser, signal, origin, kind, site, user = '', all = null 
       {
         name: site,
         hintText: [who, about].filter(Boolean).join(' '),
-        // As with the window that Windows shows for it: from now on the page hears no key, and cannot tell the two apart.
-        autofocus: true,
+        // Then the Tab key goes to its buttons. Whoever is typing in a field of ours goes on with that.
+        autofocus: isKeyboardFree(),
         persistent: true,
         hideClose: true,
         eventCallback(what) {
@@ -136,6 +182,6 @@ export function buildPasskeys() {
   const { canKeep, setPasskeyAsker, usePasskeys } = lazy.passkeys
   if (!canKeep) return
   build()
-  setPasskeyAsker(window, { ask, prove: askToProve, tell })
+  setPasskeyAsker(window, { ask, prove: askToProve, takeFrom, tell })
   usePasskeys()
 }

@@ -186,11 +186,91 @@ fn a_finger_opens_it_until_the_password_is_another_one() {
     // Whoever has made a new PIN has another key, and the password still works.
     room.ask(json!({ "do": "lock" }));
     *room.machine.key.lock().unwrap() += 1;
-    assert_eq!(room.ask(json!({ "do": "hello" }))["wrong"], "otherPassword");
+    assert_eq!(room.ask(json!({ "do": "hello" }))["wrong"], "unknown");
+    assert_eq!(room.ask(json!({ "do": "state" }))["hello"]["on"], false, "what was kept is of no use any more");
     assert_eq!(room.ask(json!({ "do": "unlock", "password": "one two three" })), true);
     room.ask(json!({ "do": "helloOn", "password": "one two three" }));
     assert_eq!(room.ask(json!({ "do": "changePassword", "old": "one two three", "new": "four" })), true);
     assert_eq!(room.ask(json!({ "do": "state" }))["hello"], json!({ "can": true, "on": false }));
+}
+
+/// Somebody who opens their passwords with a finger each day may not know the main one by heart any more. So whoever can put another file there, even for
+/// a moment, must not be able to take that away.
+#[test]
+fn a_strange_file_does_not_take_the_finger_away() {
+    let mut room = Room::new("strange");
+    room.create();
+    let (file, home) = (room.folder.join("a.kdbx"), room.folder.join("home"));
+    let has_finger = |room: &mut Room| room.ask(json!({ "do": "state" }))["hello"]["on"].clone();
+    let made = |password: &str| {
+        let mut vault = keys::vault::Vault::new("Passwords");
+        vault.file.kdf = keys::kdbx::Kdf::Argon2 { is_id: true, version: 0x13, salt: vec![], lanes: 1, memory: 8 << 10, turns: 1, secret: vec![], note: vec![] };
+        vault.file.write(&keys::kdbx::Composite::from_password(password)).unwrap()
+    };
+    room.ask(json!({ "do": "add", "all": [{ "fields": { "Title": { "value": "Bank" } } }] }));
+    room.ask(json!({ "do": "helloOn", "password": "one two three" }));
+    room.ask(json!({ "do": "lock" }));
+    let mine = std::fs::read(&file).unwrap();
+    std::fs::write(&file, made("theirs")).unwrap();
+    assert_eq!(room.ask(json!({ "do": "hello" }))["wrong"], "otherPassword");
+    assert_eq!(has_finger(&mut room), true);
+    std::fs::write(&file, &mine).unwrap();
+    assert_eq!(room.ask(json!({ "do": "hello" })), true);
+
+    // Or they bring theirs back with it.
+    room.ask(json!({ "do": "lock" }));
+    std::fs::write(&file, made("theirs")).unwrap();
+    assert_eq!(room.ask(json!({ "do": "hello" }))["wrong"], "otherPassword");
+    *room.machine.is_there.lock().unwrap() = false;
+    assert_eq!(room.ask(json!({ "do": "restore" }))["wrong"], "locked");
+    *room.machine.is_there.lock().unwrap() = true;
+    assert_eq!(room.ask(json!({ "do": "restore" })), true);
+    assert_eq!((room.ask(json!({ "do": "items" }))[0]["title"].clone(), has_finger(&mut room)), (json!("Bank"), json!(true)));
+
+    // They have really chosen another one. Then the finger opens nothing any more, and somebody has to turn it on again.
+    room.ask(json!({ "do": "lock" }));
+    std::fs::write(&file, made("chosen elsewhere")).unwrap();
+    assert_eq!(room.ask(json!({ "do": "hello" }))["wrong"], "otherPassword");
+    assert_eq!(room.ask(json!({ "do": "unlock", "password": "chosen elsewhere" }))["wrong"], "stranger");
+    assert_eq!(room.ask(json!({ "do": "unlock", "password": "chosen elsewhere", "whose": "theirs", "before": "wrong" }))["wrong"], "password");
+    assert_eq!(has_finger(&mut room), true);
+    assert_eq!(room.ask(json!({ "do": "unlock", "password": "chosen elsewhere", "whose": "theirs", "before": "one two three" })), true);
+    assert_eq!((room.ask(json!({ "do": "items" }))[0]["title"].clone(), has_finger(&mut room)), (json!("Bank"), json!(false)));
+
+    // The same when nothing is left of what was here last.
+    room.ask(json!({ "do": "helloOn", "password": "chosen elsewhere" }));
+    room.ask(json!({ "do": "lock" }));
+    for one in std::fs::read_dir(&home).unwrap().flatten().filter(|one| one.file_name().to_string_lossy().starts_with("rest-")) {
+        std::fs::remove_file(one.path()).unwrap();
+    }
+    std::fs::write(&file, made("another one")).unwrap();
+    assert_eq!(room.ask(json!({ "do": "hello" }))["wrong"], "password");
+    assert_eq!(room.ask(json!({ "do": "unlock", "password": "another one" })), true);
+    assert_eq!(has_finger(&mut room), false);
+}
+
+#[test]
+fn the_browser_hears_what_is_wrong_with_the_place() {
+    let mut room = Room::new("place");
+    room.create();
+    let (file, other) = (room.folder.join("a.kdbx"), room.folder.join("b.kdbx"));
+    let trouble = |room: &mut Room| room.ask(json!({ "do": "state" }))["trouble"].clone();
+    assert_eq!(trouble(&mut room), Value::Null);
+    room.ask(json!({ "do": "lock" }));
+    std::fs::rename(&file, &other).unwrap();
+    assert_eq!(room.ask(json!({ "do": "unlock", "password": "one two three" })), true);
+    assert_eq!(trouble(&mut room), "noFile");
+    assert_eq!(room.ask(json!({ "do": "add", "all": [{ "fields": { "Title": { "value": "Bank" } } }] })).as_array().unwrap().len(), 1);
+    // Nothing of that has to do with what comes from a cloud.
+    let mut phone = keys::vault::Vault::open(&std::fs::read(&other).unwrap(), &keys::kdbx::Composite::from_password("one two three")).unwrap();
+    phone.add(&serde_json::from_value(json!({ "fields": { "Title": { "value": "Phone" } } })).unwrap_or_default());
+    std::fs::write(room.folder.join("c.kdbx"), phone.file.write(&keys::kdbx::Composite::from_password("one two three")).unwrap()).unwrap();
+    let from_there = room.folder.join("c.kdbx");
+    assert_eq!(room.ask(json!({ "do": "meet", "file": from_there }))["wrong"], "place");
+    assert_eq!(room.ask(json!({ "do": "followTo", "file": other })), true);
+    assert_eq!((trouble(&mut room), room.ask(json!({ "do": "state" }))["file"].clone()), (Value::Null, json!(other)));
+    assert_eq!(room.ask(json!({ "do": "meet", "file": from_there }))["isNew"], true);
+    assert_eq!(room.ask(json!({ "do": "items" })).as_array().unwrap().len(), 2);
 }
 
 #[test]

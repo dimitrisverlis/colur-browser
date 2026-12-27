@@ -199,7 +199,7 @@ function fill(win) {
           about('circle-check', PathUtils.filename(path), words.here),
           sureButton(words.delete, words.deleteSure, async () => {
             // Another key can have come under the same name meanwhile, and that one is nowhere else.
-            const isSame = (await sumOf(path)) === sum
+            const isSame = Boolean(sum) && (await sumOf(path)) === sum
             if (isSame) await IOUtils.remove(path)
             line.replaceChildren(about(...(isSame ? ['trash-2', words.deleted] : ['info', words.changed])))
           }),

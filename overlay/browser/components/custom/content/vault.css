@@ -1,5 +1,28 @@
 /* The locked passwords (vault.mjs): what kind on the left, the list, and one of them with all that belongs to it. */
 
+/* The window has a name here, because one thing in it changes with its own width, too. */
+.vault-body {
+  container-name: vault;
+}
+
+/* What somebody shall do next, in the place where otherwise stands what went wrong (vault-open.mjs). */
+.set-wrong[calm] {
+  color: var(--look-ink-soft);
+}
+
+/* Beside the kinds: the list, and above it what is wrong with the file (vault-place.mjs). */
+.vault-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+
+  > .vault-place {
+    margin: 14px 16px 0;
+  }
+}
+
 .vault-board {
   flex: 1;
   display: grid;
@@ -81,6 +104,7 @@
 }
 
 .vault-thing {
+  container: vault-thing / inline-size;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -241,13 +265,13 @@
   overflow-wrap: anywhere;
 }
 
-@container (width < 640px) {
+@container vault (width < 640px) {
   .set-nav > .vault-lock > span:last-child {
     display: none;
   }
 }
 
-@container (width < 760px) {
+@container vault (width < 760px) {
   .vault-head > .glass-control.vault-back {
     display: grid;
   }
@@ -260,7 +284,10 @@
       display: none;
     }
   }
+}
 
+/* The name of a line stands above it when both have no room beside each other. */
+@container vault-thing (width < 430px) {
   .vault-line {
     grid-template-columns: minmax(0, 1fr) auto;
 

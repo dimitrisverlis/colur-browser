@@ -1,7 +1,9 @@
 //! A suggestion beside the field in which another program asks for a password. It comes only in programs of which somebody has said once before that
 //! one of their passwords is for them (pick.rs), and only while the passwords are open. All others are left alone: to ask a program about its
-//! fields makes many of them slower for as long as they run.
+//! fields makes many of them slower for as long as they run. And when such a program shows a page of somebody else in its window, only what is for
+//! that page comes.
 
+use super::field::{field_of, Field, Page};
 use super::front::{Front, Seen};
 use super::look::{area, letter_scale, plain, Area, Look, Painter, Side, NAME, SMALL};
 use super::pick::{self, picture};
@@ -10,21 +12,16 @@ use crate::room::Room;
 use crate::vault::Item;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::channel;
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 use windows::core::{w, Result, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND};
 use windows::Win32::Graphics::Gdi::{BeginPaint, EndPaint, GetMonitorInfoW, InvalidateRect, MonitorFromRect, MONITORINFO, MONITOR_DEFAULTTONEAREST, PAINTSTRUCT};
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
+use windows::Win32::System::Com::{CoInitializeEx, COINIT_MULTITHREADED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Variant::VARIANT;
-use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, SetWinEventHook, TreeScope_Descendants, UIA_EditControlTypeId, UIA_IsPasswordPropertyId, HWINEVENTHOOK,
-};
+use windows::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
 use windows::Win32::UI::Controls::WM_MOUSELEAVE;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
@@ -53,8 +50,9 @@ struct Card {
     rows: Vec<Row>,
     others: String,
     over: Option<usize>,
+    /// Where the button went down. Whoever only lets go of it here has pressed something else.
+    pressed: Option<usize>,
     since: Instant,
-    place: RECT,
 }
 
 thread_local! {
@@ -92,7 +90,7 @@ impl Card {
             let left = field.left.min(work.right - width).max(work.left);
             let below = field.bottom + gap;
             let top = if below + height <= work.bottom { below } else { (field.top - gap - height).max(work.top) };
-            let card = Card { window, painter: Painter::new(look, scale)?, rows, others, over: None, since: Instant::now(), place: field };
+            let card = Card { window, painter: Painter::new(look, scale)?, rows, others, over: None, pressed: None, since: Instant::now() };
             let _ = SetWindowPos(window, Some(HWND_TOPMOST), left, top, width, height, SWP_NOACTIVATE);
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
             Ok(card)
@@ -186,9 +184,10 @@ unsafe extern "system" fn receive(window: HWND, message: u32, what: WPARAM, more
                 }
             });
         }
+        WM_LBUTTONDOWN => change(&|card| card.pressed = card.at(y).filter(|_| card.since.elapsed() > EARLY)),
         WM_LBUTTONUP => change(&|card| {
-            if card.since.elapsed() > EARLY {
-                TAKEN.set(card.at(y));
+            if let Some(at) = card.pressed.take().filter(|&at| card.at(y) == Some(at)) {
+                TAKEN.set(Some(at));
             }
         }),
         _ => return unsafe { DefWindowProcW(window, message, what, more) },
@@ -198,42 +197,23 @@ unsafe extern "system" fn receive(window: HWND, message: u32, what: WPARAM, more
 
 /* ---- Where somebody is asked for a password */
 
-/// The field in which the keyboard is, if a password belongs there or stands in the same window. Some programs take long to answer, and some never do:
-/// these are not asked again before they have.
-fn field_of(front: &Front) -> Option<RECT> {
-    static IS_ASKING: AtomicBool = AtomicBool::new(false);
-    if IS_ASKING.swap(true, Ordering::SeqCst) {
+/// So long the program in front may take to answer.
+const WAIT: Duration = Duration::from_millis(700);
+
+/// The field in which the keyboard is, if a password belongs there or stands in the same window, and everything that may go there.
+fn found(front: &Front, items: &[Item]) -> Option<(Field, Vec<Item>)> {
+    let field = field_of(front, WAIT, true)?;
+    let is_large = field.place.right - field.place.left > 30 && field.place.bottom - field.place.top > 8;
+    if !field.is_for_signing_in || !is_large {
         return None;
     }
-    let (tell, hear) = channel();
-    let (window, process) = (front.window().0 as usize, front.process());
-    let begun = std::thread::Builder::new().spawn(move || unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let look = || -> Result<Option<RECT>> {
-            let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
-            let field = automation.GetFocusedElement()?;
-            if field.CurrentProcessId()? as u32 != process {
-                return Ok(None);
-            }
-            let has_password = || -> Result<bool> {
-                let is_password = automation.CreatePropertyCondition(UIA_IsPasswordPropertyId, &VARIANT::from(true))?;
-                // Nothing found is an empty answer, which counts as trouble here.
-                Ok(automation.ElementFromHandle(HWND(window as *mut _))?.FindFirst(TreeScope_Descendants, &is_password).is_ok())
-            };
-            if !field.CurrentIsPassword()?.as_bool() && !(field.CurrentControlType()? == UIA_EditControlTypeId && has_password()?) {
-                return Ok(None);
-            }
-            let place = field.CurrentBoundingRectangle()?;
-            Ok((place.right - place.left > 30 && place.bottom - place.top > 8).then_some(place))
-        };
-        let found = look().ok().flatten();
-        IS_ASKING.store(false, Ordering::SeqCst);
-        let _ = tell.send(found);
-    });
-    if begun.is_err() {
-        IS_ASKING.store(false, Ordering::SeqCst);
-    }
-    hear.recv_timeout(Duration::from_millis(700)).ok().flatten()
+    let is_right = |item: &&Item| match &field.page {
+        Page::Own => true,
+        Page::Of(page) => programs::is_known_page(item, &front.program, page),
+        Page::Unknown => false,
+    };
+    let all: Vec<_> = items.iter().filter(is_right).cloned().collect();
+    (!all.is_empty()).then_some((field, all))
 }
 
 /// How often it looks after somebody has come to such a program or to another field in it, and how often while something is shown.
@@ -250,13 +230,15 @@ struct Watch {
     window: HWND,
     /// The program in front, and what belongs to it.
     front: Option<(Front, Vec<Item>)>,
+    /// Beside which field something stands now, and what that is.
+    shown: Option<(Field, Vec<Item>)>,
     tries: u32,
     /// Somebody has begun to type there, or does not want any of it. Until they go elsewhere nothing comes.
     is_quiet: bool,
     /// What we type ourselves goes from field to field, and nobody wants to be asked again on the way.
     until: Instant,
-    /// Who has signed a file, as long as it is the same one. To look takes a moment.
-    known: HashMap<PathBuf, (SystemTime, u64, Program)>,
+    /// Who the programs are that are running now. To look takes a moment. Another file can be in the place of theirs by the next time that they begin.
+    known: HashMap<(u32, u64), Program>,
 }
 
 impl Watch {
@@ -286,12 +268,13 @@ impl Watch {
         if all.is_empty() {
             return None;
         }
-        let about = std::fs::metadata(seen.path()).ok()?;
-        let (changed, size) = (about.modified().ok()?, about.len());
-        let known = self.known.get(seen.path()).filter(|(then, long, _)| *then == changed && *long == size).map(|(.., program)| program.clone());
-        let path = seen.path().to_path_buf();
-        let front = seen.look_with(known);
-        self.known.insert(path, (changed, size, front.program.clone()));
+        let process = seen.process()?;
+        let front = seen.look_with(self.known.get(&process).cloned());
+        const MOST_KNOWN: usize = 60;
+        if self.known.len() >= MOST_KNOWN {
+            self.known.clear();
+        }
+        self.known.insert(process, front.program.clone());
         let all: Vec<_> = all.into_iter().filter(|item| programs::is_for(item, &front.program)).collect();
         (!all.is_empty() && !front.is_above).then_some((front, all))
     }
@@ -308,22 +291,23 @@ impl Watch {
         if !front.is_still() || !self.room.desk().keeper.is_open() {
             return self.begin(true);
         }
-        let shown = CARD.with(|card| card.borrow().as_ref().map(|card| (card.place, card.since)));
-        let field = field_of(front);
-        match (field, shown) {
-            (Some(field), Some((place, since))) if field == place && since.elapsed() < LONGEST => {}
-            (Some(_), Some((_, since))) if since.elapsed() >= LONGEST => {
+        let since = CARD.with(|card| card.borrow().as_ref().map(|card| card.since));
+        let is_same = |field: &Field| self.shown.as_ref().is_some_and(|(known, _)| known.is(field));
+        match (found(front, items), since) {
+            (Some((field, _)), Some(since)) if is_same(&field) && since.elapsed() < LONGEST => {}
+            (Some(_), Some(since)) if since.elapsed() >= LONGEST => {
                 self.is_quiet = true;
                 hide();
             }
-            (Some(field), _) => {
+            (Some((field, items)), _) => {
                 hide();
                 let words = pick::words(&self.room);
                 let rows = items.iter().take(MOST).map(|item| Row { title: item.title.clone(), note: item.user.clone() }).collect();
-                match Card::new(rows, words.another.into(), field, Look::now()) {
+                match Card::new(rows, words.another.into(), field.place, Look::now()) {
                     Ok(card) => CARD.set(Some(card)),
                     Err(error) => eprintln!("The suggestion beside a field: {error}"),
                 }
+                self.shown = Some((field, items));
                 unsafe { SetTimer(Some(self.window), LOOK, OFTEN, None) };
             }
             (None, Some(_)) => self.begin(false),
@@ -342,16 +326,16 @@ impl Watch {
         self.rest();
         self.is_quiet = true;
         self.until = Instant::now() + Duration::from_secs(8);
-        let Some((front, items)) = self.front.clone() else { return };
+        let (Some((front, _)), Some((field, items))) = (self.front.clone(), self.shown.take()) else { return };
         let room = self.room.clone();
-        let _ = std::thread::Builder::new().spawn(move || match items.get(at).filter(|_| at < MOST) {
-            Some(item) => pick::type_known(&room, &front, item.clone()),
+        let _ = std::thread::Builder::new().spawn(move || match items.into_iter().take(MOST).nth(at) {
+            Some(item) => pick::type_known(&room, &front, item, field),
             None => pick::pick(&room, Some(front)),
         });
     }
 }
 
-unsafe extern "system" fn heard(_: HWINEVENTHOOK, event: u32, _window: HWND, object: i32, _: i32, _: u32, _: u32) {
+unsafe extern "system" fn heard(_: HWINEVENTHOOK, event: u32, window: HWND, object: i32, _: i32, _: u32, _: u32) {
     WATCH.with(|watch| {
         // Our own work can bring such news along.
         let Ok(mut watch) = watch.try_borrow_mut() else { return };
@@ -363,9 +347,14 @@ unsafe extern "system" fn heard(_: HWINEVENTHOOK, event: u32, _window: HWND, obj
                 watch.is_quiet = false;
                 watch.begin(false);
             }
+            // Somebody types there. How far something else has come in another program says nothing.
             EVENT_OBJECT_VALUECHANGE if object == OBJID_CLIENT.0 && CARD.with(|card| card.try_borrow().is_ok_and(|card| card.is_some())) => {
-                watch.is_quiet = true;
-                hide();
+                let mut process = 0;
+                unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+                if watch.front.as_ref().is_some_and(|(front, _)| front.process() == process) {
+                    watch.is_quiet = true;
+                    hide();
+                }
             }
             _ => {}
         }
@@ -391,7 +380,7 @@ pub fn follow(room: &Arc<Room>, is_wanted: bool) {
         let class = w!("KeysWatch");
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(turn), hInstance: own.into(), lpszClassName: class, ..Default::default() });
         let Ok(window) = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(own.into()), None) else { return };
-        WATCH.set(Some(Watch { room, window, front: None, tries: 0, is_quiet: false, until: Instant::now(), known: HashMap::new() }));
+        WATCH.set(Some(Watch { room, window, front: None, shown: None, tries: 0, is_quiet: false, until: Instant::now(), known: HashMap::new() }));
         let how = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
         for event in [EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_FOCUS, EVENT_OBJECT_VALUECHANGE] {
             SetWinEventHook(event, event, None, Some(heard), 0, 0, how);

@@ -1,7 +1,7 @@
 // The locked passwords in the browser: how somebody begins with them, that pages get their passwords from there and nowhere else, that nothing of
 // it is near a page while they are locked, and the way back. The program behind it is tried in keys-program.test.mjs.
 import assert from 'node:assert/strict'
-import { copyFileSync, existsSync, readFileSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { keys, skip } from './lib/keys.mjs'
@@ -249,8 +249,65 @@ test('nobody takes the file of somebody else for theirs without having been aske
   await run(`${HELP} await lock(args[0]); await until(() => $('#vault .vault-row')); $('#vault .glass-close').click()`, PASSWORD)
   assert.deepEqual(await run(`${HELP} return titles()`), ['Bank'])
 
-  // And whoever has really done that themselves goes on with it.
+  // And whoever has really done that themselves goes on with it. With the password that they had until now nothing is lost that was only here.
+  const yes = `${HELP} await lock('maria1985'); await wait(1100); const card = $('#vault-lock'); await push('Yes, I have', card); const asked = [card.querySelector('.set-row strong').textContent, card.querySelector('.set-wrong').textContent, card.querySelector('input').value];`
   await put()
-  assert.deepEqual(await run(`${HELP} await lock('maria1985'); await wait(1100); await push('Yes, I have', $('#vault-lock')); await until(() => !$('#vault-lock')); return titles()`), ['Theirs'])
+  const seen = await run(`${yes} card.querySelector('input').value = 'not this one'; await push('Unlock', card); const wrong = await until(() => /not the password/.test(card.querySelector('.set-wrong').textContent) && [...card.querySelectorAll('.people-foot button')].map(one => one.textContent)); card.querySelector('input').value = args[0]; await push('Unlock', card); await until(() => !$('#vault-lock')); return { asked, wrong, titles: (await titles()).sort() }`, PASSWORD)
+  assert.deepEqual(seen, { asked: ['The main password that you had until now', 'Type it one last time, so that whatever is only on this computer comes along.', ''], wrong: ['I do not remember it', 'Unlock'], titles: ['Bank', 'Theirs'] })
+  await run(`await vault.ask('changePassword', { old: 'maria1985', new: args[0] }); await vault.ask('changePassword', { old: args[0], new: 'a third one' }); await vault.ask('changePassword', { old: 'a third one', new: args[0] })`, PASSWORD)
+  await put()
+  const left = await run(`${yes} await wait(1100); await push('I do not remember it', card); await until(() => !$('#vault-lock')); return [await until(said), await titles(), (await vault.ask('copies')).length > 0]`)
+  assert.deepEqual(left, ['What was only here has stayed in an older copy. It opens with the main password that you had before', ['Theirs'], true])
   await sound().catch(error => assert.match(String(error), /Passwords: (password|otherPassword|stranger)/))
+})
+
+test('nobody is locked out when the file has gone or something else lies there, and they hear of it', { skip, timeout: 150_000 }, async t => {
+  const { home, run, sound } = await begin(t)
+  const [file, moved, theirs] = ['a.kdbx', path.join('another folder', 'b.kdbx'), 'theirs.kdbx'].map(name => path.join(home, name))
+  await run(`${MADE} await vault.ask('add', { all: [{ fields: { Title: { value: 'Bank' } } }] }); await IOUtils.makeDirectory(PathUtils.join(args[0], 'another folder'))
+    const picker = { QueryInterface: ChromeUtils.generateQI(['nsIFilePicker']), init() {}, appendFilter() {}, appendFilters() {}, open(heard) { Services.tm.dispatchToMainThread(() => heard.done(Ci.nsIFilePicker.returnOK)) }, get file() { const file = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile); file.initWithPath(window.chosen); return file } }
+    Components.manager.QueryInterface(Ci.nsIComponentRegistrar).registerFactory(Services.uuid.generateUUID(), '', '@mozilla.org/filepicker;1', { createInstance: kind => picker.QueryInterface(kind) })`, home, PASSWORD)
+  const HELP = `const titles = async () => (await vault.items()).map(one => one.title).sort(); const add = title => vault.ask('add', { all: [{ fields: { Title: { value: title } } }] })
+    const bar = () => { const one = $('#vault .vault-place'); return one && !one.hidden && one.checkVisibility() ? [one.querySelector('strong').textContent, one.querySelector('.set-hint').textContent, ...[...one.querySelectorAll('button')].map(each => each.textContent)] : null }
+    const show = async () => { window.openTrustedLinkIn('about:logins', 'tab'); await until(() => $('#vault .vault-row')); return until(bar, 2500) }; const hide = () => $('#vault .glass-close').click()
+    const open = async words => { window.openTrustedLinkIn('about:logins', 'tab'); const card = await until(() => $('#vault-lock')); card.querySelector('input').value = words; await push('Unlock', card); await until(() => $('#vault .vault-row')) };`
+  const lock = () => run(`await vault.ask('lock'); await until(() => !vault.isOpen())`)
+
+  // It has gone while they were locked. They open as always, and whatever is new is kept.
+  await lock()
+  rmSync(file)
+  const gone = await run(`${HELP} await open(args[0]); const seen = await until(bar); await add('New'); return { seen, titles: await titles() }`, PASSWORD)
+  assert.deepEqual(gone, { seen: ['The file with your passwords is not in its place any more', `It was here: ${file}. You still have all of your passwords. Until this is sorted out, whatever you change stays only on this computer.`, 'I have put it elsewhere…', 'Put it back'], titles: ['Bank', 'New'] })
+  assert.ok(!existsSync(file))
+  const back = await run(`${HELP} await wait(1100); await push('Put it back', $('#vault')); const words = await until(said); await until(() => !bar()); hide(); return [words, bar(), await titles()]`)
+  assert.deepEqual(back, ['Your file is in its place again', null, ['Bank', 'New']])
+  assert.ok(existsSync(file))
+
+  // Somebody has put it elsewhere, for example on another computer.
+  await lock()
+  renameSync(file, moved)
+  const follows = await run(`${HELP} window.chosen = args[1]; await open(args[0]); await until(bar); await add('Newer'); await wait(1100); await push('I have put it elsewhere…', $('#vault')); await until(() => /where you have put it now/.test(said())); await until(() => !bar()); hide(); return [(await vault.ask('state')).file, await titles()]`, PASSWORD, moved)
+  assert.deepEqual(follows, [moved, ['Bank', 'New', 'Newer']])
+  assert.ok(!existsSync(file))
+
+  // Something else lies there while they are open. Whoever is doing something else hears it, and a press shows what it is.
+  await run(`await vault.ask('add', { all: [{ fields: { Title: { value: 'Newest' } } }] })`)
+  const other = keys(t).talk()
+  assert.equal(await other.ask('create', { file: theirs, password: 'maria1985', name: 'Passwords' }), true)
+  copyFileSync(theirs, moved)
+  const heard = await run(`${HELP} await vault.ask('look'); const words = await until(() => /another main password/.test(said()) && said()); await wait(500); await push('See why'); const seen = await until(bar); await add('While it was away'); return [words, seen]`)
+  assert.deepEqual(heard, ['The file with your passwords has another main password now', ['The file with your passwords has another main password now', 'If you have changed it on another device, type the new one. Until this is sorted out, whatever you change stays only on this computer.', 'I have not changed it', 'Type it']])
+  const typed = await run(`${HELP} await wait(1100); await push('Type it', $('#vault')); const card = await until(() => $('#vault-lock')); const isLocked = !vault.isOpen(); card.querySelector('.glass-close').click(); await until(() => !$('#vault-lock')); await open(args[0]).catch(() => {}); return isLocked`, PASSWORD)
+  assert.equal(typed, true)
+  const mine = await run(`${HELP} const card = $('#vault-lock'); await wait(1100); await push('I have not changed it', card); await until(() => !$('#vault-lock')); await until(() => $('#vault .vault-row')); const seen = bar(); hide(); return [seen, await titles()]`)
+  assert.deepEqual(mine, [null, ['Bank', 'New', 'Newer', 'Newest', 'While it was away']])
+
+  // Nothing is left here either, for example on a computer that somebody has tidied up. Then they say where it is.
+  await lock()
+  renameSync(moved, file)
+  await run(`for (const one of await IOUtils.getChildren(args[0])) if (PathUtils.filename(one).startsWith('rest-')) await IOUtils.remove(one)`, home)
+  const found = await run(`${HELP} window.chosen = args[1]; window.openTrustedLinkIn('about:logins', 'tab'); const card = await until(() => $('#vault-lock')); card.querySelector('input').value = args[0]; await push('Unlock', card); const words = await until(() => card.querySelector('.set-wrong').textContent); await push('I have put it elsewhere…', card); await until(() => $('#vault .vault-row')); return [words, bar(), await titles(), (await vault.ask('state')).file]`, PASSWORD, file)
+  assert.deepEqual(found, ['The file with your passwords is not where it was.', null, ['Bank', 'New', 'Newer', 'Newest', 'While it was away'], file])
+  rmSync(theirs, { force: true })
+  await sound().catch(error => assert.match(String(error), /Passwords: (password|otherPassword|noFile)/))
 })

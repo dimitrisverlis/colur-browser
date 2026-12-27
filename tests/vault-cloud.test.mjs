@@ -1,7 +1,7 @@
 // The locked file in somebody's own place at Google, Microsoft and Dropbox, with ones of our own on this computer. A second program for passwords is
 // the phone: it fetches the file from there, changes it, and writes over whatever lies there then.
 import assert from 'node:assert/strict'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { clouds, skip as noClouds } from './lib/clouds.mjs'
@@ -40,21 +40,26 @@ async function start(t, { rest = 700, settings } = {}) {
   // Nobody may be touching this computer while the tests run, and then it would lock at once.
   await phone.ask('lockAfter', { minutes: 0 })
   const local = path.join(browser.home, '..', 'phone.kdbx')
+  let now = local
+  let looks = 0
+  /** Another place on the phone each time. In the same one it would bring back what it had there before, and nobody could see what is missing. */
   const fetch = async (place, password = PASSWORD) => {
-    writeFileSync(local, all[place].last(FILE).bytes)
-    return phone.ask('take', { file: local, password })
+    now = path.join(browser.home, '..', `phone ${++looks}.kdbx`)
+    writeFileSync(now, all[place].last(FILE).bytes)
+    return phone.ask('take', { file: now, password })
   }
-  const send = place => all[place].put(FILE, readFileSync(local))
+  const bytes = () => readFileSync(now)
+  const send = place => all[place].put(FILE, bytes())
   const type = (title, password) => phone.ask('add', { all: [{ fields: { Title: { value: title }, Password: { value: password, isSecret: true } } }] })
-  const titles = async place => {
-    assert.equal(await fetch(place), true)
+  const titles = async (place, password) => {
+    assert.equal(await fetch(place, password), true)
     return (await phone.ask('items')).filter(one => !one.isGone).map(one => one.title).sort()
   }
   const connect = async place => {
     const seen = await run(`const card = await show(); await wait(1100); const row = [...card.querySelectorAll('.set-row')].find(one => one.textContent.includes(args[0])); await push('Connect', row); const seen = await allow('yes'); await until(() => /The same there and here/.test($('#vault-cloud')?.textContent)); return seen`, NAMES[place])
     return seen
   }
-  return { ...browser, all, run, phone, fetch, send, type, titles, connect, local }
+  return { ...browser, all, run, phone, fetch, send, bytes, type, titles, connect, local }
 }
 
 for (const place of ['google', 'microsoft', 'dropbox']) {
@@ -257,6 +262,96 @@ test('only what is whole and really ours goes there', { skip, timeout: 200_000 }
   await connect('google')
   assert.equal(all.google.trashed.length, 1)
   assert.equal(await fetch('google', 'quite another one'), true)
+})
+
+test('as long as something else lies in the place of our own file nothing goes there', { skip, timeout: 120_000 }, async t => {
+  const { all, connect, home, run, titles, phone, local } = await start(t)
+  await run(`${MADE} await add('Bank', 'one')`, home, PASSWORD)
+  await connect('dropbox')
+  const theirs = await stranger(phone, local, 'Theirs', 'maria1985')
+  const count = all.dropbox.files.get(FILE).length
+  writeFileSync(path.join(home, 'a.kdbx'), theirs)
+  const seen = await run(`const card = $('#vault-cloud'); await vault.ask('look'); await until(() => /as soon as your file is in its place again/.test(card.textContent)); await add('Saved meanwhile', 'two'); await wait(2500); return [card.querySelector('.vault-place strong').textContent, card.querySelector('.vault-place').hidden]`)
+  assert.deepEqual([seen, all.dropbox.files.get(FILE).length], [['The file with your passwords has another main password now', false], count])
+  await run(`const card = $('#vault-cloud'); await push('I have not changed it', card); await until(() => /The same there and here/.test(card.textContent) && card.querySelector('.vault-place').hidden, 15000)`)
+  await until('it goes there', async () => (await titles('dropbox')).includes('Saved meanwhile'))
+  assert.deepEqual(await run(`return titles()`), ['Bank', 'Saved meanwhile'])
+})
+
+test('what comes at the worst moment is not written over', { skip, timeout: 200_000 }, async t => {
+  // It looks there only when this test says so.
+  const { all, bytes, connect, fetch, home, local, phone, run, send, titles, type } = await start(t, { rest: 600_000 })
+  await run(`${MADE} await add('Bank', 'one')`, home, PASSWORD)
+  await connect('dropbox')
+  const row = `[...$('#vault-cloud').querySelectorAll('.set-row')].find(one => !one.closest('.vault-place')).textContent`
+
+  // Somebody says that the file there is not theirs. Meanwhile their phone has put its own there, with something new in it.
+  await fetch('dropbox')
+  await type('From the phone', 'two')
+  const fromPhone = bytes()
+  all.dropbox.put(FILE, await stranger(phone, local, 'Theirs', 'maria1985'))
+  await run(`cloud.syncNow(); const card = $('#vault-cloud'); await until(() => /another main password/.test(${row}), 15000); await push('It is not mine', card); await wait(700)`)
+  all.dropbox.put(FILE, fromPhone)
+  await run(`await push('Put mine there', $('#vault-cloud')); await until(() => /The same there and here/.test(${row}), 15000)`)
+  assert.deepEqual(await run(`return titles()`), ['Bank', 'From the phone'])
+  assert.deepEqual(await titles('dropbox'), ['Bank', 'From the phone'])
+
+  // Google takes any new state. Another computer has just chosen a new main password, and theirs lies under ours for a moment.
+  const change = async (from, to) => await run(`const card = $('#vault-cloud'); await push('Disconnect', card); await wait(1100); await push('Yes, stop it', card); await until(() => /In a folder on this computer/.test(card.textContent)); $('#vault-cloud .glass-close').click(); await wait(300); return [args[0], args[1]]`, from, to)
+  await change('dropbox', 'google')
+  await connect('google')
+  await fetch('google')
+  await phone.ask('changePassword', { old: PASSWORD, new: 'a new one from there' })
+  await type('With the new one', 'three')
+  all.google.before = () => send('google')
+  await run(`await add('From here', 'four'); cloud.syncNow(); const card = $('#vault-cloud'); await until(() => /another main password/.test(${row}), 20000); await push('Type it', card); const ask = await until(() => $('#vault-ask')); ask.querySelector('input').value = args[0]; await push('Go on', ask); await until(() => !$('#vault-ask')); await until(() => /The same there and here/.test(${row}), 20000)`, 'a new one from there')
+  const all_ = ['Bank', 'From here', 'From the phone', 'With the new one']
+  assert.deepEqual(await run(`return titles()`), all_)
+  assert.deepEqual(await titles('google', 'a new one from there'), all_)
+  assert.equal(await run(`return Boolean($('#vault-whose'))`), false, 'it is known which one is the newer one')
+
+  // Microsoft looks only at the beginning whether somebody else has written. A phone does it a moment later.
+  await change('google', 'microsoft')
+  await connect('microsoft')
+  await fetch('microsoft', 'a new one from there')
+  await type('Between two pieces', 'five')
+  let hasBegun = false
+  all.microsoft.instead = ({ way }) => {
+    if (way.includes('createUploadSession')) hasBegun = true
+    else if (hasBegun) {
+      all.microsoft.instead = null
+      send('microsoft')
+    }
+    return false
+  }
+  await run(`await add('Later from here', 'six'); await cloud.syncNow(); await until(async () => (await titles()).includes('Between two pieces'), 15000)`)
+  await until('all of them are there', async () => (await titles('microsoft', 'a new one from there')).length === 6)
+})
+
+test('a new main password doubles nothing, also when others have changed things a moment before', { skip, timeout: 120_000 }, async t => {
+  const { all, connect, fetch, home, phone, run, send, titles } = await start(t, { rest: 600_000 })
+  await run(`${MADE} await add('Bank', 'one'); await add('Shop', 'one')`, home, PASSWORD)
+  await connect('dropbox')
+  await fetch('dropbox')
+  const [{ id }] = (await phone.ask('items')).filter(one => one.title === 'Bank')
+  const change = async password => {
+    await phone.ask('change', { all: [[id, { fields: { Password: { value: password, isSecret: true } } }]] })
+    send('dropbox')
+  }
+  await change('two')
+  await change('three')
+  const words = await run(
+    `window.openPreferences(); await until(() => $('.set-nav')); await press($('.set-nav [data-section="passwords"]')); const row = await until(() => $('[data-setting="vaultPassword"]')); await push('Change', row); const card = await until(() => $('#vault-ask')); const [old, next, again] = card.querySelectorAll('input'); old.value = args[0]; next.value = again.value = 'a longer one than that'; await wait(800); await push('Change', card); await until(() => !$('#vault-ask'), 20000); return until(() => /was changed/.test(said()) && said())`,
+    PASSWORD,
+  )
+  assert.equal(words, 'The main password was changed')
+  // One that has not heard of it goes on with the old one.
+  await change('four')
+  await run(`await cloud.syncNow()`)
+  const passwords = await run(`const banks = (await vault.items()).filter(one => one.title === 'Bank'); return Promise.all(banks.map(async one => (await vault.ask('fields', { id: one.id })).Password.value))`)
+  assert.deepEqual(passwords.sort(), ['four', 'three'], 'only what was changed after it stands beside the other one')
+  assert.deepEqual(await titles('dropbox', 'a longer one than that'), ['Bank', 'Bank', 'Shop'])
+  assert.ok(existsSync(path.join(home, 'a.kdbx')) && all.dropbox.files.get(FILE).length < 9)
 })
 
 test('it stops when somebody says so, also when nobody answers', { skip, timeout: 150_000 }, async t => {

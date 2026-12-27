@@ -47,7 +47,7 @@ impl Room {
     pub fn lock(&self) {
         let mut desk = self.desk();
         if desk.keeper.is_open() {
-            desk.keeper.lock();
+            desk.lock();
             drop(desk);
             self.tell();
         }
@@ -57,7 +57,7 @@ impl Room {
     pub fn look(&self) {
         let is_new = {
             let mut desk = self.desk();
-            let is_new = desk.keeper.look();
+            let is_new = desk.keeper.look(None);
             desk.ssh_keys();
             is_new
         };

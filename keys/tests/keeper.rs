@@ -35,10 +35,10 @@ fn word(name: &str, value: &str) -> Change {
 /// With as little work as there can be, so that a test does not wait.
 fn begin(folder: &Folder) -> Keeper {
     let mut keeper = Keeper::new(&folder.home());
-    assert!(!keeper.has_file() && keeper.unlock(Composite::from_password("a"), None) == Err(Trouble::NoFile));
+    assert!(!keeper.has_file() && keeper.unlock(Composite::from_password("a"), None, None) == Err(Trouble::NoFile));
     keeper.create(&folder.file(), "one", "Passwords").unwrap();
     quicken(&folder.file(), "one");
-    keeper.unlock(Composite::from_password("one"), None).unwrap();
+    keeper.unlock(Composite::from_password("one"), None, None).unwrap();
     keeper
 }
 
@@ -67,28 +67,52 @@ fn it_opens_locks_and_remembers_where_the_file_is() {
     assert_eq!(keeper.vault().err(), Some(Trouble::Locked));
     assert_eq!(keeper.change(|_| ()), Err(Trouble::Locked));
     let mut next = Keeper::new(&folder.home());
-    assert_eq!(next.unlock(Composite::from_password("two"), None), Err(Trouble::Password));
-    next.unlock(Composite::from_password("one"), None).unwrap();
+    assert_eq!(next.unlock(Composite::from_password("two"), None, None), Err(Trouble::Password));
+    next.unlock(Composite::from_password("one"), None, None).unwrap();
     assert_eq!(next.vault().unwrap().items()[0].id, id);
 }
 
+/// The lines of the settings and of what we had last, and nothing else, lie beside it.
+fn rest_path(folder: &Folder) -> PathBuf {
+    let mut all = std::fs::read_dir(folder.home()).unwrap().flatten().map(|one| one.path()).filter(|one| one.file_name().unwrap().to_string_lossy().starts_with("rest-"));
+    let one = all.next().unwrap();
+    assert!(all.next().is_none());
+    one
+}
+
 #[test]
-fn what_cannot_be_written_has_not_happened() {
+fn what_cannot_be_written_waits_here_and_what_cannot_be_kept_at_all_has_not_happened() {
     let folder = Folder::new("disk");
     let mut keeper = begin(&folder);
+    time::stop_at(Some(1_800_000_000));
     keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
     let before = std::fs::read(folder.file()).unwrap();
     // A folder lies where the new file has to be written first.
     let beside = folder.file().with_file_name("passwords.kdbx.new");
     std::fs::create_dir(&beside).unwrap();
-    assert!(matches!(keeper.change(|vault| vault.add(&word(TITLE, "Bank"))), Err(Trouble::Disk(_))));
-    assert_eq!(keeper.vault().unwrap().items().len(), 1);
+    keeper.change(|vault| vault.add(&word(TITLE, "Bank"))).unwrap();
     assert_eq!(std::fs::read(folder.file()).unwrap(), before);
+    assert!(keeper.is_ahead() && keeper.is_waiting() && keeper.trouble().is_none(), "a moment later it can be right again");
+    // What we had last cannot be written either.
+    let rest_beside = PathBuf::from(format!("{}.new", rest_path(&folder).display()));
+    std::fs::create_dir(&rest_beside).unwrap();
+    assert!(matches!(keeper.change(|vault| vault.add(&word(TITLE, "Lost"))), Err(Trouble::Disk(_))));
+    assert_eq!(keeper.vault().unwrap().items().len(), 2);
+    std::fs::remove_dir(&rest_beside).unwrap();
+    // It goes on like that, and somebody has to hear of it, but not again and again.
+    time::stop_at(Some(1_800_000_013));
+    assert_eq!((keeper.look(None), keeper.look(None)), (Ok(true), Ok(false)));
+    assert!(matches!(keeper.trouble(), Some(Trouble::Disk(_))) && !keeper.is_waiting());
+    time::stop_at(Some(1_800_000_050));
+    assert!(keeper.is_waiting());
+    assert_eq!(copies_like(&keeper, &before), 1, "once is enough");
     std::fs::remove_dir(&beside).unwrap();
     // The light went out while it was written: half a file lies beside the good one.
     std::fs::write(&beside, &before[..100]).unwrap();
-    keeper.change(|vault| vault.add(&word(TITLE, "Bank"))).unwrap();
+    assert_eq!(keeper.look(None), Ok(true));
+    assert!(keeper.trouble().is_none() && !keeper.is_ahead());
     assert_eq!((there(&folder.file(), "one"), beside.exists()), (vec!["Bank".to_string(), "Shop".into()], false));
+    time::stop_at(None);
 }
 
 #[test]
@@ -96,7 +120,7 @@ fn what_somebody_else_has_changed_comes_in_and_nothing_goes() {
     let folder = Folder::new("else");
     let mut keeper = begin(&folder);
     let shop = keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
-    assert!(!keeper.look().unwrap(), "our own change is nothing new");
+    assert!(!keeper.look(None).unwrap(), "our own change is nothing new");
     let key = Composite::from_password("one");
     let elsewhere = |work: &dyn Fn(&mut Vault)| {
         let mut other = Vault::open(&std::fs::read(folder.file()).unwrap(), &key).unwrap();
@@ -106,7 +130,7 @@ fn what_somebody_else_has_changed_comes_in_and_nothing_goes() {
     elsewhere(&|other| {
         other.add(&word(TITLE, "From the phone"));
     });
-    assert!(keeper.look().unwrap());
+    assert!(keeper.look(None).unwrap());
     // Without having looked: both changes are there afterwards.
     elsewhere(&|other| {
         other.change(&shop, &word(PASSWORD, "changed there"));
@@ -117,14 +141,70 @@ fn what_somebody_else_has_changed_comes_in_and_nothing_goes() {
     // An older file put in the place of ours takes nothing away.
     let (_, old) = keeper.copies().remove(0);
     std::fs::copy(old, folder.file()).unwrap();
-    keeper.look().unwrap();
+    keeper.look(None).unwrap();
     assert_eq!(there(&folder.file(), "one"), ["Bank", "From the phone", "Shop"]);
-    // Somebody has deleted it. The next change brings it back.
-    std::fs::remove_file(folder.file()).unwrap();
-    assert!(!keeper.look().unwrap());
-    keeper.change(|vault| vault.add(&word(TITLE, "Last"))).unwrap();
-    assert_eq!(there(&folder.file(), "one").len(), 4);
 }
+
+/// It has gone from its place. Somebody can have deleted it, or have put it elsewhere on another computer, and then the program of a cloud takes it away
+/// here, too. Nobody can tell which of the two, so ours does not come back there by itself.
+#[test]
+fn somebody_is_asked_when_the_file_has_gone() {
+    let folder = Folder::new("gone");
+    let mut keeper = begin(&folder);
+    keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+    let whole = std::fs::read(folder.file()).unwrap();
+    time::stop_at(Some(1_800_000_000));
+    std::fs::remove_file(folder.file()).unwrap();
+    assert_eq!(keeper.look(None), Ok(false), "somebody can be just putting another one there");
+    keeper.change(|vault| vault.add(&word(TITLE, "Later"))).unwrap();
+    assert!(!folder.file().exists() && keeper.trouble().is_none());
+    // It is there again.
+    std::fs::write(folder.file(), &whole).unwrap();
+    keeper.look(None).unwrap();
+    assert!(keeper.trouble().is_none());
+    assert_eq!(there(&folder.file(), "one"), ["Later", "Shop"]);
+    std::fs::remove_file(folder.file()).unwrap();
+    keeper.look(None).unwrap();
+    time::stop_at(Some(1_800_000_013));
+    assert_eq!(keeper.look(None), Ok(true));
+    assert_eq!(keeper.trouble(), Some(&Trouble::NoFile));
+    // Nobody is locked out by that, and whatever they save is kept.
+    keeper.lock();
+    assert_eq!(keeper.unlock(key("two"), None, None), Err(Trouble::Password));
+    keeper.unlock(key("one"), None, None).unwrap();
+    assert_eq!(keeper.trouble(), Some(&Trouble::NoFile));
+    keeper.change(|vault| vault.add(&word(TITLE, "Offline"))).unwrap();
+    assert!(!folder.file().exists());
+    keeper.lock();
+    keeper.unlock(key("one"), None, None).unwrap();
+    assert_eq!(keeper.move_to(&folder.0.join("moved.kdbx")), Err(Trouble::NoFile));
+
+    // They say that it shall be there again, also when the whole folder has gone.
+    let _ = std::fs::remove_dir_all(folder.file().parent().unwrap());
+    keeper.restore(None).unwrap();
+    assert!(keeper.trouble().is_none() && !keeper.is_ahead());
+    assert_eq!(there(&folder.file(), "one"), ["Later", "Offline", "Shop"]);
+
+    // Or that it lies somewhere else now, where the other computer has written since.
+    let elsewhere_ = folder.0.join("elsewhere.kdbx");
+    std::fs::rename(folder.file(), &elsewhere_).unwrap();
+    elsewhere(&elsewhere_, |other| drop(other.add(&word(TITLE, "From there"))));
+    keeper.change(|vault| vault.add(&word(TITLE, "From here"))).unwrap();
+    assert_eq!(keeper.follow_to(&folder.0.join("nothing.kdbx"), None), Err(Trouble::NoFile));
+    std::fs::write(folder.0.join("another.kdbx"), stranger("Another", "two")).unwrap();
+    assert_eq!(keeper.follow_to(&folder.0.join("another.kdbx"), None), Err(Trouble::OtherPassword));
+    assert_eq!(keeper.follow_to(&folder.0.join("another.kdbx"), Some(&key("two"))), Err(Trouble::Stranger));
+    assert_eq!(keeper.settings.file.as_deref(), Some(folder.file().as_path()));
+    keeper.follow_to(&elsewhere_, None).unwrap();
+    assert_eq!(there(&elsewhere_, "one"), ["From here", "From there", "Later", "Offline", "Shop"]);
+    assert!(keeper.trouble().is_none() && !folder.file().exists());
+    assert_eq!(std::fs::read(rest_path(&folder)).unwrap(), std::fs::read(&elsewhere_).unwrap());
+    let mut next = Keeper::new(&folder.home());
+    next.unlock(key("one"), None, None).unwrap();
+    assert_eq!(next.vault().unwrap().items().len(), 5);
+    time::stop_at(None);
+}
+
 
 #[test]
 fn another_password_opens_it_from_then_on() {
@@ -140,9 +220,17 @@ fn another_password_opens_it_from_then_on() {
     let mut other = Keeper::new(&folder.0.join("other"));
     other.take(&folder.file(), Composite::from_password("two")).unwrap();
     other.change_password("two", "three").unwrap();
-    assert_eq!(keeper.look(), Err(Trouble::OtherPassword));
-    assert_eq!(keeper.change(|vault| vault.add(&word(TITLE, "Lost"))), Err(Trouble::OtherPassword));
+    assert_eq!((keeper.look(None), keeper.trouble()), (Ok(true), Some(&Trouble::OtherPassword)));
+    // Whatever somebody saves here meanwhile stays here, and goes there when they have typed the new one.
+    keeper.change(|vault| vault.add(&word(TITLE, "Saved here"))).unwrap();
+    assert_eq!((keeper.look(None), keeper.is_waiting()), (Ok(false), false));
     assert_eq!(there(&folder.file(), "three").len(), 2);
+    assert_eq!(keeper.change_password("two", "four"), Err(Trouble::OtherPassword));
+    keeper.lock();
+    assert_eq!(keeper.unlock(key("two"), None, None), Err(Trouble::OtherPassword));
+    keeper.unlock(key("three"), None, None).unwrap();
+    keeper.look(None).unwrap();
+    assert_eq!(there(&folder.file(), "three"), ["Bank", "Saved here", "Shop"]);
 }
 
 #[test]
@@ -180,9 +268,9 @@ fn a_change_from_elsewhere_survives_a_writing_that_failed() {
     elsewhere(&folder.file(), |other| drop(other.add(&word(TITLE, "From the phone"))));
     let beside = folder.file().with_file_name("passwords.kdbx.new");
     std::fs::create_dir(&beside).unwrap();
-    assert!(keeper.change(|vault| vault.add(&word(TITLE, "Bank"))).is_err());
-    std::fs::remove_dir(&beside).unwrap();
     keeper.change(|vault| vault.add(&word(TITLE, "Bank"))).unwrap();
+    std::fs::remove_dir(&beside).unwrap();
+    keeper.look(None).unwrap();
     assert_eq!(there(&folder.file(), "one"), ["Bank", "From the phone", "Shop"]);
 }
 
@@ -196,28 +284,30 @@ fn what_only_we_have_is_kept_until_it_can_be_written() {
     std::fs::write(folder.file(), &before).unwrap();
     let beside = folder.file().with_file_name("passwords.kdbx.new");
     std::fs::create_dir(&beside).unwrap();
-    assert!(keeper.look().is_err());
+    keeper.look(None).unwrap();
     assert!(keeper.is_ahead());
     keeper.lock();
     assert_eq!(there(&folder.file(), "one"), Vec::<String>::new());
     // Also after everything was closed.
     let mut next = Keeper::new(&folder.home());
-    next.unlock(Composite::from_password("one"), None).unwrap();
+    next.unlock(Composite::from_password("one"), None, None).unwrap();
     assert_eq!(next.vault().unwrap().items().len(), 1);
-    assert!(next.look().is_err(), "it is still held");
+    next.look(None).unwrap();
+    assert!(next.is_ahead(), "it is still held");
     std::fs::remove_dir(&beside).unwrap();
-    next.look().unwrap();
+    next.look(None).unwrap();
     assert!(!next.is_ahead());
     assert_eq!(there(&folder.file(), "one"), ["Shop"]);
     assert_eq!(rest_of(&folder), std::fs::read(folder.file()).unwrap(), "what we had last is what lies there");
+    // What a phone has written is what we have, too, although nothing had to be written for that.
+    elsewhere(&folder.file(), |other| drop(other.add(&word(TITLE, "From the phone"))));
+    assert_eq!(next.look(None), Ok(true));
+    assert_eq!(rest_of(&folder), std::fs::read(folder.file()).unwrap());
 }
 
 /// What lies beside the settings for a time when the file is not what it was.
 fn rest_of(folder: &Folder) -> Vec<u8> {
-    let mut all = std::fs::read_dir(folder.home()).unwrap().flatten().filter(|one| one.file_name().to_string_lossy().starts_with("rest-"));
-    let one = all.next().unwrap();
-    assert!(all.next().is_none());
-    std::fs::read(one.path()).unwrap()
+    std::fs::read(rest_path(folder)).unwrap()
 }
 
 #[test]
@@ -242,7 +332,7 @@ fn somebody_who_writes_while_ours_is_being_locked_loses_nothing() {
             })
             .unwrap();
         other.join().unwrap();
-        keeper.look().unwrap();
+        keeper.look(None).unwrap();
     }
     let all = there(&path, "one");
     for round in 0..4 {
@@ -280,9 +370,9 @@ fn what_lost_against_a_later_change_is_still_there_after_locking() {
     // The phone changes the same thing a little later, and has not heard of any of this.
     keys::time::stop_at(Some(1_800_000_020));
     on_the_phone(&first, &folder.file(), |vault| assert!(vault.change(&id, &word(PASSWORD, "from the phone"))));
-    assert_eq!(keeper.look(), Ok(true));
+    assert_eq!(keeper.look(None), Ok(true));
     keeper.lock();
-    keeper.unlock(Composite::from_password("one"), None).unwrap();
+    keeper.unlock(Composite::from_password("one"), None, None).unwrap();
     let vault = keeper.vault().unwrap();
     assert_eq!(vault.fields(&id).unwrap()[PASSWORD].value, "from the phone");
     let earlier: Vec<_> = vault.earlier(&id).iter().map(|(_, fields)| fields[PASSWORD].value.clone()).collect();
@@ -290,7 +380,7 @@ fn what_lost_against_a_later_change_is_still_there_after_locking() {
     assert!(vault.items().iter().all(|item| item.id != other), "what was deleted for good stays away");
     // And then there is nothing left to say.
     let written = std::fs::read(folder.file()).unwrap();
-    assert_eq!(keeper.look(), Ok(false));
+    assert_eq!(keeper.look(None), Ok(false));
     assert_eq!(std::fs::read(folder.file()).unwrap(), written);
     keys::time::stop_at(None);
 }
@@ -318,7 +408,7 @@ fn it_goes_to_another_folder_and_takes_everything_along() {
     keeper.lock();
     assert_eq!(keeper.move_to(&folder.file()), Err(Trouble::Locked));
     let mut again = Keeper::new(&folder.home());
-    again.unlock(Composite::from_password("one"), None).unwrap();
+    again.unlock(Composite::from_password("one"), None, None).unwrap();
     assert_eq!(again.settings.file.as_deref(), Some(there_.as_path()));
 }
 
@@ -374,9 +464,9 @@ fn what_was_saved_without_the_internet_comes_back_into_the_file() {
     std::fs::copy(&there_, folder.file()).unwrap();
     // Also when the program was closed meanwhile.
     let mut laptop = Keeper::new(&folder.home());
-    laptop.unlock(key("one"), None).unwrap();
+    laptop.unlock(key("one"), None, None).unwrap();
     assert!(laptop.is_ahead());
-    laptop.look().unwrap();
+    laptop.look(None).unwrap();
     assert_eq!(there(&folder.file(), "one"), ["At home", "On the train"]);
     assert_eq!(rest_of(&folder), std::fs::read(folder.file()).unwrap());
 }
@@ -391,26 +481,27 @@ fn nobody_can_put_their_own_file_in_the_place_of_ours() {
     keeper.lock();
     let theirs = stranger("Theirs", "maria1985");
     std::fs::write(folder.file(), &theirs).unwrap();
-    assert_eq!(keeper.unlock(key("something else"), None), Err(Trouble::Password));
-    assert_eq!(keeper.unlock(key("one"), None), Err(Trouble::OtherPassword), "it was right until now");
-    assert_eq!(keeper.unlock(key("maria1985"), None), Err(Trouble::Stranger));
+    assert_eq!(keeper.unlock(key("something else"), None, None), Err(Trouble::Password));
+    assert_eq!(keeper.unlock(key("one"), None, None), Err(Trouble::OtherPassword), "it was right until now");
+    assert_eq!(keeper.unlock(key("maria1985"), None, None), Err(Trouble::Stranger));
     assert!(!keeper.is_open());
     // Somebody says that this is none of theirs, and gets back what they had.
-    assert_eq!(keeper.restore(key("maria1985")), Err(Trouble::Password));
-    keeper.restore(key("one")).unwrap();
+    assert_eq!(keeper.restore(Some(key("maria1985"))), Err(Trouble::Password));
+    keeper.restore(Some(key("one"))).unwrap();
     assert!(keeper.is_open());
     assert_eq!(there(&folder.file(), "one"), ["Bank"]);
-    assert_eq!(copies_like(&keeper, &theirs), 1, "it is not thrown away either");
+    let kept = |keeper: &Keeper| keeper.others().iter().filter(|(_, path)| std::fs::read(path).unwrap() == theirs).count();
+    assert_eq!((kept(&keeper), copies_like(&keeper, &theirs)), (1, 0), "it is not thrown away either");
 
     // Or they have changed it themselves, with another program.
     keeper.lock();
     let before = std::fs::read(folder.file()).unwrap();
     std::fs::write(folder.file(), &theirs).unwrap();
-    keeper.unlock(key("maria1985"), Some(Whose::Theirs)).unwrap();
+    keeper.unlock(key("maria1985"), Some(Whose::Theirs), None).unwrap();
     assert_eq!(keeper.vault().unwrap().items().len(), 1);
     assert!(copies_like(&keeper, &before) > 0);
     keeper.lock();
-    keeper.unlock(key("maria1985"), None).unwrap();
+    keeper.unlock(key("maria1985"), None, None).unwrap();
     // Nobody is asked about a file that somebody has just chosen.
     let mine = folder.0.join("another.kdbx");
     std::fs::write(&mine, stranger("Another", "two")).unwrap();
@@ -418,29 +509,68 @@ fn nobody_can_put_their_own_file_in_the_place_of_ours() {
     std::fs::remove_file(folder.file()).unwrap();
     keeper.create(&folder.file(), "three", "Passwords").unwrap();
     keeper.lock();
-    keeper.unlock(key("three"), None).unwrap();
+    keeper.unlock(key("three"), None, None).unwrap();
 }
 
 #[test]
 fn a_main_password_from_our_other_computer_needs_no_question() {
-    let folder = Folder::new("successor");
-    let mut here = begin(&folder);
-    here.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
-    // The other computer has not heard of this one yet.
-    let first = std::fs::read(folder.file()).unwrap();
-    here.change(|vault| vault.add(&word(TITLE, "Only here"))).unwrap();
-    here.lock();
-    let elsewhere = folder.0.join("there.kdbx");
-    std::fs::write(&elsewhere, &first).unwrap();
-    let mut there_ = Keeper::new(&folder.0.join("home of the other one"));
-    there_.take(&elsewhere, key("one")).unwrap();
-    there_.change_password("one", "two").unwrap();
-    there_.change_password("two", "three").unwrap();
-    std::fs::copy(&elsewhere, folder.file()).unwrap();
-    assert_eq!(here.unlock(key("one"), None), Err(Trouble::OtherPassword));
-    here.unlock(key("three"), None).unwrap();
-    here.look().unwrap();
-    assert_eq!(there(&folder.file(), "three"), ["Only here", "Shop"]);
+    for changes in [1, 2] {
+        let folder = Folder::new(&format!("successor-{changes}"));
+        let mut here = begin(&folder);
+        here.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+        // The other computer has not heard of this one yet.
+        let first = std::fs::read(folder.file()).unwrap();
+        here.change(|vault| vault.add(&word(TITLE, "Only here"))).unwrap();
+        here.lock();
+        let elsewhere = folder.0.join("there.kdbx");
+        std::fs::write(&elsewhere, &first).unwrap();
+        let mut there_ = Keeper::new(&folder.0.join("home of the other one"));
+        there_.take(&elsewhere, key("one")).unwrap();
+        there_.change_password("one", "two").unwrap();
+        if changes == 2 {
+            there_.change_password("two", "three").unwrap();
+        }
+        std::fs::copy(&elsewhere, folder.file()).unwrap();
+        assert_eq!(here.unlock(key("one"), None, None), Err(Trouble::OtherPassword));
+        let now = ["two", "three"][changes - 1];
+        // Of all main passwords before the last one the file does not say enough to open anything with them.
+        if changes == 2 {
+            assert_eq!(here.unlock(key(now), None, None), Err(Trouble::Stranger));
+            assert_eq!(here.unlock(key(now), Some(Whose::Theirs), Some(&key("two"))), Err(Trouble::Password));
+        }
+        here.unlock(key(now), Some(Whose::Theirs).filter(|_| changes == 2), Some(&key("one")).filter(|_| changes == 2)).unwrap();
+        here.look(None).unwrap();
+        assert_eq!(there(&folder.file(), now), ["Only here", "Shop"]);
+    }
+}
+
+/// They have changed it with KeePass, which does not write down which one it was before, and this computer had something that did not lie in the file.
+#[test]
+fn what_only_we_had_comes_along_with_the_password_from_before() {
+    for knows in [true, false] {
+        let folder = Folder::new(&format!("before-{knows}"));
+        let mut keeper = begin(&folder);
+        keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+        let other = Vault::open(&std::fs::read(folder.file()).unwrap(), &key("one")).unwrap();
+        keeper.change(|vault| vault.add(&word(TITLE, "On the train"))).unwrap();
+        keeper.lock();
+        std::fs::write(folder.file(), other.file.write(&key("two")).unwrap()).unwrap();
+        assert_eq!(keeper.unlock(key("two"), None, None), Err(Trouble::Stranger));
+        let before = std::fs::read(rest_path(&folder)).unwrap();
+        keeper.unlock(key("two"), Some(Whose::Theirs), Some(&key("one")).filter(|_| knows)).unwrap();
+        keeper.look(None).unwrap();
+        assert_eq!(there(&folder.file(), "two"), if knows { vec!["On the train", "Shop"] } else { vec!["Shop"] });
+        assert_eq!(copies_like(&keeper, &before), usize::from(!knows), "it is not thrown away");
+        // Another computer that has only the old one hears that this one counts.
+        if knows {
+            let mut there_ = Keeper::new(&folder.0.join("home of the other one"));
+            let elsewhere = folder.0.join("there.kdbx");
+            std::fs::write(&elsewhere, &before).unwrap();
+            there_.take(&elsewhere, key("one")).unwrap();
+            there_.meet(&std::fs::read(folder.file()).unwrap(), Some(&key("two")), None).unwrap();
+            assert!(there_.key().unwrap().is(&key("two")));
+        }
+    }
 }
 
 #[test]
@@ -448,46 +578,189 @@ fn a_damaged_file_is_mended() {
     let folder = Folder::new("damaged");
     let mut keeper = begin(&folder);
     keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+    let good = keeper.copies().len();
     let whole = std::fs::read(folder.file()).unwrap();
-    for (name, damaged) in [("nothing", vec![]), ("half", whole[..whole.len() / 2].to_vec()), ("something else", vec![7; 5000])] {
-        keeper.lock();
-        std::fs::write(folder.file(), &damaged).unwrap();
-        assert!(keeper.unlock(key("two"), None).is_err(), "{name}");
-        keeper.unlock(key("one"), None).unwrap();
-        assert!(keeper.is_mended() && !keeper.is_ahead());
-        assert_eq!(there(&folder.file(), "one"), ["Shop"], "{name}");
-        assert_eq!(copies_like(&keeper, &damaged), 1);
-        // One moment later nobody hears of it any more.
-        keeper.lock();
-        keeper.unlock(key("one"), None).unwrap();
-        assert!(!keeper.is_mended());
-
-        // And while it is open. Somebody can be just writing it, so it has to stay like that for a while.
-        time::stop_at(Some(1_800_000_000));
-        std::fs::write(folder.file(), &damaged).unwrap();
-        for wait in [0, 5, 10] {
-            time::stop_at(Some(1_800_000_000 + wait));
-            assert!(matches!(keeper.look(), Err(Trouble::Damaged(_))), "{name}");
+    for (at, (name, damaged)) in [("nothing", vec![]), ("half", whole[..whole.len() / 2].to_vec()), ("something else", vec![7; 5000])].into_iter().enumerate() {
+        for is_locked in [true, false] {
+            let begin = 1_800_000_000 + 1000 * at as i64 + if is_locked { 0 } else { 500 };
+            time::stop_at(Some(begin));
+            keeper.lock();
+            if is_locked {
+                std::fs::write(folder.file(), &damaged).unwrap();
+                assert!(keeper.unlock(key("two"), None, None).is_err(), "{name}");
+            }
+            keeper.unlock(key("one"), None, None).unwrap();
+            assert_eq!(keeper.vault().unwrap().items().len(), 1);
+            if !is_locked {
+                std::fs::write(folder.file(), &damaged).unwrap();
+            }
+            // Somebody can be just writing it, so it has to stay like that for a while.
+            for wait in [0, 5, 10] {
+                time::stop_at(Some(begin + wait));
+                assert_eq!((keeper.look(None), keeper.trouble(), keeper.is_mended(), keeper.is_waiting()), (Ok(false), None, false, true), "{name}");
+            }
+            assert_eq!(std::fs::read(folder.file()).unwrap(), damaged);
+            time::stop_at(Some(begin + 13));
+            assert_eq!(keeper.look(None), Ok(true), "{name}");
+            assert!(keeper.is_mended() && !keeper.is_waiting());
+            assert_eq!(there(&folder.file(), "one"), ["Shop"], "{name}");
         }
-        assert_eq!(std::fs::read(folder.file()).unwrap(), damaged);
-        time::stop_at(Some(1_800_000_013));
-        assert_eq!(keeper.look(), Ok(true), "{name}");
-        assert!(keeper.is_mended());
-        assert_eq!(there(&folder.file(), "one"), ["Shop"], "{name}");
-        time::stop_at(None);
+        assert_eq!(keeper.others().iter().filter(|(_, path)| std::fs::read(path).unwrap() == damaged).count(), 2);
+        // Next time nobody hears of it any more.
+        keeper.lock();
+        keeper.unlock(key("one"), None, None).unwrap();
+        assert!(!keeper.is_mended());
     }
-    // Something that a newer program has written is not damaged, only strange to us.
-    let mut newer = std::fs::read(folder.file()).unwrap();
-    newer[10] = 9;
-    std::fs::write(folder.file(), &newer).unwrap();
-    time::stop_at(Some(1_800_000_100));
-    assert!(matches!(keeper.look(), Err(Trouble::Newer(_))));
-    time::stop_at(Some(1_800_000_200));
-    assert!(matches!(keeper.look(), Err(Trouble::Newer(_))));
-    keeper.lock();
-    assert!(matches!(keeper.unlock(key("one"), None), Err(Trouble::Newer(_))));
-    assert_eq!(std::fs::read(folder.file()).unwrap(), newer);
+    assert_eq!(keeper.others().len(), 5, "only the last ones");
+    assert!(keeper.copies().len() >= good && keeper.copies().iter().all(|(_, path)| there(path, "one").len() < 2), "the good copies are not pushed out by these");
     time::stop_at(None);
+}
+
+/// A phone writes its state into the folder, slowly, while somebody opens their passwords here.
+#[test]
+fn what_somebody_is_just_writing_is_waited_for() {
+    let folder = Folder::new("slowly");
+    let mut keeper = begin(&folder);
+    keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+    let mut phone = Vault::open(&std::fs::read(folder.file()).unwrap(), &key("one")).unwrap();
+    phone.add(&word(TITLE, "From the phone"));
+    let bytes = phone.file.write(&key("one")).unwrap();
+    keeper.lock();
+    std::fs::write(folder.file(), &bytes[..bytes.len() / 2]).unwrap();
+    keeper.unlock(key("one"), None, None).unwrap();
+    assert_eq!(keeper.vault().unwrap().items().len(), 1, "with what was here last");
+    // Something new can come in here meanwhile.
+    keeper.change(|vault| vault.add(&word(TITLE, "New here"))).unwrap();
+    std::fs::write(folder.file(), &bytes).unwrap();
+    assert_eq!(keeper.look(None), Ok(true));
+    assert!(!keeper.is_mended());
+    assert_eq!(there(&folder.file(), "one"), ["From the phone", "New here", "Shop"]);
+}
+
+/// Whoever can write into the folder does one of these while the passwords are locked or open. Nobody is locked out, nothing that they save gets lost, and
+/// they hear of it.
+#[test]
+fn nobody_is_locked_out() {
+    let from_the_future = [&0x9AA2_D903_u32.to_le_bytes()[..], &0xB54B_FB67_u32.to_le_bytes(), &[0, 0, 5, 0]].concat();
+    let large = |path: &Path| std::fs::File::create(path).unwrap().set_len((128 << 20) + 1).unwrap();
+    type Act<'a> = (&'a str, &'a dyn Fn(&Path), Trouble);
+    let acts: [Act; 4] = [
+        ("deleted", &|path| std::fs::remove_file(path).unwrap(), Trouble::NoFile),
+        ("newer", &|path| std::fs::write(path, &from_the_future).unwrap(), Trouble::Newer(String::new())),
+        ("large", &large, Trouble::TooLarge),
+        ("a folder", &|path| (std::fs::remove_file(path).unwrap(), std::fs::create_dir(path).unwrap()).1, Trouble::Disk(String::new())),
+    ];
+    for (name, act, trouble) in acts {
+        for is_locked in [true, false] {
+            let folder = Folder::new(&format!("out-{name}-{is_locked}"));
+            let mut keeper = begin(&folder);
+            keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+            time::stop_at(Some(1_800_000_000));
+            if is_locked {
+                keeper.lock();
+            }
+            act(&folder.file());
+            if is_locked {
+                assert_eq!(keeper.unlock(key("two"), None, None), Err(Trouble::Password), "{name}");
+                keeper.unlock(key("one"), None, None).unwrap();
+            } else {
+                keeper.look(None).unwrap();
+                time::stop_at(Some(1_800_000_013));
+                keeper.look(None).unwrap();
+            }
+            let kind = |trouble: &Trouble| std::mem::discriminant(trouble);
+            assert_eq!(keeper.trouble().map(kind), Some(kind(&trouble)), "{name}, locked: {is_locked}");
+            keeper.change(|vault| vault.add(&word(TITLE, "New"))).unwrap();
+            keeper.lock();
+            // It opens again as often as somebody wants, and they put theirs back.
+            keeper.unlock(key("one"), None, None).unwrap();
+            assert_eq!(keeper.vault().unwrap().items().len(), 2, "{name}");
+            assert_eq!(keeper.trouble().map(kind), Some(kind(&trouble)), "{name}");
+            keeper.restore(None).unwrap();
+            assert_eq!((keeper.trouble(), there(&folder.file(), "one")), (None, vec!["New".to_string(), "Shop".into()]), "{name}");
+            keeper.lock();
+            keeper.unlock(key("one"), None, None).unwrap();
+            assert!(keeper.trouble().is_none());
+        }
+    }
+    time::stop_at(None);
+}
+
+/// Another program has locked the file so that it takes long to open it, or somebody wants to keep this computer busy.
+#[test]
+fn a_file_that_takes_long_does_not_keep_us_busy() {
+    let folder = Folder::new("busy");
+    let mut keeper = begin(&folder);
+    let mut heavy = Vault::open(&std::fs::read(folder.file()).unwrap(), &key("one")).unwrap();
+    heavy.add(&word(TITLE, "Heavy"));
+    let kdf = |turns| Kdf::Argon2 { is_id: true, version: 0x13, salt: vec![], lanes: 4, memory: 64 << 20, turns, secret: vec![], note: vec![] };
+    // Four times as much as is all right.
+    let mut bytes = Vault { file: keys::kdbx::File { kdf: kdf(2), ..heavy.file.clone() } }.file.write(&key("one")).unwrap();
+    let find = |bytes: &[u8], what: &[u8]| bytes.windows(what.len()).position(|part| part == what).unwrap();
+    let turns = find(&bytes, b"I\x08\x00\x00\x00") + 5;
+    bytes[turns..turns + 8].copy_from_slice(&250u64.to_le_bytes());
+    std::fs::write(folder.file(), &bytes).unwrap();
+    let begin = std::time::Instant::now();
+    assert_eq!((keeper.look(None), keeper.trouble()), (Ok(true), Some(&Trouble::TooLarge)));
+    assert!(begin.elapsed() < std::time::Duration::from_secs(1));
+    keeper.restore(None).unwrap();
+    // One that somebody has made a little heavier is all right.
+    heavy.file.kdf = kdf(4);
+    std::fs::write(folder.file(), heavy.file.write(&key("one")).unwrap()).unwrap();
+    assert_eq!((keeper.look(None), keeper.trouble()), (Ok(true), None));
+    assert_eq!(keeper.vault().unwrap().items().len(), 1);
+}
+
+/// One device has changed and deleted things, and has not heard of the new main password yet. It says the same again and again.
+#[test]
+fn an_older_device_neither_doubles_things_nor_brings_them_back() {
+    let folder = Folder::new("doubles");
+    time::stop_at(Some(1_800_000_000));
+    let mut here = begin(&folder);
+    let ids = here.change(|vault| ["Bank", "Mail", "Shop", "Closed"].map(|title| vault.add(&word(TITLE, title)))).unwrap();
+    let mut phone = here.vault().unwrap().clone();
+    time::stop_at(Some(1_800_000_100));
+    here.change(|vault| vault.erase(&ids[3])).unwrap();
+    here.change_password("one", "two").unwrap();
+    for round in 1..=5 {
+        time::stop_at(Some(1_800_000_200 + round));
+        phone.change(&ids[0], &word(PASSWORD, &format!("new {round}")));
+        phone.change(&ids[1], &word(PASSWORD, "once"));
+        assert!(here.meet(&phone.file.write(&key("one")).unwrap(), None, None).unwrap().is_more);
+    }
+    let vault = here.vault().unwrap();
+    let mut all: Vec<_> = vault.items().iter().map(|item| (item.title.clone(), vault.fields(&item.id).unwrap().get(PASSWORD).map(|field| field.value.clone()).unwrap_or_default())).collect();
+    all.sort();
+    let all: Vec<_> = all.iter().map(|(title, password)| format!("{title} {password}")).collect();
+    assert_eq!(all, ["Bank ", "Bank new 5", "Mail ", "Mail once", "Shop "], "one beside each that it has changed, and what was deleted stays away");
+    // It hears of the new one, and then theirs are the same again.
+    let sibling = vault.items().into_iter().find(|item| item.title == "Bank" && item.id != ids[0]).unwrap().id;
+    assert_eq!(vault.earlier(&sibling).len(), 5, "with all that it has been there");
+    // Whoever has deleted the one beside it does not get it back either.
+    time::stop_at(Some(1_800_000_300));
+    here.change(|vault| vault.erase(&sibling)).unwrap();
+    here.meet(&phone.file.write(&key("one")).unwrap(), None, None).unwrap();
+    assert_eq!(here.vault().unwrap().items().len(), 4);
+    time::stop_at(None);
+}
+
+/// Somebody knows the main password from before. That is why it was changed.
+#[test]
+fn nobody_fills_ours_up_with_the_password_from_before() {
+    let folder = Folder::new("flood");
+    let mut keeper = begin(&folder);
+    keeper.change_password("one", "two").unwrap();
+    let mut flood = Vault::new("Passwords");
+    flood.file.kdf = quick();
+    (0..150).for_each(|at| drop(flood.add(&word(TITLE, &format!("Thing {at}")))));
+    let bytes = flood.file.write(&key("one")).unwrap();
+    assert_eq!(keeper.meet(&bytes, None, None), Err(Trouble::Stranger));
+    std::fs::write(folder.file(), &bytes).unwrap();
+    assert_eq!((keeper.look(None), keeper.trouble()), (Ok(true), Some(&Trouble::Stranger)));
+    assert_eq!((keeper.vault().unwrap().items().len(), keeper.look(None)), (0, Ok(false)));
+    // But it may be their own phone, on which they have brought many things at once.
+    assert_eq!((keeper.look(Some(Whose::Ours)), keeper.trouble()), (Ok(true), None));
+    assert_eq!(there(&folder.file(), "two").len(), 150);
 }
 
 #[test]
@@ -506,7 +779,7 @@ fn whoever_says_which_file_is_sent_away_says_only_what_is_true() {
     let before = keeper.opening().to_string();
     keeper.lock();
     assert_eq!(keeper.sum(), Err(Trouble::Locked));
-    keeper.unlock(key("one"), None).unwrap();
+    keeper.unlock(key("one"), None, None).unwrap();
     assert_ne!(keeper.opening(), before);
 }
 
@@ -536,7 +809,7 @@ fn what_comes_into_the_old_place_while_it_moves_comes_along() {
         };
         keeper.move_to(&new).unwrap();
         let has_written = writer.join().unwrap();
-        keeper.look().unwrap();
+        keeper.look(None).unwrap();
         let is_here = there(&new, "one").contains(&"From the phone".to_string());
         assert!(is_here || !has_written || old.exists(), "round {round}");
     }
@@ -553,6 +826,6 @@ fn what_counts_for_the_whole_file_is_written_down_too() {
     let looked = keeper.meet(&phone.file.write(&key("one")).unwrap(), None, None).unwrap();
     assert!(looked.is_new && !looked.is_more);
     keeper.lock();
-    keeper.unlock(key("one"), None).unwrap();
+    keeper.unlock(key("one"), None, None).unwrap();
     assert_eq!(keeper.vault().unwrap().file.tree.child("Meta").unwrap().words("DatabaseName"), "Family");
 }

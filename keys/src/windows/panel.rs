@@ -155,7 +155,7 @@ fn pixels(value: f32, scale: f32) -> i32 {
 
 fn as_test(mut parts: Vec<Part>) -> Vec<Part> {
     if IS_TEST.load(Ordering::Relaxed) {
-        parts.insert(0, Part::Note { words: "TEST. Type no password of your own here.".into(), is_wrong: true });
+        parts.insert(0, Part::Note { words: "TEST. Type no password of your own here. / ΔΟΚΙΜΗ. Μη γράψετε εδώ δικό σας κωδικό.".into(), is_wrong: true });
     }
     parts
 }
@@ -375,14 +375,19 @@ impl Panel<'_> {
     /// Puts these parts there. A control that is needed again stays, with the keyboard in it.
     fn set(&self, parts: Vec<Part>) {
         self.is_changing.set(true);
-        // What is only drawn has no control behind it. So it is the name of the window, and a screen reader says that first.
+        // What is only drawn has no control behind it. So it is the name of the window for screen readers, and they say that first. Its title stays a
+        // plain one: any program can read that, and some write down which windows somebody has had open.
         let said = parts.iter().filter_map(|part| match part {
             Part::Head { title, note, .. } => Some(format!("{title}. {note}")),
             Part::Note { words, .. } if !words.is_empty() => Some(words.replace('\n', " ")),
             _ => None,
         });
-        let words = HSTRING::from(std::iter::once(self.title.to_string()).chain(said).collect::<Vec<_>>().join(": "));
-        let _ = unsafe { SetWindowTextW(self.window.get(), &words) };
+        let words = std::iter::once(self.title.to_string()).chain(said).collect::<Vec<_>>().join(": ");
+        name_it(self.window.get(), &words);
+        // A test has no other way to hear it (tests/lib/desktop.ps1).
+        if IS_TEST.load(Ordering::Relaxed) {
+            let _ = unsafe { SetWindowTextW(self.window.get(), &HSTRING::from(&words)) };
+        }
         self.parts.replace(parts);
         self.arrange();
         let mut used = Vec::new();
@@ -811,5 +816,40 @@ unsafe extern "system" fn receive_list(control: HWND, message: u32, what: WPARAM
             let _ = InvalidateRect(Some(HWND(window as *mut _)), None, false);
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation};
+
+    /// The title is there for every program, and what is asked only for screen readers.
+    #[test]
+    fn a_screen_reader_hears_what_the_title_does_not_say() {
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+            let own = GetModuleHandleW(None).unwrap();
+            let window = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("Title"), WS_POPUP, 0, 0, 10, 10, None, None, Some(own.into()), None).unwrap();
+            name_it(window, "What is asked");
+            let at = window.0 as usize;
+            let reader = std::thread::spawn(move || {
+                let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+                let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).unwrap();
+                automation.ElementFromHandle(HWND(at as *mut _)).unwrap().CurrentName().unwrap().to_string()
+            });
+            let mut message = MSG::default();
+            while !reader.is_finished() {
+                while PeekMessageW(&mut message, None, 0, 0, PM_REMOVE).as_bool() {
+                    DispatchMessageW(&message);
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(reader.join().unwrap(), "What is asked");
+            let mut room = [0_u16; 100];
+            let length = GetWindowTextW(window, &mut room) as usize;
+            assert_eq!(String::from_utf16_lossy(&room[..length]), "Title");
+            let _ = DestroyWindow(window);
+        }
     }
 }

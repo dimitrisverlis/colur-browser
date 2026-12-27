@@ -3,10 +3,11 @@
 //!
 //! The file can lie in a folder of a cloud, where others write it too, and where somebody else could put one of their own. So what we had last
 //! stays beside the settings, locked in the same way (`rest`). By that we know at each opening whether the file is still ours, bring back what it
-//! lacks, and mend it when it is damaged.
+//! lacks, and mend it when it is damaged. Nobody is locked out because something else lies in its place, or nothing at all: then they go on with
+//! what we had last, hear what is wrong, and whatever is new waits beside the settings until it can go to its place again.
 
 use crate::kdbx::{is_quick, most, sha256, Composite, Kdf, Wrong};
-use crate::merge::{merge, only_new, Held};
+use crate::merge::{count, merge, only_new, By, Held};
 use crate::retired;
 use crate::ssh::things::Shown;
 use crate::time;
@@ -27,8 +28,11 @@ pub enum Trouble {
     Password,
     /// The same file has another password now, for example from another computer.
     OtherPassword,
-    /// The password opens it, but it is neither the file that was here nor one that has come out of that. Somebody has to say whose it is.
+    /// The password opens it, but it is neither the file that was here nor one that has come out of that, or it brings more than anybody would have
+    /// written with an earlier password. Somebody has to say whose it is.
     Stranger,
+    /// Something else is wrong with the place of our own file (`trouble`), so nothing goes there now.
+    Place,
     Damaged(String),
     /// Something in it has not been taught to us, maybe because a newer program has written it.
     Newer(String),
@@ -105,14 +109,28 @@ impl Default for Settings {
     }
 }
 
+type Sum = [u8; 32];
+
 #[derive(Clone)]
 struct Open {
     vault: Vault,
     key: Composite,
-    /// The sum of the file of which everything is in `vault`.
-    seen: [u8; 32],
+    /// The sum of the file of which everything is in `vault`. Without one nothing may lie in its place, because ours is just going there.
+    seen: Option<Sum>,
     /// Something here does not lie in that file yet, because it could not be written.
     is_ahead: bool,
+}
+
+/// What is in the way in the place of our file: something else that lies there, or that nothing can be read or written there.
+struct Strange {
+    /// Its sum, if anybody can read it.
+    sum: Option<Sum>,
+    trouble: Trouble,
+    since: i64,
+    /// When somebody has last looked at it.
+    seen: i64,
+    /// Whether it has lasted long enough to say something about it.
+    counts: bool,
 }
 
 /// What another state of the file has brought.
@@ -138,7 +156,7 @@ pub enum Whose {
 /// back that one, too, if it counts from now on.
 fn bring_in(open: &mut Open, bytes: &[u8], typed: Option<&Composite>, whose: Option<Whose>) -> Result<(Looked, Option<Composite>)> {
     // With ours, or with the one from just before that: then somebody has written it who has not heard of ours yet.
-    let last = retired::all(&open.vault).into_iter().next().map(|(key, _)| key);
+    let last = retired::last(&open.vault);
     let found = std::iter::once(&open.key).chain(last.as_ref()).chain(typed).find_map(|key| match Vault::open(bytes, key) {
         Ok(vault) => Some(Ok((vault, key.clone()))),
         Err(Wrong::Key) => None,
@@ -157,14 +175,17 @@ fn bring_in(open: &mut Open, bytes: &[u8], typed: Option<&Composite>, whose: Opt
         retired::join(&mut open.vault, &theirs);
     } else {
         // People choose another main password also because somebody knows the old one. So what is locked with that, or with one that nobody here
-        // has ever had, may only add something.
-        only_new(&open.vault.file, &mut theirs.file);
+        // has ever had, may only add something, and not without end.
+        only_new(&open.vault.file, &mut theirs.file, By::Before);
+        if whose.is_none() && count(&theirs.file) > MANY {
+            return Err(Trouble::Stranger);
+        }
     }
     let known = Held::of(&theirs.file);
     merge(&mut open.vault.file, &theirs.file);
     if is_other {
         let gone = if is_later { &open.key } else { &key };
-        if retired::all(&open.vault).iter().all(|(one, _)| !one.is(gone)) {
+        if !retired::has(&open.vault, gone) {
             retired::retire(&mut open.vault, gone);
         }
     }
@@ -181,31 +202,41 @@ pub struct Keeper {
     opening: String,
     /// When somebody has last shown who they are, with the main password or with Windows Hello.
     proved: Option<Instant>,
-    /// Which damaged file lies in the place of ours, and since when.
-    damaged: Option<([u8; 32], i64)>,
-    /// Whether that has happened since the file was opened, and was mended.
+    strange: Option<Strange>,
+    /// Whether the file was damaged since it was opened, and ours has taken its place.
     is_mended: bool,
+    /// The file that did not open with what Windows Hello keeps.
+    shut: Option<Sum>,
 }
 
 /// For so long that counts for a site that wants to know it. Afterwards somebody else can sit there.
 const PROOF: Duration = Duration::from_secs(5 * 60);
 
-/// After so many seconds a damaged file is no longer one that somebody is just writing.
+/// After so many seconds a damaged file is no longer one that somebody is just writing, and one that is away is not just being replaced.
 const PATIENCE: i64 = 12;
+const PAUSE: i64 = 30;
 
-/// So many of the earlier main keys are tried on what we had last. Each takes a moment.
-const EARLIER: usize = 5;
+/// Nobody writes so many new things on a device that has not heard of the new main password yet.
+const MANY: usize = 100;
 
 const SETTINGS: &str = "settings.json";
 const COPIES: &str = "copies";
+/// What was damaged, or was none of ours. It has a folder of its own, or it would push the good ones out.
+const OTHERS: &str = "others";
+const FEW: usize = 5;
 /// So many of the last ones stay, and one for each of so many days.
 const LAST: usize = 10;
 const DAYS: i64 = 30;
 const DAY: i64 = 86_400;
 
-/// A program for a cloud can hold the file for a moment.
-fn patiently<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
-    for wait in [20, 80, 200, 500, 1000, 1500] {
+/// How long to wait for a program that holds the file, step by step. One for a cloud does that only for a moment. When it goes on nobody waits for it
+/// each time.
+type Waits = &'static [u64];
+const LONG: Waits = &[20, 80, 200, 500, 1000, 1500];
+const SHORT: Waits = &[20, 80];
+
+fn patiently<T>(waits: Waits, mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    for &wait in waits {
         match work() {
             Err(error) if matches!(error.kind(), io::ErrorKind::PermissionDenied | io::ErrorKind::ResourceBusy) || error.raw_os_error() == Some(32) => {
                 std::thread::sleep(Duration::from_millis(wait))
@@ -217,7 +248,7 @@ fn patiently<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
 }
 
 /// First beside it, and then with one step into its place, if `may` still says so then. Gives back whether it did.
-fn put_if(path: &Path, bytes: &[u8], mut may: impl FnMut() -> Result<bool>) -> Result<bool> {
+fn put_if(path: &Path, bytes: &[u8], waits: Waits, mut may: impl FnMut() -> Result<bool>) -> Result<bool> {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".new");
     let beside = path.with_file_name(name);
@@ -228,10 +259,10 @@ fn put_if(path: &Path, bytes: &[u8], mut may: impl FnMut() -> Result<bool>) -> R
         file.sync_all()
     };
     let mut work = || {
-        patiently(write)?;
+        patiently(waits, write)?;
         let may = may()?;
         if may {
-            patiently(|| std::fs::rename(&beside, path))?;
+            patiently(waits, || std::fs::rename(&beside, path))?;
         }
         Ok(may)
     };
@@ -243,46 +274,54 @@ fn put_if(path: &Path, bytes: &[u8], mut may: impl FnMut() -> Result<bool>) -> R
 }
 
 fn put(path: &Path, bytes: &[u8]) -> Result<()> {
-    put_if(path, bytes, || Ok(true)).map(drop)
+    put_if(path, bytes, LONG, || Ok(true)).map(drop)
 }
 
 /// The whole file, unless it is larger than any that holds passwords.
 pub fn read_file(path: &Path) -> Result<Vec<u8>> {
+    read(path, LONG)
+}
+
+fn read(path: &Path, waits: Waits) -> Result<Vec<u8>> {
     if std::fs::metadata(path)?.len() > most::FILE {
         return Err(Trouble::TooLarge);
     }
-    Ok(patiently(|| std::fs::read(path))?)
+    Ok(patiently(waits, || std::fs::read(path))?)
 }
 
 /// Its sum, or nothing when nobody has put one there.
-fn sum_at(path: &Path) -> Result<Option<[u8; 32]>> {
-    match read_file(path) {
+fn sum_at(path: &Path, waits: Waits) -> Result<Option<Sum>> {
+    match read(path, waits) {
         Ok(bytes) => Ok(Some(sha256(&[&bytes]))),
         Err(Trouble::NoFile) => Ok(None),
         Err(trouble) => Err(trouble),
     }
 }
 
-/// Opens it, and waits a little when it looks damaged: somebody else can be in the middle of writing it.
+/// Opens it, and waits a little when it is away or looks damaged: somebody else can be in the middle of writing it.
 fn open_patiently(path: &Path, key: &Composite) -> Result<(Vec<u8>, crate::kdbx::Result<Vault>)> {
-    for wait in [300, 500, 800] {
+    let open = || {
         let bytes = read_file(path)?;
-        match Vault::open(&bytes, key) {
-            Err(Wrong::NotOne | Wrong::Damaged(_)) => std::thread::sleep(Duration::from_millis(wait)),
-            found => return Ok((bytes, found)),
+        let found = Vault::open(&bytes, key);
+        Ok((bytes, found))
+    };
+    for wait in [300, 500, 800] {
+        match open() {
+            Err(Trouble::NoFile) | Ok((_, Err(Wrong::NotOne | Wrong::Damaged(_)))) => std::thread::sleep(Duration::from_millis(wait)),
+            found => return found,
         }
     }
-    let bytes = read_file(path)?;
-    let found = Vault::open(&bytes, key);
-    Ok((bytes, found))
+    open()
 }
 
-/// Deletes the file if it is still the one with this sum. While that is looked at nobody else can write it. Gives back what lies there instead.
-fn delete_if(path: &Path, sum: &[u8; 32]) -> io::Result<Option<Vec<u8>>> {
+/// Deletes the file if it is still the one with this sum. It is the very one that was looked at which goes, and not whatever has this name by then.
+/// Gives back what lies there instead.
+fn delete_if(path: &Path, sum: &Sum) -> io::Result<Option<Vec<u8>>> {
     use std::os::windows::fs::OpenOptionsExt;
     const MAY_READ: u32 = 1;
     const MAY_DELETE: u32 = 4;
-    let mut file = match std::fs::OpenOptions::new().read(true).share_mode(MAY_READ | MAY_DELETE).open(path) {
+    const READ_AND_DELETE: u32 = 0x8000_0000 | 0x0001_0000;
+    let mut file = match std::fs::OpenOptions::new().access_mode(READ_AND_DELETE).share_mode(MAY_READ | MAY_DELETE).open(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         file => file?,
     };
@@ -291,22 +330,54 @@ fn delete_if(path: &Path, sum: &[u8; 32]) -> io::Result<Option<Vec<u8>>> {
     if sha256(&[&bytes]) != *sum {
         return Ok(Some(bytes));
     }
-    std::fs::remove_file(path).map(|()| None)
+    delete(file)?;
+    // Somebody can have put another one there at the same moment.
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(_) => Ok(None),
+    }
+}
+
+fn delete(file: std::fs::File) -> io::Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        FileDispositionInfo, FileDispositionInfoEx, SetFileInformationByHandle, FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
+        FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX, FILE_DISPOSITION_INFO_EX_FLAGS,
+    };
+    let at = HANDLE(file.as_raw_handle());
+    let now = FILE_DISPOSITION_INFO_EX { Flags: FILE_DISPOSITION_INFO_EX_FLAGS(FILE_DISPOSITION_FLAG_DELETE.0 | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS.0) };
+    // Sticks do not know that one. There it goes when nobody has it open any more.
+    let soon = FILE_DISPOSITION_INFO { DeleteFile: true };
+    unsafe {
+        SetFileInformationByHandle(at, FileDispositionInfoEx, (&raw const now).cast(), size_of_val(&now) as u32)
+            .or_else(|_| SetFileInformationByHandle(at, FileDispositionInfo, (&raw const soon).cast(), size_of_val(&soon) as u32))
+    }
+    .map_err(io::Error::other)
 }
 
 /// How often somebody else may write the file while ours is being locked.
 const TRIES: usize = 6;
 
+/// How what we had last goes with the file that somebody has opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kin {
+    Same,
+    /// It is the same file, but its main password was another one.
+    Renewed,
+    Stranger,
+}
+
 impl Keeper {
     /// `home` is the folder for the settings and the older files.
     pub fn new(home: &Path) -> Keeper {
         let settings = std::fs::read(home.join(SETTINGS)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
-        Keeper { home: home.into(), settings, open: None, session: 0, opening: String::new(), proved: None, damaged: None, is_mended: false }
+        Keeper { home: home.into(), settings, open: None, session: 0, opening: String::new(), proved: None, strange: None, is_mended: false, shut: None }
     }
 
     pub fn keep_settings(&self) -> Result<()> {
         std::fs::create_dir_all(&self.home)?;
-        Ok(put(&self.home.join(SETTINGS), &serde_json::to_vec_pretty(&self.settings).expect("it is only words"))?)
+        put(&self.home.join(SETTINGS), &serde_json::to_vec_pretty(&self.settings).expect("it is only words"))
     }
 
     pub fn is_open(&self) -> bool {
@@ -345,20 +416,21 @@ impl Keeper {
         let (vault, key) = (Vault::new(name), Composite::from_password(password));
         let bytes = vault.file.write(&key)?;
         // Nobody else may have put one there meanwhile.
-        if !put_if(path, &bytes, || Ok(!path.exists()))? {
+        if !put_if(path, &bytes, LONG, || Ok(!path.exists()))? {
             return Err(Trouble::Exists);
         }
         self.settings = Settings { file: Some(path.into()), hello: None, ..self.settings.clone() };
         self.keep_settings()?;
         self.lay_rest_aside(path);
         self.set_rest(path, &bytes);
-        self.begin(Open { vault, key, seen: sha256(&[&bytes]), is_ahead: false });
+        self.begin(Open { vault, key, seen: Some(sha256(&[&bytes])), is_ahead: false });
         Ok(())
     }
 
     fn begin(&mut self, open: Open) {
         self.open = Some(open);
         self.opening = crate::vault::fresh_id();
+        (self.strange, self.is_mended) = (None, false);
         self.prove(true);
     }
 
@@ -367,9 +439,27 @@ impl Keeper {
         &self.opening
     }
 
-    /// Whether something damaged lies in the place of ours, and has to be looked at again.
-    pub fn is_damaged(&self) -> bool {
-        self.damaged.is_some()
+    /// What is wrong with the place of the file. Until somebody does something about it, or it is right again, whatever is new stays only here.
+    /// Something damaged is mended in a moment, and nobody has to do anything.
+    pub fn trouble(&self) -> Option<&Trouble> {
+        self.strange.as_ref().filter(|one| one.counts && !matches!(one.trouble, Trouble::Damaged(_))).map(|one| &one.trouble)
+    }
+
+    /// Whether the place has to be looked at again now, also when nobody has written there: something of ours has to go there, or what is in the way can
+    /// end by itself. When it has not done that for a while, once in a while is enough.
+    pub fn is_waiting(&self) -> bool {
+        self.strange.as_ref().map_or(self.is_ahead(), |one| is_brief(&one.trouble) && (!one.counts || time::now() - one.seen >= PAUSE))
+    }
+
+    /// Keeps in mind what is in the way.
+    fn note(&mut self, sum: Option<Sum>, trouble: &Trouble) {
+        let is_same = |one: &Strange| one.sum == sum && std::mem::discriminant(&one.trouble) == std::mem::discriminant(trouble);
+        let strange = match self.strange.take().filter(is_same) {
+            Some(one) => one,
+            None => Strange { sum, trouble: trouble.clone(), since: time::now(), seen: 0, counts: false },
+        };
+        let counts = strange.counts || !is_brief(trouble) || time::now() - strange.since >= PATIENCE;
+        self.strange = Some(Strange { counts, seen: time::now(), ..strange });
     }
 
     /// Whether the file was damaged and has been mended since it was opened.
@@ -377,9 +467,10 @@ impl Keeper {
         self.is_mended
     }
 
-    /// The sum of that state of the file of which everything is here.
+    /// The sum of the file, when everything of it is here and everything from here is in it. Before that it is empty: nobody may send it anywhere yet.
     pub fn sum(&self) -> Result<String> {
-        self.open.as_ref().map(|open| open.seen.iter().map(|byte| format!("{byte:02x}")).collect()).ok_or(Trouble::Locked)
+        let open = self.open.as_ref().ok_or(Trouble::Locked)?;
+        Ok(open.seen.iter().filter(|_| !open.is_ahead).flatten().map(|byte| format!("{byte:02x}")).collect())
     }
 
     pub fn is_proved(&self) -> bool {
@@ -395,12 +486,13 @@ impl Keeper {
     pub fn move_to(&mut self, path: &Path) -> Result<()> {
         let old = self.path()?;
         // Whatever still has to be written goes into it first.
-        self.look()?;
-        if self.is_ahead() || !self.is_open() {
-            return Err(Trouble::Locked);
+        self.look(None)?;
+        if let Some(strange) = &self.strange {
+            return Err(strange.trouble.clone());
         }
+        let seen = self.open.as_ref().ok_or(Trouble::Locked)?.seen;
         let bytes = read_file(&old)?;
-        if !put_if(path, &bytes, || Ok(!path.exists()))? {
+        if !put_if(path, &bytes, LONG, || Ok(!path.exists()))? {
             return Err(Trouble::Exists);
         }
         let before = std::mem::replace(&mut self.settings.file, Some(path.into()));
@@ -409,17 +501,21 @@ impl Keeper {
             let _ = std::fs::remove_file(path);
             return Err(trouble);
         }
-        self.set_rest(path, &bytes);
-        self.leave(&old, sha256(&[&bytes]));
+        let sum = sha256(&[&bytes]);
+        // Somebody can have written it a moment ago, and that comes in with the next look.
+        if seen == Some(sum) || self.lay_down_open(path).is_err() {
+            self.set_rest(path, &bytes);
+        }
+        self.leave(&old, sum);
         let _ = std::fs::remove_file(self.rest(&old));
         Ok(())
     }
 
     /// Takes the file away from where it was. Somebody can have written there a moment ago: then that comes in first. One that another program holds
     /// all the time stays there, as locked as before.
-    fn leave(&mut self, old: &Path, mut sum: [u8; 32]) {
+    fn leave(&mut self, old: &Path, mut sum: Sum) {
         for _ in 0..TRIES {
-            match patiently(|| delete_if(old, &sum)) {
+            match patiently(LONG, || delete_if(old, &sum)) {
                 Ok(Some(bytes)) => {
                     if let Err(trouble) = self.meet(&bytes, None, None) {
                         eprintln!("The file in the old place stays there: {trouble:?}");
@@ -441,14 +537,36 @@ impl Keeper {
             self.settings = Settings { file: Some(path.into()), hello: None, ..self.settings.clone() };
             self.keep_settings()?;
         }
-        let mut open = Open { vault, key, seen: sha256(&[&bytes]), is_ahead: false };
+        let mut open = Open { vault, key, seen: Some(sha256(&[&bytes])), is_ahead: false };
+        let kin = self.take_rest(path, &mut open, &bytes, None);
         // Somebody has just said which file it shall be. What was there before under the same name goes to the older copies.
-        if !self.take_rest(path, &mut open, &bytes) {
+        if kin == Kin::Stranger {
             self.lay_rest_aside(path);
             self.set_rest(path, &bytes);
         }
         self.begin(open);
-        Ok(())
+        self.settle(kin != Kin::Same)
+    }
+
+    /// Somebody has put the same file somewhere else, for example on another computer. It goes on there, and what only we have comes along. `typed` opens
+    /// it when it has got another main password on the way.
+    pub fn follow_to(&mut self, path: &Path, typed: Option<&Composite>) -> Result<()> {
+        let old = self.path()?;
+        let bytes = read_file(path)?;
+        self.with_open(|_, _, open| {
+            let (looked, next) = bring_in(open, &bytes, typed, None)?;
+            open.key = next.unwrap_or_else(|| open.key.clone());
+            (open.seen, open.is_ahead) = (Some(sha256(&[&bytes])), looked.is_more);
+            Ok(())
+        })?;
+        self.settings.file = Some(path.into());
+        self.keep_settings()?;
+        self.strange = None;
+        self.lay_down_open(path)?;
+        if old != path {
+            let _ = std::fs::remove_file(self.rest(&old));
+        }
+        self.look(None).map(drop)
     }
 
     /* ---- What we had last. It lies here, locked in the same way, because the file itself can lie where others write too, on a stick that somebody
@@ -459,19 +577,24 @@ impl Keeper {
         self.home.join(format!("rest-{}.kdbx", sum[..8].iter().map(|byte| format!("{byte:02x}")).collect::<String>()))
     }
 
+    fn write_rest(&self, path: &Path, bytes: &[u8]) -> Result<()> {
+        std::fs::create_dir_all(&self.home)?;
+        put(&self.rest(path), bytes)
+    }
+
     fn set_rest(&self, path: &Path, bytes: &[u8]) {
-        let written = std::fs::create_dir_all(&self.home).map_err(Trouble::from).and_then(|()| put(&self.rest(path), bytes));
-        if let Err(trouble) = written {
+        if let Err(trouble) = self.write_rest(path, bytes) {
             eprintln!("What we had last could not be laid aside: {trouble:?}");
         }
     }
 
     /// What could not be written into its place, or not yet.
-    fn lay_down_rest(&self, path: &Path, open: &Open) {
-        match open.vault.file.write(&open.key) {
-            Ok(bytes) => self.set_rest(path, &bytes),
-            Err(wrong) => eprintln!("What could not be written could not be laid aside either: {wrong}"),
-        }
+    fn lay_down(&self, path: &Path, open: &Open) -> Result<()> {
+        self.write_rest(path, &open.vault.file.write(&open.key)?)
+    }
+
+    fn lay_down_open(&self, path: &Path) -> Result<()> {
+        self.lay_down(path, self.open.as_ref().ok_or(Trouble::Locked)?)
     }
 
     /// To the older copies, for one that does not belong to the file in its place.
@@ -483,91 +606,119 @@ impl Keeper {
     }
 
     /// Whatever the file lacks of what we had last comes back: a program of a cloud can have put the state of another computer in its place, or
-    /// ours could not be written. Gives back whether the two belong together. For that one has to have the main password of the other, now or
-    /// earlier.
-    fn take_rest(&self, path: &Path, open: &mut Open, bytes: &[u8]) -> bool {
+    /// ours could not be written. For that one of the two has to have the main password of the other, now or just before that, or somebody has typed
+    /// the one from `before`.
+    fn take_rest(&self, path: &Path, open: &mut Open, bytes: &[u8], before: Option<&Composite>) -> Kin {
         let Ok(there) = read_file(&self.rest(path)) else {
             self.set_rest(path, bytes);
-            return true;
+            return Kin::Same;
         };
         if there == bytes {
-            return true;
+            return Kin::Same;
         }
-        let earlier = retired::all(&open.vault);
-        for key in std::iter::once(&open.key).chain(earlier.iter().take(EARLIER).map(|(key, _)| key)) {
+        let last = retired::last(&open.vault);
+        for key in std::iter::once(&open.key).chain(last.as_ref()).chain(before) {
             let rest = match Vault::open(&there, key) {
                 Ok(rest) => rest,
                 Err(Wrong::Key) => continue,
                 // Nobody can read this one any more.
                 Err(_) => break,
             };
-            let before = Held::of(&open.vault.file);
+            let kin = if key.is(&open.key) { Kin::Same } else { Kin::Renewed };
+            let known = Held::of(&open.vault.file);
             retired::join(&mut open.vault, &rest);
             merge(&mut open.vault.file, &rest.file);
-            open.is_ahead = Held::of(&open.vault.file) != before;
+            // So that other devices hear of it, too: the program in which somebody has changed it has not written it down.
+            if kin == Kin::Renewed && !retired::has(&open.vault, key) {
+                retired::retire(&mut open.vault, key);
+            }
+            open.is_ahead = Held::of(&open.vault.file) != known;
             if !open.is_ahead {
                 self.set_rest(path, bytes);
             }
-            return true;
+            return kin;
         }
-        false
+        Kin::Stranger
     }
 
-    /// What we had last, if this key opens it.
-    fn last(&self, path: &Path, key: &Composite) -> Option<Vault> {
-        read_file(&self.rest(path)).ok().and_then(|bytes| Vault::open(&bytes, key).ok())
-    }
-
-    pub fn unlock(&mut self, key: Composite, whose: Option<Whose>) -> Result<()> {
+    /// Opens the file. When it has another main password than what we had last, and nobody can tell whether they belong together, somebody has to say
+    /// that they have chosen it themselves (`whose`), and best also which one it was `before`: then nothing that was only here gets lost.
+    pub fn unlock(&mut self, key: Composite, whose: Option<Whose>, before: Option<&Composite>) -> Result<()> {
         let path = self.path()?;
-        let (bytes, found) = open_patiently(&path, &key)?;
-        let seen = sha256(&[&bytes]);
+        let (bytes, found) = match open_patiently(&path, &key) {
+            Ok(both) => both,
+            Err(trouble) => return self.open_last(&path, key, None, trouble),
+        };
+        let sum = Some(sha256(&[&bytes]));
         let vault = match found {
             Ok(vault) => vault,
             // Until now this was the right one. Somebody has chosen another one elsewhere, or has put another file there.
-            Err(Wrong::Key) if read_file(&self.rest(&path)).is_ok_and(|rest| rest != bytes) && self.last(&path, &key).is_some() => return Err(Trouble::OtherPassword),
-            Err(wrong @ (Wrong::NotOne | Wrong::Damaged(_))) => {
-                let vault = self.last(&path, &key).ok_or(wrong)?;
-                return self.mend(&path, Open { vault, key, seen, is_ahead: true });
-            }
-            Err(wrong) => return Err(wrong.into()),
+            Err(Wrong::Key) if read_file(&self.rest(&path)).is_ok_and(|rest| rest != bytes && Vault::open(&rest, &key).is_ok()) => return Err(Trouble::OtherPassword),
+            Err(Wrong::Key) => return Err(Trouble::Password),
+            Err(wrong) => return self.open_last(&path, key, sum, wrong.into()),
         };
-        let mut open = Open { vault, key, seen, is_ahead: false };
-        if !self.take_rest(&path, &mut open, &bytes) {
+        let mut open = Open { vault, key, seen: sum, is_ahead: false };
+        let kin = self.take_rest(&path, &mut open, &bytes, before);
+        if kin == Kin::Stranger {
             if whose != Some(Whose::Theirs) {
                 return Err(Trouble::Stranger);
+            }
+            if before.is_some() {
+                return Err(Trouble::Password);
             }
             self.lay_rest_aside(&path);
             self.set_rest(&path, &bytes);
         }
         self.begin(open);
-        Ok(())
+        let is_shut = self.shut.take().is_some_and(|shut| Some(shut) == sum);
+        self.settle(kin != Kin::Same || is_shut)
     }
 
-    /// Ours goes into the place of a damaged one, which goes to the older copies.
-    fn mend(&mut self, path: &Path, mut open: Open) -> Result<()> {
-        // When it cannot be written now the next look tries again.
-        if let Err(trouble) = self.keep(path, &mut open) {
-            eprintln!("The damaged file is still there: {trouble:?}");
+    /// The same with what Windows Hello has kept. When that does not open the file somebody has chosen another main password, or has put another file
+    /// there. Only when they open it with the new one is that of no more use.
+    pub fn unlock_with_hello(&mut self, key: Composite) -> Result<()> {
+        let result = self.unlock(key, None, None);
+        if matches!(result, Err(Trouble::Password | Trouble::OtherPassword)) {
+            self.shut = self.path().and_then(|path| sum_at(&path, SHORT)).ok().flatten();
         }
-        self.begin(open);
-        self.is_mended = true;
+        result
+    }
+
+    /// Nothing lies there, or something that does not open here whatever the password is. With what we had last somebody still has their passwords, and
+    /// hears what is wrong.
+    fn open_last(&mut self, path: &Path, key: Composite, sum: Option<Sum>, trouble: Trouble) -> Result<()> {
+        let Ok(bytes) = read_file(&self.rest(path)) else { return Err(trouble) };
+        let vault = Vault::open(&bytes, &key)?;
+        self.begin(Open { vault, key, seen: Some(sha256(&[&bytes])), is_ahead: false });
+        self.note(sum, &trouble);
+        // Somebody can still be writing what looks damaged. All others were like that before anybody has looked.
+        if let Some(strange) = &mut self.strange {
+            strange.counts = !matches!(trouble, Trouble::Damaged(_));
+        }
         Ok(())
     }
 
-    /// Somebody has put another file in the place of ours. What we had last goes back there, and that one to the older copies.
-    pub fn restore(&mut self, key: Composite) -> Result<()> {
+    /// Ours goes back into its place, and whatever lies there goes elsewhere. While the passwords are locked `key` opens what we had last.
+    pub fn restore(&mut self, key: Option<Composite>) -> Result<()> {
         let path = self.path()?;
-        let vault = Vault::open(&read_file(&self.rest(&path))?, &key)?;
-        let mut open = Open { vault, key, seen: sum_at(&path)?.unwrap_or_default(), is_ahead: true };
-        self.keep(&path, &mut open)?;
-        self.begin(open);
-        Ok(())
+        if let Some(key) = key.filter(|_| !self.is_open()) {
+            let bytes = read_file(&self.rest(&path))?;
+            let vault = Vault::open(&bytes, &key)?;
+            self.begin(Open { vault, key, seen: Some(sha256(&[&bytes])), is_ahead: false });
+        }
+        self.with_open(|keeper, path, open| {
+            keeper.put_away(path)?;
+            if let Some(folder) = path.parent() {
+                std::fs::create_dir_all(folder)?;
+            }
+            open.seen = None;
+            keeper.keep(path, open)
+        })
     }
 
     pub fn lock(&mut self) {
         self.open = None;
-        (self.is_mended, self.damaged) = (false, None);
+        (self.is_mended, self.strange) = (false, None);
         self.prove(false);
         self.session += 1;
     }
@@ -592,7 +743,7 @@ impl Keeper {
     }
 
     /// Does something with the open file. When that does not work it is as if nothing had happened.
-    fn with_open<T>(&mut self, work: impl FnOnce(&Keeper, &Path, &mut Open) -> Result<T>) -> Result<T> {
+    fn with_open<T>(&mut self, work: impl FnOnce(&mut Keeper, &Path, &mut Open) -> Result<T>) -> Result<T> {
         let path = self.path()?;
         let before = self.open.take().ok_or(Trouble::Locked)?;
         let mut open = before.clone();
@@ -612,77 +763,87 @@ impl Keeper {
         Ok(())
     }
 
-    /// Changes something and writes it down.
+    /// Changes something and writes it down. When something is wrong with its place it waits beside the settings, as locked as there. Only when it can be
+    /// written nowhere it has not happened.
     pub fn change<T>(&mut self, work: impl FnOnce(&mut Vault) -> T) -> Result<T> {
         self.with_open(|keeper, path, open| {
             let result = work(&mut open.vault);
-            keeper.keep(path, open).map(|()| result)
+            open.is_ahead = true;
+            if let Err(trouble) = keeper.keep(path, open) {
+                keeper.lay_down(path, open).map_err(|_| trouble)?;
+            }
+            Ok(result)
         })
     }
 
-    /// Whether somebody else has changed the file since then. What is new in it comes in.
-    pub fn look(&mut self) -> Result<bool> {
+    /// Whether anything is different now: somebody else has changed the file, something of ours has got there at last, or something else is wrong with its
+    /// place than before (`trouble`). What is new in it comes in. `whose` is for one of which only somebody who sits here can say that it may.
+    pub fn look(&mut self, whose: Option<Whose>) -> Result<bool> {
         let path = self.path()?;
         let Some(mut open) = self.open.take() else { return Ok(false) };
-        let key = open.key.clone();
-        let mut looked = self.take_in(&path, &mut open);
-        if matches!(looked, Err(Trouble::Damaged(_))) {
-            if self.is_damaged_for_long(&path, &mut open.seen) {
-                (open.is_ahead, self.is_mended) = (true, true);
-                looked = Ok(Looked { is_new: true, is_more: true });
-            }
-        } else {
-            self.damaged = None;
+        let (key, before, was_ahead) = (open.key.clone(), self.trouble().cloned(), open.is_ahead);
+        let mut looked = self.take_in(&path, &mut open, whose);
+        let is_damaged = matches!(looked, Err(Trouble::Damaged(_))) && self.strange.as_ref().is_some_and(|one| one.counts);
+        if is_damaged {
+            looked = self.put_away(&path).map(|()| {
+                (open.seen, open.is_ahead) = (None, true);
+                Looked { is_new: true, is_more: true }
+            });
         }
-        let result = looked.and_then(|Looked { is_new, .. }| {
+        if looked.is_ok() {
             // Whatever only we have goes back into it, and if that does not work now it is tried again with the next look.
-            if open.is_ahead {
-                self.keep(&path, &mut open).inspect_err(|_| self.lay_down_rest(&path, &open))?;
+            let is_there = !open.is_ahead || self.keep(&path, &mut open).inspect_err(|_| drop(self.lay_down(&path, &open))).is_ok();
+            if is_there {
+                self.strange = None;
+                self.is_mended |= is_damaged;
             }
-            Ok(is_new)
-        });
-        let has_other = !open.key.is(&key);
+        }
+        let (has_other, has_come) = (!open.key.is(&key), was_ahead && !open.is_ahead);
         self.open = Some(open);
         self.settle(has_other)?;
-        result
-    }
-
-    /// Whether the same damaged file has been there for a while. Then `seen` becomes its sum, and ours may take its place.
-    fn is_damaged_for_long(&mut self, path: &Path, seen: &mut [u8; 32]) -> bool {
-        let Ok(Some(sum)) = sum_at(path) else { return false };
-        match self.damaged {
-            Some((known, since)) if known == sum => {
-                let is_long = time::now() - since >= PATIENCE;
-                if is_long {
-                    *seen = sum;
-                }
-                is_long
-            }
-            _ => {
-                self.damaged = Some((sum, time::now()));
-                false
-            }
-        }
+        Ok(looked.is_ok_and(|looked| looked.is_new) || has_come || self.trouble() != before.as_ref())
     }
 
     /// Brings in whatever somebody else has written there.
-    fn take_in(&self, path: &Path, open: &mut Open) -> Result<Looked> {
+    fn take_in(&mut self, path: &Path, open: &mut Open, whose: Option<Whose>) -> Result<Looked> {
         let nothing = Looked { is_new: false, is_more: false };
-        let bytes = match read_file(path) {
+        let bytes = match read(path, self.waits()) {
             Ok(bytes) => bytes,
-            // Somebody has taken it away. What we have still goes back there with the next change.
-            Err(Trouble::NoFile) => return Ok(nothing),
-            Err(trouble) => return Err(trouble),
+            Err(Trouble::NoFile) if open.seen.is_none() => return Ok(nothing),
+            Err(trouble) => {
+                self.note(None, &trouble);
+                return Err(trouble);
+            }
         };
-        let seen = sha256(&[&bytes]);
-        if seen == open.seen {
+        let sum = Some(sha256(&[&bytes]));
+        if sum == open.seen {
             return Ok(nothing);
         }
-        let (looked, next) = bring_in(open, &bytes, None, None)?;
+        // To try the same one each time would keep the computer busy.
+        let known = self.strange.as_ref().filter(|one| one.sum == sum && whose.is_none()).map(|one| one.trouble.clone());
+        let brought = match known {
+            Some(trouble) => Err(trouble),
+            None if !is_quick(&bytes, &open.vault.file.kdf) => Err(Trouble::TooLarge),
+            None => bring_in(open, &bytes, None, whose),
+        };
+        let (looked, next) = brought.inspect_err(|trouble| self.note(sum, trouble))?;
         open.key = next.unwrap_or_else(|| open.key.clone());
-        open.seen = seen;
+        open.seen = sum;
         open.is_ahead |= looked.is_more;
+        // Then that one is what we have, and it stays here in case that something happens to it.
+        if !open.is_ahead {
+            self.set_rest(path, &bytes);
+        }
         Ok(looked)
+    }
+
+    /// Nobody waits each time for something that has been in the way before.
+    fn waits(&self) -> Waits {
+        if self.strange.is_some() {
+            SHORT
+        } else {
+            LONG
+        }
     }
 
     /// The same passwords as they lie somewhere else, for example at Google (cloud.sys.mjs in the browser): what is new there comes in, and is
@@ -690,46 +851,59 @@ impl Keeper {
     /// here too, and whoever has the other one hears of it. When nobody can tell which one that is, `whose` says it.
     pub fn meet(&mut self, bytes: &[u8], typed: Option<&Composite>, whose: Option<Whose>) -> Result<Looked> {
         // Whoever can write there could keep this program busy with a file that takes long to open. No program of ours makes one.
-        if !is_quick(bytes) {
+        if !is_quick(bytes, &self.vault()?.file.kdf) {
             return Err(Trouble::TooLarge);
         }
         self.with_open(|keeper, path, open| {
             let (looked, next) = bring_in(open, bytes, typed, whose)?;
             if looked.is_new || next.is_some() {
-                keeper.keep_with(path, open, next)?;
+                // What is wrong then is wrong with our own place, and not with what came from there.
+                keeper.keep_with(path, open, next).map_err(|_| Trouble::Place)?;
             }
             Ok(looked)
         })
     }
 
-    fn keep(&self, path: &Path, open: &mut Open) -> Result<()> {
+    fn keep(&mut self, path: &Path, open: &mut Open) -> Result<()> {
         self.keep_with(path, open, None)
     }
 
     /// Writes everything down, with another main key from then on if there is a `next` one. To lock it takes a moment, and somebody else can write the
     /// file meanwhile: then that comes in first, and it begins anew.
-    fn keep_with(&self, path: &Path, open: &mut Open, next: Option<Composite>) -> Result<()> {
+    fn keep_with(&mut self, path: &Path, open: &mut Open, next: Option<Composite>) -> Result<()> {
         for _ in 0..TRIES {
-            self.take_in(path, open)?;
+            self.take_in(path, open, None)?;
             if next.is_some() {
                 open.vault.file.tree.child_mut("Meta").set("MasterKeyChanged", &time::to_file(time::now()));
             }
             open.vault.tidy();
             let key = next.as_ref().unwrap_or(&open.key).clone();
             let bytes = open.vault.file.write(&key)?;
-            self.lay_aside(path)?;
-            let seen = open.seen;
-            if put_if(path, &bytes, || Ok(sum_at(path)?.is_none_or(|now| now == seen)))? {
-                (open.key, open.seen, open.is_ahead) = (key, sha256(&[&bytes]), false);
+            let (seen, waits) = (open.seen, self.waits());
+            let put = self.lay_aside(path).and_then(|()| put_if(path, &bytes, waits, || Ok(sum_at(path, waits)? == seen)));
+            if put.inspect_err(|trouble| self.note(None, trouble))? {
+                (open.key, open.seen, open.is_ahead) = (key, Some(sha256(&[&bytes])), false);
+                self.strange = None;
                 self.set_rest(path, &bytes);
                 return Ok(());
             }
         }
-        Err(Trouble::Disk("somebody else writes it again and again".into()))
+        let trouble = Trouble::Disk("somebody else writes it again and again".into());
+        self.note(None, &trouble);
+        Err(trouble)
     }
 
     pub fn copies(&self) -> Vec<(i64, PathBuf)> {
-        let mut all: Vec<_> = std::fs::read_dir(self.home.join(COPIES))
+        self.all_in(COPIES)
+    }
+
+    /// Those that were damaged, or that somebody else has put there.
+    pub fn others(&self) -> Vec<(i64, PathBuf)> {
+        self.all_in(OTHERS)
+    }
+
+    fn all_in(&self, folder: &str) -> Vec<(i64, PathBuf)> {
+        let mut all: Vec<_> = std::fs::read_dir(self.home.join(folder))
             .into_iter()
             .flatten()
             .flatten()
@@ -739,18 +913,26 @@ impl Keeper {
         all
     }
 
-    /// The file as it is now goes to the older ones, before a new one takes its place.
-    fn lay_aside(&self, path: &Path) -> Result<()> {
-        if !path.exists() {
-            return Ok(());
-        }
-        let folder = self.home.join(COPIES);
+    /// The name of a new one there: when it came.
+    fn new_in(&self, folder: &str) -> Result<(i64, PathBuf)> {
+        let folder = self.home.join(folder);
         std::fs::create_dir_all(&folder)?;
         let mut when = time::now();
         while folder.join(format!("{when}.kdbx")).exists() {
             when += 1;
         }
-        patiently(|| std::fs::copy(path, folder.join(format!("{when}.kdbx"))))?;
+        Ok((when, folder.join(format!("{when}.kdbx"))))
+    }
+
+    /// The file as it is now goes to the older ones, before a new one takes its place.
+    fn lay_aside(&self, path: &Path) -> Result<()> {
+        // Once is enough, also when the new one does not get there and tries again and again.
+        let is_there = || self.copies().last().is_some_and(|(_, last)| sum_at(last, SHORT).is_ok_and(|last| Ok(last) == sum_at(path, self.waits())));
+        if !path.exists() || is_there() {
+            return Ok(());
+        }
+        let (when, copy) = self.new_in(COPIES)?;
+        patiently(self.waits(), || std::fs::copy(path, &copy))?;
         let all = self.copies();
         let first = when / DAY - DAYS;
         for (at, (time, copy)) in all.iter().enumerate() {
@@ -759,6 +941,28 @@ impl Keeper {
                 std::fs::remove_file(copy)?;
             }
         }
+        Ok(())
+    }
+
+    /// Whatever lies in the place of ours goes elsewhere, and nothing is thrown away. It can be larger than anything that we would read.
+    fn put_away(&self, path: &Path) -> Result<()> {
+        let (when, place) = self.new_in(OTHERS)?;
+        match read(path, SHORT) {
+            Err(Trouble::NoFile) => return Ok(()),
+            Ok(bytes) => {
+                put(&place, &bytes)?;
+                if patiently(LONG, || delete_if(path, &sha256(&[&bytes])))?.is_some() {
+                    return Err(Trouble::Disk("somebody else has just written it".into()));
+                }
+            }
+            // On another disk it only gets another name.
+            Err(_) => {
+                let name = format!("{} ({when}).kdbx", path.file_stem().unwrap_or_default().to_string_lossy());
+                std::fs::rename(path, &place).or_else(|_| std::fs::rename(path, path.with_file_name(name)))?
+            }
+        }
+        let all = self.others();
+        all.iter().rev().skip(FEW).for_each(|(_, one)| drop(std::fs::remove_file(one)));
         Ok(())
     }
 
@@ -776,5 +980,47 @@ impl Keeper {
         })?;
         // It opens with the new one only after somebody has asked for that again.
         self.settle(true)
+    }
+}
+
+/// What can end by itself: somebody is just writing or replacing the file, or holds it.
+fn is_brief(trouble: &Trouble) -> bool {
+    matches!(trouble, Trouble::NoFile | Trouble::Disk(_) | Trouble::Damaged(_))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program for a cloud puts a finished file into its place with one step, just when the old one is looked at and deleted.
+    #[test]
+    fn only_what_was_looked_at_is_deleted() {
+        let folder = std::env::temp_dir().join(format!("delete-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let (path, beside) = (folder.join("old"), folder.join("beside"));
+        let (old, new) = (vec![1u8; 200_000], vec![2u8; 200_000]);
+        for round in 0..300u32 {
+            std::fs::write(&path, &old).unwrap();
+            std::fs::write(&beside, &new).unwrap();
+            let said = std::thread::scope(|all| {
+                let writer = all.spawn(|| {
+                    (0..(round % 100) * 400).for_each(|_| std::hint::spin_loop());
+                    path.exists() && std::fs::rename(&beside, &path).is_ok()
+                });
+                let said = delete_if(&path, &sha256(&[&old]));
+                (said, writer.join().unwrap())
+            });
+            match said {
+                (Ok(None), true) => assert_eq!(std::fs::read(&path).unwrap(), new, "nobody has said that it was there"),
+                (Ok(Some(there)), true) => assert_eq!(there, new),
+                (Ok(None), false) => assert!(!path.exists()),
+                // Whoever holds it at that moment has to be asked again.
+                (Err(_), _) => {}
+                (said, has_stepped) => panic!("{} {has_stepped}", said.is_ok()),
+            }
+            let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_file(&beside);
+        }
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

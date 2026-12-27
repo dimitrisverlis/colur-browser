@@ -165,9 +165,18 @@ fn bring_files(ours: &mut File, theirs: &File, element: &mut Element) {
     });
 }
 
+/// Who has written a file that may only add something.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum By {
+    Somebody,
+    /// It has an earlier main password of ours, so most likely one of our own devices has written it, which has not heard of the new one yet. It
+    /// can do that again and again. So what is different there gets one place beside ours, always the same, and what was deleted here stays away.
+    Before,
+}
+
 /// Makes a file of somebody else ready to come into ours. It is no other copy of the same file, so it may only add something: nothing in it may
 /// change, move or delete what is here, whatever numbers and times stand there. Gives back how many of its things are here already.
-pub fn only_new(ours: &File, theirs: &mut File) -> usize {
+pub fn only_new(ours: &File, theirs: &mut File, by: By) -> usize {
     let mut mine = vec![];
     if let Some(root) = ours.tree.child("Root").and_then(|root| root.child("Group")) {
         apart(root, "", &mut mine);
@@ -178,9 +187,10 @@ pub fn only_new(ours: &File, theirs: &mut File) -> usize {
     let bin = meta.map(|meta| crate::vault::hex(&meta.words("RecycleBinUUID"))).unwrap_or_default();
     let root = theirs.tree.child_mut("Root");
     root.take(|one| one.name == "DeletedObjects");
-    let mut used: HashSet<String> = mine.keys().cloned().chain(deleted(ours).into_keys()).collect();
+    let gone = deleted(ours);
+    let mut used: HashSet<String> = mine.keys().cloned().chain(gone.keys().cloned()).collect();
     let files = std::mem::take(&mut theirs.binaries);
-    let mut new = OnlyNew { ours, files: &files, mine: &mine, used: &mut used, bin: &bin, same: 0 };
+    let mut new = OnlyNew { ours, files: &files, mine: &mine, gone: &gone, used: &mut used, bin: &bin, by, same: 0 };
     if let Some(first) = root.elements_mut().find(|one| one.name == "Group") {
         let own = mine.values().find(|one| one.around.is_empty()).map(|one| &one.own);
         new.like(first, own);
@@ -197,8 +207,27 @@ struct OnlyNew<'a> {
     mine: &'a HashMap<String, One>,
     /// All numbers that mean something here already, also those of what was deleted for good.
     used: &'a mut HashSet<String>,
+    gone: &'a HashMap<String, i64>,
     bin: &'a str,
+    by: By,
     same: usize,
+}
+
+/// The number of the one beside this one. Everybody comes to the same.
+fn beside(id: &str) -> String {
+    let sum = sha256(&[b"beside ", id.as_bytes()]);
+    let mut bytes: [u8; 16] = sum[..16].try_into().expect("a sum is longer than that");
+    bytes[6] = bytes[6] & 0x0F | 0x80;
+    bytes[8] = bytes[8] & 0x3F | 0x80;
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// How many things there are in a file.
+pub fn count(file: &File) -> usize {
+    fn go(group: &Element) -> usize {
+        group.all("Entry").count() + group.all("Group").map(go).sum::<usize>()
+    }
+    file.tree.child("Root").and_then(|root| root.child("Group")).map_or(0, go)
 }
 
 impl OnlyNew<'_> {
@@ -226,7 +255,13 @@ impl OnlyNew<'_> {
         // With which programs it goes and what a browser remembers about it was said by somebody else.
         group.elements_mut().filter(|one| one.name == "Entry").for_each(crate::vault::only_kind);
         let before = group.parts.len();
-        group.parts.retain(|part| !matches!(part, Part::Element(one) if one.name == "Entry" && self.is_known(&id_of(one), one)));
+        let is_before = self.by == By::Before;
+        let is_here = |one: &Element| {
+            let id = id_of(one);
+            let is_gone = || self.gone.get(&id).is_some_and(|&time| time >= changed(one).max(moved(one)));
+            self.is_known(&id, one) || is_before && (is_gone() || self.is_known(&beside(&id), one))
+        };
+        group.parts.retain(|part| !matches!(part, Part::Element(one) if one.name == "Entry" && is_here(one)));
         self.same += before - group.parts.len();
         for one in group.elements_mut() {
             let id = id_of(one);
@@ -234,13 +269,13 @@ impl OnlyNew<'_> {
                 "Group" => {
                     match self.mine.get(&id).filter(|known| known.is_group && !known.around.is_empty()) {
                         Some(known) => self.like(one, Some(&known.own)),
-                        None if !self.used.insert(id) => one.set("UUID", &self.fresh()),
+                        None if !self.used.insert(id.clone()) => one.set("UUID", &self.other(&id)),
                         None => {}
                     }
                     self.inside(one);
                 }
-                "Entry" if !self.used.insert(id) => {
-                    let number = self.fresh();
+                "Entry" if !self.used.insert(id.clone()) => {
+                    let number = self.other(&id);
                     one.walk(&mut |inside| {
                         if inside.name == "Entry" {
                             inside.set("UUID", &number);
@@ -249,6 +284,18 @@ impl OnlyNew<'_> {
                 }
                 _ => {}
             }
+        }
+        // A folder that is not here any more, and in which nothing new lies.
+        if is_before {
+            group.take(|one| one.name == "Group" && !self.mine.contains_key(&id_of(one)) && one.elements().all(|inside| inside.name != "Entry" && inside.name != "Group"));
+        }
+    }
+
+    /// Another number for something whose own one means something else here.
+    fn other(&mut self, id: &str) -> String {
+        match self.by {
+            By::Somebody => self.fresh(),
+            By::Before => crate::vault::uuid_words(&beside(id)),
         }
     }
 

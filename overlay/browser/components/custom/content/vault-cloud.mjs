@@ -12,6 +12,7 @@ import { canOpenOther, openInOther } from './system.mjs'
 import { brand, language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { askOther } from './vault-open.mjs'
+import { placeBar } from './vault-place.mjs'
 import { words as usual } from './vault-words.mjs'
 import { openWindow } from './windows.mjs'
 
@@ -58,6 +59,7 @@ const WORDS = {
     first: 'Πηγαίνουν τώρα για πρώτη φορά.',
     busy: 'Τώρα ενημερώνονται…',
     locked: 'Συνεχίζουν μόλις ξεκλειδώσετε τους κωδικούς σας.',
+    waits: 'Συνεχίζουν μόλις το αρχείο σας είναι πάλι στη θέση του.',
     now: 'Τώρα',
     leave: 'Αποσύνδεση',
     sure: 'Ναι, να σταματήσει',
@@ -154,6 +156,7 @@ const WORDS = {
     first: 'They are on their way for the first time.',
     busy: 'They are being brought up to date…',
     locked: 'They go on as soon as you unlock your passwords.',
+    waits: 'They go on as soon as your file is in its place again.',
     now: 'Now',
     leave: 'Disconnect',
     sure: 'Yes, stop it',
@@ -399,7 +402,7 @@ function fill(win) {
   win.body.classList.add('moving-body')
   win.body.append(headOf('smartphone', words.head), body)
   const above = make('div', { className: 'moving' })
-  body.append(above)
+  body.append(placeBar(signal), above)
 
   async function connect(place) {
     // It goes there right away, and for that it has to be open.
@@ -438,6 +441,8 @@ function fill(win) {
     if (ended) return ['triangle-alert', ...words.ended, () => wordButton(words.again, () => connect(place), primary)]
     const on = words.on(NAMES[place])
     if (!isOpen()) return ['lock', on, words.locked, () => wordButton(usual.unlock.go, () => open())]
+    // What it is and what to do about it stands above.
+    if (lazy.vault.state()?.trouble) return ['hourglass', on, words.waits, () => '']
     if (wrong === 'password') return ['triangle-alert', on, words.wrong.password, () => actions(notMine(line), wordButton(words.type, askPassword, primary))]
     if (wrong === 'foreign') return ['triangle-alert', on, words.wrong.foreign, () => notMine(line)]
     // Once in a while they are brought up to date, and nobody has to see that each time.

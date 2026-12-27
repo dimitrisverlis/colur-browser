@@ -119,11 +119,11 @@ impl Kdf {
         matches!(self, Kdf::Argon2 { memory, .. } if *memory > MEMORY)
     }
 
-    /// Whether it takes no more than a quarter of the work that we do at all.
-    pub fn is_quick(&self) -> bool {
+    /// How much work it is, so that two can be compared: how many KB are filled, or as many rounds as take about the same time.
+    pub fn work(&self) -> u64 {
         match self {
-            Kdf::Aes { rounds, .. } => *rounds <= MOST_ROUNDS / 4,
-            Kdf::Argon2 { memory, turns, .. } => (memory / 1024).saturating_mul(*turns) <= MOST_IN_ALL / 4,
+            Kdf::Aes { rounds, .. } => rounds / (MOST_ROUNDS / MOST_IN_ALL),
+            Kdf::Argon2 { memory, turns, .. } => (memory / 1024).saturating_mul(*turns),
         }
     }
 

@@ -1,63 +1,102 @@
 //! The main keys that a file had before, each with the time since when it does not count any more. They stand inside of the locked file. So when two
 //! copies have different main passwords, each of them can tell which one was chosen later. And a file from somebody who does not know ours cannot
 //! pretend that it has come out of ours.
+//!
+//! Only the last one stands there itself, for a device that has not heard of the new one yet. Of all others there is a sum: that is enough to know
+//! them again, and nobody can open an older copy with it.
 
 use crate::kdbx::{sha256, Composite, Element};
 use crate::time;
 use crate::vault::Vault;
 use base64::prelude::*;
 
-/// Where they stand, among what programs may leave there for themselves: one for each key, with a part of its sum behind it.
-pub(crate) const NAME: &str = "keys.before.";
+/// Where they stand, among what programs may leave there for themselves: one for each key, with its sum behind it.
+const NAME: &str = "keys.before.";
 
 fn name_of(key: &Composite) -> String {
     let sum = sha256(&[b"keys.before", key.bytes()]);
-    format!("{NAME}{}", sum[..8].iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+    format!("{NAME}{}", sum[..16].iter().map(|byte| format!("{byte:02x}")).collect::<String>())
 }
 
-fn read(item: &Element) -> Option<(Composite, i64)> {
-    if !item.words("Key").starts_with(NAME) {
+struct Retired {
+    name: String,
+    when: i64,
+    key: Option<Composite>,
+}
+
+fn read(item: &Element) -> Option<Retired> {
+    let name = item.words("Key");
+    if !name.starts_with(NAME) {
         return None;
     }
     let words = item.words("Value");
-    let (when, key) = words.split_once(' ')?;
-    Some((Composite::from_bytes(BASE64_STANDARD.decode(key).ok()?.try_into().ok()?), when.parse().ok()?))
+    let (when, key) = words.split_once(' ').unwrap_or((&words, ""));
+    // One that does not belong to its sum counts as none.
+    let key = BASE64_STANDARD.decode(key).ok().and_then(|bytes| bytes.try_into().ok()).map(Composite::from_bytes).filter(|key| name_of(key) == name);
+    Some(Retired { when: when.parse().ok()?, name, key })
 }
 
 /// The last one first.
-pub fn all(vault: &Vault) -> Vec<(Composite, i64)> {
+fn all(vault: &Vault) -> Vec<Retired> {
     let mut all: Vec<_> = vault.file.tree.child("Meta").and_then(|meta| meta.child("CustomData")).into_iter().flat_map(|list| list.all("Item")).filter_map(read).collect();
-    all.sort_by(|(one, first), (other, second)| second.cmp(first).then_with(|| other.bytes().cmp(one.bytes())));
+    all.sort_by(|one, other| (other.when, &other.name).cmp(&(one.when, &one.name)));
     all
 }
 
-fn since(vault: &Vault, key: &Composite) -> Option<i64> {
-    all(vault).into_iter().find(|(one, _)| one.is(key)).map(|(_, when)| when)
+/// Writes these down, and only for the last of them the key itself.
+fn put(vault: &mut Vault, mut these: Vec<Retired>) {
+    these.sort_by(|one, other| (other.when, &other.name).cmp(&(one.when, &one.name)));
+    let list = vault.file.tree.child_mut("Meta").child_mut("CustomData");
+    list.take(|one| one.name == "Item" && one.words("Key").starts_with(NAME));
+    for (at, one) in these.into_iter().enumerate() {
+        let key = one.key.filter(|_| at == 0).map_or(String::new(), |key| format!(" {}", BASE64_STANDARD.encode(key.bytes())));
+        let mut item = Element::new("Item");
+        item.push(Element::with("Key", &one.name));
+        item.push(Element::with("Value", &format!("{}{key}", one.when)));
+        list.push(item);
+    }
 }
 
-fn put(vault: &mut Vault, key: &Composite, when: i64) {
+/// The one from just before the one that counts now.
+pub fn last(vault: &Vault) -> Option<Composite> {
+    all(vault).into_iter().next()?.key
+}
+
+pub fn has(vault: &Vault, key: &Composite) -> bool {
+    since(vault, key).is_some()
+}
+
+fn since(vault: &Vault, key: &Composite) -> Option<i64> {
     let name = name_of(key);
-    let list = vault.file.tree.child_mut("Meta").child_mut("CustomData");
-    list.take(|one| one.name == "Item" && one.words("Key") == name);
-    let mut item = Element::new("Item");
-    item.push(Element::with("Key", &name));
-    item.push(Element::with("Value", &format!("{when} {}", BASE64_STANDARD.encode(key.bytes()))));
-    list.push(item);
+    all(vault).into_iter().find(|one| one.name == name).map(|one| one.when)
 }
 
 /// From now on this one does not count any more. A clock that goes wrong cannot bring that about for an earlier time than the last one.
 pub fn retire(vault: &mut Vault, key: &Composite) {
-    let last = all(vault).first().map_or(0, |(_, when)| *when);
-    put(vault, key, time::now().max(last + 1));
+    let mut these = all(vault);
+    let when = time::now().max(these.first().map_or(0, |last| last.when + 1));
+    let name = name_of(key);
+    these.retain(|one| one.name != name);
+    these.push(Retired { name, when, key: Some(key.clone()) });
+    put(vault, these);
 }
 
 /// What the other copy knows about it comes in too.
 pub fn join(ours: &mut Vault, theirs: &Vault) {
-    for (key, when) in all(theirs) {
-        if since(ours, &key).is_none_or(|known| known < when) {
-            put(ours, &key, when);
+    let (mut these, others) = (all(ours), all(theirs));
+    if others.is_empty() {
+        return;
+    }
+    for other in others {
+        match these.iter_mut().find(|one| one.name == other.name) {
+            Some(one) => {
+                one.when = one.when.max(other.when);
+                one.key = one.key.take().or(other.key);
+            }
+            None => these.push(other),
         }
     }
+    put(ours, these);
 }
 
 /// Whether theirs is the one that was chosen later. Nobody can tell when neither copy has ever had the main key of the other one.
@@ -96,7 +135,19 @@ mod tests {
         assert_eq!(is_theirs_later(&here, &key("two"), &again, &key("one")), Some(true));
         assert_eq!(is_theirs_later(&again, &key("one"), &here, &key("two")), Some(false));
         join(&mut here, &again);
-        assert_eq!(all(&here).iter().map(|(key, when)| (key.is(&self::key("two")), *when)).collect::<Vec<_>>(), [(true, 1_800_000_001), (false, 1_800_000_000)]);
+        assert_eq!(all(&here).iter().map(|one| (one.name == name_of(&key("two")), one.when, one.key.is_some())).collect::<Vec<_>>(), [(true, 1_800_000_001, true), (false, 1_800_000_000, false)]);
+        assert!(last(&here).unwrap().is(&key("two")) && has(&here, &key("one")));
         time::stop_at(None);
+    }
+
+    /// Whoever writes a file can write anything into this list, but not the sum of a key that they do not know.
+    #[test]
+    fn a_key_that_does_not_belong_to_its_sum_is_none() {
+        let mut theirs = Vault::new("a");
+        retire(&mut theirs, &key("theirs"));
+        let list = theirs.file.tree.child_mut("Meta").child_mut("CustomData");
+        let item = list.elements_mut().find(|one| one.words("Key").starts_with(NAME)).unwrap();
+        item.set("Value", &format!("1900000000 {}", BASE64_STANDARD.encode(key("another").bytes())));
+        assert!(last(&theirs).is_none() && has(&theirs, &key("theirs")) && !has(&theirs, &key("another")));
     }
 }

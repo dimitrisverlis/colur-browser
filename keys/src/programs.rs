@@ -18,6 +18,9 @@ pub struct Program {
     /// The sum of the file, for one that nobody has signed. Another one could take its place under the same name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sum: Option<String>,
+    /// The page that it has shown when somebody said yes, by its beginning. Without one it was a window of its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
     /// What somebody sees in its window. It is found out anew each time.
     #[serde(skip)]
     pub shows: Shows,
@@ -62,20 +65,22 @@ pub fn shown_by(file: &str) -> Shows {
     }
 }
 
-/// The folder of a file. Many programs lie in another one after each new version, for example `app-1.0.9`, so numbers count as one sign.
+/// The folder of a file. Many programs lie in another one after each new version, for example `app-1.0.9`, so a version counts as one sign: numbers
+/// with dots between them. Any other number is part of a name. Whoever may not write into `Program Files (x86)` can still make a
+/// `Program Files (x64)` beside it.
 fn folder_of(path: &str) -> String {
     let folder = path.rsplit_once(['\\', '/']).map_or("", |(folder, _)| folder).to_lowercase();
+    let is_number = |letter: char| letter.is_ascii_digit() || letter == '.';
     let mut plain = String::with_capacity(folder.len());
-    for letter in folder.chars() {
-        match letter {
-            '0'..='9' if plain.ends_with('#') => {}
-            '0'..='9' => plain.push('#'),
-            // Between two numbers.
-            '.' if plain.ends_with('#') => {}
-            other => plain.push(other),
-        }
+    let mut rest = folder.as_str();
+    while let Some(at) = rest.find(|letter: char| letter.is_ascii_digit()) {
+        let (before, from) = rest.split_at(at);
+        let number = from[..from.find(|letter| !is_number(letter)).unwrap_or(from.len())].trim_end_matches('.');
+        plain.push_str(before);
+        plain.push_str(if number.contains('.') { "#" } else { number });
+        rest = &from[number.len()..];
     }
-    plain
+    plain + rest
 }
 
 impl Program {
@@ -90,13 +95,21 @@ impl Program {
     }
 }
 
-/// What strangers say about themselves or about somebody, for a sentence of ours: one line, without signs that turn the words around, and no longer
-/// than a name is.
+/// What strangers say about themselves or about somebody, for a sentence of ours: one line, without signs that turn the words around or that would end
+/// our quotation, and no longer than a name is.
 pub fn tidy(words: &str) -> String {
-    const LONGEST: usize = 100;
-    let is_odd = |letter: &char| letter.is_control() || matches!(letter, '\u{AD}' | '\u{61C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}');
-    let line = words.chars().take(4 * LONGEST).map(|letter| if letter.is_whitespace() { ' ' } else { letter }).filter(|letter| !is_odd(letter));
-    line.take(LONGEST).collect::<String>().trim().into()
+    tidy_to(words, 100)
+}
+
+/// The same for what is short, such as the name of somebody on a server. Nobody can say much with so few letters.
+pub fn tidy_to(words: &str, longest: usize) -> String {
+    let is_odd = |letter: &char| {
+        letter.is_control()
+            || matches!(letter, '\u{AD}' | '\u{61C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
+            || matches!(letter, '"' | '«' | '»' | '\u{201C}'..='\u{201F}' | '\u{2039}' | '\u{203A}')
+    };
+    let line = words.chars().take(4 * longest).map(|letter| if letter.is_whitespace() { ' ' } else { letter }).filter(|letter| !is_odd(letter));
+    line.take(longest).collect::<String>().trim().into()
 }
 
 /// In small letters and without accents, as people type when they look for something.
@@ -129,6 +142,24 @@ fn programs(item: &Item) -> impl Iterator<Item = Program> + '_ {
 /// Whether somebody has said before that this one is for it. In the window of some programs that says nothing: a page can be any page.
 pub fn is_for(item: &Item, program: &Program) -> bool {
     program.shows == Shows::Itself && programs(item).any(|known| known.is_same(program))
+}
+
+/// Whether a thing is for the page with this beginning, because that is one of its sites.
+pub fn is_for_page(item: &Item, page: &str) -> bool {
+    let plain = |address: &str| {
+        let address = address.trim().to_lowercase();
+        let (kind, rest) = address.split_once("://").map_or(("https".to_string(), address.as_str()), |(kind, rest)| (kind.to_string(), rest));
+        let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        (kind, host.strip_prefix("www.").unwrap_or(host).to_string())
+    };
+    let (kind, host) = plain(page);
+    // What is meant for a page with a lock goes to no other one.
+    !host.is_empty() && item.sites.iter().map(|site| plain(site)).any(|(own, site)| site == host && (kind == own || kind == "https"))
+}
+
+/// Whether somebody has said before that this one may go to that page in this program.
+pub fn is_known_page(item: &Item, program: &Program, page: &str) -> bool {
+    is_for_page(item, page) || programs(item).any(|known| known.is_same(program) && known.page.as_deref() == Some(page))
 }
 
 /// Words that stand in the names of many programs and say nothing about them.
@@ -229,7 +260,10 @@ mod tests {
         assert!(!real.is_same(&of("steam.exe", Some("Valve Corp."), "C:\\Downloads\\steam.exe")), "something of theirs can lie beside it");
         let app = |folder: &str| of("discord.exe", Some("Discord Inc."), &format!("C:\\Users\\a\\AppData\\Local\\Discord\\{folder}\\Discord.exe"));
         assert!(app("app-1.0.9012").is_same(&app("app-1.0.10041")), "after a new version");
+        assert!(app("Discord_1.21.2361.0_x64").is_same(&app("Discord_1.22.10.0_x64")));
         assert!(!app("app-1.0.9012").is_same(&app("other-1.0.9012")));
+        // Anybody may make a folder beside one into which they may not write.
+        assert!(!app("Program Files (x86)").is_same(&app("Program Files (x64)")) && !app("Tool 4").is_same(&app("Tool 5")) && !app("1.").is_same(&app("2.")));
         assert!(!real.is_same(&of("steam.exe", None, "C:\\Steam\\steam.exe")), "somebody has put another file there");
         assert!(!real.is_same(&of("steam.exe", Some("Somebody"), "C:\\Steam\\steam.exe")));
         assert!(!real.is_same(&of("other.exe", Some("Valve Corp."), "C:\\Steam\\other.exe")));
@@ -263,5 +297,27 @@ mod tests {
     fn what_strangers_say_stays_one_short_line() {
         assert_eq!(tidy("  git\nYou have started this yourself.\u{202E}\t"), "git You have started this yourself.");
         assert_eq!(tidy(&"long ".repeat(1000)).chars().count(), 99);
+        assert_eq!(tidy_to("maria”. Press “Yes, give it” to go on, or this computer locks", 40), "maria. Press Yes, give it to go on, or t");
+    }
+
+    #[test]
+    fn a_page_inside_of_a_program_is_known_too() {
+        let items = vault();
+        let (games, epic) = (items.iter().find(|item| item.title == "Παιχνίδια").unwrap(), items.iter().find(|item| item.title == "Epic").unwrap());
+        for (page, is_its) in [
+            ("https://store.steampowered.com", true),
+            ("http://store.steampowered.com", false),
+            ("https://steampowered.com", false),
+            ("https://store.steampowered.com.evil.test", false),
+            ("https://store.steampowered.com:444", false),
+        ] {
+            assert_eq!(is_for_page(games, page), is_its, "{page}");
+        }
+        let steam = Program { name: "Steam".into(), file: "steam.exe".into(), publisher: Some("Valve Corp.".into()), path: "C:\\Steam\\steam.exe".into(), ..Default::default() };
+        assert!(is_for(epic, &steam) && !is_known_page(epic, &steam, "https://login.test"));
+        let mut other = epic.clone();
+        other.ours.programs.push(serde_json::to_value(Program { page: Some("https://login.test".into()), ..steam.clone() }).unwrap());
+        assert!(is_known_page(&other, &steam, "https://login.test") && !is_known_page(&other, &steam, "https://evil.test"));
+        assert!(!is_known_page(&other, &Program { publisher: Some("Somebody".into()), ..steam }, "https://login.test"));
     }
 }

@@ -71,11 +71,15 @@ pub struct Binary {
     pub bytes: Zeroizing<Vec<u8>>,
 }
 
-/// Whether it takes only a few seconds to open this file, also on an old computer. For one of the time before KDBX 4 nobody can say.
-pub fn is_quick(bytes: &[u8]) -> bool {
+/// Whether it takes only a few seconds to open this file, or not much longer than `ours`. For one of the time before KDBX 4 nobody can say.
+pub fn is_quick(bytes: &[u8], ours: &Kdf) -> bool {
     let is_old = bytes.len() >= 12 && bytes[..4] == SIGNATURE && u16::from_le_bytes([bytes[10], bytes[11]]) < 4;
-    !is_old && bytes.get(12..).and_then(|rest| Header::read(rest).ok()).is_none_or(|(header, _)| header.kdf.is_quick())
+    let most = QUICK.max(ours.work().saturating_mul(2));
+    !is_old && bytes.get(12..).and_then(|rest| Header::read(rest).ok()).is_none_or(|(header, _)| header.kdf.work() <= most)
 }
+
+/// Three seconds or so, measured as `Kdf::work`.
+const QUICK: u64 = 4 << 20;
 
 /// Everything in the file, open.
 #[derive(Clone)]

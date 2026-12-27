@@ -284,8 +284,17 @@ pub fn can_make(vault: &Vault, wanted: &Wanted) -> Result<(), Wrong> {
     Ok(())
 }
 
+/// How it was before a new one was made, for when the page has gone and has never heard of that.
+#[derive(Debug, Clone)]
+pub struct Undo {
+    id: Id,
+    credential: Letters,
+    /// What stood there about a passkey. Nothing when the whole thing was made for the new one. The history cannot say it: a file can have none.
+    before: Option<BTreeMap<String, Field>>,
+}
+
 /// `is_proved` is whether somebody has shown a moment ago who they are.
-pub fn make(vault: &mut Vault, wanted: &Wanted, is_proved: bool) -> Made {
+pub fn make(vault: &mut Vault, wanted: &Wanted, is_proved: bool) -> (Made, Undo) {
     let wanted = &Wanted { title: tidy(&wanted.title), user: tidy(&wanted.user), ..wanted.clone() };
     let random = |count: usize| {
         let mut bytes = Zeroizing::new(vec![0; count]);
@@ -317,8 +326,10 @@ pub fn make(vault: &mut Vault, wanted: &Wanted, is_proved: bool) -> Made {
         .into(),
         ..Default::default()
     };
+    let mut before = None;
     let id = match place(vault, wanted) {
         Some(id) => {
+            before = vault.fields(&id).map(|fields| fields.into_iter().filter(|(name, _)| is_of_passkey(name)).collect());
             vault.change(&id, &change);
             id
         }
@@ -338,7 +349,8 @@ pub fn make(vault: &mut Vault, wanted: &Wanted, is_proved: bool) -> Made {
     let about = [&[0; 16][..], &(credential.0.len() as u16).to_be_bytes(), &credential.0, &public(&key)].concat();
     let all = [data(&wanted.site, HAS_KEY | 0x18, is_proved), about].concat();
     let attestation = [vec![0xA3], words("fmt"), words("none"), words("attStmt"), vec![0xA0], words("authData"), bytes(&all)].concat();
-    Made { id, credential, attestation: Letters(attestation), more: more_of(secret.as_ref().map(|secret| &secret[..]), &wanted.more) }
+    let undo = Undo { id: id.clone(), credential: credential.clone(), before };
+    (Made { id, credential, attestation: Letters(attestation), more: more_of(secret.as_ref().map(|secret| &secret[..]), &wanted.more) }, undo)
 }
 
 /// Signs in to `site`, and only there. `sum` stands for everything that the site and the browser have said to each other.
@@ -391,6 +403,11 @@ fn put(vault: &mut Vault, id: &str, fields: &BTreeMap<String, Field>, ours: Opti
     vault.change(id, &Change { fields, ours, ..Default::default() })
 }
 
+/// Whether it is the one of this thing now, and not one of the earlier ones.
+pub fn counts(vault: &Vault, id: &str, credential: &Letters) -> bool {
+    vault.fields(id).and_then(read).is_some_and(|passkey| passkey.credential == *credential)
+}
+
 /// One from before counts again: some sites have not taken the new one, and know only that one.
 pub fn bring_back(vault: &mut Vault, id: &str, credential: &Letters) -> bool {
     let found = vault.earlier(id).into_iter().map(|(_, fields)| fields).find(|fields| read(fields.clone()).is_some_and(|passkey| passkey.credential == *credential));
@@ -398,18 +415,25 @@ pub fn bring_back(vault: &mut Vault, id: &str, credential: &Letters) -> bool {
 }
 
 /// The page has gone before it heard of this one. So everything is as it was before that, and nobody is ever shown a passkey that no site knows.
-pub fn take_back(vault: &mut Vault, id: &str, credential: &Letters) -> bool {
+pub fn take_back(vault: &mut Vault, undo: &Undo) -> bool {
+    let Undo { id, credential, before } = undo;
     if vault.fields(id).and_then(read).is_none_or(|passkey| passkey.credential != *credential) {
         return false;
     }
-    match vault.earlier(id).into_iter().next() {
-        Some((_, fields)) => {
+    match before {
+        Some(fields) => {
             let mut ours = vault.ours(id).unwrap_or_default();
             ours.unheard.push(credential.to_string());
-            put(vault, id, &fields, Some(ours))
+            put(vault, id, fields, Some(ours))
         }
         // It was made for this one alone.
         None => vault.erase(id),
+    }
+}
+
+impl Undo {
+    pub fn is_for(&self, id: &str, credential: &Letters) -> bool {
+        self.id == id && self.credential == *credential
     }
 }
 
@@ -432,6 +456,11 @@ mod tests {
     use super::*;
     use crate::vault::PASSWORD;
     use signature::Verifier;
+
+    /// The one, without the way back.
+    fn make(vault: &mut Vault, wanted: &Wanted, is_proved: bool) -> Made {
+        super::make(vault, wanted, is_proved).0
+    }
 
     fn wanted() -> Wanted {
         Wanted { site: "example.com".into(), title: "Example".into(), handle: Letters(vec![1, 2, 3]), user: "maria".into(), kinds: vec![-8, -7, -257], ..Default::default() }
@@ -569,17 +598,36 @@ mod tests {
         let mut vault = Vault::new("a");
         let same = login(&mut vault, "maria", "https://example.com");
         // Beside a password, for nobody else, and in the place of an older one.
-        let first = make(&mut vault, &wanted(), true);
+        let (first, undo_first) = super::make(&mut vault, &wanted(), true);
         assert!(!takes_place(&Vault::new("b"), &wanted()) && takes_place(&vault, &wanted()));
-        let second = make(&mut vault, &wanted(), true);
-        assert!(!take_back(&mut vault, &same, &first.credential), "it is another one by now");
-        assert!(take_back(&mut vault, &same, &second.credential));
+        let (second, undo) = super::make(&mut vault, &wanted(), true);
+        assert!(undo.is_for(&same, &second.credential) && !undo.is_for(&same, &first.credential));
+        assert!(!take_back(&mut vault, &undo_first), "it is another one by now");
+        assert!(take_back(&mut vault, &undo));
         assert_eq!(list(&vault, "example.com", &[])[0].credential, first.credential);
         assert_eq!(before(&vault, &same), [], "nobody is shown one that no site knows");
         assert!(!takes_place(&vault, &Wanted { not: vec![first.credential.clone()], ..wanted() }), "the site does not want a second one");
-        let third = make(&mut vault, &Wanted { user: "eleni".into(), handle: Letters(vec![9]), ..wanted() }, true);
-        assert!(take_back(&mut vault, &third.id, &third.credential));
+        let (third, undo) = super::make(&mut vault, &Wanted { user: "eleni".into(), handle: Letters(vec![9]), ..wanted() }, true);
+        assert!(take_back(&mut vault, &undo));
         assert!(vault.items().iter().all(|item| item.id != third.id));
+    }
+
+    /// Some people have told KeePass to keep nothing of how something was before.
+    #[test]
+    fn also_without_any_history_nothing_else_goes() {
+        let mut vault = Vault::new("a");
+        vault.file.tree.child_mut("Meta").set("HistoryMaxItems", "0");
+        let same = login(&mut vault, "maria", "https://example.com");
+        let (_, undo) = super::make(&mut vault, &wanted(), true);
+        assert!(vault.earlier(&same).is_empty());
+        assert!(take_back(&mut vault, &undo));
+        assert_eq!(vault.fields(&same).unwrap()[PASSWORD].value, "secret");
+        assert!(list(&vault, "example.com", &[]).is_empty());
+        // And of two the first one is there again.
+        let (first, _) = super::make(&mut vault, &wanted(), true);
+        let (_, undo) = super::make(&mut vault, &wanted(), true);
+        assert!(take_back(&mut vault, &undo));
+        assert_eq!(list(&vault, "example.com", &[])[0].credential, first.credential);
     }
 
     #[test]

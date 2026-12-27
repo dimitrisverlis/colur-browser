@@ -42,6 +42,11 @@ fn secret(value: &str) -> Change {
     }
 }
 
+fn sum_of(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 fn quick() -> Kdf {
     Kdf::Argon2 { is_id: true, version: 0x13, salt: vec![], lanes: 1, memory: 8 << 10, turns: 1, secret: vec![], note: vec![] }
 }
@@ -125,8 +130,32 @@ impl Computer {
         is_more
     }
 
+    /// Somebody else does something to its own file: it goes, one that is none of ours or that is damaged takes its place, or an older state of ours.
+    fn disturb(&mut self, dice: &mut Dice) {
+        let copies = self.keeper.copies();
+        match dice.next(4) {
+            0 => drop(std::fs::remove_file(&self.file)),
+            1 => std::fs::write(&self.file, new_file("strange")).unwrap(),
+            2 => std::fs::write(&self.file, [7; 600]).unwrap(),
+            _ => drop(copies.get(dice.next(copies.len().max(1))).map(|(_, copy)| std::fs::copy(copy, &self.file).unwrap())),
+        }
+    }
+
+    /// As long as something else lies there the browser carries nothing. Then the person puts theirs back.
+    fn settle(&mut self) {
+        let is_ours = |computer: &Computer| std::fs::read(&computer.file).is_ok_and(|bytes| sum_of(&bytes) == computer.keeper.sum().unwrap());
+        if !is_ours(self) {
+            self.keeper.look(None).unwrap();
+        }
+        if !is_ours(self) {
+            self.keeper.restore(None).unwrap();
+        }
+        assert!(is_ours(self) && self.keeper.trouble().is_none());
+    }
+
     /// One step. Anything can happen before the next one.
     fn go(&mut self, place: &mut Place) {
+        self.settle();
         if self.opening != self.keeper.opening() {
             (self.opening, self.seen, self.same) = (self.keeper.opening().into(), self.seen.map(|seen| seen - 1), String::new());
         }
@@ -161,8 +190,12 @@ impl Computer {
     fn again(&mut self) {
         self.step = Step::Rest;
         self.keeper.lock();
-        let key = self.passwords.iter().rev().map(|words| Composite::from_password(words)).find(|key| self.keeper.unlock(key.clone(), None).is_ok());
-        assert!(key.is_some());
+        let is_open = self.passwords.iter().rev().map(|words| Composite::from_password(words)).any(|key| {
+            let opened = self.keeper.unlock(key.clone(), None, None);
+            // Another file lies there, and this was the right one for ours.
+            opened.is_ok() || opened == Err(Trouble::OtherPassword) && self.keeper.restore(Some(key)).is_ok()
+        });
+        assert!(is_open);
     }
 }
 
@@ -220,6 +253,7 @@ fn story(seed: u64) {
             }
             6 => phone = Vault::open(place.all.last().unwrap(), &Composite::from_password("one")).unwrap_or(phone),
             7 => computers[dice.next(2)].again(),
+            9 if dice.next(3) == 0 => computers[dice.next(2)].disturb(&mut dice),
             // Somebody was cut off in the middle of it, and nothing or only a part of it has arrived.
             8 if dice.next(3) == 0 => {
                 let last = place.all.last().unwrap();
@@ -273,7 +307,12 @@ fn story_of_passwords(seed: u64) {
         keys::time::stop_at(Some(if which == 1 && seed % 3 == 0 { now - 400 * 86_400 } else { now }));
         let words = format!("{seed}-{step}");
         let computer = &mut computers[which];
-        match dice.next(8) {
+        match dice.next(9) {
+            8 => {
+                if dice.next(3) == 0 {
+                    computer.disturb(&mut dice);
+                }
+            }
             0 | 1 => {
                 computer.keeper.change(|vault| vault.add(&secret(&words))).unwrap();
                 written.insert(words);
@@ -281,6 +320,7 @@ fn story_of_passwords(seed: u64) {
             2 => {
                 let now = ["one", "two", "three"].into_iter().find(|words| computer.keeper.key().unwrap().is(&Composite::from_password(words))).unwrap();
                 let next = ["one", "two", "three"][dice.next(3)];
+                computer.settle();
                 computer.keeper.change_password(now, next).unwrap();
                 locked[which] = next.into();
                 computers.iter_mut().filter(|one| !one.passwords.contains(&locked[which])).for_each(|one| one.passwords.push(next.into()));
@@ -420,8 +460,8 @@ fn another_password_counts_everywhere() {
     let looked = here.meet(&theirs, Some(&Composite::from_password("two")), None).unwrap();
     assert!(looked.is_new && looked.is_more);
     here.lock();
-    assert_eq!(here.unlock(Composite::from_password("one"), None), Err(Trouble::Password));
-    here.unlock(Composite::from_password("two"), None).unwrap();
+    assert_eq!(here.unlock(Composite::from_password("one"), None, None), Err(Trouble::Password));
+    here.unlock(Composite::from_password("two"), None, None).unwrap();
     assert_eq!(all_in(here.vault().unwrap()), ["from here", "from there"].map(String::from).into());
 
     // The other way round ours is the newer one, and theirs hears of it.

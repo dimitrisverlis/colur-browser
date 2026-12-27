@@ -41,7 +41,8 @@ const wordsFor = (first, second) => (first ? [first, second].filter(Boolean).map
 
 /* ---- Asking somebody */
 
-/** Each window says how it does that (vault-passkey.mjs): `ask` with a question, `prove` for somebody to show who they are, and `tell`. */
+/** Each window says how it does that (vault-passkey.mjs): `takeFrom` before anything else, `ask` with a question, `prove` for somebody to show who
+ * they are, and `tell`. */
 const askers = new WeakMap()
 export const setPasskeyAsker = (window, asker) => askers.set(window, asker)
 
@@ -58,6 +59,8 @@ let now = null
 class Turn {
   #gone = new AbortController()
   #waiting = 0
+  /** How the page gets the keyboard again. */
+  #giveBack = null
   constructor({ tid, contextId, args, promise, pass }) {
     const browser = BrowsingContext.get(contextId)?.top.embedderElement
     const window = browser?.documentGlobal.browsingContext.topChromeWindow
@@ -75,6 +78,11 @@ class Turn {
     return this.signal.aborted || this.isPassed
   }
 
+  /** Before anybody looks whether something is here. Whatever comes next, up to there each page sees the same, and cannot tell whose browser this is. */
+  begin() {
+    this.#giveBack = this.asker.takeFrom(this.browser)
+  }
+
   /** From now on there is so much time again. */
   wait() {
     lazy.clearTimeout(this.#waiting)
@@ -89,9 +97,12 @@ class Turn {
     return answer
   }
 
-  end() {
+  end(isByPage = false) {
+    // Whoever is in the middle of something here hears that it is over, and ends it once more.
+    if (this.signal.aborted) return
     lazy.clearTimeout(this.#waiting)
     this.#gone.abort()
+    this.#giveBack?.(!isByPage)
     if (now === this) now = null
   }
 
@@ -100,18 +111,19 @@ class Turn {
     if (this.isOver) return
     lazy.clearTimeout(this.#waiting)
     this.isPassed = true
+    this.#giveBack?.(false)
     this.pass()
   }
 
-  refuse(why = Cr.NS_ERROR_DOM_NOT_ALLOWED_ERR) {
+  refuse(why = Cr.NS_ERROR_DOM_NOT_ALLOWED_ERR, isByPage = false) {
     if (!this.signal.aborted) this.promise.reject(why)
-    this.end()
+    this.end(isByPage)
   }
 
   /** The page has gone, another one asks, or somebody has stopped it. Whoever has it now takes their question away. */
   stop() {
     if (this.isPassed) platform().reset()
-    this.refuse()
+    this.refuse(undefined, true)
   }
 }
 
@@ -119,6 +131,7 @@ function begin(turn, work) {
   now?.stop()
   now = turn
   if (!turn.asker) return turn.elsewhere()
+  turn.begin()
   work(turn).catch(error => {
     console.error(error)
     if (turn.isOver) return

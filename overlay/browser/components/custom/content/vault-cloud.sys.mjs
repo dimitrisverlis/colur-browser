@@ -67,7 +67,7 @@ class Odd extends Error {
 }
 
 /** What only somebody who sits here can do something about. */
-const ODD = ['otherPassword', 'tooLarge', 'newer']
+const ODD = ['otherPassword', 'stranger', 'tooLarge', 'newer']
 
 /** Brings in one of the states there. Gives back whether that one lacks something of ours, and the sum of ours from then on. */
 async function takeIn(mark, how) {
@@ -85,11 +85,14 @@ const TRIES = 6
  * theirs, and that ours shall take its place. */
 async function turn({ isOurs = false, ...how } = {}) {
   await read()
-  const { opening, file: path } = await ask('state')
+  const { opening, file: path, trouble } = await ask('state')
+  // Something else lies in the place of our own file, and that goes nowhere.
+  if (trouble) throw new Odd('place')
   let isSure = kept.opening === opening
   for (let left = TRIES; left; left--) {
     const there = await look(NAME, kept.seen)
-    if (isOurs && there) {
+    // Somebody else can have written since, and that is another one than they have meant.
+    if (isOurs && there && there.mark === kept.odd?.mark) {
       await save({ seen: there.mark, opening, same: '', odd: null })
       there.marks = []
     }
@@ -123,7 +126,16 @@ async function turn({ isOurs = false, ...how } = {}) {
       // At the same moment somebody else can have written, and that lies under ours now. It comes in, and then ours is another one than that which
       // was sent. If all of this ends here, the next look finds both.
       const after = await look(NAME, since)
-      for (const one of after.marks.filter(one => one !== mark)) await takeIn(one, how).catch(error => (ODD.includes(error.wrong) ? console.error(error) : Promise.reject(error)))
+      const between = after.marks.filter(one => one !== mark)
+      for (const one of between) {
+        await takeIn(one, how).catch(async error => {
+          if (!ODD.includes(error.wrong)) throw error
+          console.error(error)
+          // Under ours nobody would ever see it again, and it can be from another computer where somebody has just chosen a new main password. So it
+          // comes to the top again, and the next look asks about it.
+          if (one === between.at(-1) && error.wrong !== 'tooLarge') await write(NAME, await fetchState(NAME, one), mark)
+        })
+      }
       await save({ seen: mark, same: sum })
     } catch (error) {
       if (error.wrong !== 'other') throw error
@@ -160,8 +172,8 @@ async function work(how) {
     await save({ when: Date.now(), wrong: '' })
     return ''
   } catch (error) {
-    // It was locked meanwhile, and goes on when it is open again. Or it goes on when the program has looked at the file.
-    if (error.wrong === 'locked' || error.wrong === 'unsettled') return ''
+    // It was locked meanwhile, and goes on when it is open again. Or it goes on when the program has looked at the file, or when somebody has seen to it.
+    if (['locked', 'unsettled', 'place'].includes(error.wrong)) return ''
     console.error(error)
     misses++
     const wrong = { password: 'password', otherPassword: 'password', stranger: 'password', tooLarge: 'foreign', newer: 'foreign' }[error.wrong] ?? (error instanceof Trouble && error.wrong !== 'other' ? error.wrong : 'odd')

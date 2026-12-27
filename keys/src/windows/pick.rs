@@ -1,19 +1,17 @@
 //! Ctrl Shift Space, from anywhere: a small window with everything that somebody keeps, what goes with the program in front first. Enter types it
 //! there. The first time it asks whether it is really for this program, because a window can look like any other one.
 
+use super::field::{field_of, Field, Page};
 use super::front::Front;
 use super::look::Look;
 use super::panel::{self, About, Button, Event, How, Next, Part, Row};
 use super::typing::{self, Stopped};
-use crate::programs::{self, Program, Shows};
+use crate::programs::{self, tidy, Program, Shows};
 use crate::room::Room;
-use crate::vault::{Change, Id, Item, Kind, PASSWORD, USER};
+use crate::vault::{Change, Item, Kind, PASSWORD, USER};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::channel;
 use std::time::Duration;
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
-use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation};
 use zeroize::Zeroizing;
 
 pub struct Words {
@@ -33,6 +31,10 @@ pub struct Words {
     pub failed: &'static str,
     sure: fn(&str) -> String,
     first_time: fn(&str, &Program) -> String,
+    /// The program shows a page, and for this one it is, or it is for another one, or nobody knows.
+    page: fn(&str, &str) -> String,
+    other_page: fn(&str, &str, &str) -> String,
+    some_page: fn(&str, &str) -> String,
     /// Somebody has to look by themselves where it goes.
     pages: fn(&str, &str) -> String,
     others: fn(&str, &str) -> String,
@@ -65,6 +67,9 @@ const GREEK: Words = Words {
         let whose = program.publisher.as_ref().map_or_else(|| format!("Κανείς δεν έχει υπογράψει το πρόγραμμα: {}", program.path), |one| format!("Το πρόγραμμα το έχει υπογράψει: {one}."));
         format!("Το «{title}» δεν έχει γραφτεί ξανά εκεί. {whose}")
     },
+    page: |title, page| format!("Εκεί είναι ανοιχτή η σελίδα {page}, και το «{title}» είναι για αυτήν."),
+    other_page: |title, page, site| format!("Εκεί είναι ανοιχτή η σελίδα {page}, αλλά το «{title}» είναι για το {site}. Αν δεν την ξέρετε, πατήστε «Όχι»."),
+    some_page: |title, page| format!("Εκεί είναι ανοιχτή η σελίδα {page}. Είναι αυτή για το «{title}»;"),
     pages: |title, site| {
         let own = if site.is_empty() { format!("Είναι αυτή για το «{title}»;") } else { format!("Το «{title}» είναι για το {site}.") };
         format!("Δεν βλέπουμε ποια σελίδα είναι ανοιχτή εκεί. Κοιτάξτε πρώτα τη διεύθυνσή της. {own}")
@@ -98,6 +103,9 @@ const ENGLISH: Words = Words {
         let whose = program.publisher.as_ref().map_or_else(|| format!("Nobody has signed this program: {}", program.path), |one| format!("The program is signed by {one}."));
         format!("“{title}” has never been typed there. {whose}")
     },
+    page: |title, page| format!("The page {page} is open there, and “{title}” is for that one."),
+    other_page: |title, page, site| format!("The page {page} is open there, but “{title}” is for {site}. If you do not know that page, press “No”."),
+    some_page: |title, page| format!("The page {page} is open there. Is it the one for “{title}”?"),
     pages: |title, site| {
         let own = if site.is_empty() { format!("Is it the one for “{title}”?") } else { format!("“{title}” is for {site}.") };
         format!("We cannot see which page is open there. Look at its address first. {own}")
@@ -201,7 +209,9 @@ enum State {
 enum Why {
     /// Never before into this program.
     New,
-    /// Nobody can tell from outside what is in its window.
+    /// The program is known, and it shows a page of somebody else for which this one never was.
+    Page,
+    /// It shows any page.
     Pages,
     Others,
     /// It is not typed at all, and can only be copied.
@@ -212,17 +222,23 @@ enum Why {
 
 impl Why {
     fn is_typed(self) -> bool {
-        matches!(self, Why::New | Why::Pages | Why::Others)
+        matches!(self, Why::New | Why::Page | Why::Pages | Why::Others)
     }
 
-    fn of(item: &Item, front: &Front, is_odd: bool) -> Option<Why> {
+    /// Whether a yes counts for the next time, too.
+    fn is_kept(self) -> bool {
+        matches!(self, Why::New | Why::Page)
+    }
+
+    fn of(item: &Item, front: &Front, page: &Page, is_odd: bool) -> Option<Why> {
         match front.program.shows {
             _ if front.is_above => Some(Why::Above),
             Shows::Browser => Some(Why::Browser),
             _ if is_odd => Some(Why::Odd),
             Shows::Pages => Some(Why::Pages),
             Shows::Others => Some(Why::Others),
-            Shows::Itself => (!programs::is_for(item, &front.program)).then_some(Why::New),
+            Shows::Itself if !programs::is_for(item, &front.program) => Some(Why::New),
+            Shows::Itself => matches!(page, Page::Of(page) if !programs::is_known_page(item, &front.program, page)).then_some(Why::Page),
         }
     }
 }
@@ -232,19 +248,41 @@ struct Task {
     item: Item,
     how: How,
     is_new: bool,
+    /// Which page was open there when somebody said so.
+    page: Page,
+    /// The very field beside which they have pressed.
+    field: Option<Field>,
 }
 
 static IS_OPEN: AtomicBool = AtomicBool::new(false);
 
+/// So long a program may take to say which page it shows, before our window opens or something is typed there.
+const WAIT: Duration = Duration::from_millis(400);
+
+/// Our own browser is never typed into, and nobody may ask one with more rights.
+fn page_of(front: &Front) -> Page {
+    if front.is_above || front.program.shows == Shows::Browser {
+        return Page::Unknown;
+    }
+    field_of(front, WAIT, false).map_or(Page::Unknown, |field| field.page)
+}
+
 /// Shows the window for the program that was in front, and does what somebody has chosen. There is never more than one.
 pub fn pick(room: &Room, front: Option<Front>) {
-    if IS_OPEN.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let task = choose(room, front.as_ref());
-    IS_OPEN.store(false, Ordering::SeqCst);
-    if let Some(task) = task {
-        carry_out(room, front.as_ref(), task);
+    // As long as the keyboard is still there.
+    let mut page = front.as_ref().map_or(Page::Unknown, page_of);
+    let mut again = None;
+    loop {
+        if IS_OPEN.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let task = choose(room, front.as_ref(), &page, again.take());
+        IS_OPEN.store(false, Ordering::SeqCst);
+        let Some(task) = task else { return };
+        // Another page is there by now than the one that they have said yes to, or the program has only now said which one.
+        let Some((item, how, other)) = carry_out(room, front.as_ref(), task) else { return };
+        page = other;
+        again = Some((item, how));
     }
 }
 
@@ -252,11 +290,19 @@ fn items(room: &Room) -> Vec<Item> {
     room.desk().keeper.vault().map(|vault| vault.items()).unwrap_or_default()
 }
 
-fn choose(room: &Room, front: Option<&Front>) -> Option<Task> {
+/// `again` is what somebody has chosen a moment ago, when only the question about it is left.
+fn choose(room: &Room, front: Option<&Front>, page: &Page, again: Option<(Item, How)>) -> Option<Task> {
     let words = words(room);
     let is_open = || room.desk().keeper.is_open();
     let first = || State::List { words: String::new(), chosen: 0 };
-    let mut state = if is_open() { first() } else { State::Locked { typed: Zeroizing::default(), wrong: String::new() } };
+    let why_of = |item: &Item, how: How| front.filter(|_| how != How::Copy).and_then(|front| Why::of(item, front, page, is_odd(room, item)));
+    let of = |item: Item, how: How, is_new: bool| Task { item, how, is_new, page: page.clone(), field: None };
+    let mut state = match again.map(|(item, how)| (why_of(&item, how), item, how)) {
+        Some((None, item, how)) => return Some(of(item, how, false)),
+        Some((Some(why), item, how)) => State::Sure { item: Box::new(item), how, why },
+        None if is_open() => first(),
+        None => State::Locked { typed: Zeroizing::default(), wrong: String::new() },
+    };
     let mut all = items(room);
     let mut task = None;
 
@@ -280,9 +326,20 @@ fn choose(room: &Room, front: Option<&Front>) -> Option<Task> {
             let Some(front) = front else { return vec![] };
             let name = &front.program.name;
             let site = item.sites.first().map_or("", String::as_str).trim_start_matches("https://").trim_end_matches('/');
+            let about_page = match page {
+                Page::Of(page) => {
+                    let host = tidy(page.trim_start_matches("https://"));
+                    Some(match site {
+                        _ if programs::is_for_page(item, page) => (words.page)(&item.title, &host),
+                        "" => (words.some_page)(&item.title, &host),
+                        site => (words.other_page)(&item.title, &host, site),
+                    })
+                }
+                _ => None,
+            };
             let [title, note] = match why {
-                Why::New => [(words.sure)(name), (words.first_time)(&item.title, &front.program)],
-                Why::Pages => [(words.sure)(name), (words.pages)(&item.title, site)],
+                Why::New => [(words.sure)(name), [Some((words.first_time)(&item.title, &front.program)), about_page].into_iter().flatten().collect::<Vec<_>>().join(" ")],
+                Why::Page | Why::Pages => [(words.sure)(name), about_page.unwrap_or_else(|| (words.pages)(&item.title, site))],
                 Why::Others => [(words.sure)(name), (words.others)(&item.title, name)],
                 Why::Above => (words.above)(name),
                 Why::Browser => (words.browser)(name),
@@ -323,16 +380,14 @@ fn choose(room: &Room, front: Option<&Front>) -> Option<Task> {
             }
             (State::List { words, .. }, Event::Taken(at, how)) => {
                 let Some(item) = found(&all, words).into_iter().nth(at) else { return Next::Stay };
-                let why = front.filter(|_| how != How::Copy).and_then(|front| Why::of(&item, front, is_odd(room, &item)));
-                let Some(why) = why else {
-                    let how = if front.is_none() { How::Copy } else { how };
-                    task = Some(Task { item, how, is_new: false });
+                let Some(why) = why_of(&item, how) else {
+                    task = Some(of(item, if front.is_none() { How::Copy } else { how }, false));
                     return Next::End;
                 };
                 state = State::Sure { item: Box::new(item), how, why };
             }
             (State::Sure { item, how, why }, Event::Pressed(YES)) => {
-                task = Some(Task { item: (**item).clone(), how: if why.is_typed() { *how } else { How::Copy }, is_new: *why == Why::New });
+                task = Some(of((**item).clone(), if why.is_typed() { *how } else { How::Copy }, why.is_kept()));
                 return Next::End;
             }
             _ => return Next::Stay,
@@ -359,64 +414,67 @@ fn is_odd(room: &Room, item: &Item) -> bool {
     [USER, secret_of(item)].into_iter().filter_map(|name| fields.get(name)).any(|field| field.value.chars().any(char::is_control))
 }
 
-/// Types it into a program of which somebody has said before that it is for that one.
-pub fn type_known(room: &Room, front: &Front, item: Item) {
-    if Why::of(&item, front, is_odd(room, &item)).is_none() {
-        carry_out(room, Some(front), Task { item, how: How::First, is_new: false });
+/// Types it into a program of which somebody has said before that it is for that one, and into this very field.
+pub fn type_known(room: &Room, front: &Front, item: Item, field: Field) {
+    if Why::of(&item, front, &field.page, is_odd(room, &item)).is_none() {
+        carry_out(room, Some(front), Task { item, how: How::First, is_new: false, page: field.page.clone(), field: Some(field) });
     }
 }
 
-fn carry_out(room: &Room, front: Option<&Front>, task: Task) {
-    let Task { item, how, is_new } = task;
+/// Gives back what somebody has to be asked once more, and which page is there now.
+fn carry_out(room: &Room, front: Option<&Front>, task: Task) -> Option<(Item, How, Page)> {
+    let Task { item, how, is_new, page, field: beside } = task;
     let secret = secret_of(&item);
     let Some(front) = front.filter(|_| how != How::Copy) else {
         let _ = ask(room, &json!({ "do": "copy", "id": item.id, "field": secret }));
-        return;
+        return None;
     };
     if is_new {
-        remember(room, &item.id, &front.program);
+        remember(room, &item, &front.program, &page);
     }
-    let Some(fields) = room.desk().keeper.vault().ok().and_then(|vault| vault.fields(&item.id)) else { return };
+    let fields = room.desk().keeper.vault().ok().and_then(|vault| vault.fields(&item.id))?;
     let value = |name: &str| Zeroizing::new(fields.get(name).map_or(String::new(), |field| field.value.clone()));
     let (user, password) = (value(USER), value(secret));
-    // Only then its fields can be asked, and not those of some other program.
-    let done = typing::go_to(front).and_then(|()| {
-        let words = match how {
-            How::Second => password.clone(),
-            _ if item.kind == Kind::Card || user.is_empty() || is_in_password_field(front) => password.clone(),
-            _ => Zeroizing::new(format!("{}\t{}", *user, *password)),
-        };
-        typing::write(&words, front)
-    });
-    if let Err(why @ (Stopped::Away | Stopped::Refused)) = done {
+    if let Err(why) = typing::go_to(front) {
+        eprintln!("Nothing was typed: {why:?}");
+        return None;
+    }
+    // Only now its fields can be asked, and not those of some other program.
+    let field = field_of(front, WAIT, false);
+    if beside.is_some_and(|beside| !field.as_ref().is_some_and(|field| field.is(&beside))) {
+        return None;
+    }
+    let now = field.as_ref().map_or(Page::Unknown, |field| field.page.clone());
+    let known = items(room).into_iter().find(|one| one.id == item.id).unwrap_or(item.clone());
+    if now != page && Why::of(&known, front, &now, false).is_some() {
+        return Some((known, how, now));
+    }
+    let is_in_password = field.is_some_and(|field| field.is_password);
+    let words = match how {
+        How::Second => password,
+        _ if item.kind == Kind::Card || user.is_empty() || is_in_password => password,
+        _ => Zeroizing::new(format!("{}\t{}", *user, *password)),
+    };
+    if let Err(why @ (Stopped::Away | Stopped::Refused)) = typing::write(&words, front) {
         eprintln!("It was not typed to the end: {why:?}");
     }
+    None
 }
 
-/// From now on nobody is asked again about these two.
-fn remember(room: &Room, id: &Id, program: &Program) {
+/// From now on nobody is asked again about these two, and about this page in that program.
+fn remember(room: &Room, item: &Item, program: &Program, page: &Page) {
+    let id = &item.id;
     let Some(mut ours) = items(room).into_iter().find(|item| item.id == *id).map(|item| item.ours) else { return };
+    let page = match page {
+        Page::Of(page) if !programs::is_for_page(item, page) => Some(page.clone()),
+        _ => None,
+    };
+    let program = Program { page, ..program.clone() };
     ours.programs.push(serde_json::to_value(program).expect("it is only words"));
     let change = Change { ours: Some(ours), ..Default::default() };
     if room.desk().keeper.change(|vault| vault.change(id, &change)).is_ok() {
         room.tell();
     }
-}
-
-/// Whether the keyboard is in a field for a password already, as far as that program says so. One that does not answer at once is not waited for.
-fn is_in_password_field(front: &Front) -> bool {
-    let (tell, hear) = channel();
-    let process = front.process();
-    let _ = std::thread::Builder::new().spawn(move || unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let look = || -> windows::core::Result<bool> {
-            let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
-            let field = automation.GetFocusedElement()?;
-            Ok(field.CurrentProcessId()? as u32 == process && field.CurrentIsPassword()?.as_bool())
-        };
-        let _ = tell.send(look().unwrap_or(false));
-    });
-    hear.recv_timeout(Duration::from_millis(400)).unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -436,7 +494,7 @@ mod tests {
             ..Default::default()
         });
         let item = vault.items().remove(0);
-        let of = |program: &Program, is_above: bool, is_odd: bool| Why::of(&item, &Front::like(program.clone(), is_above), is_odd);
+        let of = |program: &Program, is_above: bool, is_odd: bool| Why::of(&item, &Front::like(program.clone(), is_above), &Page::Own, is_odd);
         let other = Program { publisher: Some("Somebody".into()), ..steam.clone() };
         let shows = |shows: Shows| Program { file: "chrome.exe".into(), publisher: Some("Google LLC".into()), path: "C:\\Chrome\\chrome.exe".into(), shows, ..Default::default() };
         assert!(of(&steam, false, false).is_none());
@@ -446,7 +504,10 @@ mod tests {
         assert!(of(&shows(Shows::Pages), false, false) == Some(Why::Pages));
         assert!(of(&shows(Shows::Others), false, false) == Some(Why::Others));
         assert!(of(&shows(Shows::Browser), false, false) == Some(Why::Browser));
-        for (why, is_typed) in [(Why::New, true), (Why::Pages, true), (Why::Others, true), (Why::Above, false), (Why::Browser, false), (Why::Odd, false)] {
+        // A page of somebody else in the window of a program that is known.
+        let on = |page: Page| Why::of(&item, &Front::like(steam.clone(), false), &page, false);
+        assert!(on(Page::Unknown).is_none() && on(Page::Of("https://evil.test".into())) == Some(Why::Page));
+        for (why, is_typed) in [(Why::New, true), (Why::Page, true), (Why::Pages, true), (Why::Others, true), (Why::Above, false), (Why::Browser, false), (Why::Odd, false)] {
             assert_eq!(why.is_typed(), is_typed);
         }
     }

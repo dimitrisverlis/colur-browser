@@ -7,14 +7,16 @@ use super::look::Look;
 use super::panel::{self, About, Button, Event, Next, Part};
 use super::pick::{self, picture};
 use super::pipe;
-use crate::programs::{tidy, Program};
+use crate::programs::{tidy, tidy_to, Program};
 use crate::room::Room;
 use crate::ssh::agent::{answer, Keys, Known, Line, Wanted, What, Where, LONGEST};
+use crate::ssh::key::read;
 use crate::ssh::things::{key_of, Shown};
-use crate::vault::Id;
+use crate::vault::{Id, Item, Vault};
 use base64::prelude::*;
+use signature::{Signer, Verifier};
 use ssh_key::public::KeyData;
-use ssh_key::{HashAlg, PrivateKey, PublicKey};
+use ssh_key::{HashAlg, PrivateKey, PublicKey, Signature};
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
@@ -31,7 +33,8 @@ use windows::Win32::System::Memory::{
 use windows::Win32::System::Threading::{GetCurrentThreadId, GetProcessIdOfThread, OpenThread, THREAD_QUERY_LIMITED_INFORMATION, THREAD_TERMINATE};
 use windows::Win32::System::IO::CancelSynchronousIo;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW, GetMessageW, RegisterClassW, MSG, WINDOW_EX_STYLE, WM_COPYDATA, WNDCLASSW, WS_OVERLAPPED,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW, GetMessageW, MsgWaitForMultipleObjects, PeekMessageW, RegisterClassW, MSG, PM_NOREMOVE,
+    PM_QS_SENDMESSAGE, QS_SENDMESSAGE, WINDOW_EX_STYLE, WM_COPYDATA, WNDCLASSW, WS_OVERLAPPED,
 };
 use zeroize::Zeroizing;
 
@@ -55,6 +58,9 @@ struct Words {
     no: &'static str,
     yes: &'static str,
     started: fn(&str) -> String,
+    /// Behind the name of a program that nobody has signed, and between the names of two keys.
+    unsigned: &'static str,
+    or: &'static str,
     signed: fn(&Program) -> String,
     unsure: &'static str,
     somebody: &'static str,
@@ -76,6 +82,8 @@ const GREEK: Words = Words {
     no: "Όχι",
     yes: "Ναι, δώστε το",
     started: |names| format!("Το ξεκίνησαν: {names}."),
+    unsigned: "χωρίς υπογραφή",
+    or: "» ή «",
     signed: |program| program.publisher.as_ref().map_or_else(|| format!("Κανείς δεν έχει υπογράψει το πρόγραμμα: {}", program.path), |one| format!("Το πρόγραμμα το έχει υπογράψει: {one}.")),
     unsure: "Αυτό λέει το ίδιο για τον εαυτό του, και δεν μπορούμε να το ελέγξουμε.",
     somebody: "Κάποιο πρόγραμμα",
@@ -97,6 +105,8 @@ const ENGLISH: Words = Words {
     no: "No",
     yes: "Yes, give it",
     started: |names| format!("It was started by: {names}."),
+    unsigned: "not signed",
+    or: "” or “",
     signed: |program| program.publisher.as_ref().map_or_else(|| format!("Nobody has signed this program: {}", program.path), |one| format!("The program is signed by {one}.")),
     unsure: "It says so about itself, and we cannot check that.",
     somebody: "A program",
@@ -108,6 +118,9 @@ const ENGLISH: Words = Words {
 #[derive(Debug, Clone)]
 struct Asker {
     chain: Vec<Program>,
+    /// Whether the last one of these has such a window. When one of them has ended already nobody can tell who has begun it all, and any program could
+    /// end that way.
+    is_whole: bool,
     /// Its number and when it began, by which Windows knows it.
     process: (u32, u64),
     /// Whoever comes by the way of Pageant says by themselves who they are.
@@ -115,18 +128,21 @@ struct Asker {
 }
 
 fn asker(process: u32, is_sure: bool) -> Option<Asker> {
-    let mut chain = vec![];
+    let (mut chain, mut is_whole) = (vec![], false);
     let mut at = Some(process);
     // Nobody starts anything over more steps than that.
     while let Some(now) = at.filter(|_| chain.len() < 10) {
         let Some(path) = program_of(now) else { break };
         chain.push(about(&path));
-        if !windows_of(now).is_empty() {
+        is_whole = !windows_of(now).is_empty();
+        if is_whole {
             break;
         }
         at = parent_of(now);
     }
-    (!chain.is_empty()).then_some(Asker { chain, process: (process, began(process)?), is_sure })
+    // From the desktop of a test nobody sees the windows of others.
+    let is_whole = is_whole || panel::IS_TEST.load(Ordering::Relaxed);
+    (!chain.is_empty()).then_some(Asker { chain, is_whole, process: (process, began(process)?), is_sure })
 }
 
 /* ---- What somebody has said */
@@ -171,7 +187,15 @@ fn can_last(who: Option<&Asker>, wanted: &Wanted) -> bool {
         What::Paper(_) => true,
         What::Unknown => false,
     };
-    is_clear && wanted.from == Where::Here && who.is_some_and(|who| who.is_sure)
+    is_clear && wanted.from == Where::Here && who.is_some_and(|who| who.is_sure && who.is_whole)
+}
+
+/// Where a question really comes from. What is written on this computer is signed by `ssh-keygen`, and never by ssh itself. When that one asks for such a
+/// signature it only passes on what a server wants, and one from before 2022 does not say so.
+fn as_it_is(who: Option<&Asker>, wanted: &Wanted) -> Wanted {
+    let is_ssh = who.and_then(|who| who.chain.first()).is_some_and(|leaf| leaf.file == "ssh.exe");
+    let from = if is_ssh && matches!(wanted.what, What::Paper(_)) && wanted.from == Where::Here { Where::Afar(wanted.server.clone()) } else { wanted.from.clone() };
+    Wanted { from, ..wanted.clone() }
 }
 
 fn sum_of(server: &KeyData) -> String {
@@ -217,7 +241,12 @@ impl Keys for Door<'_> {
         // The same one can be there twice, and somebody else can have written the public part of one beside something of their own.
         let mut all = self.room.desk().ssh_keys();
         all.retain(|one| PublicKey::from_openssh(&one.public).is_ok_and(|public| *public.key_data() == wanted.public));
-        let first = all.first()?;
+        all.truncate(MOST);
+        self.choose(&mut all, &wanted.public);
+        // When nobody can tell which one it is all of their names are said.
+        let or = if self.is_greek() { GREEK.or } else { ENGLISH.or };
+        let first = &Shown { name: all.iter().map(|one| one.name.as_str()).collect::<Vec<_>>().join(or), ..all.first()?.clone() };
+        let wanted = &as_it_is(self.who.as_ref(), wanted);
         let _one_after_the_other = locked(&ASKING);
         if !is_time(self.time) || self.is_refused() {
             return None;
@@ -233,6 +262,8 @@ impl Keys for Door<'_> {
         if !is_time(self.time) {
             return None;
         }
+        // It can have been locked until now.
+        self.choose(&mut all, &wanted.public);
         let desk = self.room.desk();
         let vault = desk.keeper.vault().ok()?;
         let items = vault.items();
@@ -243,11 +274,41 @@ impl Keys for Door<'_> {
     }
 }
 
+/// Whether both halves of this one belong together. Only one that opens without a password can be looked at so quickly, and all that are made here do.
+fn is_whole(vault: &Vault, item: &Item, public: &KeyData) -> bool {
+    let is_right = |key: PrivateKey| {
+        let proof: Option<Signature> = Signer::try_sign(&key, b"both halves").ok();
+        proof.is_some_and(|proof| Verifier::verify(public, b"both halves", &proof).is_ok())
+    };
+    item.files.iter().filter_map(|name| vault.attachment(&item.id, name)).any(|bytes| std::str::from_utf8(&bytes).ok().and_then(|words| read(words, None).ok()).is_some_and(is_right))
+}
+
 const NO: u32 = 1;
 const YES: u32 = 2;
 const HELLO: u32 = 3;
 
+/// Nobody has the same key more often than this. Each can take a moment to open.
+const MOST: usize = 3;
+
 impl Door<'_> {
+    fn is_greek(&self) -> bool {
+        self.room.desk().keeper.settings.language.starts_with("el")
+    }
+
+    /// Of several with the same public part the one that really has the other half. A file from somebody else can have any public part in it.
+    fn choose(&self, all: &mut Vec<Shown>, public: &KeyData) {
+        if all.len() < 2 {
+            return;
+        }
+        let desk = self.room.desk();
+        let Ok(vault) = desk.keeper.vault() else { return };
+        let items = vault.items();
+        let fits = |one: &Shown| items.iter().find(|item| item.id == one.id && !item.is_gone).is_some_and(|item| is_whole(vault, item, public));
+        if let Some(at) = all.iter().position(fits) {
+            *all = vec![all.swap_remove(at)];
+        }
+    }
+
     fn is_refused(&self) -> bool {
         let mut all = locked(&REFUSED);
         all.retain(|(_, until)| Instant::now() < *until);
@@ -263,23 +324,24 @@ impl Door<'_> {
 
     /// Whether somebody says yes. Whoever has just typed the main password for it has said so.
     fn ask(&self, key: &Shown, wanted: &Wanted) -> bool {
-        let words = if self.room.desk().keeper.settings.language.starts_with("el") { &GREEK } else { &ENGLISH };
+        let words = if self.is_greek() { &GREEK } else { &ENGLISH };
         let chain = self.who.as_ref().map_or(&[][..], |who| &who.chain);
         let leaf = chain.first();
         let server = wanted.server.as_ref().and_then(name_of);
         let reason = match &wanted.what {
-            What::SignIn(user) => (words.sign_in)(&tidy(user), server.as_deref()),
+            What::SignIn(user) => (words.sign_in)(&tidy_to(user, 40), server.as_deref()),
             What::Paper(kind) if kind == "git" => words.commit.into(),
-            What::Paper(kind) => (words.paper)(&tidy(kind)),
+            What::Paper(kind) => (words.paper)(&tidy_to(kind, 40)),
             What::Unknown => words.unknown.into(),
         };
         let (title, reason) = match &wanted.from {
             Where::Here => ((words.asks)(leaf.map_or(words.somebody, |leaf| &leaf.name), &key.name), format!("{reason} {}", words.not_you)),
             Where::Afar(host) => ((words.asks_from_afar)(&key.name), format!("{} {reason}", (words.afar)(host.as_ref().and_then(name_of).as_deref()))),
         };
-        // From the window in which somebody has begun it down to this one.
-        let mut names: Vec<_> = chain.iter().skip(1).rev().map(|one| one.name.as_str()).collect();
-        names.dedup();
+        // From the window in which somebody has begun it down to this one. Each says its name itself, so behind that stands who has signed it.
+        let mut above: Vec<_> = chain.iter().skip(1).rev().collect();
+        above.dedup_by(|one, other| one.is_same(other));
+        let names: Vec<_> = above.iter().map(|one| format!("{} ({})", one.name, one.publisher.as_deref().unwrap_or(words.unsigned))).collect();
         let started = (!names.is_empty()).then(|| (words.started)(&names.join(", ")));
         let unsure = self.who.as_ref().filter(|who| !who.is_sure).map(|_| words.unsure.to_string());
         let details = [started, leaf.map(|leaf| (words.signed)(leaf)), unsure].into_iter().flatten().collect::<Vec<_>>().join("\n");
@@ -544,7 +606,17 @@ unsafe extern "system" fn hear(window: HWND, message: u32, what: WPARAM, more: L
         // wait for itself.
         let (room, name) = (room.clone(), name.to_vec());
         let begun = std::thread::Builder::new().spawn(move || answer_in_memory(&room, &name).is_some());
-        begun.is_ok_and(|thread| thread.join().unwrap_or(false))
+        begun.is_ok_and(|thread| {
+            // Whatever others say to all windows is heard meanwhile, or they would wait as long as the question is open. The next one who asks is heard,
+            // too, and gets a thread of its own.
+            while !thread.is_finished() {
+                unsafe {
+                    let _ = MsgWaitForMultipleObjects(None, false, 50, QS_SENDMESSAGE);
+                    let _ = PeekMessageW(&mut MSG::default(), None, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
+                }
+            }
+            thread.join().unwrap_or(false)
+        })
     });
     LRESULT(isize::from(is_done))
 }
@@ -592,5 +664,29 @@ fn answer_in_memory(room: &Room, name: &[u8]) -> Option<()> {
             });
         let _ = UnmapViewOfFile(view);
         done
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ssh::key::make;
+
+    #[test]
+    fn a_yes_lasts_only_when_it_is_clear_who_asks_and_from_where() {
+        let public = make("maria").public_key().key_data().clone();
+        let program = |file: &str| Program { name: file.into(), file: file.into(), ..Default::default() };
+        let who = |file: &str, is_whole: bool| Asker { chain: vec![program(file), program("terminal.exe")], is_whole, process: (1, 1), is_sure: true };
+        let wanted = |what: What, server: bool| Wanted { public: public.clone(), what, server: server.then(|| public.clone()), from: Where::Here };
+        let lasts = |who: &Asker, wanted: &Wanted| can_last(Some(who), &as_it_is(Some(who), wanted));
+        let (sign_in, paper) = (wanted(What::SignIn("git".into()), true), wanted(What::Paper("git".into()), false));
+        assert!(lasts(&who("ssh.exe", true), &sign_in) && lasts(&who("ssh-keygen.exe", true), &paper));
+        assert!(!lasts(&who("ssh.exe", false), &sign_in), "the one who has started it has ended, and nobody can tell who that was");
+        assert!(!lasts(&who("ssh.exe", true), &wanted(What::SignIn("git".into()), false)));
+        assert!(!lasts(&who("ssh-keygen.exe", true), &wanted(What::Unknown, true)));
+        // No ssh on this computer wants that by itself.
+        assert!(!lasts(&who("ssh.exe", true), &paper));
+        assert_eq!(as_it_is(Some(&who("ssh.exe", true)), &wanted(What::Paper("git".into()), true)).from, Where::Afar(Some(public.clone())));
+        assert_eq!(as_it_is(Some(&who("ssh.exe", true)), &sign_in).from, Where::Here);
     }
 }

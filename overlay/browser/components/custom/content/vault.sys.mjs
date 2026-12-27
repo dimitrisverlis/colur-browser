@@ -109,8 +109,8 @@ async function begin() {
   return { mine, say }
 }
 
-/** After these it is open or locked. */
-const TURNS = ['create', 'take', 'unlock', 'restore', 'hello', 'lock', 'forget']
+/** After these it is open or locked, or its place is right again. */
+const TURNS = ['create', 'take', 'unlock', 'restore', 'followTo', 'look', 'hello', 'lock', 'forget']
 
 /** Whatever else is asked can change what lies there. */
 const ONLY_LOOKS = ['state', 'sum', 'check', 'isProved', 'prove', 'items', 'fields', 'passwords', 'earlier', 'file', 'code', 'password', 'copies', 'copy', 'speak', 'lookOver', 'passkeys', 'passkeyPlace', 'passkeySign', 'passkeysBefore']
@@ -184,7 +184,8 @@ function learn(state) {
 
 const tell = () => obs.notifyObservers(null, CHANGED)
 
-/** How it was when the program last said something: { hasFile, isOpen, file, lockAfter, hello }, or null before that. */
+/** How it was when the program last said something: { hasFile, isOpen, file, lockAfter, hello, trouble }, or null before that. With a `trouble` something
+ * is wrong with the place of the file, and whatever is new stays here (vault-place.mjs). */
 export const state = () => now
 export const isOpen = () => Boolean(now?.isOpen)
 
