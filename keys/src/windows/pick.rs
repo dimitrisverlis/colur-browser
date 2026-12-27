@@ -35,6 +35,8 @@ pub struct Words {
     yes: &'static str,
     above: fn(&str) -> [String; 2],
     copy: &'static str,
+    /// The last row beside a field (beside.rs).
+    pub others: &'static str,
 }
 
 const GREEK: Words = Words {
@@ -59,6 +61,7 @@ const GREEK: Words = Words {
     yes: "Ναι, γράψτε το",
     above: |name| [format!("Στο «{name}» δεν μπορούμε να γράψουμε"), "Τρέχει ως διαχειριστής, και τα Windows δεν το επιτρέπουν. Αντιγράψτε τον κωδικό και πατήστε εκεί Ctrl V.".into()],
     copy: "Αντιγραφή",
+    others: "Άλλος κωδικός…",
 };
 
 const ENGLISH: Words = Words {
@@ -83,6 +86,7 @@ const ENGLISH: Words = Words {
     yes: "Yes, type it",
     above: |name| [format!("We cannot type into “{name}”"), "It runs as an administrator, and Windows does not allow that. Copy the password and press Ctrl V there.".into()],
     copy: "Copy",
+    others: "Another password…",
 };
 
 pub fn words(room: &Room) -> &'static Words {
@@ -282,6 +286,11 @@ fn secret_of(item: &Item) -> &'static str {
     } else {
         PASSWORD
     }
+}
+
+/// Types it into a program of which somebody has said before that it is for that one.
+pub fn type_known(room: &Room, front: &Front, item: Item) {
+    carry_out(room, Some(front), Task { item, how: How::First, is_new: false });
 }
 
 fn carry_out(room: &Room, front: Option<&Front>, task: Task) {

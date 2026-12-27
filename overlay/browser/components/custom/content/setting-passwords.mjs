@@ -36,6 +36,7 @@ export const settings = {
       if (value) (await windows()).lookWhetherTaken('keys')
     },
   }),
+  vaultBeside: ofVault({ icon: 'mouse-pointer-click', kind: 'switch', read: async () => (await now()).beside, write: value => lazy.vault.ask('alone', { beside: value }) }),
   vaultBegins: ofVault({ icon: 'power', kind: 'switch', read: async () => (await now()).begins, write: value => lazy.vault.ask('alone', { begins: value }) }),
   vaultSsh: ofVault({
     icon: 'file-lock',
@@ -77,6 +78,7 @@ export const words = {
     vaultHello: { title: 'Άνοιγμα με δάχτυλο, πρόσωπο ή PIN', hint: 'Αντί για τον κύριο κωδικό, όπως ανοίγετε τα Windows.', words: 'windows hello δακτυλικό αποτύπωμα βιομετρικά' },
     vaultPasskeys: { title: 'Passkeys', hint: 'Με αυτά μπαίνετε σε σελίδες χωρίς κωδικό. Μένουν κι αυτά στο κλειδωμένο αρχείο, αν το θέλετε κάθε φορά.', words: 'webauthn fido κλειδί χωρίς κωδικό' },
     vaultKeys: { title: 'Ctrl Shift Space, από παντού', hint: 'Γράφει έναν κωδικό και σε άλλα προγράμματα, όπως το Steam. Διαλέγετε εσείς ποιον.', words: 'πλήκτρα προγράμματα autotype shortcut hotkey' },
+    vaultBeside: { title: 'Και δίπλα στο πεδίο', hint: 'Όπου έχετε ήδη γράψει κωδικό με αυτά τα πλήκτρα, την επόμενη φορά η πρόταση βγαίνει μόνη της.', words: 'πρόταση συμπλήρωση προγράμματα autofill' },
     vaultSsh: { title: 'Κλειδιά SSH', hint: 'Τα δίνει στο ssh, στο Git και στο PuTTY, αφού σας ρωτήσει κάθε φορά ποιο πρόγραμμα το ζητά.', words: 'ssh git putty winscp github κλειδί agent' },
     vaultGit: { title: 'Ρύθμιση του Git', hint: 'Για να παίρνει τα κλειδιά από εδώ και να υπογράφει τις αλλαγές σας.', actions: { open: 'Δείτε την' }, words: 'commit github gpg υπογραφή' },
     vaultBegins: { title: 'Μαζί με τα Windows', hint: 'Για να έχετε τους κωδικούς σας και με κλειστό browser.', words: 'εκκίνηση startup άνοιγμα' },
@@ -119,6 +121,7 @@ export const words = {
     vaultHello: { title: 'Open with a finger, a face or a PIN', hint: 'Instead of the main password, as you open Windows.', words: 'windows hello fingerprint biometric' },
     vaultPasskeys: { title: 'Passkeys', hint: 'With these you sign in to pages without a password. They stay in the locked file too, if you say so each time.', words: 'webauthn fido key without password' },
     vaultKeys: { title: 'Ctrl Shift Space, from anywhere', hint: 'Types a password into other programs too, such as Steam. You choose which one.', words: 'keys programs autotype shortcut hotkey' },
+    vaultBeside: { title: 'Beside the field, too', hint: 'Where you have typed a password with these keys before, the suggestion comes by itself the next time.', words: 'suggestion fill programs autofill' },
     vaultSsh: { title: 'SSH keys', hint: 'Gives them to ssh, Git and PuTTY, after asking you each time which program wants one.', words: 'git putty winscp github agent' },
     vaultGit: { title: 'Set up Git', hint: 'So that it takes the keys from here and signs your changes.', actions: { open: 'Look at it' }, words: 'commit github gpg sign' },
     vaultBegins: { title: 'Together with Windows', hint: 'So that you have your passwords while the browser is closed, too.', words: 'start startup open' },

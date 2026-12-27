@@ -93,6 +93,7 @@ impl Desk {
             "hello": { "can": self.machine.can_hello(), "on": settings.hello.is_some() },
             "keys": { "on": settings.has_keys, "areTaken": self.machine.are_keys_taken(), "areHere": self.machine.has_keys() },
             "begins": settings.begins,
+            "beside": settings.has_beside,
             "ssh": { "on": settings.has_ssh, "isTaken": self.machine.is_ssh_taken(), "count": settings.ssh.len(), "pipe": self.machine.ssh_pipe() },
         })
     }
@@ -228,8 +229,9 @@ impl Desk {
             "alone" => {
                 let part = |name: &str, now: bool| part::<Option<bool>>(ask, name).map(|wanted| wanted.unwrap_or(now));
                 let now = &keeper.settings;
-                let (keys, begins, ssh) = (part("keys", now.has_keys)?, part("begins", now.begins)?, part("ssh", now.has_ssh)?);
-                (keeper.settings.has_keys, keeper.settings.begins, keeper.settings.has_ssh) = (keys, begins, ssh);
+                let (keys, begins, beside, ssh) =
+                    (part("keys", now.has_keys)?, part("begins", now.begins)?, part("beside", now.has_beside)?, part("ssh", now.has_ssh)?);
+                keeper.settings = Settings { has_keys: keys, begins, has_beside: beside, has_ssh: ssh, ..now.clone() };
                 keeper.keep_settings()?;
                 Ok(json!(true))
             }

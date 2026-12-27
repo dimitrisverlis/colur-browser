@@ -4,6 +4,7 @@
 #        desktop.ps1 -Do enter -Kind <class> -Name "Cancel"       goes there with the Tab key and presses Enter
 #        desktop.ps1 -Do type -Kind <class> -Name "words"        puts these into its first field
 #        desktop.ps1 -Do key -Kind <class> -Name 13              presses the key with this number where the keyboard is
+#        desktop.ps1 -Do click -Kind <class> -Name "40,30"       a press of the mouse there, counted from its corner
 #        desktop.ps1 -Do close -Kind <class>
 #        desktop.ps1 -Do picture -Kind <class> -Out <file.png>
 param([string]$Do = 'list', [string]$Kind = '', [string]$Name = '', [string]$Out = '', [string]$Desktop = 'browser-tests')
@@ -11,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Drawing; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class Hands {
-  public class Seen { public long window; public uint process; public string kind, title; public List<string> inside = new List<string>(); }
+  public class Seen { public long window; public uint process; public int width, height; public string kind, title; public List<string> inside = new List<string>(); }
   delegate bool Each(IntPtr window, IntPtr data);
   [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
   [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenDesktop(string name, int flags, bool inherit, uint access);
@@ -57,6 +58,7 @@ public static class Hands {
       if (!IsWindowVisible(window) || (kind != "" && KindOf(window) != kind)) return true;
       var seen = new Seen { window = (long)window, kind = KindOf(window), title = TextOf(window) };
       GetWindowThreadProcessId(window, out seen.process);
+      Rect size; GetWindowRect(window, out size); seen.width = size.right - size.left; seen.height = size.bottom - size.top;
       EnumChildWindows(window, (child, more) => {
         string text = TextOf(child);
         if (field == IntPtr.Zero && KindOf(child) == "Edit") field = child;
@@ -88,6 +90,10 @@ public static class Hands {
       GetGUIThreadInfo(thread, ref info);
       PostMessage(info.focus == IntPtr.Zero ? target : info.focus, 0x100, (IntPtr)int.Parse(name), IntPtr.Zero);
     }
+    if (what == "click" && target != IntPtr.Zero) {
+      var at = name.Split(','); var spot = (IntPtr)(int.Parse(at[1]) << 16 | int.Parse(at[0]));
+      PostMessage(target, 0x200, IntPtr.Zero, spot); Thread.Sleep(80); PostMessage(target, 0x201, (IntPtr)1, spot); PostMessage(target, 0x202, IntPtr.Zero, spot);
+    }
     if (what == "close" && target != IntPtr.Zero) PostMessage(target, 0x10, IntPtr.Zero, IntPtr.Zero);
     if (what == "picture" && target != IntPtr.Zero) {
       Rect box; GetWindowRect(target, out box);
@@ -99,6 +105,6 @@ public static class Hands {
   }
 }
 '@
-$found = @([Hands]::Do($Do, $Kind, $Name, $Out, $Desktop) | ForEach-Object { @{ window = $_.window; process = $_.process; kind = $_.kind; title = $_.title; inside = @($_.inside) } })
+$found = @([Hands]::Do($Do, $Kind, $Name, $Out, $Desktop) | ForEach-Object { @{ window = $_.window; process = $_.process; width = $_.width; height = $_.height; kind = $_.kind; title = $_.title; inside = @($_.inside) } })
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 ConvertTo-Json -InputObject $found -Depth 4 -Compress

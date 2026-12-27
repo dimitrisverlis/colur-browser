@@ -12,13 +12,14 @@
 use keys::desk::{Desk, Machine};
 use keys::keeper::Keeper;
 use keys::room::Room;
-use keys::windows::{agent, guard, machine, pick, pipe, tray};
+use keys::windows::{agent, beside, guard, machine, pick, pipe, tray};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::exit;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use windows::Win32::Foundation::RECT;
 
 /// From brand.json (scripts/keys.mjs).
 const NAME: &str = match option_env!("KEYS_NAME") {
@@ -191,6 +192,14 @@ fn serve(pipe: File, room: &Arc<Room>, is_strict: bool) -> io::Result<()> {
             }
             _ if is_strict && !who.is_some_and(guard::is_from_browser) => return Err(io::ErrorKind::PermissionDenied.into()),
             "listen" => return listen(&mut to, room),
+            // What stands beside a field of another program, at a place that a test names.
+            "beside" if !is_strict => {
+                let (rows, at): (Vec<[String; 2]>, [i32; 4]) = serde_json::from_value(ask["is"].clone()).unwrap_or_default();
+                let rows = rows.into_iter().map(|[title, note]| beside::Row { title, note }).collect();
+                let field = RECT { left: at[0], top: at[1], right: at[2], bottom: at[3] };
+                let taken = beside::try_it(rows, "Another password…", field, Duration::from_secs(8));
+                say(&mut to, &serde_json::json!({ "n": ask["n"], "is": taken }).to_string())?;
+            }
             // The window for other programs, as if somebody had pressed the keys for it.
             "pick" => {
                 let room = room.clone();

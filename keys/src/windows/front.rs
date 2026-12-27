@@ -77,15 +77,28 @@ impl Seen {
         Some(Seen { window: window.0 as isize, process, path })
     }
 
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     pub fn look(self) -> Front {
+        self.look_with(None)
+    }
+
+    /// The same for whoever has looked at that file before.
+    pub fn look_with(self, known: Option<Program>) -> Front {
         let is_above = level_of(self.process) > level_of(std::process::id());
-        Front { window: self.window, process: self.process, program: about(&self.path), is_above }
+        Front { window: self.window, process: self.process, program: known.unwrap_or_else(|| about(&self.path)), is_above }
     }
 }
 
 impl Front {
     pub fn window(&self) -> HWND {
         HWND(self.window as *mut _)
+    }
+
+    pub fn process(&self) -> u32 {
+        self.process
     }
 
     /// Asked before each letter: whoever has turned to another window meanwhile does not want them there.

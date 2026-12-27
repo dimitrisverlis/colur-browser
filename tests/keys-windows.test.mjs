@@ -95,14 +95,35 @@ test('of several people the keys go to whoever has opened their passwords last',
   await nikos.ask('lock')
   await are(true, false)
   await maria.ask('lock')
-  assert.equal((await here()).filter(Boolean).length, 1, 'with none open one of them still asks for its password')
+  await until('with none open one of them still asks for its password', async () => (await here()).filter(Boolean).length === 1)
   await nikos.ask('unlock', { password: 'three pears' })
   await are(false, true)
   await nikos.ask('alone', { keys: false })
   await are(true, false)
   await nikos.ask('alone', { keys: true })
-  assert.equal((await here()).filter(Boolean).length, 1)
+  await until('one of them has the keys', async () => (await here()).filter(Boolean).length === 1)
   // When one ends the other one notices.
   maria.place.end()
   await until('the keys go to the one that is left', async () => (await nikos.ask('state')).keys.areHere)
+})
+
+test('beside a field it says which password belongs there, and leads to the others', { skip, timeout: 60_000 }, async t => {
+  const one = await begin(t)
+  const card = () => hands('-Do', 'list', '-Kind', 'KeysBeside')[0]
+  const show = () => one.ask('beside', { is: [[['Steam', 'maria'], ['Steam', 'nikos']], [300, 200, 560, 236]] })
+  const press = place => hands('-Do', 'click', '-Kind', 'KeysBeside', '-Name', place)
+  const first = show()
+  await until('the suggestion', card)
+  if (process.env.PICTURES) hands('-Do', 'picture', '-Kind', 'KeysBeside', '-Out', path.join(process.env.PICTURES, 'beside.png'))
+  await wait(600)
+  press('60,20')
+  assert.equal(await first, 0)
+  assert.equal(card(), undefined, 'it goes with the press')
+  const others = show()
+  await until('the suggestion', card)
+  await wait(600)
+  // Below the two of them, however large the letters are here.
+  const { height } = hands('-Do', 'list', '-Kind', 'KeysBeside')[0]
+  press(`60,${height - 12}`)
+  assert.equal(await others, 2)
 })

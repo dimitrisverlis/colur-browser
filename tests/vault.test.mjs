@@ -205,15 +205,15 @@ test('a move that was broken off goes on when the file is open again', { skip, t
 test('what the program does without the browser is chosen here, and a program that was chosen once can be forgotten', { skip, timeout: 90_000 }, async t => {
   const { home, run, sound } = await begin(t)
   const seen = await run(
-    `${MADE} const is = async () => { const { keys, begins, ssh } = await vault.ask('state'); return [keys.on, begins, ssh.on] }; const before = await is()
-     window.openPreferences(); await until(() => $('.set-nav')); await press($('.set-nav [data-section="passwords"]')); const turn = async () => { for (const name of ['vaultKeys', 'vaultBegins', 'vaultSsh']) { const one = await until(() => $('[data-setting="' + name + '"][role="switch"]')); one.scrollIntoView({ block: 'center' }); await press(one) } }
-     await turn(); const off = await until(async () => !(await is()).includes(true) && is()); const shown = ['vaultKeys', 'vaultBegins', 'vaultSsh'].map(name => $('[data-setting="' + name + '"][role="switch"]').ariaChecked); await turn(); const on = await until(async () => !(await is()).includes(false) && is()); $('#settings .glass-close').click()
+    `${MADE} const is = async () => { const { keys, beside, begins, ssh } = await vault.ask('state'); return [keys.on, beside, begins, ssh.on] }; const before = await is()
+     window.openPreferences(); await until(() => $('.set-nav')); await press($('.set-nav [data-section="passwords"]')); const turn = async () => { for (const name of ['vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh']) { const one = await until(() => $('[data-setting="' + name + '"][role="switch"]')); one.scrollIntoView({ block: 'center' }); await press(one) } }
+     await turn(); const off = await until(async () => !(await is()).includes(true) && is()); const shown = ['vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh'].map(name => $('[data-setting="' + name + '"][role="switch"]').ariaChecked); await turn(); const on = await until(async () => !(await is()).includes(false) && is()); $('#settings .glass-close').click()
      await vault.ask('add', { all: [{ fields: { Title: { value: 'Steam' }, UserName: { value: 'maria' }, Password: { value: 'x', isSecret: true } }, ours: { kind: 'login', programs: [{ name: 'Steam', file: 'steam.exe', publisher: 'Valve Corp.' }] } }] })
      window.openTrustedLinkIn('about:logins', 'tab'); const card = await until(() => $('#vault .vault-row') && $('#vault')); await press(card.querySelector('.vault-row')); const thing = card.querySelector('.vault-thing'); await until(() => /Programs/.test(thing.textContent)); const line = [...thing.querySelectorAll('.vault-line')].find(one => /Programs/.test(one.textContent)).textContent
      await push('Ask again about “Steam”', thing); await until(async () => !(await vault.items())[0].ours.programs); await until(() => !/Programs/.test(thing.textContent)); return { before, off, shown, on, line, left: thing.textContent.includes('Valve') }`,
     home,
     PASSWORD,
   )
-  assert.deepEqual(seen, { before: [true, true, true], off: [false, false, false], shown: ['false', 'false', 'false'], on: [true, true, true], line: 'ProgramsSteam (Valve Corp.)', left: false })
+  assert.deepEqual(seen, { before: [true, true, true, true], off: [false, false, false, false], shown: ['false', 'false', 'false', 'false'], on: [true, true, true, true], line: 'ProgramsSteam (Valve Corp.)', left: false })
   await sound()
 })

@@ -64,6 +64,8 @@ pub struct Settings {
     /// Whether Ctrl Shift Space opens the window for other programs, and whether this program begins with Windows.
     pub has_keys: bool,
     pub begins: bool,
+    /// Whether a suggestion comes beside the field of a program that somebody has used with these keys before (windows/beside.rs).
+    pub has_beside: bool,
     /// Whether ssh and Git get keys from here, and the part of these that anybody may see: they ask for that also while the file is locked.
     pub has_ssh: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -89,7 +91,7 @@ pub struct Hello {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { file: None, lock_after: 15, has_keys: true, begins: true, has_ssh: true, ssh: vec![], language: "en".into(), name: String::new(), profile: None, hello: None }
+        Settings { file: None, lock_after: 15, has_keys: true, begins: true, has_beside: true, has_ssh: true, ssh: vec![], language: "en".into(), name: String::new(), profile: None, hello: None }
     }
 }
 

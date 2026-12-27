@@ -3,7 +3,7 @@
 
 use super::front::Seen;
 use super::guard::{self, pointer};
-use super::{agent, pick, wide};
+use super::{agent, beside, pick, wide};
 use crate::room::Room;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -287,6 +287,7 @@ fn follow(window: HWND) {
     if wants_ssh {
         agent::listen_like_pageant(room);
     }
+    beside::follow(room, is_open && settings.has_keys && settings.has_beside);
     begin_with_windows(NAME.get().map_or("", String::as_str), person, has_file && settings.begins);
 }
 

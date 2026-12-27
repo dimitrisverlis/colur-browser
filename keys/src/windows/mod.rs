@@ -2,6 +2,7 @@
 //! clock (tray.rs), and who may ask at all (guard.rs).
 
 pub mod agent;
+pub mod beside;
 pub mod front;
 pub mod guard;
 pub mod look;
