@@ -240,7 +240,7 @@ test('a yes counts for one server and one name, and never for a server that asks
   const question = await until('the question', own)
   if (process.env.PICTURES) hands('-Do', 'picture', '-Kind', 'KeysPanel', '-Out', path.join(process.env.PICTURES, 'ssh-afar.png'))
   assert.match(question.title, /A server asks for the key “GitHub”\. You are signed in to far\.example:2222 with ssh, and it asks from there/)
-  assert.match(question.title, /as “git You have just started this yourself,”\./, 'all of it is one name, and not a long one')
+  assert.match(question.title, /as “git You have just started this yourself,” to git\.example\./, 'all of it is one name, and not a long one')
   assert.deepEqual(question.inside, ['Button: No', 'Button: Yes, give it'])
   await press('No')
   assert.equal(await asked, NO)
