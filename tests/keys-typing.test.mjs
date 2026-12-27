@@ -11,6 +11,7 @@ import { test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
 import { chromiumPath } from './lib/chromium.mjs'
 import { keys, keysPath, skip as noKeys } from './lib/keys.mjs'
+import { buildWindow, canBuild } from './lib/typing.mjs'
 
 const skip = noKeys || (process.env.VISIBLE !== 'yes' && 'it needs the screen, the keyboard and the mouse of whoever works here, and their yes')
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -39,13 +40,13 @@ async function begin(t) {
   await one.ask('lockAfter', { minutes: 0 })
   await one.ask('add', { all: [{ fields: { Title: { value: 'Trial' }, UserName: { value: NAME }, Password: { value: WORD, isSecret: true } } }] })
   const allowed = child => ['-Allowed', [server.pid, child].join(',')]
-  /** Opens our window over the program in front, takes the only thing in it, and says yes the first time. */
-  async function type(child, { isFirst }) {
+  /** Opens our window over the program in front, takes the only thing in it, and says yes when it asks. */
+  async function type(child, { asks }) {
     assert.equal(await one.ask('pick', { front: true }), true)
     await until('our window', () => front()[0] === String(server.pid))
     assert.equal(touch(...allowed(child), '-Key', ENTER), 'done')
-    if (!isFirst) return
-    await until('the question', () => seen('KeysPanel')?.inside.some(line => /Yes, type it/.test(line)))
+    if (!asks) return
+    await until('the question', () => asks.test(seen('KeysPanel')?.title ?? ''))
     await wait(700)
     // The harmless button has the keyboard, and the one after it is the yes.
     assert.equal(touch(...allowed(child), '-Key', `9,${Y_BUTTON}`), 'done')
@@ -59,11 +60,11 @@ async function begin(t) {
   return { one, type, beside }
 }
 
-test('into a usual window of Windows', { skip, timeout: 120_000 }, async t => {
+test('into a usual window of Windows', { skip: skip || (!canBuild && 'nothing here can build the small program for it'), timeout: 120_000 }, async t => {
   const { type, beside } = await begin(t)
   const folder = mkdtempSync(path.join(os.tmpdir(), 'typing-'))
   const file = path.join(folder, 'said.json')
-  const child = spawn('powershell', script('typing', '-Out', file), { stdio: 'ignore' })
+  const child = spawn(buildWindow(folder), [file], { stdio: 'ignore' })
   t.after(async () => {
     child.kill()
     await wait(300)
@@ -71,10 +72,10 @@ test('into a usual window of Windows', { skip, timeout: 120_000 }, async t => {
   })
   const said = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8') || '{}') : {})
   await until('the window for the test', () => said().at === 0 && front()[0] === String(child.pid))
-  await type(child.pid, { isFirst: true })
+  await type(child.pid, { asks: /has never been typed there\. Nobody has signed this program: .*trial\.exe/ })
   await until('both fields', () => said().name === NAME && said().word === WORD)
   await wait(9000)
-  // Back into the first field, and emptied: now the suggestion comes by itself.
+  // This program is known now. A key in the field, and the suggestion comes by itself.
   assert.equal(touch('-Allowed', String(child.pid), '-Key', '8'), 'done')
   await beside(child.pid)
   await until('the whole password again', () => said().word.endsWith(WORD))
@@ -103,11 +104,12 @@ test('into a page of another browser', { skip: skip || (!chromiumPath() && 'ther
   })
   await until('the page', () => last.at === 'name' && front()[1] === 'A page for a test')
   const [owner] = front()
-  await type(owner, { isFirst: true })
+  const asks = /We cannot see which page is open there/
+  await type(owner, { asks })
   await until('both fields', () => last.name === NAME && last.word === WORD)
-  await wait(9000)
-  // This program is known now. A step back with Shift and Tab, and forward again.
-  assert.equal(touch('-Allowed', owner, '-Key', '9'), 'done')
-  await beside(owner)
-  await until('the password again', () => last.word.includes(WORD) || last.name.includes(NAME))
+  // The next page can be any other one. So nothing comes by itself, and the question comes again.
+  await wait(4000)
+  assert.equal(seen('KeysBeside'), undefined)
+  await type(owner, { asks })
+  await until('the password again', () => last.word === WORD + WORD)
 })
