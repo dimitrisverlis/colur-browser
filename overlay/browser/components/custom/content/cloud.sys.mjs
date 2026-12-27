@@ -122,7 +122,7 @@ async function turn() {
 async function leave() {
   now = { words: '', until: 0 }
   await save({ key: null, ended: true })
-  Services.obs.notifyObservers(null, NEWS)
+  Services.obs.notifyObservers({ wrappedJSObject: {} }, NEWS)
 }
 
 /** Asks for something with the key. `known` are answers that say something, all others are trouble. */
@@ -318,7 +318,8 @@ export async function signIn(place, { openPage, page, signal }) {
     const keys = await askForKeys(place, { grant_type: 'authorization_code', code: said.get('code'), redirect_uri: address, code_verifier: proof })
     // At Google somebody can take the only tick out of its box.
     if (!keys.refresh_token || (place === 'google' && !keys.scope?.includes('drive.file'))) return false
-    await signOut()
+    // Whoever ends a permission from before at the same company ends this one too: for them it is one and the same.
+    if ((await read()).place !== place) await signOut()
     now = { words: keys.access_token, until: Date.now() + keys.expires_in * SECOND }
     await save({ ...none(), place, key: await lazy.lock(keys.refresh_token), since: Date.now() })
     return true

@@ -114,18 +114,15 @@ test('another computer finds it there, and needs only the main password', { skip
   const { all, home, phone, run, sound, local, titles } = await start(t)
   await phone.ask('create', { file: local, password: PASSWORD, name: 'Passwords' })
   await phone.ask('add', { all: [{ fields: { Title: { value: 'Bank' }, UserName: { value: 'maria' }, Password: { value: 'one', isSecret: true } }, sites: ['https://bank.test'] }] })
-  all.google.put(FILE, readFileSync(local))
-  // At Google a file is found by a number that it got when it was made.
-  await fetch(`${all.url}google/files`, { method: 'POST' }).catch(() => {})
   const seen = await run(
-    `Services.prefs.setStringPref('browser.download.dir', args[0]); Services.dirsvc.QueryInterface(Ci.nsIProperties); const docs = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile); docs.initWithPath(args[0]); await IOUtils.makeDirectory(args[0], { ignoreExisting: true, createAncestors: true }); try { Services.dirsvc.undefine('Docs') } catch {} Services.dirsvc.set('Docs', docs)
+    `Services.dirsvc.QueryInterface(Ci.nsIProperties); const docs = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile); docs.initWithPath(args[0]); await IOUtils.makeDirectory(args[0], { ignoreExisting: true, createAncestors: true }); try { Services.dirsvc.undefine('Docs') } catch {} Services.dirsvc.set('Docs', docs)
      const card = await begin(); await wait(1100); await push('Connect…', card); await until(list); list().activateItem([...list().querySelectorAll('.click-line, menuitem')].find(one => /Dropbox/.test(one.label ?? one.textContent))); await allow('yes'); await until(() => /There is no file with passwords there yet/.test(said())); return said()`,
     path.join(home, 'Documents'),
   )
   assert.match(seen, /There is no file with passwords there yet/)
   all.dropbox.put(FILE, readFileSync(local))
   const came = await run(
-    `const card = $('#vault-begin'); await push('Connect…', card); await until(list); list().activateItem([...list().querySelectorAll('.click-line, menuitem')].find(one => /Dropbox/.test(one.label ?? one.textContent))); await allow('yes'); await until(() => [...card.querySelectorAll('input')].filter(one => one.checkVisibility()).length === 1); await wait(1100)
+    `const card = $('#vault-begin'); await push('Connect…', card); await until(list); list().activateItem([...list().querySelectorAll('.click-line, menuitem')].find(one => /Dropbox/.test(one.label ?? one.textContent))); await allow('yes'); await until(() => !card.querySelector('.vault-words')?.checkVisibility()); await wait(1100)
      const field = [...card.querySelectorAll('input')].find(one => one.checkVisibility()); field.value = 'not it'; await push('Done', card); const wrong = await until(() => card.querySelector('.set-wrong').textContent); field.value = args[0]; await push('Done', card); await until(() => $('#vault .vault-row'), 15000); return [wrong, await titles(), (await vault.ask('state')).file]`,
     PASSWORD,
   )

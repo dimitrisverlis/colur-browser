@@ -348,32 +348,51 @@ function fill(win) {
       if ((await syncNow(password)) === 'wrongPassword') throw Object.assign(new Error('Another password'), { wrong: 'password' })
     })
 
-  function status({ place, ended, when, wrong, isBusy }) {
-    const leave = sureButton(words.leave, words.sure, () => signOut().then(() => say(words.left, { picture: 'circle-check' })), { danger: false })
-    if (ended) return row(about('triangle-alert', ...words.ended), actions(leave, wordButton(words.again, () => connect(place), { className: 'glass-button primary' })))
-    const [picture, more] = !isOpen()
-      ? ['lock', words.locked]
-      : isBusy
-        ? ['refresh-cw', words.busy]
-        : wrong
-          ? ['triangle-alert', words.wrong[wrong] ?? words.wrong.odd]
-          : ['cloud', when ? words.same(whenOf(when)) : words.first]
-    const button = !isOpen() ? wordButton(usual.unlock.go, () => open()) : wrong === 'password' ? wordButton(words.type, askPassword, { className: 'glass-button primary' }) : isBusy ? null : wordButton(words.now, () => syncNow())
-    return row(about(picture, words.on(NAMES[place]), more), actions(leave, button))
+  /** How it stands: a picture, what there is to say, and the button for what somebody can do about it. */
+  function statusOf({ place, ended, when, wrong, isBusy }) {
+    const primary = { className: 'glass-button primary' }
+    if (ended) return ['triangle-alert', ...words.ended, () => wordButton(words.again, () => connect(place), primary)]
+    const on = words.on(NAMES[place])
+    if (!isOpen()) return ['lock', on, words.locked, () => wordButton(usual.unlock.go, () => open())]
+    if (wrong === 'password') return ['triangle-alert', on, words.wrong.password, () => wordButton(words.type, askPassword, primary)]
+    // Once in a while they are brought up to date, and nobody has to see that each time.
+    if (isBusy && !when) return ['refresh-cw', on, words.busy, () => '']
+    const said = wrong ? (words.wrong[wrong] ?? words.wrong.odd) : when ? words.same(whenOf(when)) : words.first
+    return [wrong ? 'triangle-alert' : 'cloud', on, said, () => wordButton(words.now, () => syncNow())]
   }
 
-  let drawn = ''
+  /** It changes while somebody looks at it, but the button that asks whether they are sure stays. */
+  function statusRow() {
+    const [said, button] = [make('span', { className: 'set-about' }), make('span')]
+    let last = ''
+    return {
+      element: row(said, actions(sureButton(words.leave, words.sure, () => signOut().then(() => say(words.left, { picture: 'circle-check' })), { danger: false }), button)),
+      show(now) {
+        const [picture, title, more, makeButton] = statusOf(now)
+        if (last === title + more) return
+        last = title + more
+        said.replaceChildren(...about(picture, title, more).childNodes)
+        button.replaceChildren(makeButton())
+      },
+    }
+  }
+
+  let drawn = null
+  let status = null
   async function draw() {
     const now = await syncState()
     if (signal.aborted) return
     const { places, place } = now
-    const folder = row(about('folder-open', ...words.folder), wordButton(text.choose, moveFile))
-    above.replaceChildren(panel(...(place ? [status(now)] : [...placeRows(places, connect), folder])))
-    // The steps for the phone stay as somebody is reading them.
-    if (drawn === `${place}`) return
-    drawn = `${place}`
-    body.querySelector('.set-group')?.remove()
-    body.append(phonePart(place))
+    if (drawn !== place) {
+      drawn = place
+      status = place ? statusRow() : null
+      const folder = row(about('folder-open', ...words.folder), wordButton(text.choose, moveFile))
+      above.replaceChildren(panel(...(status ? [status.element] : [...placeRows(places, connect), folder])))
+      // What to press on the phone is different for each place.
+      body.querySelector('.set-group')?.remove()
+      body.append(phonePart(place))
+    }
+    status?.show(now)
   }
   const hear = () => draw().catch(console.error)
   for (const topic of [SYNCED, CHANGED]) {
