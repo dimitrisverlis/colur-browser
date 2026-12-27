@@ -64,18 +64,18 @@ function fillLock(win, done) {
   const { unlock } = words
   const wrong = wrongLine()
   const field = passwordField(unlock.field, { autofocus: true, autocomplete: 'off' })
-  const more = make('div', { className: 'people-foot', hidden: true })
+  const foot = make('div', { className: 'people-foot' })
   const finish = () => {
     done(true)
     win.close()
   }
+  const canHello = state()?.hello.on
   /** What the password is for: the file that lies there, or what was there before somebody else has put that one in its place. */
   let way = 'unlock'
   const begin = async how => {
     if (!field.value) return field.focus()
     go.disabled = true
-    more.hidden = true
-    wrong.textContent = ''
+    usual()
     try {
       await asTyped(field.value, password => ask(way, { password, ...how }))
       if (way === 'restore') say(unlock.isBack, { picture: 'circle-check' })
@@ -92,10 +92,13 @@ function fillLock(win, done) {
     }
   }
   const go = wordButton(unlock.go, () => begin(), { className: 'glass-button primary moving-go' })
+  const usual = (sentence = '') => {
+    wrong.textContent = sentence
+    foot.replaceChildren(...(canHello ? [wordButton(unlock.hello, hello)] : []), go)
+  }
   const offer = (sentence, ...buttons) => {
     wrong.textContent = sentence
-    more.replaceChildren(...buttons)
-    more.hidden = false
+    foot.replaceChildren(...buttons)
   }
   /** The file can lie where others write too (docs/passwords.md). So nobody takes another one for theirs without having been asked. */
   const OTHERS = {
@@ -105,14 +108,13 @@ function fillLock(win, done) {
         way = 'restore'
         begin()
       }
-      offer(unlock.changed, wordButton(unlock.notMe, onceRead(mine)))
+      offer(unlock.changed, wordButton(unlock.notMe, onceRead(mine)), go)
       field.select()
     },
     stranger() {
       const no = () => {
         way = 'restore'
-        more.hidden = true
-        wrong.textContent = unlock.before
+        usual(unlock.before)
         field.value = ''
         field.focus()
       }
@@ -130,9 +132,9 @@ function fillLock(win, done) {
     }
   }
   onEnter(field, () => go.click())
-  const canHello = state()?.hello.on
+  usual()
   win.body.classList.add('moving-body')
-  win.body.append(headOf('lock', unlock.head), make('div', { className: 'moving' }, panel(fieldRow(about('key-round', unlock.field), wrong, asField(field))), more, make('div', { className: 'people-foot' }, canHello ? wordButton(unlock.hello, hello) : null, go)))
+  win.body.append(headOf('lock', unlock.head), make('div', { className: 'moving' }, panel(fieldRow(about('key-round', unlock.field), wrong, asField(field))), foot))
   // Whoever has chosen that wants it at once, without a press.
   if (canHello) hello()
   // It can also be opened elsewhere meanwhile, for example from the picture beside the clock.
@@ -147,7 +149,7 @@ function fillLock(win, done) {
 /** Asks for the main password. Resolves with whether the passwords are open afterwards. */
 export const askToOpen = () =>
   new Promise(resolve => {
-    openWindow({ id: 'vault-lock', title: words.unlock.title, icon: 'lock', size: { width: 480, height: 330 }, place: inTheMiddle, isSimple: true, fill: win => fillLock(win, resolve) }, { anew: true })
+    openWindow({ id: 'vault-lock', title: words.unlock.title, icon: 'lock', size: { width: 480, height: 350 }, place: inTheMiddle, isSimple: true, fill: win => fillLock(win, resolve) }, { anew: true })
   })
 
 /* ---- The beginning */

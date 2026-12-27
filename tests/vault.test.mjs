@@ -236,15 +236,15 @@ test('nobody takes the file of somebody else for theirs without having been aske
   await put()
   assert.equal(await run(`${HELP} return lock('not this one')`), 'This is not the password.')
   assert.match(await run(`${HELP} return lock(args[0])`, PASSWORD), /^This was the right one, but the file has another one now/)
-  const back = await run(`${HELP} await wait(1100); await push('I have not changed it', $('#vault-lock')); await until(() => !$('#vault-lock')); const words = said(); await until(() => $('#vault .vault-row')); $('#vault .glass-close').click(); return [words, await titles()]`)
+  const back = await run(`${HELP} await wait(1100); await push('I have not changed it', $('#vault-lock')); await until(() => !$('#vault-lock')); const words = await until(said); await until(() => $('#vault .vault-row')); $('#vault .glass-close').click(); return [words, await titles()]`)
   assert.deepEqual(back, ['Your file is in its place again', ['Bank']])
 
   // Or they type one that opens the other file, because they have used it somewhere else.
   await put()
   assert.match(await run(`${HELP} return lock('maria1985')`), /Have you changed it yourself\?$/)
   assert.equal(await run(`return vault.isOpen()`), false)
-  const before = await run(`${HELP} const card = $('#vault-lock'); await push('No', card); return [card.querySelector('.set-wrong').textContent, card.querySelector('input').value]`)
-  assert.deepEqual(before, ['Then somebody has put another file in the place of yours. Type the password that you had, and yours comes back.', ''])
+  const before = await run(`${HELP} const card = $('#vault-lock'); await push('No', card); return [card.querySelector('.set-wrong').textContent, card.querySelector('input').value, [...card.querySelectorAll('.people-foot button')].filter(one => one.checkVisibility()).map(one => one.textContent)]`)
+  assert.deepEqual(before, ['Then somebody has put another file in the place of yours. Type the password that you had, and yours comes back.', '', ['Unlock']])
   assert.equal(await run(`${HELP} return lock('maria1985')`), 'This is not the password.')
   await run(`${HELP} await lock(args[0]); await until(() => $('#vault .vault-row')); $('#vault .glass-close').click()`, PASSWORD)
   assert.deepEqual(await run(`${HELP} return titles()`), ['Bank'])

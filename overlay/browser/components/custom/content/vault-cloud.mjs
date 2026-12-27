@@ -74,8 +74,9 @@ const WORDS = {
     putMine: 'Να μπει το δικό μου',
     aboutMine: ['Το δικό σας αρχείο θα μπει στη θέση του', 'Αν το άλλο είναι κάποιου που χρησιμοποιεί τον ίδιο λογαριασμό, συνδεθείτε καλύτερα με δικό σας. Αν δεν ξέρετε ποιος το έβαλε, αλλάξτε τον κωδικό αυτού του λογαριασμού.'],
     whose: {
-      title: 'Ποιος κύριος κωδικός θα ισχύει;',
-      head: ['Το αρχείο άνοιξε', 'Δεν φαίνεται όμως αν ο κωδικός του είναι νεότερος από τον δικό σας εδώ. Διαλέξτε ποιος θα ισχύει παντού από εδώ και πέρα.'],
+      title: 'Άλλος κύριος κωδικός',
+      head: ['Το αρχείο άνοιξε', 'Δεν φαίνεται όμως αν ο κωδικός του είναι νεότερος από αυτόν που έχετε εδώ.'],
+      which: 'Ποιος θα ισχύει παντού από εδώ και πέρα;',
       ours: ['Αυτός που έχω εδώ', 'Ό,τι έχει το άλλο αρχείο έρχεται μέσα στο δικό σας.'],
       theirs: ['Αυτός που έγραψα τώρα', 'Μόνο αν τον διαλέξατε εσείς, στο κινητό ή σε άλλον υπολογιστή. Όποιος τον ξέρει θα ανοίγει όλους τους κωδικούς σας.'],
       go: 'Συνέχεια',
@@ -169,8 +170,9 @@ const WORDS = {
     putMine: 'Put mine there',
     aboutMine: ['Your file will take its place', 'If the other one belongs to somebody who uses the same account, sign in with one of your own instead. If you do not know who has put it there, change the password of this account.'],
     whose: {
-      title: 'Which main password shall count?',
-      head: ['The file has opened', 'But nobody can tell whether its password is newer than the one that you have here. Choose which one counts everywhere from now on.'],
+      title: 'Another main password',
+      head: ['The file has opened', 'But nobody can tell whether its password is newer than the one that you have here.'],
+      which: 'Which one shall count everywhere from now on?',
       ours: ['The one that I have here', 'Whatever is in the other file comes into yours.'],
       theirs: ['The one that I have just typed', 'Only if you have chosen it yourself, on your phone or on another computer. Whoever knows it will be able to open all of your passwords.'],
       go: 'Go on',
@@ -307,14 +309,14 @@ export const placeRows = (places, press) => places.map(place => row(about('cloud
 
 /** The password has opened the file there, and nobody can tell who has chosen it. The one that is here stays unless somebody says something else. */
 const askWhose = password => {
-  const { title, head, go: label, failed, ...ways } = words.whose
+  const { title, head, which, go: label, failed, ...ways } = words.whose
   const fill = win => {
     let whose = 'ours'
     const choice = choiceRow(
-      about('key-round', title),
+      about('key-round', which),
       ['ours', 'theirs'].map(value => ({ value, title: ways[value][0], note: ways[value][1] })),
       value => choice.show((whose = value)),
-      { look: 'cards', label: title },
+      { look: 'cards', label: which },
     )
     choice.show(whose)
     const go = wordButton(
