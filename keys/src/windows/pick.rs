@@ -117,6 +117,16 @@ fn ask(room: &Room, question: &Value) -> Result<Value, String> {
     }
 }
 
+/// Whose passwords these are, when several people use this browser.
+fn whose(room: &Room) -> String {
+    let name = room.desk().keeper.settings.name.clone();
+    if name.is_empty() {
+        name
+    } else {
+        format!(" ({name})")
+    }
+}
+
 /// The parts of the question for the main password, for whoever needs the file open.
 pub fn lock_parts(room: &Room, note: [&str; 2], wrong: &str) -> Vec<Part> {
     let words = words(room);
@@ -126,7 +136,7 @@ pub fn lock_parts(room: &Room, note: [&str; 2], wrong: &str) -> Vec<Part> {
         buttons.insert(0, Button { id: HELLO, words: words.hello.into() });
     }
     vec![
-        Part::Head { picture: picture::LOCK, title: note[0].into(), note: note[1].into() },
+        Part::Head { picture: picture::LOCK, title: format!("{}{}", note[0], whose(room)), note: note[1].into() },
         Part::Field { hint: words.field.into(), words: String::new(), is_secret: true },
         Part::Note { words: wrong.into(), is_wrong: true },
         Part::Buttons(buttons),
@@ -194,7 +204,7 @@ fn choose(room: &Room, front: Option<&Front>) -> Option<Task> {
                 title: [item.title.as_str(), item.sites.first().map_or("", String::as_str), words.unnamed].into_iter().find(|name| !name.is_empty()).unwrap_or_default().into(),
                 note: item.user.clone(),
             };
-            let into = front.map_or(String::new(), |front| (words.into)(&front.program.name) + "\n") + words.how;
+            let into = front.map_or(String::new(), |front| (words.into)(&front.program.name) + &whose(room) + "\n") + words.how;
             vec![
                 Part::Field { hint: words.search.into(), words: typed.clone(), is_secret: false },
                 Part::List { rows: found(all, typed).iter().map(row).collect(), chosen: *chosen, none: words.nothing.into() },

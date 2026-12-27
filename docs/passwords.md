@@ -6,6 +6,7 @@ Whoever turns it on keeps their passwords, cards, notes and keys in one locked f
 colur.exe                               colur-keys.exe (keys/, in Rust, one for each person)
   vault.sys.mjs  <- lines of JSON ->      holds the file, locks it, writes it
   windows, fields of pages                Windows Hello, the clipboard, the picture beside the clock
+                                          the small window for other programs, keys for ssh and Git
 ```
 
 ## The file
@@ -42,6 +43,33 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 - **Moving in and out** (`vault-move.sys.mjs`): the old place is emptied only after the new one was read again and has all of them, together with the older copy that the engine keeps (`logins-backup.json`). If the browser ends in the middle, the rest is done when the file is open the next time (`finishMoving`).
 - Extensions and pages of the engine that take all passwords at once get none (`guard`), and whoever deletes one is never asked for the main password for it.
 
+## In other programs
+
+- **Ctrl Shift Space** opens a small window of the program itself (`windows/pick.rs`, drawn by `panel.rs` and `look.rs`), also while the browser is closed. What goes with the program in front stands first. Enter types the name, a Tab and the password, or only the password when the keyboard stands in a field for one already.
+- **Which program it is** is said by its file and by who has signed it (`front.rs`, `programs.rs`), and never by the title of a window, which anybody can copy. The first time somebody is asked, and sees who has signed it, or that nobody has. The yes stands in the locked file, where no other program can add one, and can be taken back in the window with the passwords.
+- **Typing** (`typing.rs`) looks before each letter whether the same window is still in front, and stops when it is not.
+- A program that runs as an administrator, and the windows of Windows itself, take no keys from us. There the password is offered for copying.
+- When several people use the browser, each has a program here, but Windows gives the keys to one only. It is that of whoever opened their passwords last (`follow_keys` in `tray.rs`). They ask each other with messages, and nothing secret is in these.
+- Only what somebody has chosen begins with Windows: one line for each person in `Run`, which goes when they turn it off, when they are deleted, and when the browser is removed (`--leave`).
+
+## Keys for ssh and Git
+
+- The program answers at the place where ssh of Windows looks for its agent (`\\.\pipe\openssh-ssh-agent`), and like Pageant for PuTTY and WinSCP (`windows/agent.rs`). It does so only while somebody has a key here. When another program is there already it says so and leaves that one alone.
+- **Before a key signs, somebody is asked** which program wants it and which key, and says for how long: this once, eight hours, or until the passwords are locked. A yes counts for that program and that key. Which keys there are, and their public parts, anybody may ask at any time, as with every agent.
+- Keys are made here (Ed25519) or read out of files of OpenSSH, OpenSSL and PuTTY (`ssh/key.rs`). They lie in the locked file as KeePassXC and KeeAgent keep them. A file in `.ssh` is deleted only when somebody says so, after the key is here.
+- Git has a program of its own for ssh, which cannot reach us. So `git.sys.mjs` can tell it to use that of Windows, and to sign with it. The window shows each line before it is written, and one press puts everything back.
+
+## Passkeys
+
+- A page asks the engine, and the engine asks `vault-passkeys.sys.mjs` before Windows (`patches/passkeys.patch`: `nsIWebAuthnKeeping`). Whether the page may speak for that address was checked by the engine before.
+- Somebody chooses each time: among their passwords, or elsewhere, which means Windows, a phone or a key in a plug, as before. The question hangs from the name of the page, outside of it. Only what was chosen in the list under a field needs no second question.
+- The key is made in the program and signs there (`keys/src/passkey.rs`). It never comes to the browser, and signs only for the address for which it was made. Sites hear nothing about which program keeps it.
+- They lie in the file as KeePassXC writes them, so the phone can use the same ones. ES256 is made, and Ed25519 and RSA of other programs work too.
+
+## Which ones want a look
+
+`watch.rs` finds the same password in several places, and those that would be guessed soon, and names only the things and never a password. For sites from which passwords were stolen the engine has a list, which comes to every browser as a whole, so nobody hears which sites somebody uses. «I know» is remembered in the locked file, and counts only for the password that stands there then.
+
 ## Each person has their own
 
 `people.sys.mjs` gives everybody a browser of their own, and each of them has a file, a lock, a program and a picture beside the clock of their own. The program knows a person by a word that stands among their settings (`custom.vault.person`). What it keeps for them lies in `%LOCALAPPDATA%\<brand>\Keys\<word>`: where the file is, how it locks, and the older copies, all of them locked. Deleting a person takes that away (`--forget`), and never the file itself.
@@ -59,10 +87,11 @@ A program that runs cannot be written over. The browser ends it before it closes
 | | |
 |---|---|
 | The file, merging, the keeper, the questions | `cd keys && cargo test`, with `KEEPASSXC=<keepassxc-cli.exe>` also against KeePassXC |
-| The program from outside | `BUILD=quick node --test tests/keys-program.test.mjs` |
-| In the browser | `tests/vault.test.mjs`, `tests/vault-bring.test.mjs` |
+| The program from outside | `BUILD=quick node --test tests/keys-program.test.mjs`, its small windows `tests/keys-windows.test.mjs`, ssh and Git `tests/keys-ssh.test.mjs` |
+| In the browser | `tests/vault.test.mjs`, `tests/vault-bring.test.mjs`, `tests/vault-ssh.test.mjs`, `tests/vault-watch.test.mjs` |
+| Passkeys | `tests/vault-passkeys.test.mjs`, only with a compiled build (`BUILD=release`) |
 
-Each test has a folder of its own (`--home`). There it asks nobody for a finger and does not touch the clipboard, because somebody may be sitting at this computer. So Windows Hello, the clipboard, the picture beside the clock, and locking with Windows have to be tried by hand.
+Each test has a folder of its own (`--home`), which also stands for the person's own one with `.ssh` and `.gitconfig`. There it asks nobody for a finger, does not touch the clipboard, takes no keys that somebody uses, and writes nothing into what begins with Windows, because somebody may be sitting at this computer. So Windows Hello, the clipboard, the picture beside the clock, locking with Windows, typing into another program and Pageant's window have to be tried by hand.
 
 ## Whose work is in it
 

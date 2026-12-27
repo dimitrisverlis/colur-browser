@@ -7,18 +7,20 @@ import { skip } from './lib/keys.mjs'
 import { begin, MADE, PASSWORD } from './lib/vault.mjs'
 
 const PAGE = `<!doctype html><title>Page with keys</title><body style="margin:0"><button id="make" style="position:absolute;left:0;top:0;width:200px;height:60px">Make</button><button id="use" style="position:absolute;left:0;top:80px;width:200px;height:60px">Use</button>
-  <input id="user" autocomplete="username webauthn" style="position:absolute;left:0;top:170px;width:200px;height:30px"><script>
+  <form><input id="user" autocomplete="username webauthn" style="position:absolute;left:0;top:170px;width:200px;height:30px"><input type="password" autocomplete="current-password" style="position:absolute;left:0;top:210px;width:200px;height:30px"></form><script>
   const letters = bytes => bytes && new Uint8Array(bytes).toBase64({ alphabet: 'base64url', omitPadding: true })
   const bytes = letters => Uint8Array.fromBase64(letters, { alphabet: 'base64url' })
   const show = ({ rawId, type, authenticatorAttachment, response: r, ...rest }, more) => ({ id: letters(rawId), type, authenticatorAttachment, client: letters(r.clientDataJSON), more, ...(r.getPublicKey ? { key: letters(r.getPublicKey()), kind: r.getPublicKeyAlgorithm(), data: letters(r.getAuthenticatorData()), transports: r.getTransports() } : { data: letters(r.authenticatorData), signature: letters(r.signature), user: letters(r.userHandle) }) })
-  let want = { user: 'maria', number: 1 }
-  let seen = null
+  // The test writes there what the site wants, and reads what came.
+  const { dataset } = document.body
+  let want = {}
   const extensions = () => ({ credProps: true, prf: want.prf ? { eval: { first: new TextEncoder().encode(want.prf) } } : undefined })
   const plain = found => { const { prf, credProps } = found.getClientExtensionResults(); return { credProps, prf: prf && { enabled: prf.enabled, first: letters(prf.results?.first) } } }
-  const go = async work => { seen = null; try { const found = await work(); seen = show(found, plain(found)) } catch (error) { seen = { error: error.name } } }
+  const go = async work => { delete dataset.seen; want = JSON.parse(dataset.want); let seen; try { const found = await work(); seen = show(found, plain(found)) } catch (error) { seen = { error: error.name } } dataset.seen = JSON.stringify(seen) }
   document.getElementById('make').onclick = () => go(() => navigator.credentials.create({ publicKey: { challenge: new Uint8Array(32).fill(7), rp: { name: 'A shop', id: 'localhost' }, user: { id: new Uint8Array([want.number]), name: want.user, displayName: want.user }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], excludeCredentials: (want.not ?? []).map(id => ({ type: 'public-key', id: bytes(id) })), authenticatorSelection: { residentKey: 'required', userVerification: 'required', ...want.selection }, extensions: extensions() } }))
   const ask = more => navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32).fill(9), rpId: 'localhost', allowCredentials: (want.only ?? []).map(id => ({ type: 'public-key', id: bytes(id) })), extensions: want.prf ? { prf: extensions().prf } : undefined }, ...more })
   document.getElementById('use').onclick = () => go(() => ask())
+  document.addEventListener('ask-later', () => go(() => ask({ mediation: 'conditional' })))
   </script>`
 
 /** Nothing here may reach Windows, whatever goes wrong. */
@@ -39,12 +41,12 @@ async function start(t) {
   await run(`${MADE} gBrowser.selectedBrowser.fixupAndLoadURIString('http://localhost:' + args[2] + '/keys', { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }); await until(() => gBrowser.selectedTab.label === 'Page with keys'); await wait(600)`, browser.home, PASSWORD, port)
   const seen = async () => {
     for (const end = Date.now() + 8000; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 50))) {
-      const found = await browser.page('return seen')
-      if (found) return found
+      const found = await browser.page('return document.body.dataset.seen ?? null')
+      if (found) return JSON.parse(found)
     }
     return null
   }
-  return { ...browser, run, seen, origin: `http://localhost:${port}`, want: what => browser.page('want = arguments[0]; seen = null', what) }
+  return { ...browser, run, seen, origin: `http://localhost:${port}`, want: what => browser.page('document.body.dataset.want = arguments[0]; delete document.body.dataset.seen', JSON.stringify(what)) }
 }
 
 const bytes = letters => Buffer.from(letters, 'base64url')
@@ -115,7 +117,7 @@ test('somebody with several names chooses one, and none comes twice', { skip, ti
 
   // Under a field for the name they stand by themselves, and there one press is enough.
   await want({})
-  await page(`go(() => ask({ mediation: 'conditional' }))`)
+  await page(`document.dispatchEvent(new Event('ask-later'))`)
   const lines = await run(`await wait(400); await press(pageAt(100, 185)); await until(() => lines().length > 1); return lines()`)
   assert.deepEqual([lines.slice(0, 2).toSorted(), lines[2]], [['maria', 'nikos'], 'Another way without a password'])
   await run(`await wait(400); await press([...popup().querySelectorAll('.field-row')].find(one => one.textContent.includes('nikos')))`)

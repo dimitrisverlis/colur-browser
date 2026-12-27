@@ -90,6 +90,8 @@ test('whoever is deleted takes along what the program has kept for them, and not
   const question = `${JSON.stringify({ n: 1, do: 'state' })}\n`
   assert.match(place.said(question, '--talk', '--home', place.home), /"hasFile":false/, 'any other folder will do')
   for (const odd of [maria, `${maria}\\`, `${maria}\\..\\${path.basename(maria)}`, maria.toUpperCase(), path.join(maria, 'deeper')]) assert.equal(place.said(question, '--talk', '--home', odd), '', odd)
+  assert.equal(place.forPerson('--leave'), 0)
+  assert.deepEqual([maria, nikos].map(existsSync), [true, true], 'when only the browser goes everything stays')
   assert.equal(place.forPerson('--forget', '--person', path.basename(maria)), 0)
   assert.deepEqual([maria, nikos].map(existsSync), [false, true])
   assert.equal(place.forPerson('--forget', '--everybody'), 0)

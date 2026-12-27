@@ -387,14 +387,15 @@ export function buildVault() {
 
 /** Pages can ask for passkeys as soon as somebody has the locked file, and before that nothing of it is needed. */
 function buildPasskeys() {
+  const { prefs } = Services
   const build = async () => {
     if (!isVaultOn()) return
     leave()
     ;(await import('./vault-passkey.mjs')).buildPasskeys()
   }
-  const leave = () => Services.obs.removeObserver(build, lazy.vault.CHANGED)
-  Services.obs.addObserver(build, lazy.vault.CHANGED)
-  window.addEventListener('unload', () => isVaultOn() || leave())
+  const leave = () => prefs.removeObserver(lazy.vault.ON, build)
+  prefs.addObserver(lazy.vault.ON, build)
+  window.addEventListener('unload', leave)
   build()
 }
 

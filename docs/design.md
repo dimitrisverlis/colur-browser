@@ -120,6 +120,10 @@ Off until somebody wants it, in the settings under «Κωδικοί». Until the
 - **Right afterwards comes a sheet for the drawer**, black on white as it will come out of the printer, with the main password, where the file lies and what opens it. The password can be left out, and then there is room to write it by hand.
 - **The window has three parts**: what kind, the list, and one thing with all that belongs to it. In a narrow window one thing takes the place of the list. Secrets are dots until somebody presses the eye. Copying says that it goes from the clipboard by itself.
 - What is deleted goes into the bin first. How a password was before stands behind «Παλιότεροι κωδικοί».
+- **What wants a look** is a group of its own in the window, and stands there only when there is something in it. Each password says why, in a sentence, with one button that leads to the page and one that says «Το ξέρω». Nobody is warned anywhere else.
+- **In other programs** one small window opens over them with Ctrl Shift Space, and Enter types. The first time it says who has signed that program.
+- **A key for ssh** is given only after a yes that names the program and the key. Most people never see a word of this: the group for keys appears with the first one.
+- **When a page wants a passkey** the first answer is our file, and the way to Windows, a phone or a key in a plug stands below it as a line. Whoever has no passkey here is not asked at all.
 - **At a field of a page** the same list opens as before. While the file is locked it has one line, «Ξεκλείδωμα κωδικών», and after that the passwords stand there. Nothing is ever filled in before somebody presses.
 - **From another program**: which one it is comes first, then what to press there in its own words, and the file is found by itself. The numbers say what came, what was here already, and what stayed behind and why. The file that lies open to everybody is offered for deleting, and what somebody had put away there is asked about.
 - Words such as KDBX, vault or encryption stand nowhere. It is «το κλειδωμένο αρχείο».

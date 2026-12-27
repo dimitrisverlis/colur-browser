@@ -9,6 +9,9 @@ const { obs, prefs } = Services
 /** Whether passkeys can lie there, too. */
 export const PASSKEYS = 'custom.vault.passkeys'
 
+/** NS_ERROR_DOM_INVALID_STATE_ERR, which scripts do not know by its name. To a page it says that there is one already. */
+const THERE_ALREADY = 0x8053000b
+
 /** The number in the rules for passkeys for the only kind of key that the program makes. Every site takes it. */
 const ES256 = -7
 
@@ -127,7 +130,7 @@ async function make(turn, args) {
   } catch (error) {
     if (error.wrong !== 'exists') throw error
     turn.asker.tell('exists', site)
-    turn.refuse(Cr.NS_ERROR_DOM_INVALID_STATE_ERR)
+    turn.refuse(THERE_ALREADY)
   }
 }
 

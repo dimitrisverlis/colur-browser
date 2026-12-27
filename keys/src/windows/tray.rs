@@ -16,16 +16,17 @@ use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetK
 use windows::Win32::System::RemoteDesktop::{WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetLastInputInfo, RegisterHotKey, UnregisterHotKey, LASTINPUTINFO, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VK_SPACE,
+    GetLastInputInfo, RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, LASTINPUTINFO, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, VK_F24,
+    VK_SPACE,
 };
 use windows::Win32::UI::Shell::{
     ExtractIconExW, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFYICONDATAW,
     NOTIFYICON_VERSION_4,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW, GetCursorPos, GetMessageW, LoadIconW, PostMessageW,
-    RegisterClassW, RegisterWindowMessageW, SetForegroundWindow, SetTimer, TrackPopupMenu, TranslateMessage, HICON, IDI_APPLICATION, MF_GRAYED, MF_SEPARATOR,
-    MF_STRING, MSG, TPM_NONOTIFY, TPM_RETURNCMD, WM_APP, WM_CONTEXTMENU, WM_ENDSESSION, WM_HOTKEY, WM_NULL, WM_POWERBROADCAST, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW,
+    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DispatchMessageW, FindWindowExW, GetCursorPos, GetMessageW, LoadIconW,
+    PostMessageW, RegisterClassW, RegisterWindowMessageW, SendMessageTimeoutW, SetForegroundWindow, SetTimer, TrackPopupMenu, TranslateMessage, HICON,
+    IDI_APPLICATION, MF_GRAYED, MF_SEPARATOR, MF_STRING, MSG, SMTO_ABORTIFHUNG, TPM_NONOTIFY, TPM_RETURNCMD, WM_APP, WM_CONTEXTMENU, WM_ENDSESSION, WM_HOTKEY, WM_NULL, WM_POWERBROADCAST, WM_TIMER, WM_WTSSESSION_CHANGE, WNDCLASSW,
     WS_EX_TOOLWINDOW, WS_OVERLAPPED,
 };
 
@@ -48,9 +49,17 @@ static PERSON: OnceLock<Option<String>> = OnceLock::new();
 static SSH: OnceLock<String> = OnceLock::new();
 /// Windows says this to everybody after its bar has begun anew. All pictures there are gone then.
 static BAR: AtomicU32 = AtomicU32::new(0);
+/// The keys for the small window (pick.rs). A test takes others, which no keyboard has.
+static WHICH: OnceLock<(HOT_KEY_MODIFIERS, u32)> = OnceLock::new();
 
 const PRESSED: u32 = WM_APP + 1;
 const CHANGED: u32 = WM_APP + 2;
+/// What several of these say to each other (follow): that this one gives the keys away, whether it has them, and that it takes them if its file is
+/// open. 1 is a yes.
+const GIVE: u32 = WM_APP + 3;
+const HAVE: u32 = WM_APP + 4;
+const TAKE: u32 = WM_APP + 5;
+const CLASS: PCWSTR = w!("KeysTray");
 const NIN_SELECT: u32 = 0x400;
 const EVERY: u32 = 5_000;
 const LOOK: usize = 1;
@@ -65,9 +74,14 @@ fn words() -> &'static Words {
 }
 
 /// Stays until the program ends. `name` is the one of the browser, and `person` the word for whoever this is for. A test has none, and then
-/// nothing shows beside the clock, no keys are heard and nothing is written into what begins with Windows. `ssh` is the pipe for that.
-pub fn run(room: Arc<Room>, name: &str, person: Option<&str>, ssh: &str) -> windows::core::Result<()> {
+/// nothing shows beside the clock, no keys are heard and nothing is written into what begins with Windows. `ssh` is the pipe for that, and
+/// `is_about_keys` stands for the test about these.
+pub fn run(room: Arc<Room>, name: &str, person: Option<&str>, ssh: &str, is_about_keys: bool) -> windows::core::Result<()> {
     let _ = SSH.set(ssh.into());
+    let usual = (MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, u32::from(VK_SPACE.0));
+    if person.is_some() || is_about_keys {
+        let _ = WHICH.set(if is_about_keys { (MOD_CONTROL | MOD_SHIFT | MOD_ALT | MOD_WIN | MOD_NOREPEAT, u32::from(VK_F24.0)) } else { usual });
+    }
     let news = room.listen();
     let is_seen = person.is_some();
     let _ = PERSON.set(person.map(String::from));
@@ -75,10 +89,9 @@ pub fn run(room: Arc<Room>, name: &str, person: Option<&str>, ssh: &str) -> wind
     let _ = NAME.set(name.into());
     unsafe {
         let own = GetModuleHandleW(None)?;
-        let class = w!("KeysTray");
-        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(hear), hInstance: own.into(), lpszClassName: class, ..Default::default() });
+        RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(hear), hInstance: own.into(), lpszClassName: CLASS, ..Default::default() });
         // Not one for messages only: those do not hear what Windows says to everybody.
-        let window = CreateWindowExW(WS_EX_TOOLWINDOW, class, &wide(name), WS_OVERLAPPED, 0, 0, 0, 0, None, None, Some(own.into()), None)?;
+        let window = CreateWindowExW(WS_EX_TOOLWINDOW, CLASS, &wide(name), WS_OVERLAPPED, 0, 0, 0, 0, None, None, Some(own.into()), None)?;
         BAR.store(RegisterWindowMessageW(w!("TaskbarCreated")), Ordering::Relaxed);
         let _ = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
         SetTimer(Some(window), LOOK, EVERY, None);
@@ -193,39 +206,86 @@ fn browse() {
 const KEYS: i32 = 1;
 static HAS_KEYS: AtomicBool = AtomicBool::new(false);
 static ARE_TAKEN: AtomicBool = AtomicBool::new(false);
+static WAS_OPEN: AtomicBool = AtomicBool::new(false);
+static WANTS_KEYS: AtomicBool = AtomicBool::new(false);
 
+/// Whether a stranger has them. One of us is none.
 pub fn are_keys_taken() -> bool {
     ARE_TAKEN.load(Ordering::Relaxed)
+}
+
+pub fn has_keys() -> bool {
+    HAS_KEYS.load(Ordering::Relaxed)
+}
+
+/// Says something to those of the other people who use this browser. Gives back whether one of them has said yes, and does not ask any further then.
+fn say_to_others(window: HWND, what: u32) -> bool {
+    let mut last = None;
+    // Windows shows them one after the other, and nobody has more than a few.
+    for _ in 0..50 {
+        let Ok(other) = (unsafe { FindWindowExW(None, last, CLASS, None) }) else { break };
+        last = Some(other);
+        let mut said = 0;
+        if other != window {
+            unsafe { SendMessageTimeoutW(other, what, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 300, Some(&mut said)) };
+        }
+        if said == 1 {
+            return true;
+        }
+    }
+    false
+}
+
+/// Windows gives the keys to one program only. When several people use this browser it is that of whoever has opened their passwords last.
+fn follow_keys(window: HWND, room: &Room, is_wanted: bool, is_open: bool) {
+    let Some(&(with, key)) = WHICH.get() else { return };
+    WANTS_KEYS.store(is_wanted, Ordering::Relaxed);
+    let take = || {
+        let is_ours = has_keys() || unsafe { RegisterHotKey(Some(window), KEYS, with, key) }.is_ok();
+        HAS_KEYS.store(is_ours, Ordering::Relaxed);
+        is_ours
+    };
+    let (was_open, had) = (WAS_OPEN.swap(is_open, Ordering::Relaxed), has_keys());
+    if !is_wanted {
+        give(window);
+    } else if is_open && !was_open && !take() {
+        say_to_others(window, GIVE);
+        take();
+    } else if !is_open && was_open && had {
+        // Somebody else may have theirs open. If not, these keys go on asking for our password.
+        give(window);
+        if !say_to_others(window, TAKE) {
+            take();
+        }
+    } else {
+        take();
+    }
+    let is_taken = is_wanted && !has_keys() && !say_to_others(window, HAVE);
+    if ARE_TAKEN.swap(is_taken, Ordering::Relaxed) != is_taken || has_keys() != had {
+        room.tell();
+    }
+}
+
+fn give(window: HWND) {
+    if HAS_KEYS.swap(false, Ordering::Relaxed) {
+        let _ = unsafe { UnregisterHotKey(Some(window), KEYS) };
+    }
 }
 
 /// Does what the settings say about the keys and about beginning with Windows, for whoever has a file at all.
 fn follow(window: HWND) {
     let Some(room) = ROOM.get() else { return };
-    let (has_file, settings) = {
+    let (has_file, is_open, settings) = {
         let desk = room.desk();
-        (desk.keeper.settings.file.is_some(), desk.keeper.settings.clone())
+        (desk.keeper.settings.file.is_some(), desk.keeper.is_open(), desk.keeper.settings.clone())
     };
     // Nobody who has no key needs any of this.
     let wants_ssh = has_file && settings.has_ssh && !settings.ssh.is_empty();
     agent::follow(room, SSH.get().map_or("", String::as_str), wants_ssh);
+    follow_keys(window, room, has_file && settings.has_keys, is_open);
     let Some(Some(person)) = PERSON.get() else { return };
     if wants_ssh {
         agent::listen_like_pageant(room);
-    }
-    let wants_keys = has_file && settings.has_keys;
-    if wants_keys != HAS_KEYS.load(Ordering::Relaxed) {
-        let done = unsafe {
-            if wants_keys {
-                RegisterHotKey(Some(window), KEYS, MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, u32::from(VK_SPACE.0)).is_ok()
-            } else {
-                UnregisterHotKey(Some(window), KEYS).is_err()
-            }
-        };
-        HAS_KEYS.store(done, Ordering::Relaxed);
-        let is_taken = wants_keys && !done;
-        if ARE_TAKEN.swap(is_taken, Ordering::Relaxed) != is_taken {
-            room.tell();
-        }
     }
     begin_with_windows(NAME.get().map_or("", String::as_str), person, has_file && settings.begins);
 }
@@ -273,9 +333,13 @@ fn quiet() -> Duration {
 }
 
 /// Every few seconds: whether it is time to lock, and whether the file was changed by somebody else.
-fn turn() {
+fn turn(window: HWND) {
     static SEEN: std::sync::Mutex<Option<(PathBuf, SystemTime, u64)>> = std::sync::Mutex::new(None);
     let Some(room) = ROOM.get() else { return };
+    // Whoever had the keys may have ended meanwhile.
+    if WANTS_KEYS.load(Ordering::Relaxed) && !has_keys() {
+        follow(window);
+    }
     let (after, file, is_ahead) = {
         let desk = room.desk();
         if !desk.keeper.is_open() {
@@ -314,7 +378,23 @@ extern "system" fn hear(window: HWND, message: u32, what: WPARAM, more: LPARAM) 
             follow(window);
         }
         WM_HOTKEY => choose(),
-        WM_TIMER => turn(),
+        WM_TIMER => turn(window),
+        GIVE => {
+            let had = has_keys();
+            give(window);
+            return LRESULT(isize::from(had));
+        }
+        HAVE => return LRESULT(isize::from(has_keys())),
+        TAKE => {
+            let is_open = ROOM.get().is_some_and(|room| {
+                let desk = room.desk();
+                desk.keeper.is_open() && desk.keeper.settings.has_keys
+            });
+            if is_open {
+                follow(window);
+            }
+            return LRESULT(isize::from(is_open && has_keys()));
+        }
         WM_WTSSESSION_CHANGE if AWAY.contains(&what.0) => ROOM.get().into_iter().for_each(|room| room.lock()),
         WM_POWERBROADCAST if what.0 == SLEEPS => ROOM.get().into_iter().for_each(|room| room.lock()),
         WM_ENDSESSION if what.0 != 0 => end(window),

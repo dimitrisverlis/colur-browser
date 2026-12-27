@@ -126,7 +126,7 @@ function fill(win) {
   const publicRow = key =>
     make(
       'div',
-      { className: 'set-row', dataset: { look: 'field' } },
+      { className: 'set-row vault-given', dataset: { look: 'field' } },
       about('circle-check', ...words.ready),
       make('code', { className: 'vault-words vault-public' }, key),
       wordButton(words.copy, () => {
@@ -293,4 +293,4 @@ async function fillGit(win) {
   await show()
 }
 
-export const openGit = () => openWindow({ id: 'vault-git', title: words.git.title, icon: 'git-branch', size: { width: 620, height: 520 }, place: inTheMiddle, isSimple: true, fill: win => fillGit(win).catch(console.error) }, { anew: true })
+export const openGit = () => openWindow({ id: 'vault-git', title: words.git.title, icon: 'git-branch', size: { width: 620, height: 620 }, place: inTheMiddle, isSimple: true, fill: win => fillGit(win).catch(console.error) }, { anew: true })
