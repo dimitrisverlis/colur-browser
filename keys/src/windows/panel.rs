@@ -4,6 +4,7 @@
 
 use super::look::{area, letter_scale, plain, Area, Letters, Look, Painter, Pen, Side, NAME, SMALL, TEXT, TITLE};
 use std::cell::{Cell, RefCell};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use windows::core::{w, Result, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -15,7 +16,7 @@ use windows::Win32::Graphics::Gdi::{
     SetTextColor, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, FW_NORMAL, HBRUSH, HDC, HFONT, HGDIOBJ, MONITORINFO,
     MONITOR_DEFAULTTONEAREST, OUT_DEFAULT_PRECIS, PAINTSTRUCT,
 };
-use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Accessibility::{CAccPropServices, IAccPropServices, PROPID_ACC_NAME};
 use windows::Win32::UI::Controls::{
@@ -97,7 +98,13 @@ pub struct About<'a> {
     /// Goes when somebody turns to another window, like a menu.
     pub is_menu: bool,
     pub look: Look,
+    /// Asked from time to time. When it says so the window goes by itself, as if somebody had left it.
+    pub is_over: Option<&'a dyn Fn() -> bool>,
 }
+
+/// Whether this program was started for a test, with a folder that anybody could have made. Then every window says so, or somebody could be led to
+/// type their main password there.
+pub static IS_TEST: AtomicBool = AtomicBool::new(false);
 
 const WIDTH: f32 = 460.0;
 const EDGE: f32 = 18.0;
@@ -131,6 +138,8 @@ struct Panel<'a> {
     is_over: Cell<bool>,
     is_away: Cell<bool>,
     is_menu: bool,
+    title: &'a str,
+    has_gone: Option<&'a dyn Fn() -> bool>,
     since: Instant,
     hear: RefCell<Box<dyn FnMut(Event) -> Next<'a> + 'a>>,
 }
@@ -144,9 +153,18 @@ fn pixels(value: f32, scale: f32) -> i32 {
     (value * scale).round() as i32
 }
 
+fn as_test(mut parts: Vec<Part>) -> Vec<Part> {
+    if IS_TEST.load(Ordering::Relaxed) {
+        parts.insert(0, Part::Note { words: "TEST. Type no password of your own here.".into(), is_wrong: true });
+    }
+    parts
+}
+
 /// Shows such a window and stays until it is gone.
-pub fn show<'a>(about: &About, parts: Vec<Part>, hear: impl FnMut(Event) -> Next<'a> + 'a) -> Result<()> {
+pub fn show<'a>(about: &About<'a>, parts: Vec<Part>, hear: impl FnMut(Event) -> Next<'a> + 'a) -> Result<()> {
     unsafe {
+        // The pictures and the names for screen readers come from parts of Windows that want this in each thread.
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let own = GetModuleHandleW(None)?;
         let class = w!("KeysPanel");
         let cursor = LoadCursorW(None, IDC_ARROW)?;
@@ -199,12 +217,14 @@ pub fn show<'a>(about: &About, parts: Vec<Part>, hear: impl FnMut(Event) -> Next
             is_over: Cell::new(false),
             is_away: Cell::new(false),
             is_menu: about.is_menu,
+            title: about.title,
+            has_gone: about.is_over,
             since: Instant::now(),
             hear: RefCell::new(Box::new(hear)),
         };
         SetWindowLongPtrW(window, GWLP_USERDATA, (&raw const panel) as isize);
         panel.dress();
-        panel.set(parts);
+        panel.set(as_test(parts));
         let height = pixels(panel.height(), scale);
         let width = pixels(WIDTH, scale);
         let (left, top) = ((work.left + work.right - width) / 2, work.top + (work.bottom - work.top - height).max(0) * 2 / 5);
@@ -212,6 +232,7 @@ pub fn show<'a>(about: &About, parts: Vec<Part>, hear: impl FnMut(Event) -> Next
         let _ = ShowWindow(window, SW_SHOWNORMAL);
         let _ = SetForegroundWindow(window);
         panel.take_keyboard();
+        SetTimer(Some(window), 1, 500, None);
 
         let mut message = MSG::default();
         while !panel.is_over.get() && GetMessageW(&mut message, None, 0, 0).as_bool() {
@@ -354,6 +375,14 @@ impl Panel<'_> {
     /// Puts these parts there. A control that is needed again stays, with the keyboard in it.
     fn set(&self, parts: Vec<Part>) {
         self.is_changing.set(true);
+        // What is only drawn has no control behind it. So it is the name of the window, and a screen reader says that first.
+        let said = parts.iter().filter_map(|part| match part {
+            Part::Head { title, note, .. } => Some(format!("{title}. {note}")),
+            Part::Note { words, .. } if !words.is_empty() => Some(words.replace('\n', " ")),
+            _ => None,
+        });
+        let words = HSTRING::from(std::iter::once(self.title.to_string()).chain(said).collect::<Vec<_>>().join(": "));
+        let _ = unsafe { SetWindowTextW(self.window.get(), &words) };
         self.parts.replace(parts);
         self.arrange();
         let mut used = Vec::new();
@@ -437,6 +466,7 @@ impl Panel<'_> {
     }
 
     fn change(&self, parts: Vec<Part>) {
+        let parts = as_test(parts);
         if *self.parts.borrow() == parts {
             return;
         }
@@ -731,6 +761,7 @@ unsafe extern "system" fn receive(window: HWND, message: u32, what: WPARAM, more
         WM_CTLCOLORLISTBOX => return LRESULT(panel.ground.get().0 as isize),
         WM_ACTIVATE if what.0 & 0xFFFF == 0 && panel.is_menu => panel.tell(Event::Left),
         WM_CLOSE => panel.tell(Event::Left),
+        WM_TIMER if panel.has_gone.is_some_and(|has_gone| has_gone()) => panel.tell(Event::Left),
         _ => return usual(),
     }
     LRESULT(0)

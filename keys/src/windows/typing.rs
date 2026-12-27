@@ -24,7 +24,7 @@ const BETWEEN: Duration = Duration::from_millis(6);
 const AFTER_KEY: Duration = Duration::from_millis(90);
 
 /// The keys with which somebody has just asked for it, or with which other letters would mean something else.
-const HELD: [VIRTUAL_KEY; 6] = [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN, VK_SPACE];
+const HELD: [VIRTUAL_KEY; 7] = [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN, VK_SPACE, VK_RETURN];
 
 fn key(key: VIRTUAL_KEY, letter: u16, how: KEYBD_EVENT_FLAGS) -> INPUT {
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, wScan: letter, dwFlags: how, ..Default::default() } } }
@@ -44,7 +44,6 @@ fn strokes(letter: char) -> Vec<INPUT> {
     let pressed = |one: VIRTUAL_KEY| vec![key(one, 0, KEYBD_EVENT_FLAGS(0)), key(one, 0, KEYEVENTF_KEYUP)];
     match letter {
         '\t' => pressed(VK_TAB),
-        '\n' => pressed(VK_RETURN),
         _ => letter
             .encode_utf16(&mut [0; 2])
             .iter()
@@ -72,8 +71,8 @@ fn let_go() -> Result<(), Stopped> {
     }
 }
 
-/// Goes back to that window and types there. A tab goes to the next field, and a new line is Enter.
-pub fn write(words: &str, to: &Front) -> Result<(), Stopped> {
+/// Goes back to that window, and waits until it has the keyboard.
+pub fn go_to(to: &Front) -> Result<(), Stopped> {
     let end = Instant::now() + Duration::from_secs(1);
     let _ = unsafe { SetForegroundWindow(to.window()) };
     while !to.is_still() {
@@ -85,6 +84,11 @@ pub fn write(words: &str, to: &Front) -> Result<(), Stopped> {
     let_go()?;
     // The window has the keyboard, but the field in it can need a moment more.
     sleep(AFTER_KEY);
+    Ok(())
+}
+
+/// Types there. A tab goes to the next field.
+pub fn write(words: &str, to: &Front) -> Result<(), Stopped> {
     for letter in words.chars() {
         if !to.is_still() {
             return Err(Stopped::Away);

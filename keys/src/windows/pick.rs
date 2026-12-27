@@ -5,7 +5,7 @@ use super::front::Front;
 use super::look::Look;
 use super::panel::{self, About, Button, Event, How, Next, Part, Row};
 use super::typing::{self, Stopped};
-use crate::programs::{self, Program};
+use crate::programs::{self, Program, Shows};
 use crate::room::Room;
 use crate::vault::{Change, Id, Item, Kind, PASSWORD, USER};
 use serde_json::{json, Value};
@@ -33,12 +33,17 @@ pub struct Words {
     pub failed: &'static str,
     sure: fn(&str) -> String,
     first_time: fn(&str, &Program) -> String,
+    /// Somebody has to look by themselves where it goes.
+    pages: fn(&str, &str) -> String,
+    others: fn(&str, &str) -> String,
     no: &'static str,
     yes: &'static str,
     above: fn(&str) -> [String; 2],
+    browser: fn(&str) -> [String; 2],
+    odd: [&'static str; 2],
     copy: &'static str,
     /// The last row beside a field (beside.rs).
-    pub others: &'static str,
+    pub another: &'static str,
 }
 
 const GREEK: Words = Words {
@@ -60,11 +65,18 @@ const GREEK: Words = Words {
         let whose = program.publisher.as_ref().map_or_else(|| format!("Κανείς δεν έχει υπογράψει το πρόγραμμα: {}", program.path), |one| format!("Το πρόγραμμα το έχει υπογράψει: {one}."));
         format!("Το «{title}» δεν έχει γραφτεί ξανά εκεί. {whose}")
     },
+    pages: |title, site| {
+        let own = if site.is_empty() { format!("Είναι αυτή για το «{title}»;") } else { format!("Το «{title}» είναι για το {site}.") };
+        format!("Δεν βλέπουμε ποια σελίδα είναι ανοιχτή εκεί. Κοιτάξτε πρώτα τη διεύθυνσή της. {own}")
+    },
+    others: |title, name| format!("Το «{name}» δείχνει προγράμματα άλλων, και δεν βλέπουμε ποιο είναι αυτό τώρα. Είναι σίγουρα εκείνο για το «{title}»;"),
     no: "Όχι",
     yes: "Ναι, γράψτε το",
     above: |name| [format!("Στο «{name}» δεν μπορούμε να γράψουμε"), "Τρέχει ως διαχειριστής, και τα Windows δεν το επιτρέπουν. Αντιγράψτε τον κωδικό και πατήστε εκεί Ctrl V.".into()],
+    browser: |name| [format!("Στις σελίδες του {name} γράφει ο ίδιος"), "Πατήστε στο πεδίο της σελίδας, και θα σας προτείνει ό,τι έχετε για αυτήν. Αν δεν προτείνει τίποτα, ίσως δεν είναι η σελίδα που νομίζετε.".into()],
+    odd: ["Αυτός δεν μπορεί να γραφτεί εκεί", "Έχει μέσα σημάδια που θα ήταν σαν να πατάτε Enter ή Tab. Μπορείτε όμως να τον αντιγράψετε."],
     copy: "Αντιγραφή",
-    others: "Άλλος κωδικός…",
+    another: "Άλλος κωδικός…",
 };
 
 const ENGLISH: Words = Words {
@@ -86,11 +98,18 @@ const ENGLISH: Words = Words {
         let whose = program.publisher.as_ref().map_or_else(|| format!("Nobody has signed this program: {}", program.path), |one| format!("The program is signed by {one}."));
         format!("“{title}” has never been typed there. {whose}")
     },
+    pages: |title, site| {
+        let own = if site.is_empty() { format!("Is it the one for “{title}”?") } else { format!("“{title}” is for {site}.") };
+        format!("We cannot see which page is open there. Look at its address first. {own}")
+    },
+    others: |title, name| format!("“{name}” shows programs of others, and we cannot see which one this is now. Are you sure that it is the one for “{title}”?"),
     no: "No",
     yes: "Yes, type it",
     above: |name| [format!("We cannot type into “{name}”"), "It runs as an administrator, and Windows does not allow that. Copy the password and press Ctrl V there.".into()],
+    browser: |name| [format!("{name} fills in its pages by itself"), "Press into the field of the page, and it suggests what you have for that one. If it suggests nothing, this may not be the page that you think it is.".into()],
+    odd: ["This one cannot be typed there", "There are signs in it that would count as Enter or Tab. But you can copy it."],
     copy: "Copy",
-    others: "Another password…",
+    another: "Another password…",
 };
 
 pub fn words(room: &Room) -> &'static Words {
@@ -174,7 +193,38 @@ pub fn unlock(room: &Room, button: u32, typed: &str) -> Result<(), String> {
 enum State {
     Locked { typed: Zeroizing<String>, wrong: String },
     List { words: String, chosen: usize },
-    Sure { item: Box<Item>, how: How },
+    Sure { item: Box<Item>, how: How, why: Why },
+}
+
+/// Why it is not typed at once.
+#[derive(Clone, Copy, PartialEq)]
+enum Why {
+    /// Never before into this program.
+    New,
+    /// Nobody can tell from outside what is in its window.
+    Pages,
+    Others,
+    /// It is not typed at all, and can only be copied.
+    Above,
+    Browser,
+    Odd,
+}
+
+impl Why {
+    fn is_typed(self) -> bool {
+        matches!(self, Why::New | Why::Pages | Why::Others)
+    }
+
+    fn of(item: &Item, front: &Front, is_odd: bool) -> Option<Why> {
+        match front.program.shows {
+            _ if front.is_above => Some(Why::Above),
+            Shows::Browser => Some(Why::Browser),
+            _ if is_odd => Some(Why::Odd),
+            Shows::Pages => Some(Why::Pages),
+            Shows::Others => Some(Why::Others),
+            Shows::Itself => (!programs::is_for(item, &front.program)).then_some(Why::New),
+        }
+    }
 }
 
 /// What is to be done once the window is gone.
@@ -226,16 +276,20 @@ fn choose(room: &Room, front: Option<&Front>) -> Option<Task> {
                 Part::Note { words: into, is_wrong: false },
             ]
         }
-        State::Sure { item, .. } => {
+        State::Sure { item, why, .. } => {
             let Some(front) = front else { return vec![] };
-            let (head, yes) = if front.is_above {
-                let [title, note] = (words.above)(&front.program.name);
-                (Part::Head { picture: picture::WARNING, title, note }, words.copy)
-            } else {
-                let note = (words.first_time)(&item.title, &front.program);
-                (Part::Head { picture: picture::PROGRAM, title: (words.sure)(&front.program.name), note }, words.yes)
+            let name = &front.program.name;
+            let site = item.sites.first().map_or("", String::as_str).trim_start_matches("https://").trim_end_matches('/');
+            let [title, note] = match why {
+                Why::New => [(words.sure)(name), (words.first_time)(&item.title, &front.program)],
+                Why::Pages => [(words.sure)(name), (words.pages)(&item.title, site)],
+                Why::Others => [(words.sure)(name), (words.others)(&item.title, name)],
+                Why::Above => (words.above)(name),
+                Why::Browser => (words.browser)(name),
+                Why::Odd => words.odd.map(String::from),
             };
-            vec![head, Part::Buttons(vec![Button { id: NO, words: words.no.into() }, Button { id: YES, words: yes.into() }])]
+            let (picture, yes) = if why.is_typed() { (picture::PROGRAM, words.yes) } else { (picture::WARNING, words.copy) };
+            vec![Part::Head { picture, title, note }, Part::Buttons(vec![Button { id: NO, words: words.no.into() }, Button { id: YES, words: yes.into() }])]
         }
     };
 
@@ -248,7 +302,7 @@ fn choose(room: &Room, front: Option<&Front>) -> Option<Task> {
     };
 
     let look = Look::now();
-    let about = About { title: words.title, beside: front.map(Front::window), is_menu: true, look };
+    let about = About { title: words.title, beside: front.map(Front::window), is_menu: true, look, is_over: None };
     let parts = draw(&state, &all);
     let result = panel::show(&about, parts, |event| {
         match (&mut state, event) {
@@ -269,17 +323,16 @@ fn choose(room: &Room, front: Option<&Front>) -> Option<Task> {
             }
             (State::List { words, .. }, Event::Taken(at, how)) => {
                 let Some(item) = found(&all, words).into_iter().nth(at) else { return Next::Stay };
-                let is_known = front.is_some_and(|front| !front.is_above && programs::is_for(&item, &front.program));
-                if how == How::Copy || front.is_none() || is_known {
+                let why = front.filter(|_| how != How::Copy).and_then(|front| Why::of(&item, front, is_odd(room, &item)));
+                let Some(why) = why else {
                     let how = if front.is_none() { How::Copy } else { how };
                     task = Some(Task { item, how, is_new: false });
                     return Next::End;
-                }
-                state = State::Sure { item: Box::new(item), how };
+                };
+                state = State::Sure { item: Box::new(item), how, why };
             }
-            (State::Sure { item, how }, Event::Pressed(YES)) => {
-                let is_above = front.is_some_and(|front| front.is_above);
-                task = Some(Task { item: (**item).clone(), how: if is_above { How::Copy } else { *how }, is_new: !is_above });
+            (State::Sure { item, how, why }, Event::Pressed(YES)) => {
+                task = Some(Task { item: (**item).clone(), how: if why.is_typed() { *how } else { How::Copy }, is_new: *why == Why::New });
                 return Next::End;
             }
             _ => return Next::Stay,
@@ -299,9 +352,18 @@ fn secret_of(item: &Item) -> &'static str {
     }
 }
 
+/// Whether its name or its password has something in it that would not be a letter there but a press on Enter. A file from somebody else can bring
+/// that along, and in a terminal it would run what stands before it.
+fn is_odd(room: &Room, item: &Item) -> bool {
+    let fields = room.desk().keeper.vault().ok().and_then(|vault| vault.fields(&item.id)).unwrap_or_default();
+    [USER, secret_of(item)].into_iter().filter_map(|name| fields.get(name)).any(|field| field.value.chars().any(char::is_control))
+}
+
 /// Types it into a program of which somebody has said before that it is for that one.
 pub fn type_known(room: &Room, front: &Front, item: Item) {
-    carry_out(room, Some(front), Task { item, how: How::First, is_new: false });
+    if Why::of(&item, front, is_odd(room, &item)).is_none() {
+        carry_out(room, Some(front), Task { item, how: How::First, is_new: false });
+    }
 }
 
 fn carry_out(room: &Room, front: Option<&Front>, task: Task) {
@@ -317,12 +379,16 @@ fn carry_out(room: &Room, front: Option<&Front>, task: Task) {
     let Some(fields) = room.desk().keeper.vault().ok().and_then(|vault| vault.fields(&item.id)) else { return };
     let value = |name: &str| Zeroizing::new(fields.get(name).map_or(String::new(), |field| field.value.clone()));
     let (user, password) = (value(USER), value(secret));
-    let words = match how {
-        How::Second => password.clone(),
-        _ if item.kind == Kind::Card || user.is_empty() || is_in_password_field() => password.clone(),
-        _ => Zeroizing::new(format!("{}\t{}", *user, *password)),
-    };
-    if let Err(why @ (Stopped::Away | Stopped::Refused)) = typing::write(&words, front) {
+    // Only then its fields can be asked, and not those of some other program.
+    let done = typing::go_to(front).and_then(|()| {
+        let words = match how {
+            How::Second => password.clone(),
+            _ if item.kind == Kind::Card || user.is_empty() || is_in_password_field(front) => password.clone(),
+            _ => Zeroizing::new(format!("{}\t{}", *user, *password)),
+        };
+        typing::write(&words, front)
+    });
+    if let Err(why @ (Stopped::Away | Stopped::Refused)) = done {
         eprintln!("It was not typed to the end: {why:?}");
     }
 }
@@ -338,15 +404,50 @@ fn remember(room: &Room, id: &Id, program: &Program) {
 }
 
 /// Whether the keyboard is in a field for a password already, as far as that program says so. One that does not answer at once is not waited for.
-fn is_in_password_field() -> bool {
+fn is_in_password_field(front: &Front) -> bool {
     let (tell, hear) = channel();
-    std::thread::spawn(move || unsafe {
+    let process = front.process();
+    let _ = std::thread::Builder::new().spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let look = || -> windows::core::Result<bool> {
             let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
-            Ok(automation.GetFocusedElement()?.CurrentIsPassword()?.as_bool())
+            let field = automation.GetFocusedElement()?;
+            Ok(field.CurrentProcessId()? as u32 == process && field.CurrentIsPassword()?.as_bool())
         };
         let _ = tell.send(look().unwrap_or(false));
     });
     hear.recv_timeout(Duration::from_millis(400)).unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vault::{Field, Ours, Vault};
+
+    #[test]
+    fn it_is_typed_without_a_question_only_where_that_was_said_before() {
+        let steam = Program { name: "Steam".into(), file: "steam.exe".into(), publisher: Some("Valve Corp.".into()), path: "C:\\Steam\\steam.exe".into(), ..Default::default() };
+        let mut vault = Vault::new("a");
+        let known = serde_json::to_value(&steam).unwrap();
+        vault.add(&Change {
+            fields: [(USER.to_string(), Field { value: "maria".into(), is_secret: false })].into(),
+            // Somebody has said once that it is for the browser, too, before that was no longer possible.
+            ours: Some(Ours { programs: vec![known, serde_json::json!({ "file": "chrome.exe", "publisher": "Google LLC", "path": "C:\\Chrome\\chrome.exe" })], ..Default::default() }),
+            ..Default::default()
+        });
+        let item = vault.items().remove(0);
+        let of = |program: &Program, is_above: bool, is_odd: bool| Why::of(&item, &Front::like(program.clone(), is_above), is_odd);
+        let other = Program { publisher: Some("Somebody".into()), ..steam.clone() };
+        let shows = |shows: Shows| Program { file: "chrome.exe".into(), publisher: Some("Google LLC".into()), path: "C:\\Chrome\\chrome.exe".into(), shows, ..Default::default() };
+        assert!(of(&steam, false, false).is_none());
+        assert!(of(&other, false, false) == Some(Why::New));
+        assert!(of(&steam, true, false) == Some(Why::Above));
+        assert!(of(&steam, false, true) == Some(Why::Odd));
+        assert!(of(&shows(Shows::Pages), false, false) == Some(Why::Pages));
+        assert!(of(&shows(Shows::Others), false, false) == Some(Why::Others));
+        assert!(of(&shows(Shows::Browser), false, false) == Some(Why::Browser));
+        for (why, is_typed) in [(Why::New, true), (Why::Pages, true), (Why::Others, true), (Why::Above, false), (Why::Browser, false), (Why::Odd, false)] {
+            assert_eq!(why.is_typed(), is_typed);
+        }
+    }
 }

@@ -8,11 +8,14 @@ import { formOf, originOf } from './vault-logins.sys.mjs'
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, { clearTimeout: 'resource://gre/modules/Timer.sys.mjs', LoginBreaches: 'resource:///modules/LoginBreaches.sys.mjs', setTimeout: 'resource://gre/modules/Timer.sys.mjs' })
 
-/** By the number of a thing: { same, isWeak, stolen }, with the numbers of the others that have the same one, and when passwords were stolen. */
+/** By the number of a thing: { same, isWeak, stolen }, with the numbers of all that have the same one, itself too, and when passwords were stolen. */
 export async function watchOver() {
-  const [{ watched, quiet }, all] = await Promise.all([ask('lookOver'), items()])
-  const found = new Map(watched.map(({ id, same, isWeak }) => [id, { same, isWeak, stolen: null }]))
+  const [{ same, weak, quiet }, all] = await Promise.all([ask('lookOver'), items()])
   const isQuiet = new Set(quiet)
+  const found = new Map()
+  const note = (id, what) => isQuiet.has(id) || found.set(id, { same: [], isWeak: false, stolen: null, ...found.get(id), ...what })
+  for (const group of same) for (const id of group) note(id, { same: group })
+  for (const id of weak) note(id, { isWeak: true })
   // Only what the engine looks at: no name and no password.
   const logins = all
     .filter(({ id, kind, isGone, has, sites }) => kind === 'login' && !isGone && has.includes('Password') && !isQuiet.has(id) && sites.some(originOf))
@@ -21,7 +24,7 @@ export async function watchOver() {
     console.error(error)
     return new Map()
   })
-  for (const [id, { BreachDate: when }] of stolen) found.set(id, { same: [], isWeak: false, ...found.get(id), stolen: Date.parse(when) || Date.now() })
+  for (const [id, { BreachDate: when }] of stolen) note(id, { stolen: Date.parse(when) || Date.now() })
   return found
 }
 

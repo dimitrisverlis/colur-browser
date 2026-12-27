@@ -1,8 +1,9 @@
 //! How a key lies in the locked file: as a file beside the thing, where KeePassXC and KeeAgent look for it too, and with the part that anybody may
 //! see among its fields.
 
-use super::key::{file_name, fingerprint, for_others, public, read, written, FOR_OTHERS};
-use crate::vault::{Bytes, Change, Coming, Field, Id, Item, Kind, Ours, Vault, PASSWORD, TITLE};
+use super::key::{file_name, fingerprint, for_others, public, public_in, read, written, FOR_OTHERS};
+use crate::programs::tidy;
+use crate::vault::{field, Bytes, Change, Coming, Field, Id, Item, Kind, Ours, Vault, PASSWORD, TITLE};
 use serde::{Deserialize, Serialize};
 use ssh_key::{PrivateKey, PublicKey};
 use zeroize::Zeroizing;
@@ -45,18 +46,26 @@ pub fn key_of(vault: &Vault, item: &Item) -> Option<PrivateKey> {
     })
 }
 
-/// All that can be used, in the order of their names.
+/// Servers refuse whoever offers them more than a few, so nobody has as many as this.
+const MOST: usize = 200;
+
+/// All that can be used, in the order of their names. This is asked after each change, so no key is opened for it: that can take long on purpose.
 pub fn shown(vault: &Vault) -> Vec<Shown> {
-    let mut all: Vec<_> = vault
-        .items()
-        .into_iter()
-        .filter(|item| item.kind == Kind::Ssh && !item.is_gone)
-        .filter_map(|item| {
-            let written = vault.fields(&item.id)?.remove(PUBLIC).map(|field| field.value).filter(|words| PublicKey::from_openssh(words).is_ok());
-            let public = written.or_else(|| key_of(vault, &item).map(|key| public(&key)))?;
-            Some(Shown { id: item.id, name: item.title, public })
-        })
-        .collect();
+    let mut all = vec![];
+    vault.each(|item, entry| {
+        if item.kind != Kind::Ssh || item.is_gone || all.len() >= MOST {
+            return;
+        }
+        // What stands in the key itself counts first. Somebody else could have written anything beside it.
+        let inside = item.files.iter().filter(|name| *name != FOR_OTHERS).find_map(|name| {
+            let at = entry.all("Binary").find(|one| one.words("Key") == **name)?.child("Value")?.attribute("Ref")?.parse::<usize>().ok()?;
+            public_in(std::str::from_utf8(&vault.file.binaries.get(at)?.bytes).ok()?)?.to_openssh().ok()
+        });
+        let written = || field(entry, PUBLIC).filter(|words| PublicKey::from_openssh(words).is_ok());
+        if let Some(public) = inside.or_else(written) {
+            all.push(Shown { id: item.id, name: tidy(&item.title), public });
+        }
+    });
     all.sort_by(|one, other| one.name.cmp(&other.name));
     all
 }
@@ -80,6 +89,36 @@ mod tests {
         assert_eq!(all[0].public, public(&key));
         // Without the word that says what it is, as KeePassXC would have written it.
         vault.change(&items[0].id, &Change { fields: [(PUBLIC.to_string(), Field::default())].into(), ..Default::default() });
-        assert_eq!(shown(&vault)[0].public, public(&key));
+        let two = |words: &str| words.split(' ').take(2).collect::<Vec<_>>().join(" ");
+        assert_eq!(two(&shown(&vault)[0].public), two(&public(&key)));
+        // Somebody else has written another one beside it.
+        let other = public(&make("other"));
+        vault.change(&items[0].id, &Change { fields: [(PUBLIC.to_string(), Field { value: other, is_secret: false })].into(), ..Default::default() });
+        assert_eq!(two(&shown(&vault)[0].public), two(&public(&key)));
+    }
+
+    /// Its own lock can be made so that it takes hours to open. Which keys there are has to be known all the same, and at once.
+    #[test]
+    fn a_locked_key_from_a_stranger_keeps_nobody_busy() {
+        use base64::prelude::*;
+        let key = make("maria").encrypt(&mut ssh_key::rand_core::UnwrapErr(ssh_key::getrandom::SysRng), "apples").unwrap();
+        let words = key.to_openssh(ssh_key::LineEnding::LF).unwrap();
+        let body: String = words.lines().filter(|line| !line.starts_with('-')).collect();
+        let mut bytes = BASE64_STANDARD.decode(body).unwrap();
+        // The number of turns stands behind the salt of 16 bytes.
+        let at = bytes.windows(4).position(|part| part == [0, 0, 0, 16]).unwrap() + 20;
+        bytes[at..at + 4].copy_from_slice(&1_000_000_u32.to_be_bytes());
+        let words = format!("-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n", BASE64_STANDARD.encode(&bytes).as_bytes().chunks(70).map(|line| std::str::from_utf8(line).unwrap()).collect::<Vec<_>>().join("\n"));
+        let mut vault = Vault::new("a");
+        let id = vault.add(&Change {
+            fields: [(TITLE.to_string(), Field { value: "Theirs".into(), is_secret: false }), (PASSWORD.to_string(), Field { value: "apples".into(), is_secret: true })].into(),
+            ..Default::default()
+        });
+        vault.attach(&id, "id_ed25519", words.as_bytes());
+        vault.attach(&id, FOR_OTHERS, &for_others("id_ed25519"));
+        let begin = std::time::Instant::now();
+        assert_eq!(shown(&vault).len(), 1);
+        assert!(key_of(&vault, &vault.items()[0]).is_none(), "and it is not opened either");
+        assert!(begin.elapsed() < std::time::Duration::from_millis(500), "{:?}", begin.elapsed());
     }
 }

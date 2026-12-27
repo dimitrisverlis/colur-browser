@@ -121,7 +121,8 @@ fn what_only_we_know_of_it_comes_back_too() {
     };
     vault.change(&id, &Change { ours: Some(ours.clone()), ..Change::default() });
     let item = again(&vault).items().remove(0);
-    assert_eq!((item.kind, item.ours), (Kind::Card, ours));
+    // Nobody outside hears that somebody does not want to hear of it any more.
+    assert_eq!((item.kind, item.ours), (Kind::Card, Ours { quiet: None, ..ours }));
 }
 
 #[test]

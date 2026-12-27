@@ -283,9 +283,13 @@ pub fn merge(ours: &mut File, theirs: &File) {
     let (gone_here, gone_there) = (deleted(ours), deleted(theirs));
     let is_gone =
         |one: &One, gone: &HashMap<String, i64>| one.id != first && gone.get(&one.id).is_some_and(|&time| time >= changed(&one.own).max(moved(&one.own)));
-    let mut place: HashMap<String, usize> = all.iter().enumerate().map(|(at, one)| (one.id.clone(), at)).collect();
-    for mut other in others {
-        bring_files(ours, theirs, &mut other.own);
+    let mut place: HashMap<String, usize> = HashMap::new();
+    // Ours go the same way. A number that stands twice in one file is one thing, and has to be that on both sides.
+    let mine = std::mem::take(&mut all);
+    for (is_theirs, mut other) in mine.into_iter().map(|one| (false, one)).chain(others.into_iter().map(|one| (true, one))) {
+        if is_theirs {
+            bring_files(ours, theirs, &mut other.own);
+        }
         let Some(&at) = place.get(&other.id) else {
             // A folder comes along first, and what lies in it says below whether it stays. Otherwise the two sides could disagree for ever: that
             // one would keep it because of what lies in it, and this one would put the same thing somewhere else.

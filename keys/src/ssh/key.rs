@@ -5,7 +5,8 @@ use rsa::pkcs8::{DecodePrivateKey, SecretDocument};
 use ssh_key::getrandom::SysRng;
 use ssh_key::private::{EcdsaKeypair, Ed25519Keypair, KeypairData, RsaKeypair};
 use ssh_key::rand_core::UnwrapErr;
-use ssh_key::{Algorithm, HashAlg, LineEnding, PrivateKey};
+use base64::prelude::*;
+use ssh_key::{Algorithm, HashAlg, Kdf, LineEnding, PrivateKey, PublicKey};
 use zeroize::Zeroizing;
 
 /// Why a file is no key for us.
@@ -17,6 +18,42 @@ pub enum Wrong {
     /// It is locked in a way from long ago. `ssh-keygen -p` makes a newer one of it.
     Old,
     Unknown,
+}
+
+/// The file of the longest key that anybody has is a quarter of this. A longer one could keep us busy with a number that has no end.
+const LONGEST: usize = 64 << 10;
+/// How much work its own password may take. OpenSSH does 16 turns and PuTTY fills 8 MB about 20 times, unless somebody has said something else.
+const TURNS: u32 = 500;
+const MEMORY: u64 = 1 << 20;
+const MEMORY_IN_ALL: u64 = 4 << 20;
+
+/// What stands behind this name in a file of PuTTY.
+fn after<'a>(words: &'a str, name: &str) -> Option<&'a str> {
+    words.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix(':')).map(str::trim)
+}
+
+fn is_heavy(words: &str) -> bool {
+    let number = |name: &str| after(words, name).and_then(|value| value.parse::<u64>().ok()).unwrap_or(0);
+    let memory = number("Argon2-Memory");
+    memory > MEMORY || memory.saturating_mul(number("Argon2-Passes")) > MEMORY_IN_ALL
+}
+
+/// The part of a key that anybody may see, without opening the other one: also in a locked file it stands openly.
+pub fn public_in(words: &str) -> Option<PublicKey> {
+    let words = words.trim_start_matches('\u{feff}').trim_start();
+    if words.len() > LONGEST {
+        return None;
+    }
+    if words.starts_with("PuTTY-User-Key-File-") {
+        let count = after(words, "Public-Lines")?.parse::<usize>().ok()?;
+        let lines: String = words.lines().skip_while(|line| !line.starts_with("Public-Lines:")).skip(1).take(count).map(str::trim).collect();
+        return PublicKey::from_bytes(&BASE64_STANDARD.decode(lines).ok()?).ok();
+    }
+    if words.starts_with("-----BEGIN OPENSSH PRIVATE KEY-----") {
+        return PrivateKey::from_openssh(words).ok().map(|key| key.public_key().clone());
+    }
+    // All others can only be read as a whole, and a locked one of these not at all.
+    read(words, None).ok().map(|key| key.public_key().clone())
 }
 
 macro_rules! curve {
@@ -50,6 +87,9 @@ fn from_sec1(words: &str) -> Result<KeypairData, Wrong> {
 /// What stands in a file of OpenSSH, of OpenSSL or of PuTTY.
 pub fn read(words: &str, password: Option<&str>) -> Result<PrivateKey, Wrong> {
     let words = words.trim_start_matches('\u{feff}').trim_start();
+    if words.len() > LONGEST || is_heavy(words) {
+        return Err(Wrong::Unknown);
+    }
     if words.starts_with("PuTTY-User-Key-File-") {
         let is_locked = !words.lines().any(|line| line.trim_end() == "Encryption: none");
         if is_locked && password.is_none() {
@@ -62,6 +102,9 @@ pub fn read(words: &str, password: Option<&str>) -> Result<PrivateKey, Wrong> {
             let key = PrivateKey::from_openssh(words).map_err(|_| Wrong::Unknown)?;
             if !key.is_encrypted() {
                 return Ok(key);
+            }
+            if matches!(key.kdf(), Kdf::Bcrypt { rounds, .. } if *rounds > TURNS) {
+                return Err(Wrong::Unknown);
             }
             return key.decrypt(password.ok_or(Wrong::Locked)?).map_err(|_| Wrong::Password);
         }

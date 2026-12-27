@@ -201,7 +201,7 @@ unsafe extern "system" fn receive(window: HWND, message: u32, what: WPARAM, more
 fn field_of(front: &Front) -> Option<RECT> {
     let (tell, hear) = channel();
     let (window, process) = (front.window().0 as usize, front.process());
-    std::thread::spawn(move || unsafe {
+    let _ = std::thread::Builder::new().spawn(move || unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let look = || -> Result<Option<RECT>> {
             let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
@@ -308,7 +308,7 @@ impl Watch {
                 hide();
                 let words = pick::words(&self.room);
                 let rows = items.iter().take(MOST).map(|item| Row { title: item.title.clone(), note: item.user.clone() }).collect();
-                match Card::new(rows, words.others.into(), field, Look::now()) {
+                match Card::new(rows, words.another.into(), field, Look::now()) {
                     Ok(card) => CARD.set(Some(card)),
                     Err(error) => eprintln!("The suggestion beside a field: {error}"),
                 }
@@ -332,7 +332,7 @@ impl Watch {
         self.until = Instant::now() + Duration::from_secs(8);
         let Some((front, items)) = self.front.clone() else { return };
         let room = self.room.clone();
-        std::thread::spawn(move || match items.get(at).filter(|_| at < MOST) {
+        let _ = std::thread::Builder::new().spawn(move || match items.get(at).filter(|_| at < MOST) {
             Some(item) => pick::type_known(&room, &front, item.clone()),
             None => pick::pick(&room, Some(front)),
         });

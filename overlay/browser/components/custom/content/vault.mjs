@@ -75,8 +75,9 @@ function folded(label, lines, hint) {
 function watchRow(item, { same, isWeak, stolen }, nameById) {
   const { watch } = words
   const [site] = item.sites
-  const names = same.map(nameById).filter(Boolean)
-  const list = names.slice(0, 3).join(', ') + (names.length > 3 ? watch.others(names.length - 3) : '')
+  const others = same.filter(id => id !== item.id)
+  const names = others.slice(0, 3).map(nameById).filter(Boolean)
+  const list = names.join(', ') + (others.length > 3 ? watch.others(others.length - 3) : '')
   const month = new Intl.DateTimeFormat(language, { month: 'long', year: 'numeric' })
   const reasons = [stolen ? watch.stolen(siteOf(site), month.format(stolen)) : null, names.length ? watch.same(list) : null, isWeak ? watch.weak : null].filter(Boolean)
   const origin = item.sites.map(lazy.originOf).find(Boolean)

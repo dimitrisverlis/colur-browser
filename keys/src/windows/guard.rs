@@ -5,9 +5,10 @@ use super::wide;
 use crate::kdbx::sha256;
 use std::path::{Path, PathBuf};
 use windows::core::{Owned, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, WAIT_TIMEOUT};
+use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HLOCAL, WAIT_TIMEOUT};
 use windows::Win32::Security::Authorization::{
-    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo, SetSecurityInfo, SDDL_REVISION_1, SE_KERNEL_OBJECT,
+    ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetNamedSecurityInfoW, GetSecurityInfo, SetSecurityInfo, SDDL_REVISION_1,
+    SE_FILE_OBJECT, SE_KERNEL_OBJECT,
 };
 use windows::Win32::Security::{
     GetSecurityDescriptorDacl, GetTokenInformation, TokenUser, ACL, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
@@ -16,8 +17,9 @@ use windows::Win32::Security::{
 use windows::Win32::System::Diagnostics::Debug::{SetErrorMode, SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX};
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
 use windows::Win32::System::ErrorReporting::{WerSetFlags, WER_FAULT_REPORTING_FLAG_NOHEAP};
+use windows::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
 use windows::Win32::System::Threading::{
-    CreateProcessW, GetCurrentProcess, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+    CreateProcessW, GetCurrentProcess, GetProcessTimes, OpenProcess, OpenProcessToken, QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
     CREATE_BREAKAWAY_FROM_JOB, DETACHED_PROCESS, PROCESS_INFORMATION, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
     PROCESS_TERMINATE, STARTUPINFOW,
 };
@@ -154,20 +156,63 @@ pub fn program_of(process: u32) -> Option<PathBuf> {
     }
 }
 
-/// Who has started this program.
+/// When a program was started, in the numbers of Windows.
+pub fn began(process: u32) -> Option<u64> {
+    unsafe {
+        let process = Owned::new(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process).ok()?);
+        let (mut began, mut rest) = (FILETIME::default(), [FILETIME::default(); 3]);
+        let [ended, own, theirs] = &mut rest;
+        GetProcessTimes(*process, &mut began, ended, own, theirs).ok()?;
+        Some(u64::from(began.dwHighDateTime) << 32 | u64::from(began.dwLowDateTime))
+    }
+}
+
+/// Who has started this program. When that one has ended Windows gives its number to somebody else, who is younger then.
 pub fn parent_of(process: u32) -> Option<u32> {
     unsafe {
-        let all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?;
+        let all = Owned::new(CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()?);
         let mut one = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
         let mut found = None;
-        let mut is_more = Process32FirstW(all, &mut one).is_ok();
+        let mut is_more = Process32FirstW(*all, &mut one).is_ok();
         while is_more && found.is_none() {
             found = (one.th32ProcessID == process).then_some(one.th32ParentProcessID);
-            is_more = Process32NextW(all, &mut one).is_ok();
+            is_more = Process32NextW(*all, &mut one).is_ok();
         }
-        let _ = CloseHandle(all);
-        found
+        found.filter(|&parent| parent != 0 && parent != process && began(parent) <= began(process) && began(parent).is_some())
     }
+}
+
+/// The folder of Windows itself, into which only whoever may install programs can write, with a few exceptions (`is_of_windows`).
+fn windows_folder() -> Option<PathBuf> {
+    let mut room = [0_u16; 512];
+    let length = unsafe { GetSystemWindowsDirectoryW(Some(&mut room)) } as usize;
+    (length > 0 && length < room.len()).then(|| PathBuf::from(String::from_utf16_lossy(&room[..length])))
+}
+
+/// Whether this is a part of Windows: it lies there, and belongs to the one who installs Windows. Most of these files are not signed one by one.
+pub fn is_of_windows(path: &Path) -> bool {
+    const INSTALLER: &str = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+    let is_there = windows_folder().is_some_and(|folder| path.to_string_lossy().to_lowercase().starts_with(&format!("{}\\", folder.to_string_lossy().to_lowercase())));
+    is_there
+        && unsafe {
+            let (mut owner, mut rules) = (PSID::default(), PSECURITY_DESCRIPTOR::default());
+            let words = wide(&path.to_string_lossy());
+            if GetNamedSecurityInfoW(&words, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, Some(&mut owner), None, None, None, &mut rules).is_err() {
+                return false;
+            }
+            let _rules = Owned::new(HLOCAL(rules.0));
+            let mut words = PWSTR::null();
+            if ConvertSidToStringSidW(owner, &mut words).is_err() {
+                return false;
+            }
+            let _words = Owned::new(HLOCAL(words.0.cast()));
+            words.to_string().is_ok_and(|words| words == INSTALLER)
+        }
+}
+
+/// The frame around programs out of the store of Windows. Another file with this name is not that one.
+pub fn is_frame(path: &Path) -> bool {
+    windows_folder().is_some_and(|folder| is_same(path, &folder.join("System32").join("ApplicationFrameHost.exe")))
 }
 
 fn is_same(one: &Path, other: &Path) -> bool {
@@ -217,6 +262,28 @@ pub(crate) fn pointer(words: &windows::core::HSTRING) -> PCWSTR {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_belongs_to_windows_is_known_and_a_copy_of_it_is_not() {
+        let system = windows_folder().unwrap().join("System32");
+        assert!(is_of_windows(&system.join("cmd.exe")) && is_of_windows(&system.join("notepad.exe")));
+        assert!(is_frame(&system.join("applicationframehost.EXE")));
+        let copy = std::env::temp_dir().join(format!("ApplicationFrameHost-{}.exe", std::process::id()));
+        std::fs::copy(system.join("cmd.exe"), &copy).unwrap();
+        assert!(!is_of_windows(&copy) && !is_frame(&copy));
+        assert!(!is_frame(&std::env::temp_dir().join("ApplicationFrameHost.exe")));
+        std::fs::remove_file(copy).unwrap();
+    }
+
+    #[test]
+    fn whoever_has_started_something_is_older_than_that() {
+        let own = std::process::id();
+        let mut child = std::process::Command::new("cmd").args(["/c", "pause"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn().unwrap();
+        assert_eq!(parent_of(child.id()), Some(own));
+        assert!(began(own) < began(child.id()));
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 
     #[test]
     fn a_place_inside_is_known_however_it_is_written() {

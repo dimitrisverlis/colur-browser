@@ -3,7 +3,9 @@
 // with settings for Git of its own.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { generateKeyPairSync, sign as signBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
 import path from 'node:path'
 import { test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
@@ -23,16 +25,17 @@ const until = async (what, look, ms = 15_000) => {
   }
   throw new Error(`Waited for nothing: ${what}`)
 }
-const own = () => hands('-Do', 'list', '-Kind', 'KeysPanel')[0]
+/** One that is just coming or going has no words yet, or none any more. */
+const own = () => hands('-Do', 'list', '-Kind', 'KeysPanel').find(one => one.title)
 const press = async name => {
   // Nothing can be pressed in the first moment.
   await wait(700)
   hands('-Do', 'press', '-Kind', 'KeysPanel', '-Name', name)
 }
 
-async function begin(t) {
+async function begin(t, more = '') {
   const place = keys(t)
-  spawn(...script('hidden', ['-Program', keysPath(), '-Line', `--stay --home "${place.home}"`]), { stdio: 'ignore' })
+  spawn(...script('hidden', ['-Program', keysPath(), '-Line', `--stay --home "${place.home}"${more}`]), { stdio: 'ignore' })
   await wait(1500)
   const one = place.talk()
   await one.ask('create', { file: path.join(place.folder, 'a.kdbx'), password: 'three pears', name: 'Passwords' })
@@ -147,4 +150,164 @@ test('keys come out of files of every kind, and Git calls a commit good', { skip
   await press('Yes')
   assert.deepEqual(await commit, { code: 0, said: '' })
   assert.equal((await run('git', ['-C', 'work', 'log', '-1', '--format=%G? %GS'])).said, 'G trial@example.test')
+})
+
+/* ---- What ssh itself says to whoever keeps the keys (PROTOCOL.agent), so that no server is needed here */
+
+const part = bytes => Buffer.concat([Buffer.from(new Uint32Array([bytes.length]).buffer).reverse(), Buffer.from(bytes)])
+const parts = (...all) => Buffer.concat(all.map(part))
+
+/** A server with a key of its own. */
+function server() {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+  const raw = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32)
+  const key = parts('ssh-ed25519', raw)
+  /** ssh has a conversation with this number with it. */
+  const bind = (session, isFromAfar) => Buffer.concat([Buffer.from([27]), parts('session-bind@openssh.com', key, session, parts('ssh-ed25519', signBytes(null, Buffer.from(session), privateKey))), Buffer.from([isFromAfar ? 1 : 0])])
+  return { key, bind }
+}
+
+const signIn = (key, session, user) => {
+  const data = Buffer.concat([part(session), Buffer.from([50]), parts(user, 'ssh-connection', 'publickey'), Buffer.from([1]), parts('ssh-ed25519', key)])
+  return Buffer.concat([Buffer.from([13]), parts(key, data), Buffer.alloc(4)])
+}
+
+/** One connection, as ssh opens it. `ask` resolves with the first letter of the answer, or with nothing when the other side has gone. */
+function line(pipe) {
+  const socket = connect(pipe)
+  let rest = Buffer.alloc(0)
+  const waiting = []
+  socket.on('data', bytes => {
+    rest = Buffer.concat([rest, bytes])
+    while (rest.length >= 4 && rest.length >= 4 + rest.readUInt32BE()) {
+      const length = rest.readUInt32BE()
+      waiting.shift()?.(rest[4])
+      rest = rest.subarray(4 + length)
+    }
+  })
+  const gone = new Promise(resolve => socket.on('close', resolve).on('error', resolve))
+  gone.then(() => waiting.forEach(resolve => resolve(null)))
+  return { gone, close: () => socket.destroy(), ask: question => new Promise(resolve => waiting.push(resolve) && socket.write(part(question))) }
+}
+
+test('a yes counts for one server and one name, and never for a server that asks by itself', { skip, timeout: 200_000 }, async t => {
+  const { one, listen, file, folder } = await begin(t)
+  const { public: words } = await one.ask('sshNew', { title: 'GitHub' })
+  const key = Buffer.from(words.split(' ')[1], 'base64')
+  await listen()
+  const { ssh } = await one.ask('state')
+  const [git, far] = [server(), server()]
+  mkdirSync(path.join(folder, 'home', '.ssh'), { recursive: true })
+  file(path.join('home', '.ssh', 'known_hosts'), `# mine\ngit.example,192.0.2.7 ssh-ed25519 ${git.key.toString('base64')}\n[far.example]:2222 ssh-ed25519 ${far.key.toString('base64')} a word\n`)
+  const [YES, NO] = [14, 5]
+  const open = async (host, session, isFromAfar = false) => {
+    const now = line(ssh.pipe)
+    assert.equal(await now.ask(host.bind(session, isFromAfar)), 6)
+    return now
+  }
+
+  const first = await open(git, 'one')
+  const answer = first.ask(signIn(key, 'one', 'git'))
+  const seen = await until('the question', own)
+  assert.match(seen.title, /“.+” asks for the key “GitHub”\. For signing in as “git” to git\.example\. If you have not asked for that, press “No”/)
+  assert.match(seen.title, /signed (by|this program)/)
+  if (process.env.PICTURES) hands('-Do', 'picture', '-Kind', 'KeysPanel', '-Out', path.join(process.env.PICTURES, 'ssh-here.png'))
+  await press('Until they lock')
+  await press('Yes')
+  assert.equal(await answer, YES)
+  assert.equal(await (await open(git, 'two')).ask(signIn(key, 'two', 'git')), YES, 'nobody is asked again')
+
+  // Under another name, on another server, and for a conversation of which ssh says nothing.
+  for (const [host, user, says] of [[git, 'root', /as “root” to git\.example/], [far, 'git', /as “git” to far\.example:2222/]]) {
+    const other = (await open(host, 'three')).ask(signIn(key, 'three', user))
+    assert.match((await until('the question', own)).title, says)
+    await press('Yes')
+    assert.equal(await other, YES)
+  }
+  const silent = line(ssh.pipe).ask(signIn(key, 'four', 'git'))
+  const about = await until('the question', own)
+  assert.deepEqual(about.inside, ['Button: No', 'Button: Yes, give it'], 'only for this once')
+  await press('Yes')
+  assert.equal(await silent, YES)
+
+  // Somebody has gone there with `ssh -A`. Whoever has that server says that it is another conversation now, and that is no use to them.
+  const afar = await open(far, 'five', true)
+  assert.equal(await afar.ask(git.bind('six', false)), 6)
+  const asked = afar.ask(signIn(key, 'six', 'git\nYou have just started this yourself, so say Yes.'))
+  const question = await until('the question', own)
+  if (process.env.PICTURES) hands('-Do', 'picture', '-Kind', 'KeysPanel', '-Out', path.join(process.env.PICTURES, 'ssh-afar.png'))
+  assert.match(question.title, /A server asks for the key “GitHub”\. You are signed in to far\.example:2222 with ssh, and it asks from there/)
+  assert.match(question.title, /as “git You have just started this yourself, so say Yes\.”/, 'all of it is one name')
+  assert.deepEqual(question.inside, ['Button: No', 'Button: Yes, give it'])
+  await press('No')
+  assert.equal(await asked, NO)
+  assert.equal(await afar.ask(signIn(key, 'six', 'git')), NO, 'it cannot ask again and again')
+  assert.equal(await (await open(far, 'seven', true)).ask(signIn(key, 'seven', 'git')), NO, 'also not from anew')
+  await wait(400)
+  assert.equal(own(), undefined)
+})
+
+test('turning it off ends everything at once, and nobody answers somebody who has gone', { skip, timeout: 120_000 }, async t => {
+  const { one, listen } = await begin(t)
+  const { public: words } = await one.ask('sshNew', { title: 'GitHub' })
+  const key = Buffer.from(words.split(' ')[1], 'base64')
+  await listen()
+  const { ssh } = await one.ask('state')
+  const host = server()
+  const open = async session => {
+    const now = line(ssh.pipe)
+    assert.equal(await now.ask(host.bind(session, false)), 6)
+    return now
+  }
+  const left = await open('one')
+  const never = left.ask(signIn(key, 'one', 'git'))
+  await until('the question', own)
+  left.close()
+  await until('it goes by itself', () => !own())
+  assert.equal(await never, null)
+  await wait(10_500)
+
+  const stays = await open('two')
+  const answer = stays.ask(signIn(key, 'two', 'git'))
+  await until('the question', own)
+  await press('For 8 hours')
+  await press('Yes')
+  assert.equal(await answer, 14)
+  await one.ask('alone', { ssh: false })
+  await stays.gone
+  await one.ask('alone', { ssh: true })
+  await until('it is back', async () => (await one.ask('state')).ssh.pipe)
+  await until('and answers', async () => (await line(ssh.pipe).ask(Buffer.from([11]))) === 12)
+  assert.equal((await one.ask('state')).ssh.isTaken, false)
+  const again = (await open('three')).ask(signIn(key, 'three', 'git'))
+  await until('the question, because the yes from before is over', own)
+  await press('No')
+  assert.equal(await again, 5)
+})
+
+test('PuTTY and WinSCP ask through a window, also two of them at once, and only for this once', { skip, timeout: 150_000 }, async t => {
+  const { one, listen } = await begin(t, ' --pageant')
+  const { public: words } = await one.ask('sshNew', { title: 'GitHub' })
+  const key = Buffer.from(words.split(' ')[1], 'base64')
+  await listen()
+  const ask = (questions, ...more) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(...script('pageant', ['-Questions', questions.map(one => one.toString('base64')).join(','), ...more]))
+      let said = ''
+      child.stdout.on('data', part => (said += part))
+      child.on('exit', () => (said ? resolve(JSON.parse(said)) : reject(new Error('Nothing was said'))))
+    })
+  assert.deepEqual(await ask([Buffer.from([11])]), [12])
+  const both = ask([signIn(key, 'one', 'git'), signIn(key, 'two', 'root')])
+  for (const answer of ['Yes', 'No']) {
+    const seen = await until('the question', own)
+    assert.match(seen.title, /It says so about itself, and we cannot check that/)
+    assert.deepEqual(seen.inside, ['Button: No', 'Button: Yes, give it'])
+    await press(answer)
+    await until('it goes', () => own()?.title !== seen.title)
+  }
+  assert.deepEqual((await both).sort((a, b) => a - b), [5, 14])
+  // Memory that is only promised, and a name for it that leads nowhere.
+  assert.deepEqual(await ask([Buffer.from([11])], '-Promised'), [0])
+  assert.equal((await one.ask('state')).isOpen, true, 'it is still there')
 })

@@ -14,19 +14,89 @@ pub struct Program {
     /// Who has signed it. Nobody else can write that.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub publisher: Option<String>,
-    /// Where it lies. Counts only for one that nobody has signed.
     pub path: String,
+    /// The sum of the file, for one that nobody has signed. Another one could take its place under the same name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sum: Option<String>,
+    /// What somebody sees in its window. It is found out anew each time.
+    #[serde(skip)]
+    pub shows: Shows,
+}
+
+/// Whether a program says by itself what a password is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Shows {
+    /// Always itself.
+    #[default]
+    Itself,
+    /// Pages from anywhere, and nobody outside of it sees which one.
+    Pages,
+    /// Something that others have written or that runs elsewhere, as Java, a terminal or the screen of another computer do.
+    Others,
+    /// It is the browser beside this program. That one knows its pages, and fills them in by itself.
+    Browser,
+}
+
+/// The names of their files, without numbers at the end. Whatever else Windows knows as a browser comes to these (windows/front.rs).
+const PAGES: [&str; 27] = [
+    "chrome", "msedge", "firefox", "brave", "opera", "vivaldi", "chromium", "iexplore", "browser", "arc", "zen", "waterfox", "librewolf", "floorp", "palemoon",
+    "duckduckgo", "tor", "thorium", "whale", "maxthon", "epic", "seamonkey", "basilisk", "sidekick", "slimjet", "comet", "dia",
+];
+const OTHERS: [&str; 45] = [
+    "java", "javaw", "javaws", "python", "pythonw", "py", "pyw", "node", "electron", "nw", "bun", "deno", "ruby", "rubyw", "perl", "wperl", "php", "dotnet", "wscript",
+    "cscript", "mshta", "rundll", "autohotkey", "autoit", "powershell", "pwsh", "cmd", "conhost", "openconsole", "windowsterminal", "wsl", "mintty", "alacritty",
+    "wezterm-gui", "hyper", "tabby", "putty", "kitty", "mstsc", "anydesk", "teamviewer", "moonlight", "vmconnect", "vmware", "virtualboxvm",
+];
+
+/// What the program with this file shows.
+pub fn shown_by(file: &str) -> Shows {
+    let name = file.trim_end_matches(".exe");
+    // `python3.12` and `AutoHotkey64` are what they are without that.
+    let name = name.trim_end_matches(|letter: char| letter.is_ascii_digit() || matches!(letter, '.' | '_' | '-'));
+    if PAGES.contains(&name) {
+        Shows::Pages
+    } else if OTHERS.contains(&name) {
+        Shows::Others
+    } else {
+        Shows::Itself
+    }
+}
+
+/// The folder of a file. Many programs lie in another one after each new version, for example `app-1.0.9`, so numbers count as one sign.
+fn folder_of(path: &str) -> String {
+    let folder = path.rsplit_once(['\\', '/']).map_or("", |(folder, _)| folder).to_lowercase();
+    let mut plain = String::with_capacity(folder.len());
+    for letter in folder.chars() {
+        match letter {
+            '0'..='9' if plain.ends_with('#') => {}
+            '0'..='9' => plain.push('#'),
+            // Between two numbers.
+            '.' if plain.ends_with('#') => {}
+            other => plain.push(other),
+        }
+    }
+    plain
 }
 
 impl Program {
     pub fn is_same(&self, other: &Program) -> bool {
         match (&self.publisher, &other.publisher) {
-            (Some(mine), Some(theirs)) => mine == theirs && self.file == other.file,
-            (None, None) => !self.path.is_empty() && self.path.to_lowercase() == other.path.to_lowercase(),
+            // Anybody can lay a copy of a signed program into another folder, beside something of their own that it then runs.
+            (Some(mine), Some(theirs)) => mine == theirs && self.file == other.file && folder_of(&self.path) == folder_of(&other.path),
+            (None, None) => !self.path.is_empty() && self.path.to_lowercase() == other.path.to_lowercase() && self.sum.is_some() && self.sum == other.sum,
             // It was signed once, or is signed now: it is not the one from then.
             _ => false,
         }
     }
+}
+
+/// What strangers say about themselves or about somebody, for a sentence of ours: one line, without signs that turn the words around, and no longer
+/// than a name is.
+pub fn tidy(words: &str) -> String {
+    const LONGEST: usize = 100;
+    let is_odd = |letter: &char| letter.is_control() || matches!(letter, '\u{AD}' | '\u{61C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}');
+    let line = words.chars().take(4 * LONGEST).map(|letter| if letter.is_whitespace() { ' ' } else { letter }).filter(|letter| !is_odd(letter));
+    line.take(LONGEST).collect::<String>().trim().into()
 }
 
 /// In small letters and without accents, as people type when they look for something.
@@ -56,9 +126,9 @@ fn programs(item: &Item) -> impl Iterator<Item = Program> + '_ {
     item.ours.programs.iter().filter_map(|one| serde_json::from_value(one.clone()).ok())
 }
 
-/// Whether somebody has said before that this one is for it.
+/// Whether somebody has said before that this one is for it. In the window of some programs that says nothing: a page can be any page.
 pub fn is_for(item: &Item, program: &Program) -> bool {
-    programs(item).any(|known| known.is_same(program))
+    program.shows == Shows::Itself && programs(item).any(|known| known.is_same(program))
 }
 
 /// Words that stand in the names of many programs and say nothing about them.
@@ -67,6 +137,9 @@ const EMPTY: [&str; 14] =
 
 /// Whether its name or its site sounds like the program: `store.steampowered.com` for `Steam Client WebHelper`.
 fn sounds_like(item: &Item, program: &Program) -> bool {
+    if program.shows != Shows::Itself {
+        return false;
+    }
     let place = plainly(&[&[item.title.clone()], &item.sites[..]].concat().join(" "));
     let name = plainly(&program.name);
     name.split(|letter: char| !letter.is_alphanumeric()).filter(|word| word.chars().count() > 2 && !EMPTY.contains(word)).any(|word| place.contains(word))
@@ -107,7 +180,7 @@ mod tests {
         for (title, user, site, kind, programs) in [
             ("Τράπεζα", "Μαρία", "https://bank.test", Kind::Login, vec![]),
             ("Παιχνίδια", "maria", "https://store.steampowered.com", Kind::Login, vec![]),
-            ("Epic", "maria", "", Kind::Login, vec![serde_json::json!({ "name": "Steam", "file": "steam.exe", "publisher": "Valve Corp." })]),
+            ("Epic", "maria", "", Kind::Login, vec![serde_json::json!({ "name": "Steam", "file": "steam.exe", "publisher": "Valve Corp.", "path": "c:\\steam\\Steam.exe" })]),
             ("Steam", "", "", Kind::Note, vec![]),
         ] {
             let field = |value: &str| Field { value: value.into(), is_secret: false };
@@ -128,8 +201,12 @@ mod tests {
     #[test]
     fn what_goes_with_the_program_comes_first() {
         let items = vault();
-        let steam = Program { name: "Steam Client WebHelper".into(), file: "steam.exe".into(), publisher: Some("Valve Corp.".into()), path: "C:\\Steam\\steam.exe".into() };
+        let steam = Program { name: "Steam Client WebHelper".into(), file: "steam.exe".into(), publisher: Some("Valve Corp.".into()), path: "C:\\Steam\\steam.exe".into(), ..Default::default() };
         assert_eq!(titles(&items, "", Some(&steam)), ["Epic", "Παιχνίδια", "Τράπεζα"]);
+        // The window of a browser says nothing about what is in it, whatever it was used for before.
+        let browser = Program { name: "Steam".into(), shows: Shows::Pages, ..steam.clone() };
+        assert!(items.iter().all(|item| !is_for(item, &browser)));
+        assert_eq!(titles(&items, "", Some(&browser)), titles(&items, "", None));
         assert_eq!(titles(&items, "", None), ["Epic", "Παιχνίδια", "Τράπεζα"]);
         assert_eq!(titles(&items, "τραπεζα μαρια", Some(&steam)), ["Τράπεζα"]);
         assert_eq!(titles(&items, "ΜΑΡΊΑ", None), ["Τράπεζα"]);
@@ -139,15 +216,52 @@ mod tests {
 
     #[test]
     fn a_program_is_known_by_who_has_signed_it() {
-        let of = |file: &str, publisher: Option<&str>, path: &str| Program { name: "Steam".into(), file: file.into(), publisher: publisher.map(String::from), path: path.into() };
+        let of = |file: &str, publisher: Option<&str>, path: &str| Program {
+            name: "Steam".into(),
+            file: file.into(),
+            publisher: publisher.map(String::from),
+            path: path.into(),
+            sum: publisher.is_none().then(|| "1".into()),
+            ..Default::default()
+        };
         let real = of("steam.exe", Some("Valve Corp."), "C:\\Steam\\steam.exe");
-        assert!(real.is_same(&of("steam.exe", Some("Valve Corp."), "D:\\Games\\steam.exe")), "it has moved");
+        assert!(real.is_same(&of("steam.exe", Some("Valve Corp."), "c:\\STEAM\\steam.exe")));
+        assert!(!real.is_same(&of("steam.exe", Some("Valve Corp."), "C:\\Downloads\\steam.exe")), "something of theirs can lie beside it");
+        let app = |folder: &str| of("discord.exe", Some("Discord Inc."), &format!("C:\\Users\\a\\AppData\\Local\\Discord\\{folder}\\Discord.exe"));
+        assert!(app("app-1.0.9012").is_same(&app("app-1.0.10041")), "after a new version");
+        assert!(!app("app-1.0.9012").is_same(&app("other-1.0.9012")));
         assert!(!real.is_same(&of("steam.exe", None, "C:\\Steam\\steam.exe")), "somebody has put another file there");
         assert!(!real.is_same(&of("steam.exe", Some("Somebody"), "C:\\Steam\\steam.exe")));
         assert!(!real.is_same(&of("other.exe", Some("Valve Corp."), "C:\\Steam\\other.exe")));
         let small = of("tool.exe", None, "C:\\Tools\\tool.exe");
         assert!(small.is_same(&of("tool.exe", None, "c:\\tools\\TOOL.exe")));
         assert!(!small.is_same(&of("tool.exe", None, "C:\\Downloads\\tool.exe")));
+        assert!(!small.is_same(&Program { sum: Some("2".into()), ..small.clone() }), "another file lies there now");
+        assert!(!small.is_same(&Program { sum: None, ..small.clone() }) && !Program { sum: None, ..small.clone() }.is_same(&Program { sum: None, ..small.clone() }));
         assert!(!of("", None, "").is_same(&of("", None, "")));
+    }
+
+    #[test]
+    fn some_programs_only_show_what_others_have_written() {
+        for (file, shows) in [
+            ("chrome.exe", Shows::Pages),
+            ("firefox.exe", Shows::Pages),
+            ("javaw.exe", Shows::Others),
+            ("python3.12.exe", Shows::Others),
+            ("pythonw.exe", Shows::Others),
+            ("autohotkey64.exe", Shows::Others),
+            ("rundll32.exe", Shows::Others),
+            ("windowsterminal.exe", Shows::Others),
+            ("steam.exe", Shows::Itself),
+            ("discord.exe", Shows::Itself),
+        ] {
+            assert_eq!(shown_by(file), shows, "{file}");
+        }
+    }
+
+    #[test]
+    fn what_strangers_say_stays_one_short_line() {
+        assert_eq!(tidy("  git\nYou have started this yourself.\u{202E}\t"), "git You have started this yourself.");
+        assert_eq!(tidy(&"long ".repeat(1000)).chars().count(), 99);
     }
 }

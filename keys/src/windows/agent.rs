@@ -2,28 +2,34 @@
 //! gets it only after somebody has said yes: which program it is, which key, and for how long.
 
 use super::front::{about, windows_of};
-use super::guard::{is_mine, parent_of, program_of};
+use super::guard::{began, is_mine, parent_of, program_of};
 use super::look::Look;
 use super::panel::{self, About, Button, Event, Next, Part};
 use super::pick::{self, picture};
 use super::pipe;
-use crate::programs::Program;
+use crate::programs::{tidy, Program};
 use crate::room::Room;
-use crate::ssh::agent::{answer, Keys, Known, Wanted, What, LONGEST};
-use crate::ssh::things::key_of;
+use crate::ssh::agent::{answer, Keys, Known, Line, Wanted, What, Where, LONGEST};
+use crate::ssh::things::{key_of, Shown};
 use crate::vault::Id;
-use ssh_key::{PrivateKey, PublicKey};
+use base64::prelude::*;
+use ssh_key::public::KeyData;
+use ssh_key::{HashAlg, PrivateKey, PublicKey};
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use windows::core::{w, Owned, PCSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Memory::{MapViewOfFile, OpenFileMappingA, UnmapViewOfFile, VirtualQuery, FILE_MAP_ALL_ACCESS, MEMORY_BASIC_INFORMATION};
-use windows::Win32::System::Threading::{GetProcessIdOfThread, OpenThread, THREAD_QUERY_LIMITED_INFORMATION};
+use windows::Win32::System::Memory::{
+    MapViewOfFile, OpenFileMappingA, UnmapViewOfFile, VirtualQuery, FILE_MAP_ALL_ACCESS, MEMORY_BASIC_INFORMATION, MEM_COMMIT, PAGE_READWRITE,
+};
+use windows::Win32::System::Threading::{GetCurrentThreadId, GetProcessIdOfThread, OpenThread, THREAD_QUERY_LIMITED_INFORMATION, THREAD_TERMINATE};
+use windows::Win32::System::IO::CancelSynchronousIo;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowW, GetMessageW, RegisterClassW, MSG, WINDOW_EX_STYLE, WM_COPYDATA, WNDCLASSW, WS_OVERLAPPED,
 };
@@ -35,7 +41,10 @@ pub const USUAL: &str = r"\\.\pipe\openssh-ssh-agent";
 struct Words {
     title: &'static str,
     asks: fn(&str, &str) -> String,
-    sign_in: fn(&str) -> String,
+    /// A server asks through ssh.
+    asks_from_afar: fn(&str) -> String,
+    afar: fn(Option<&str>) -> String,
+    sign_in: fn(&str, Option<&str>) -> String,
     commit: &'static str,
     paper: fn(&str) -> String,
     unknown: &'static str,
@@ -45,31 +54,39 @@ struct Words {
     times: [&'static str; 3],
     no: &'static str,
     yes: &'static str,
-    from: fn(&str, &str) -> String,
+    started: fn(&str) -> String,
+    signed: fn(&Program) -> String,
+    unsure: &'static str,
     somebody: &'static str,
 }
 
 const GREEK: Words = Words {
     title: "Κλειδί SSH",
-    asks: |who, key| format!("{who} ζητά το κλειδί «{key}»"),
-    sign_in: |user| format!("Για σύνδεση ως «{user}»."),
+    asks: |who, key| format!("Το «{who}» ζητά το κλειδί «{key}»"),
+    asks_from_afar: |key| format!("Ένας διακομιστής ζητά το κλειδί «{key}»"),
+    afar: |name| format!("Έχετε συνδεθεί {} με ssh, και το ζητά από εκεί. Αν δεν κάνετε κάτι εκεί αυτή τη στιγμή, πατήστε «Όχι».", name.map_or("κάπου".into(), |name| format!("στο {name}"))),
+    sign_in: |user, server| server.map_or_else(|| format!("Για σύνδεση ως «{user}»."), |server| format!("Για σύνδεση ως «{user}» στο {server}.")),
     commit: "Για να υπογράψει μια αλλαγή στο Git.",
     paper: |kind| format!("Για να υπογράψει κάτι: «{kind}»."),
     unknown: "Δεν λέει για ποιον λόγο.",
     not_you: "Αν δεν το ζητήσατε εσείς, πατήστε «Όχι».",
-    unlock: "Γράψτε τον κύριο κωδικό σας για να του το δώσετε.",
+    unlock: "Γράψτε τον κύριο κωδικό σας για να το δώσετε.",
     how_long: "Για πόσο",
     times: ["Μόνο τώρα", "Για 8 ώρες", "Μέχρι να κλειδώσουν"],
     no: "Όχι",
     yes: "Ναι, δώστε το",
-    from: |leaf, top| format!("Το «{leaf}», από το «{top}»,"),
+    started: |names| format!("Το ξεκίνησαν: {names}."),
+    signed: |program| program.publisher.as_ref().map_or_else(|| format!("Κανείς δεν έχει υπογράψει το πρόγραμμα: {}", program.path), |one| format!("Το πρόγραμμα το έχει υπογράψει: {one}.")),
+    unsure: "Αυτό λέει το ίδιο για τον εαυτό του, και δεν μπορούμε να το ελέγξουμε.",
     somebody: "Κάποιο πρόγραμμα",
 };
 
 const ENGLISH: Words = Words {
     title: "SSH key",
-    asks: |who, key| format!("{who} asks for the key “{key}”"),
-    sign_in: |user| format!("For signing in as “{user}”."),
+    asks: |who, key| format!("“{who}” asks for the key “{key}”"),
+    asks_from_afar: |key| format!("A server asks for the key “{key}”"),
+    afar: |name| format!("You are signed in to {} with ssh, and it asks from there. If you are not doing anything there right now, press “No”.", name.unwrap_or("it")),
+    sign_in: |user, server| server.map_or_else(|| format!("For signing in as “{user}”."), |server| format!("For signing in as “{user}” to {server}.")),
     commit: "For signing a change in Git.",
     paper: |kind| format!("For signing something: “{kind}”."),
     unknown: "It does not say what for.",
@@ -79,46 +96,59 @@ const ENGLISH: Words = Words {
     times: ["Only now", "For 8 hours", "Until they lock"],
     no: "No",
     yes: "Yes, give it",
-    from: |leaf, top| if leaf == top { format!("“{leaf}”") } else { format!("“{leaf}”, from “{top}”,") },
+    started: |names| format!("It was started by: {names}."),
+    signed: |program| program.publisher.as_ref().map_or_else(|| format!("Nobody has signed this program: {}", program.path), |one| format!("The program is signed by {one}.")),
+    unsure: "It says so about itself, and we cannot check that.",
     somebody: "A program",
 };
 
 /* ---- Who asks */
 
-/// The program that asks, and the one with a window from which somebody has started it.
-#[derive(Debug, Clone, PartialEq)]
+/// The program that asks, and all that have started one another before it, up to the one with a window from which somebody has begun it.
+#[derive(Debug, Clone)]
 struct Asker {
-    leaf: Program,
-    top: Program,
+    chain: Vec<Program>,
+    /// Its number and when it began, by which Windows knows it.
+    process: (u32, u64),
+    /// Whoever comes by the way of Pageant says by themselves who they are.
+    is_sure: bool,
 }
 
-fn asker(process: u32) -> Option<Asker> {
-    let leaf = about(&program_of(process)?);
+fn asker(process: u32, is_sure: bool) -> Option<Asker> {
+    let mut chain = vec![];
     let mut at = Some(process);
-    // Nobody starts anything over so many steps.
-    for _ in 0..16 {
-        let Some(now) = at else { break };
-        if let Some(path) = program_of(now).filter(|_| !windows_of(now).is_empty()) {
-            return Some(Asker { leaf, top: about(&path) });
+    // Nobody starts anything over more steps than that.
+    while let Some(now) = at.filter(|_| chain.len() < 10) {
+        let Some(path) = program_of(now) else { break };
+        chain.push(about(&path));
+        if !windows_of(now).is_empty() {
+            break;
         }
-        at = parent_of(now).filter(|&parent| parent != 0 && parent != now);
+        at = parent_of(now);
     }
-    Some(Asker { top: leaf.clone(), leaf })
+    (!chain.is_empty()).then_some(Asker { chain, process: (process, began(process)?), is_sure })
 }
 
 /* ---- What somebody has said */
 
 const HOURS: Duration = Duration::from_secs(8 * 60 * 60);
+/// Whoever has heard a no does not ask again at once. A server could go on until somebody presses the wrong button.
+const PEACE: Duration = Duration::from_secs(10);
+const LONG_PEACE: Duration = Duration::from_secs(10 * 60);
 
 struct Allowed {
-    who: Asker,
+    who: Vec<Program>,
     key: Id,
+    what: What,
+    /// The sum of the key of the server.
+    server: Option<String>,
     /// With nothing as long as the file stays open.
     until: Option<Instant>,
     session: u64,
 }
 
 static ALLOWED: Mutex<Vec<Allowed>> = Mutex::new(vec![]);
+static REFUSED: Mutex<Vec<((u32, u64), Instant)>> = Mutex::new(vec![]);
 /// One question after the other. Whoever waits here can get a yes meanwhile.
 static ASKING: Mutex<()> = Mutex::new(());
 
@@ -126,16 +156,55 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|broken| broken.into_inner())
 }
 
-fn is_allowed(who: &Asker, key: &Id, session: u64) -> bool {
-    let is_same = |one: &Program, other: &Program| one.is_same(other);
+fn is_allowed(who: &Asker, key: &Id, wanted: &Wanted, session: u64) -> bool {
+    let is_same = |mine: &[Program]| mine.len() == who.chain.len() && mine.iter().zip(&who.chain).all(|(one, other)| one.is_same(other));
     let mut all = locked(&ALLOWED);
     all.retain(|one| one.until.map_or(one.session == session, |until| Instant::now() < until));
-    all.iter().any(|one| one.key == *key && is_same(&one.who.leaf, &who.leaf) && is_same(&one.who.top, &who.top))
+    all.iter().any(|one| one.key == *key && one.what == wanted.what && one.server == wanted.server.as_ref().map(sum_of) && is_same(&one.who))
+}
+
+/// Whether a yes may count for longer than this once: only when it is clear who asks and what for, and that nobody asks from afar. For signing in,
+/// ssh has to say with which server, as it has done since 2022.
+fn can_last(who: Option<&Asker>, wanted: &Wanted) -> bool {
+    let is_clear = match wanted.what {
+        What::SignIn(_) => wanted.server.is_some(),
+        What::Paper(_) => true,
+        What::Unknown => false,
+    };
+    is_clear && wanted.from == Where::Here && who.is_some_and(|who| who.is_sure)
+}
+
+fn sum_of(server: &KeyData) -> String {
+    server.fingerprint(HashAlg::Sha256).to_string()
+}
+
+/// Where ssh of this person keeps what it knows. In a test that is a made-up folder.
+pub static HOME: OnceLock<PathBuf> = OnceLock::new();
+
+/// By which name ssh on this computer knows a server, out of the list that it keeps itself.
+fn name_of(server: &KeyData) -> Option<String> {
+    let key = BASE64_STANDARD.encode(PublicKey::from(server.clone()).to_bytes().ok()?);
+    let path = HOME.get()?.join(".ssh").join("known_hosts");
+    if std::fs::metadata(&path).ok()?.len() > 4 << 20 {
+        return None;
+    }
+    let list = String::from_utf8_lossy(&std::fs::read(path).ok()?).into_owned();
+    list.lines().find_map(|line| {
+        let mut parts = line.split_whitespace();
+        // Some let ssh write only a sum of the name.
+        let names = parts.next().filter(|names| !names.starts_with(['#', '@', '|']))?;
+        let is_this = parts.nth(1) == Some(key.as_str());
+        is_this.then(|| tidy(&names.split(',').next().unwrap_or_default().replace(['[', ']'], "")))
+    })
 }
 
 struct Door<'a> {
     room: &'a Room,
     who: Option<Asker>,
+    /// Whoever listens there, as long as nobody turns that off (`follow`).
+    time: u64,
+    /// To see whether the other side is still there.
+    pipe: Option<&'a File>,
 }
 
 impl Keys for Door<'_> {
@@ -145,18 +214,32 @@ impl Keys for Door<'_> {
     }
 
     fn give(&self, wanted: &Wanted) -> Option<PrivateKey> {
-        let all = self.room.desk().ssh_keys();
-        let one = all.into_iter().find(|one| PublicKey::from_openssh(&one.public).is_ok_and(|public| *public.key_data() == wanted.public))?;
+        // The same one can be there twice, and somebody else can have written the public part of one beside something of their own.
+        let mut all = self.room.desk().ssh_keys();
+        all.retain(|one| PublicKey::from_openssh(&one.public).is_ok_and(|public| *public.key_data() == wanted.public));
+        let first = all.first()?;
         let _one_after_the_other = locked(&ASKING);
+        if !is_time(self.time) || self.is_refused() {
+            return None;
+        }
         let is_open = self.room.desk().keeper.is_open();
-        let is_known = is_open && self.who.as_ref().is_some_and(|who| is_allowed(who, &one.id, self.room.desk().keeper.session()));
-        if !is_known && !self.ask(&one.name, &one.id, &wanted.what) {
+        let session = self.room.desk().keeper.session();
+        let is_known = is_open && can_last(self.who.as_ref(), wanted) && self.who.as_ref().is_some_and(|who| is_allowed(who, &first.id, wanted, session));
+        if !is_known && !self.ask(first, wanted) {
+            self.refuse(wanted);
+            return None;
+        }
+        // Somebody can have turned it off meanwhile.
+        if !is_time(self.time) {
             return None;
         }
         let desk = self.room.desk();
         let vault = desk.keeper.vault().ok()?;
-        let item = vault.items().into_iter().find(|item| item.id == one.id && !item.is_gone)?;
-        key_of(vault, &item)
+        let items = vault.items();
+        all.iter().find_map(|one| {
+            let item = items.iter().find(|item| item.id == one.id && !item.is_gone)?;
+            key_of(vault, item).filter(|key| *key.public_key().key_data() == wanted.public)
+        })
     }
 }
 
@@ -165,38 +248,68 @@ const YES: u32 = 2;
 const HELLO: u32 = 3;
 
 impl Door<'_> {
+    fn is_refused(&self) -> bool {
+        let mut all = locked(&REFUSED);
+        all.retain(|(_, until)| Instant::now() < *until);
+        self.who.as_ref().is_some_and(|who| all.iter().any(|(process, _)| *process == who.process))
+    }
+
+    fn refuse(&self, wanted: &Wanted) {
+        if let Some(who) = &self.who {
+            let peace = if wanted.from == Where::Here { PEACE } else { LONG_PEACE };
+            locked(&REFUSED).push((who.process, Instant::now() + peace));
+        }
+    }
+
     /// Whether somebody says yes. Whoever has just typed the main password for it has said so.
-    fn ask(&self, name: &str, key: &Id, what: &What) -> bool {
+    fn ask(&self, key: &Shown, wanted: &Wanted) -> bool {
         let words = if self.room.desk().keeper.settings.language.starts_with("el") { &GREEK } else { &ENGLISH };
-        let who = self.who.as_ref().map_or_else(|| words.somebody.to_string(), |who| (words.from)(&who.leaf.name, &who.top.name));
-        let title = (words.asks)(&who, name);
-        let reason = match what {
-            What::SignIn(user) => (words.sign_in)(user),
+        let chain = self.who.as_ref().map_or(&[][..], |who| &who.chain);
+        let leaf = chain.first();
+        let server = wanted.server.as_ref().and_then(name_of);
+        let reason = match &wanted.what {
+            What::SignIn(user) => (words.sign_in)(&tidy(user), server.as_deref()),
             What::Paper(kind) if kind == "git" => words.commit.into(),
-            What::Paper(kind) => (words.paper)(kind),
+            What::Paper(kind) => (words.paper)(&tidy(kind)),
             What::Unknown => words.unknown.into(),
         };
-        let note = format!("{reason} {}", words.not_you);
-        let locked_note = format!("{reason} {}", words.unlock);
+        let (title, reason) = match &wanted.from {
+            Where::Here => ((words.asks)(leaf.map_or(words.somebody, |leaf| &leaf.name), &key.name), format!("{reason} {}", words.not_you)),
+            Where::Afar(host) => ((words.asks_from_afar)(&key.name), format!("{} {reason}", (words.afar)(host.as_ref().and_then(name_of).as_deref()))),
+        };
+        // From the window in which somebody has begun it down to this one.
+        let mut names: Vec<_> = chain.iter().skip(1).rev().map(|one| one.name.as_str()).collect();
+        names.dedup();
+        let started = (!names.is_empty()).then(|| (words.started)(&names.join(", ")));
+        let unsure = self.who.as_ref().filter(|who| !who.is_sure).map(|_| words.unsure.to_string());
+        let details = [started, leaf.map(|leaf| (words.signed)(leaf)), unsure].into_iter().flatten().collect::<Vec<_>>().join("\n");
+        let details = || Part::Note { words: details.clone(), is_wrong: false };
+
         let is_locked = !self.room.desk().keeper.is_open();
         let lock = |wrong: &str| {
-            let mut parts = pick::lock_parts(self.room, [&title, &locked_note], wrong);
+            let mut parts = pick::lock_parts(self.room, [&title, &format!("{reason} {}", words.unlock)], wrong);
             if let Some(Part::Head { picture, .. }) = parts.first_mut() {
                 *picture = picture::SSH;
             }
+            parts.insert(1, details());
             parts
         };
+        let can_last = can_last(self.who.as_ref(), wanted);
         let question = |chosen: usize| {
-            vec![
-                Part::Head { picture: picture::SSH, title: title.clone(), note: note.clone() },
-                Part::Choices { label: words.how_long.into(), names: words.times.map(String::from).into(), chosen },
-                Part::Buttons(vec![Button { id: NO, words: words.no.into() }, Button { id: YES, words: words.yes.into() }]),
-            ]
+            let mut parts = vec![Part::Head { picture: picture::SSH, title: title.clone(), note: reason.clone() }, details()];
+            if can_last {
+                parts.push(Part::Choices { label: words.how_long.into(), names: words.times.map(String::from).into(), chosen });
+            }
+            parts.push(Part::Buttons(vec![Button { id: NO, words: words.no.into() }, Button { id: YES, words: words.yes.into() }]));
+            parts
         };
         let (mut is_yes, mut chosen, mut typed) = (false, 0, Zeroizing::new(String::new()));
         let room = self.room;
         let parts = if is_locked { lock("") } else { question(chosen) };
-        let shown = panel::show(&About { title: words.title, beside: None, is_menu: false, look: Look::now() }, parts, |event| {
+        // Nobody has to answer somebody who has gone.
+        let (time, pipe) = (self.time, self.pipe);
+        let is_over = move || !is_time(time) || pipe.is_some_and(|pipe| !pipe::is_open(pipe));
+        let shown = panel::show(&About { title: words.title, beside: None, is_menu: false, look: Look::now(), is_over: Some(&is_over) }, parts, |event| {
             let done = match event {
                 Event::Typed(words) => {
                     typed = Zeroizing::new(words);
@@ -225,9 +338,15 @@ impl Door<'_> {
             eprintln!("The question about a key: {error}");
             return false;
         }
-        if let (true, Some(who), 1 | 2) = (is_yes, &self.who, chosen) {
-            let until = (chosen == 1).then(|| Instant::now() + HOURS);
-            locked(&ALLOWED).push(Allowed { who: who.clone(), key: key.clone(), until, session: self.room.desk().keeper.session() });
+        if let (true, true, Some(who), 1 | 2) = (is_yes, can_last, &self.who, chosen) {
+            locked(&ALLOWED).push(Allowed {
+                who: who.chain.clone(),
+                key: key.id.clone(),
+                what: wanted.what.clone(),
+                server: wanted.server.as_ref().map(sum_of),
+                until: (chosen == 1).then(|| Instant::now() + HOURS),
+                session: self.room.desk().keeper.session(),
+            });
         }
         is_yes
     }
@@ -236,6 +355,56 @@ impl Door<'_> {
 /* ---- The pipe */
 
 static IS_WANTED: AtomicBool = AtomicBool::new(false);
+/// Another number after each time that somebody has turned it off. Whatever was open before that is over.
+static TIME: AtomicU64 = AtomicU64::new(0);
+
+fn is_time(time: u64) -> bool {
+    IS_WANTED.load(Ordering::SeqCst) && TIME.load(Ordering::SeqCst) == time
+}
+
+/// Every thread that serves somebody, by what Windows calls it, for the moment when that is over while it waits for the next question.
+static OPEN: Mutex<Vec<(u32, isize)>> = Mutex::new(vec![]);
+
+/// Stands in that list as long as it is there.
+struct Listed(u32);
+
+impl Listed {
+    fn new() -> Listed {
+        let number = unsafe { GetCurrentThreadId() };
+        if let Ok(thread) = unsafe { OpenThread(THREAD_TERMINATE, false, number) } {
+            locked(&OPEN).push((number, thread.0 as isize));
+        }
+        Listed(number)
+    }
+}
+
+impl Drop for Listed {
+    fn drop(&mut self) {
+        locked(&OPEN).retain(|(number, thread)| {
+            if *number == self.0 {
+                let _ = unsafe { CloseHandle(HANDLE(*thread as *mut _)) };
+            }
+            *number != self.0
+        });
+    }
+}
+
+/// Nobody who was there before hears anything any more, and no yes from before counts.
+fn end_all() {
+    TIME.fetch_add(1, Ordering::SeqCst);
+    locked(&ALLOWED).clear();
+    let count = || locked(&OPEN).len();
+    let _ = std::thread::Builder::new().spawn(move || {
+        let end = Instant::now() + Duration::from_secs(3);
+        while count() > 0 && Instant::now() < end {
+            for (_, thread) in locked(&OPEN).iter() {
+                let _ = unsafe { CancelSynchronousIo(HANDLE(*thread as *mut _)) };
+            }
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    });
+}
+
 static IS_RUNNING: AtomicBool = AtomicBool::new(false);
 /// Another program has this name already, for example the service of Windows itself.
 static IS_TAKEN: AtomicBool = AtomicBool::new(false);
@@ -252,9 +421,12 @@ pub fn pipe_now() -> Option<String> {
 
 /// Begins or ends listening. Asked again and again, with whatever the settings say now.
 pub fn follow(room: &Arc<Room>, name: &str, is_wanted: bool) {
-    IS_WANTED.store(is_wanted, Ordering::SeqCst);
+    let was_wanted = IS_WANTED.swap(is_wanted, Ordering::SeqCst);
     if !is_wanted {
         IS_TAKEN.store(false, Ordering::Relaxed);
+        if was_wanted {
+            end_all();
+        }
         // It waits for the next one who asks, and that is us.
         if IS_RUNNING.load(Ordering::SeqCst) {
             let _ = pipe::reach(name);
@@ -265,7 +437,7 @@ pub fn follow(room: &Arc<Room>, name: &str, is_wanted: bool) {
         return;
     }
     let (room, name) = (room.clone(), name.to_string());
-    std::thread::spawn(move || {
+    let begun = std::thread::Builder::new().spawn(move || {
         *locked(&PIPE) = Some(name.clone());
         let mut is_first = true;
         while IS_WANTED.load(Ordering::SeqCst) {
@@ -273,9 +445,13 @@ pub fn follow(room: &Arc<Room>, name: &str, is_wanted: bool) {
                 Ok(pipe) if IS_WANTED.load(Ordering::SeqCst) => {
                     is_first = false;
                     let room = room.clone();
-                    std::thread::spawn(move || serve(pipe, &room));
+                    let time = TIME.load(Ordering::SeqCst);
+                    // When Windows gives us none the one who asks hears nothing, and all others do.
+                    let _ = std::thread::Builder::new().spawn(move || serve(pipe, &room, time));
                 }
                 Ok(_) => break,
+                // One of our own from before is just ending.
+                Err(_) if is_first && !locked(&OPEN).is_empty() => std::thread::sleep(Duration::from_millis(100)),
                 // Somebody can end the other one, so it is tried again from time to time.
                 Err(_) if is_first => {
                     if !IS_TAKEN.swap(true, Ordering::Relaxed) {
@@ -293,11 +469,16 @@ pub fn follow(room: &Arc<Room>, name: &str, is_wanted: bool) {
         *locked(&PIPE) = None;
         IS_RUNNING.store(false, Ordering::SeqCst);
     });
+    if begun.is_err() {
+        IS_RUNNING.store(false, Ordering::SeqCst);
+    }
 }
 
-fn serve(mut pipe: File, room: &Room) -> io::Result<()> {
+fn serve(mut pipe: File, room: &Room, time: u64) -> io::Result<()> {
+    let _listed = Listed::new();
     let mut who = None;
-    loop {
+    let mut line = Line::default();
+    while is_time(time) {
         let mut size = [0; 4];
         pipe.read_exact(&mut size)?;
         let size = u32::from_be_bytes(size) as usize;
@@ -306,15 +487,19 @@ fn serve(mut pipe: File, room: &Room) -> io::Result<()> {
         }
         let mut question = vec![0; size];
         pipe.read_exact(&mut question)?;
+        if !is_time(time) {
+            break;
+        }
         // Looked up only once, and only when it matters: a look at a large program takes a moment.
         if who.is_none() && question[0] == 13 {
-            who = pipe::who_asks(&pipe).and_then(asker);
+            who = pipe::who_asks(&pipe).and_then(|process| asker(process, true));
         }
-        let answer = answer(&Door { room, who: who.clone() }, &question);
+        let answer = answer(&Door { room, who: who.clone(), time, pipe: Some(&pipe) }, &mut line, &question);
         pipe.write_all(&(answer.len() as u32).to_be_bytes())?;
         pipe.write_all(&answer)?;
         pipe.flush()?;
     }
+    Ok(())
 }
 
 /* ---- The window for PuTTY and WinSCP. They write the question into memory that both can see, and send its name. */
@@ -355,7 +540,11 @@ unsafe extern "system" fn hear(window: HWND, message: u32, what: WPARAM, more: L
             return false;
         }
         let name = unsafe { std::slice::from_raw_parts(data.lpData.cast::<u8>(), length) };
-        name.last() == Some(&0) && answer_in_memory(room, name).is_some()
+        // On a thread of its own. While the question is open this one would otherwise hear the next one who asks in the middle of the first, and
+        // wait for itself.
+        let (room, name) = (room.clone(), name.to_vec());
+        let begun = std::thread::Builder::new().spawn(move || answer_in_memory(&room, &name).is_some());
+        begun.is_ok_and(|thread| thread.join().unwrap_or(false))
     });
     LRESULT(isize::from(is_done))
 }
@@ -367,6 +556,9 @@ fn thread_in(name: &[u8]) -> Option<u32> {
 }
 
 fn answer_in_memory(room: &Room, name: &[u8]) -> Option<()> {
+    if name.last() != Some(&0) {
+        return None;
+    }
     unsafe {
         let map = Owned::new(OpenFileMappingA(FILE_MAP_ALL_ACCESS.0, false, PCSTR(name.as_ptr())).ok()?);
         // Another person on this computer could have made it.
@@ -379,16 +571,20 @@ fn answer_in_memory(room: &Room, name: &[u8]) -> Option<()> {
         }
         let mut about = MEMORY_BASIC_INFORMATION::default();
         VirtualQuery(Some(view.Value), &mut about, size_of::<MEMORY_BASIC_INFORMATION>());
-        let memory = std::slice::from_raw_parts_mut(view.Value.cast::<u8>(), about.RegionSize);
+        // Only what is really there can be read. A part can be promised and not given yet.
+        let length = if about.State == MEM_COMMIT && about.Protect == PAGE_READWRITE { about.RegionSize.min(4 + LONGEST) } else { 0 };
+        let memory = std::slice::from_raw_parts_mut(view.Value.cast::<u8>(), length);
+        // Whoever asks has written this number, so it says only who they want to be.
         let who = thread_in(name)
             .and_then(|thread| OpenThread(THREAD_QUERY_LIMITED_INFORMATION, false, thread).ok())
             .map(|thread| Owned::new(thread))
-            .and_then(|thread| asker(GetProcessIdOfThread(*thread)));
+            .and_then(|thread| asker(GetProcessIdOfThread(*thread), false));
+        let time = TIME.load(Ordering::SeqCst);
         let done = memory
             .first_chunk::<4>()
             .map(|size| u32::from_be_bytes(*size) as usize)
-            .and_then(|size| Some(memory.get(4..4 + size)?.to_vec()))
-            .map(|question| answer(&Door { room, who }, &question))
+            .and_then(|size| Some(memory.get(4..size.checked_add(4)?)?.to_vec()))
+            .map(|question| answer(&Door { room, who, time, pipe: None }, &mut Line::default(), &question))
             .filter(|answer| answer.len() + 4 <= memory.len())
             .map(|answer| {
                 memory[..4].copy_from_slice(&(answer.len() as u32).to_be_bytes());

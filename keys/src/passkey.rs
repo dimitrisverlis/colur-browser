@@ -2,6 +2,7 @@
 //! lie in the file the way that KeePassXC writes them, so its relatives on the phone sign in with the same ones.
 
 use crate::kdbx::sha256;
+use crate::programs::tidy;
 use crate::vault::{Change, Field, Id, Item, Kind, Ours, Vault, SITE, TITLE, USER};
 use base64::prelude::*;
 use p256::elliptic_curve::sec1::ToSec1Point;
@@ -267,14 +268,6 @@ fn place(vault: &Vault, wanted: &Wanted) -> Option<Id> {
     fitting.into_iter().next().map(|item| item.id)
 }
 
-/// What a page says about itself and about somebody: one line, without signs that turn the words around, and no longer than a name is.
-fn tidy(words: &str) -> String {
-    const LONGEST: usize = 100;
-    let is_odd = |letter: &char| letter.is_control() || matches!(letter, '\u{61C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}');
-    let line = words.chars().take(4 * LONGEST).map(|letter| if letter.is_whitespace() { ' ' } else { letter }).filter(|letter| !is_odd(letter));
-    line.take(LONGEST).collect::<String>().trim().into()
-}
-
 /// Whether a new one would take the place of one that somebody signs in with now.
 pub fn takes_place(vault: &Vault, wanted: &Wanted) -> bool {
     can_make(vault, wanted).is_ok() && all(vault, &wanted.site).iter().any(|(_, passkey)| passkey.handle == wanted.handle)
@@ -354,7 +347,8 @@ pub fn answer(vault: &Vault, site: &str, credential: &Letters, sum: &[u8], more:
     if sum.len() != 32 {
         return None;
     }
-    let data = data(&passkey.site, passkey.travel, is_proved);
+    // As the browser and the site write it. In the file it can stand with large letters.
+    let data = data(&site.to_lowercase(), passkey.travel, is_proved);
     let signature = sign(&passkey.key, &[&data[..], sum].concat())?;
     Some(Signed {
         more: more_of(passkey.more.as_ref().map(|secret| &secret[..]), more),
@@ -374,14 +368,10 @@ pub fn is_inner(name: &str) -> bool {
     name == KEY || name == MORE
 }
 
-fn ours_of(vault: &Vault, id: &str) -> Ours {
-    vault.items().into_iter().find(|item| item.id == id).map(|item| Ours { kind: item.kind, ..item.ours }).unwrap_or_default()
-}
-
 /// Those that this thing had before, the newest first.
 pub fn before(vault: &Vault, id: &str) -> Vec<Before> {
     let now = vault.fields(id).and_then(read).map(|passkey| passkey.credential);
-    let unheard = ours_of(vault, id).unheard;
+    let unheard = vault.ours(id).unwrap_or_default().unheard;
     let mut all: Vec<Before> = vec![];
     for (until, fields) in vault.earlier(id) {
         let Some(passkey) = read(fields) else { continue };
@@ -414,7 +404,7 @@ pub fn take_back(vault: &mut Vault, id: &str, credential: &Letters) -> bool {
     }
     match vault.earlier(id).into_iter().next() {
         Some((_, fields)) => {
-            let mut ours = ours_of(vault, id);
+            let mut ours = vault.ours(id).unwrap_or_default();
             ours.unheard.push(credential.to_string());
             put(vault, id, &fields, Some(ours))
         }

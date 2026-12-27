@@ -13,11 +13,12 @@ use keys::desk::{Desk, Machine};
 use keys::keeper::Keeper;
 use keys::room::Room;
 use keys::windows::front::Seen;
-use keys::windows::{agent, beside, guard, machine, pick, pipe, tray};
+use keys::windows::{agent, beside, guard, machine, panel, pick, pipe, tray};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::exit;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use windows::Win32::Foundation::RECT;
@@ -125,6 +126,10 @@ fn note_falls(way: &Way) {
 
 fn stay(way: &Way) -> io::Result<()> {
     note_falls(way);
+    // Anybody can start it with a folder that leads to the file of this person. So it says that this is only a test.
+    panel::IS_TEST.store(way.person.is_none(), Ordering::Relaxed);
+    let home = if way.person.is_some() { std::env::var_os("USERPROFILE").map(PathBuf::from) } else { Some(way.home.clone()) };
+    let _ = home.map(|home| agent::HOME.set(home));
     // A test neither brings the question of Windows Hello onto the screen of whoever sits there nor puts something on their clipboard.
     let machine: Box<dyn Machine> = match &way.person {
         Some(person) => Box::new(windows_of(person)),

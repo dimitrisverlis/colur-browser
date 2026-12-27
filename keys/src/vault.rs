@@ -207,7 +207,7 @@ fn set_field(entry: &mut Element, name: &str, words: &str, is_secret: bool) {
     value.set_protected(is_secret || name == PASSWORD);
 }
 
-fn ours_of(entry: &Element) -> Option<Ours> {
+pub(crate) fn ours_of(entry: &Element) -> Option<Ours> {
     let data = entry.child("CustomData")?.all("Item").find(|one| one.words("Key") == OURS)?.words("Value");
     serde_json::from_str(&data).ok()
 }
@@ -306,7 +306,8 @@ fn item(entry: &Element, folder: &[String], is_gone: bool) -> Item {
         folder: folder.to_vec(),
         has,
         files: entry.all("Binary").map(|one| one.words("Key")).collect(),
-        ours: ours.unwrap_or_default(),
+        // Nobody outside needs these two. What does not come back from there stays as it is (`apply`).
+        ours: Ours { quiet: None, unheard: vec![], ..ours.unwrap_or_default() },
         created: time_of(entry, "CreationTime"),
         changed: time_of(entry, "LastModificationTime"),
         is_gone,
@@ -382,21 +383,32 @@ impl Vault {
 
     /// Everything that somebody keeps, also what lies among the deleted things.
     pub fn items(&self) -> Vec<Item> {
-        let bin = self.bin();
         let mut all = Vec::new();
-        fn go(group: &Element, folder: &mut Vec<String>, bin: &Option<Id>, is_gone: bool, all: &mut Vec<Item>) {
-            all.extend(group.all("Entry").map(|entry| item(entry, folder, is_gone)));
+        self.each(|item, _| all.push(item));
+        all
+    }
+
+    /// The same for whoever needs more of each thing than that. To look for one after the other by their numbers takes long when there are many.
+    pub(crate) fn each(&self, mut work: impl FnMut(Item, &Element)) {
+        fn go(group: &Element, folder: &mut Vec<String>, bin: &Option<Id>, is_gone: bool, work: &mut impl FnMut(Item, &Element)) {
+            group.all("Entry").for_each(|entry| work(item(entry, folder, is_gone), entry));
             for inside in group.all("Group") {
                 let is_bin = bin.as_ref() == Some(&id_of(inside));
                 folder.push(inside.words("Name"));
-                go(inside, folder, bin, is_gone || is_bin, all);
+                go(inside, folder, bin, is_gone || is_bin, work);
                 folder.pop();
             }
         }
         if let Some(root) = self.root() {
-            go(root, &mut vec![], &bin, false, &mut all);
+            go(root, &mut vec![], &self.bin(), false, &mut work);
         }
-        all
+    }
+
+    /// What we have written down about a thing, also what no list has in it.
+    pub(crate) fn ours(&self, id: &str) -> Option<Ours> {
+        let entry = self.entry(id)?;
+        let ours = ours_of(entry);
+        Some(Ours { kind: kind_of(entry, ours.as_ref()), ..ours.unwrap_or_default() })
     }
 
     pub fn entry(&self, id: &str) -> Option<&Element> {
@@ -479,7 +491,9 @@ impl Vault {
     }
 
     fn drop_into(&mut self, folder: Option<&str>, mut entry: Element) {
-        set_time(&mut entry, "LocationChanged", time::now());
+        // Whatever the clock of the last device said: this comes after it.
+        let before = time_of(&entry, "LocationChanged");
+        set_time(&mut entry, "LocationChanged", time::now().max(before + 1));
         fn go<'a>(group: &'a mut Element, id: &str) -> Option<&'a mut Element> {
             if id_of(group) == id {
                 return Some(group);
@@ -530,7 +544,9 @@ impl Vault {
         let Some(entry) = self.lift(id) else { return false };
         let mut gone = Element::new("DeletedObject");
         gone.push(Element::with("UUID", &entry.words("UUID")));
-        gone.push(Element::with("DeletionTime", &time::to_file(time::now())));
+        // The same here. Otherwise a device with a clock that is ahead would bring it back.
+        let last = time_of(&entry, "LastModificationTime").max(time_of(&entry, "LocationChanged"));
+        gone.push(Element::with("DeletionTime", &time::to_file(time::now().max(last))));
         self.file.tree.child_mut("Root").child_mut("DeletedObjects").push(gone);
         true
     }
@@ -838,8 +854,14 @@ fn apply(entry: &mut Element, change: &Change) {
         entry.set("Tags", &tags.join(";"));
     }
     if let Some(ours) = &change.ours {
-        if ours_of(entry).as_ref() != Some(ours) {
-            set_ours(entry, ours);
+        let known = ours_of(entry);
+        let mut ours = ours.clone();
+        if let Some(known) = &known {
+            ours.quiet = ours.quiet.or_else(|| known.quiet.clone());
+            ours.unheard = if ours.unheard.is_empty() { known.unheard.clone() } else { ours.unheard };
+        }
+        if known.as_ref() != Some(&ours) {
+            set_ours(entry, &ours);
         }
     }
 }

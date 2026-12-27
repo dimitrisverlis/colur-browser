@@ -1,10 +1,11 @@
 //! Which program is in front of somebody, and whether it is still the same one a moment later.
 
-use super::guard::program_of;
+use super::guard::{browser, is_frame, is_of_windows, program_of};
 use super::wide;
-use crate::programs::Program;
+use crate::kdbx::sha256;
+use crate::programs::{shown_by, tidy, Program, Shows};
 use std::path::{Path, PathBuf};
-use windows::core::{w, Owned, BOOL, HSTRING, PCWSTR};
+use windows::core::{w, Owned, BOOL, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM};
 use windows::Win32::Security::Cryptography::{CertGetNameStringW, CERT_NAME_SIMPLE_DISPLAY_TYPE};
 use windows::Win32::Security::WinTrust::{
@@ -14,9 +15,12 @@ use windows::Win32::Security::WinTrust::{
 };
 use windows::Win32::Security::{GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TokenIntegrityLevel, TOKEN_MANDATORY_LABEL, TOKEN_QUERY};
 use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+use windows::Win32::System::Registry::{
+    RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ,
+};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible,
+    EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible,
 };
 
 /// The window in which somebody was at that moment.
@@ -42,22 +46,34 @@ fn process_of(window: HWND) -> u32 {
     process
 }
 
-/// Programs out of the store of Windows stand in the window of another one, which only holds the frame.
-fn inside(window: HWND, frame: u32) -> u32 {
+/// Programs out of the store of Windows stand in the window of another one, which only holds the frame. Any program can lay its window into that
+/// one, but only these have one of this kind there.
+fn inside(window: HWND, frame: u32) -> Option<u32> {
     unsafe extern "system" fn look(window: HWND, found: LPARAM) -> BOOL {
-        let found = unsafe { &mut *(found.0 as *mut (u32, u32)) };
+        let found = unsafe { &mut *(found.0 as *mut (u32, Option<u32>)) };
+        let mut room = [0_u16; 64];
+        let length = unsafe { GetClassNameW(window, &mut room) } as usize;
         let process = process_of(window);
-        if process != found.0 {
-            found.1 = process;
+        if process != found.0 && String::from_utf16_lossy(&room[..length]) == "Windows.UI.Core.CoreWindow" {
+            found.1 = Some(process);
         }
-        (found.1 == 0).into()
+        found.1.is_none().into()
     }
-    let mut found = (frame, 0);
+    let mut found = (frame, None);
     let _ = unsafe { EnumChildWindows(Some(window), Some(look), LPARAM((&raw mut found) as isize)) };
-    if found.1 == 0 {
-        frame
+    found.1
+}
+
+/// Whose window this is, and whether it stands in such a frame. Nothing when nobody can tell.
+fn owner_of(window: HWND) -> Option<(u32, bool)> {
+    let process = process_of(window);
+    if process == 0 {
+        return None;
+    }
+    if is_frame(&program_of(process)?) {
+        inside(window, process).map(|process| (process, true))
     } else {
-        found.1
+        Some((process, false))
     }
 }
 
@@ -65,16 +81,11 @@ impl Seen {
     /// Nothing when nobody is in any window, or in one of our own.
     pub fn now() -> Option<Seen> {
         let window = unsafe { GetForegroundWindow() };
-        let mut process = process_of(window);
-        if window.is_invalid() || process == 0 || process == std::process::id() {
+        if window.is_invalid() {
             return None;
         }
-        let mut path = program_of(process)?;
-        if path.file_name().is_some_and(|name| name.eq_ignore_ascii_case("ApplicationFrameHost.exe")) {
-            process = inside(window, process);
-            path = program_of(process)?;
-        }
-        Some(Seen { window: window.0 as isize, process, path })
+        let (process, _) = owner_of(window).filter(|(process, _)| *process != std::process::id())?;
+        Some(Seen { window: window.0 as isize, process, path: program_of(process)? })
     }
 
     pub fn path(&self) -> &Path {
@@ -93,6 +104,11 @@ impl Seen {
 }
 
 impl Front {
+    #[cfg(test)]
+    pub fn like(program: Program, is_above: bool) -> Front {
+        Front { window: 0, process: 0, program, is_above }
+    }
+
     pub fn window(&self) -> HWND {
         HWND(self.window as *mut _)
     }
@@ -104,7 +120,7 @@ impl Front {
     /// Asked before each letter: whoever has turned to another window meanwhile does not want them there.
     pub fn is_still(&self) -> bool {
         let window = unsafe { GetForegroundWindow() };
-        window.0 as isize == self.window && (process_of(window) == self.process || inside(window, process_of(window)) == self.process)
+        window.0 as isize == self.window && owner_of(window).is_some_and(|(process, _)| process == self.process)
     }
 }
 
@@ -152,7 +168,62 @@ pub fn about(path: &Path) -> Program {
     let file = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
     let words = path.to_string_lossy().into_owned();
     let own_name = described(&words).unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().into_owned());
-    Program { name: own_name, file, publisher: publisher(&words), path: words }
+    let publisher = publisher(&words).map(|name| tidy(&name)).or_else(|| is_of_windows(path).then(|| "Microsoft Windows".into())).or_else(|| from_store(path));
+    let sum = if publisher.is_none() { sum_of(path) } else { None };
+    let shows = if browser().is_some_and(|own| own.as_os_str().eq_ignore_ascii_case(path.as_os_str())) {
+        Shows::Browser
+    } else if browsers().iter().any(|one| one.eq_ignore_ascii_case(&words)) {
+        Shows::Pages
+    } else {
+        shown_by(&file)
+    };
+    Program { name: tidy(&own_name), file, publisher, path: words, sum, shows }
+}
+
+/// Programs out of the store lie where only Windows writes, in a folder whose name ends with a sum of who has made them:
+/// `WindowsApps\Name_1.2.3.0_x64__8wekyb3d8bbwe\app.exe`.
+fn from_store(path: &Path) -> Option<String> {
+    let rest = path.strip_prefix(Path::new(&std::env::var_os("ProgramFiles")?).join("WindowsApps")).ok()?;
+    let (_, maker) = rest.iter().next()?.to_str()?.rsplit_once('_')?;
+    Some(format!("Microsoft Store ({maker})"))
+}
+
+/// The sum of a program that nobody has signed. One that is larger than this is asked about each time.
+fn sum_of(path: &Path) -> Option<String> {
+    const LARGEST: u64 = 256 << 20;
+    if std::fs::metadata(path).ok()?.len() > LARGEST {
+        return None;
+    }
+    Some(sha256(&[&std::fs::read(path).ok()?]).iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// Whatever has told Windows that it is a browser, by its file.
+fn browsers() -> Vec<String> {
+    const PLACE: PCWSTR = w!("SOFTWARE\\Clients\\StartMenuInternet");
+    let mut all = vec![];
+    for whose in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+        unsafe {
+            let mut list = HKEY::default();
+            if RegOpenKeyExW(whose, PLACE, None, KEY_READ, &mut list).is_err() {
+                continue;
+            }
+            for at in 0..100 {
+                let (mut name, mut length) = ([0_u16; 256], 256);
+                if RegEnumKeyExW(list, at, Some(PWSTR(name.as_mut_ptr())), &mut length, None, None, None, None).is_err() {
+                    break;
+                }
+                let way = HSTRING::from(format!("{}\\shell\\open\\command", String::from_utf16_lossy(&name[..length as usize])));
+                let (mut words, mut size) = ([0_u16; 1024], 2048);
+                if RegGetValueW(list, &way, None, RRF_RT_REG_SZ, None, Some(words.as_mut_ptr().cast()), Some(&mut size)).is_ok() {
+                    let words = String::from_utf16_lossy(&words[..size as usize / 2]);
+                    let words = words.trim_end_matches('\0').trim();
+                    all.push(words.strip_prefix('"').and_then(|rest| rest.split('"').next()).unwrap_or(words).to_string());
+                }
+            }
+            let _ = RegCloseKey(list);
+        }
+    }
+    all
 }
 
 /// The name that Windows shows for it, for example in the list of what is running.
@@ -206,5 +277,27 @@ pub fn publisher(path: &str) -> Option<String> {
         how.dwStateAction = WTD_STATEACTION_CLOSE;
         WinVerifyTrust(nobody, &mut what, (&raw mut how).cast());
         name
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_of_windows_has_a_name_behind_it_and_a_copy_has_a_sum() {
+        let system = Path::new(&std::env::var("SystemRoot").unwrap()).join("System32");
+        let ssh = about(&system.join("cmd.exe"));
+        assert_eq!((ssh.publisher.as_deref(), &ssh.sum, ssh.shows), (Some("Microsoft Windows"), &None, Shows::Others));
+        let copy = std::env::temp_dir().join(format!("front-{}.exe", std::process::id()));
+        std::fs::copy(system.join("cmd.exe"), &copy).unwrap();
+        let other = about(&copy);
+        assert!(other.publisher.is_none() && other.sum.is_some() && !ssh.is_same(&other));
+        assert!(other.is_same(&about(&copy)));
+        std::fs::remove_file(copy).unwrap();
+        let store = Path::new(&std::env::var("ProgramFiles").unwrap()).join("WindowsApps").join("Microsoft.WindowsTerminal_1.21.2361.0_x64__8wekyb3d8bbwe").join("wt.exe");
+        assert_eq!(from_store(&store).as_deref(), Some("Microsoft Store (8wekyb3d8bbwe)"));
+        // Whoever has a browser on this computer has told Windows about it.
+        assert!(browsers().iter().all(|one| !one.contains('"')));
     }
 }

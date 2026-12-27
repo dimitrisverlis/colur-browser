@@ -1,19 +1,11 @@
 //! Which passwords want a look: the same one in several places, and those that somebody would guess. No password leaves the program for that.
 
 use crate::programs::plainly;
-use crate::vault::{Change, Id, Kind, Ours, Vault, PASSWORD};
+use crate::vault::{field, ours_of, Change, Id, Kind, Ours, Vault, PASSWORD};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Watched {
-    pub id: Id,
-    /// The others with the same password.
-    pub same: Vec<Id>,
-    pub is_weak: bool,
-}
 
 /// What everybody tries first, and what stands on every keyboard. Greek words too, as people type them with Latin letters.
 const FIRST: [&str; 46] = [
@@ -46,8 +38,14 @@ fn letters_to_guess(password: &str, known: &[String]) -> usize {
     count
 }
 
+/// Whoever has one that is as long as this did not think of it by themselves. To look at every letter of it would take long.
+const LONG: usize = 128;
+
 /// Whether a program that tries passwords would have it after a short time.
 pub fn is_weak(password: &str, user: &str, sites: &[String], title: &str) -> bool {
+    if password.chars().nth(LONG).is_some() {
+        return false;
+    }
     let known: Vec<String> = [user, title]
         .into_iter()
         .chain(sites.iter().map(String::as_str))
@@ -68,47 +66,43 @@ pub fn is_weak(password: &str, user: &str, sites: &[String], title: &str) -> boo
     letters_to_guess(password, &known) < needed
 }
 
-/// What stands in the place of a password for `Ours::quiet`.
-fn mark(password: &str) -> String {
-    Sha256::digest(password.as_bytes())[..6].iter().map(|byte| format!("{byte:02x}")).collect()
+/// What stands in the place of a password for `Ours::quiet`. Another one for each thing, so that nobody can see from it who has the same.
+fn mark(id: &str, password: &str) -> String {
+    Sha256::digest([id.as_bytes(), b" ", password.as_bytes()].concat())[..12].iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Nobody hears any more that this one wants a look, until it is another one.
 pub fn keep_quiet(vault: &mut Vault, id: &str) -> bool {
     let Some(password) = vault.fields(id).and_then(|mut fields| fields.remove(PASSWORD)) else { return false };
-    let Some(ours) = vault.items().into_iter().find(|item| item.id == id).map(|item| item.ours) else { return false };
-    vault.change(id, &Change { ours: Some(Ours { quiet: Some(mark(&password.value)), ..ours }), ..Default::default() })
+    let Some(ours) = vault.ours(id) else { return false };
+    vault.change(id, &Change { ours: Some(Ours { quiet: Some(mark(id, &password.value)), ..ours }), ..Default::default() })
 }
 
 /// Everything that wants a look, and all about which somebody does not want to hear.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
 pub struct Look {
-    pub watched: Vec<Watched>,
+    /// Those with the same password stand together, each group with two or more.
+    pub same: Vec<Vec<Id>>,
+    pub weak: Vec<Id>,
     pub quiet: Vec<Id>,
 }
 
 /// Only what somebody signs in with. The number of a card and its PIN are given by a bank.
 pub fn look_over(vault: &Vault) -> Look {
-    let all: Vec<_> = vault
-        .items()
-        .into_iter()
-        .filter(|item| item.kind == Kind::Login && !item.is_gone)
-        .filter_map(|item| {
-            let password = vault.fields(&item.id)?.remove(PASSWORD).map(|field| zeroize::Zeroizing::new(field.value)).filter(|password| !password.is_empty())?;
-            let sum: [u8; 32] = Sha256::digest(password.as_bytes()).into();
-            let is_quiet = item.ours.quiet.as_ref() == Some(&mark(&password));
-            Some((is_weak(&password, &item.user, &item.sites, &item.title), sum, item.id, is_quiet))
-        })
-        .collect();
-    let mut by: HashMap<[u8; 32], Vec<&Id>> = HashMap::new();
-    all.iter().for_each(|(_, sum, id, _)| by.entry(*sum).or_default().push(id));
-    let watched = all
-        .iter()
-        .filter(|(.., is_quiet)| !is_quiet)
-        .map(|(is_weak, sum, id, _)| Watched { id: id.clone(), same: by[sum].iter().filter(|other| **other != id).map(|other| (*other).clone()).collect(), is_weak: *is_weak })
-        .filter(|one| one.is_weak || !one.same.is_empty())
-        .collect();
-    Look { watched, quiet: all.iter().filter(|(.., is_quiet)| *is_quiet).map(|(_, _, id, _)| id.clone()).collect() }
+    let mut look = Look::default();
+    let mut by: HashMap<[u8; 32], Vec<Id>> = HashMap::new();
+    vault.each(|item, entry| {
+        let Some(password) = field(entry, PASSWORD).map(zeroize::Zeroizing::new).filter(|_| item.kind == Kind::Login && !item.is_gone) else { return };
+        by.entry(Sha256::digest(password.as_bytes()).into()).or_default().push(item.id.clone());
+        if ours_of(entry).and_then(|ours| ours.quiet).is_some_and(|quiet| quiet == mark(&item.id, &password)) {
+            look.quiet.push(item.id);
+        } else if is_weak(&password, &item.user, &item.sites, &item.title) {
+            look.weak.push(item.id);
+        }
+    });
+    look.same = by.into_values().filter(|group| group.len() > 1).collect();
+    look.same.sort();
+    look
 }
 
 #[cfg(test)]
@@ -144,15 +138,32 @@ mod tests {
         add("Card", "1234", Kind::Card);
         let gone = add("Gone", "pears on a warm roof", Kind::Login);
         vault.remove(&gone, "Bin");
-        let Look { watched, quiet } = look_over(&vault);
-        assert!(quiet.is_empty());
-        let both = [&one, &two].map(String::clone);
-        assert_eq!(watched, [Watched { id: one.clone(), same: vec![two.clone()], is_weak: false }, Watched { id: two, same: vec![one], is_weak: false }]);
-        // Until it is another password.
-        assert!(keep_quiet(&mut vault, &both[0]));
-        let Look { watched, quiet } = look_over(&vault);
-        assert_eq!((watched.len(), &watched[0].id, &quiet), (1, &both[1], &vec![both[0].clone()]));
-        vault.change(&both[0], &Change { fields: [(PASSWORD.into(), Field { value: "123456".into(), is_secret: true })].into(), ..Default::default() });
-        assert_eq!(look_over(&vault).watched, [Watched { id: both[0].clone(), same: vec![], is_weak: true }]);
+        let mut both = vec![one.clone(), two.clone()];
+        let look = look_over(&vault);
+        both.sort();
+        assert_eq!((look.same.iter().map(|group| { let mut group = group.clone(); group.sort(); group }).collect::<Vec<_>>(), look.weak, look.quiet), (vec![both], vec![], vec![]));
+        // Until it is another password. The browser hears nothing of how that is written down, and takes nothing away with a change of its own.
+        assert!(keep_quiet(&mut vault, &one));
+        let item = vault.items().into_iter().find(|item| item.id == one).unwrap();
+        assert_eq!(item.ours.quiet, None);
+        vault.change(&one, &Change { ours: Some(Ours { programs: vec![serde_json::json!({})], ..item.ours }), ..Default::default() });
+        assert_eq!((look_over(&vault).quiet, look_over(&vault).same.len()), (vec![one.clone()], 1));
+        vault.change(&one, &Change { fields: [(PASSWORD.into(), Field { value: "123456".into(), is_secret: true })].into(), ..Default::default() });
+        assert_eq!(look_over(&vault), Look { same: vec![], weak: vec![one], quiet: vec![] });
+    }
+
+    #[test]
+    fn a_file_that_was_made_for_it_does_not_keep_us_busy() {
+        let mut vault = Vault::new("a");
+        let field = |value: String| Field { value, is_secret: false };
+        let same = "the same everywhere".to_string();
+        for at in 0..3000 {
+            vault.add(&Change { fields: [(TITLE.into(), field(format!("{at}"))), (PASSWORD.into(), field(same.clone()))].into(), ..Default::default() });
+        }
+        vault.add(&Change { fields: [(PASSWORD.into(), field("a1".repeat(1_000_000)))].into(), ..Default::default() });
+        let begin = std::time::Instant::now();
+        let look = look_over(&vault);
+        assert_eq!((look.same.len(), look.same[0].len(), look.weak.len()), (1, 3000, 0));
+        assert!(begin.elapsed() < std::time::Duration::from_secs(1), "{:?}", begin.elapsed());
     }
 }
