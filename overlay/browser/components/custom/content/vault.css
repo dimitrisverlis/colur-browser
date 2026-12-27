@@ -319,8 +319,9 @@
   margin-bottom: 12px;
 }
 
-/* A password that wants a look, and how many of them there are. */
-.vault-watch {
+/* A password that wants a look, and how many of them there are. What is wrong with the file looks the same. */
+.vault-watch,
+.vault-place {
   border-color: color-mix(in oklab, var(--tone-amber) 45%, transparent);
 
   /* There can be three reasons, so they get the whole width, and the buttons stand below. */

@@ -47,6 +47,7 @@ import { buildSidePanel } from './side-panel.mjs'
 import { text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { buildTranslationOffer } from './translate-page.mjs'
+import { buildTyping } from './typing.mjs'
 import { buildUpdates } from './updates.mjs'
 import { buildVault } from './vault.mjs'
 import { buildWebstore } from './webstore-page.mjs'
@@ -154,6 +155,7 @@ function build() {
   })
   buildQuestions()
   buildMessages()
+  buildTyping()
   buildPrinted()
   buildNotes()
   buildTranslationOffer()

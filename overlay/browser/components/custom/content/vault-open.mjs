@@ -93,11 +93,9 @@ function fillLock(win, done) {
     foot.replaceChildren(...buttons)
   }
   const unlockIt = password => ask('unlock', { password })
-  /** What they had here last goes back into its place. */
-  const restore = async password => {
-    await ask('restore', { password })
-    say(unlock.isBack, { picture: 'circle-check' })
-  }
+  /** What they had here last goes back into its place. `theirs` has opened the file that lies there now: that can be one of a device that has not heard of
+   * the main password of today, and then what is new in it comes along. */
+  const restore = async (password, theirs) => sayBack(await ask('restore', { password, typed: theirs }))
   /** What the password in the field is for, and the last one that was tried. */
   let work = unlockIt
   let tried = ''
@@ -129,8 +127,9 @@ function fillLock(win, done) {
       field.select()
     },
     stranger() {
+      const theirs = tried
       const no = () => {
-        work = restore
+        work = password => restore(password, theirs)
         usual(unlock.before, true)
         field.value = ''
         field.focus()
@@ -150,7 +149,10 @@ function fillLock(win, done) {
    * until now nothing gets lost that was only here. */
   function askBefore(password) {
     const theirs = more => ask('unlock', { password, whose: 'theirs', ...more })
-    work = before => theirs({ before })
+    work = async before => {
+      // They have typed the two the wrong way round, or a file from long ago lies there.
+      if (!(await theirs({ before }))) say(unlock.earlierOne, { picture: 'info', stays: true })
+    }
     const forgotten = async () => {
       await theirs()
       say(unlock.leftBehind, { picture: 'archive', stays: true, button: [unlock.seeIt, showLastCopy] })
@@ -510,6 +512,9 @@ export async function lookWhetherTaken(what) {
   const isTaken = { keys: keys.areTaken, ssh: ssh.isTaken }[what]
   if (isTaken) say({ keys: words.keysTaken, ssh: words.sshTaken }[what], { picture: 'triangle-alert', stays: true })
 }
+
+/** Theirs is in its place again. What lay there is kept, too, and they can look at it. */
+export const sayBack = ({ other }) => say(other ? words.unlock.isBackBeside : words.unlock.isBack, { picture: 'circle-check', ...(other && { button: [words.unlock.seeIt, () => reveal(other)] }) })
 
 /** In its folder, where somebody can copy it. */
 function reveal(path) {

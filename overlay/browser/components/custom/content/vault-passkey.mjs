@@ -74,6 +74,9 @@ function takeFrom(browser) {
 /** So long after the last letter somebody can still be typing something that was meant for the page. */
 const TYPING = 1000
 
+/** Somebody can also pass over some fields of a form with one Tab after the other. So after each of them the buttons wait this much longer. */
+const PASSING = 500
+
 /** Hears the keys while the question stands. Whoever fills in a form without looking would go from one of its buttons to the next, and press one
  * in the end. `calm` lets the question begin anew. Gives back how that ends. */
 function hearKeys(calm) {
@@ -85,7 +88,10 @@ function hearKeys(calm) {
       last = performance.now()
       Services.focus.clearFocus(window)
       calm()
-    } else if (performance.now() - last > TYPING) return
+    } else if (performance.now() - last > TYPING) {
+      if (event.key === 'Tab') calm(PASSING)
+      return
+    }
     event.preventDefault()
     event.stopImmediatePropagation()
   }
@@ -116,7 +122,7 @@ async function ask({ browser, signal, origin, kind, site, user = '', all = null 
   return new Promise(resolve => {
     let note = null
     let isOver = false
-    const releases = [keepNameInSight(browser), hearKeys(() => note && (note.timeShown = ChromeUtils.now()))]
+    const releases = [keepNameInSight(browser), hearKeys((more = 0) => note && (note.timeShown = ChromeUtils.now() + more))]
     const end = answer => {
       if (isOver) return
       isOver = true

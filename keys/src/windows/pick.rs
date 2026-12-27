@@ -1,7 +1,7 @@
 //! Ctrl Shift Space, from anywhere: a small window with everything that somebody keeps, what goes with the program in front first. Enter types it
 //! there. The first time it asks whether it is really for this program, because a window can look like any other one.
 
-use super::field::{field_of, Field, Page};
+use super::field::{field_of, told_by, Field, Page, INSIDE};
 use super::front::Front;
 use super::look::Look;
 use super::panel::{self, About, Button, Event, How, Next, Part, Row};
@@ -11,7 +11,7 @@ use crate::room::Room;
 use crate::vault::{Change, Item, Kind, PASSWORD, USER};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 pub struct Words {
@@ -35,6 +35,10 @@ pub struct Words {
     page: fn(&str, &str) -> String,
     other_page: fn(&str, &str, &str) -> String,
     some_page: fn(&str, &str) -> String,
+    /// It stands inside of another one.
+    framed: fn(&str, &str) -> String,
+    /// Nobody can see what the program shows.
+    unseen: fn(&str, &str) -> String,
     /// Somebody has to look by themselves where it goes.
     pages: fn(&str, &str) -> String,
     others: fn(&str, &str) -> String,
@@ -70,6 +74,8 @@ const GREEK: Words = Words {
     page: |title, page| format!("Εκεί είναι ανοιχτή η σελίδα {page}, και το «{title}» είναι για αυτήν."),
     other_page: |title, page, site| format!("Εκεί είναι ανοιχτή η σελίδα {page}, αλλά το «{title}» είναι για το {site}. Αν δεν την ξέρετε, πατήστε «Όχι»."),
     some_page: |title, page| format!("Εκεί είναι ανοιχτή η σελίδα {page}. Είναι αυτή για το «{title}»;"),
+    framed: |page, around| format!("Εκεί είναι ανοιχτή η σελίδα {page}, αλλά μέσα σε άλλη: {around}. Αυτή μπορεί να πάρει ό,τι γράφεται. Αν δεν τις ξέρετε και τις δύο, πατήστε «Όχι»."),
+    unseen: |title, name| format!("Δεν βλέπουμε τι είναι ανοιχτό τώρα στο «{name}». Κοιτάξτε πρώτα αν είναι εκεί που πρέπει να γραφτεί το «{title}»."),
     pages: |title, site| {
         let own = if site.is_empty() { format!("Είναι αυτή για το «{title}»;") } else { format!("Το «{title}» είναι για το {site}.") };
         format!("Δεν βλέπουμε ποια σελίδα είναι ανοιχτή εκεί. Κοιτάξτε πρώτα τη διεύθυνσή της. {own}")
@@ -106,6 +112,8 @@ const ENGLISH: Words = Words {
     page: |title, page| format!("The page {page} is open there, and “{title}” is for that one."),
     other_page: |title, page, site| format!("The page {page} is open there, but “{title}” is for {site}. If you do not know that page, press “No”."),
     some_page: |title, page| format!("The page {page} is open there. Is it the one for “{title}”?"),
+    framed: |page, around| format!("The page {page} is open there, but inside of another one: {around}. That one can take whatever is typed. If you do not know both of them, press “No”."),
+    unseen: |title, name| format!("We cannot see what is open in “{name}” right now. Look first whether that is where “{title}” belongs."),
     pages: |title, site| {
         let own = if site.is_empty() { format!("Is it the one for “{title}”?") } else { format!("“{title}” is for {site}.") };
         format!("We cannot see which page is open there. Look at its address first. {own}")
@@ -209,7 +217,7 @@ enum State {
 enum Why {
     /// Never before into this program.
     New,
-    /// The program is known, and it shows a page of somebody else for which this one never was.
+    /// The program is known, but it shows a page for which this one never was, or nobody can see what it shows.
     Page,
     /// It shows any page.
     Pages,
@@ -237,10 +245,29 @@ impl Why {
             _ if is_odd => Some(Why::Odd),
             Shows::Pages => Some(Why::Pages),
             Shows::Others => Some(Why::Others),
-            Shows::Itself if !programs::is_for(item, &front.program) => Some(Why::New),
-            Shows::Itself => matches!(page, Page::Of(page) if !programs::is_known_page(item, &front.program, page)).then_some(Why::Page),
+            Shows::Itself if is_known(item, &front.program, page) => None,
+            Shows::Itself if *page != Page::Own && programs::is_for(item, &front.program) => Some(Why::Page),
+            Shows::Itself => Some(Why::New),
         }
     }
+}
+
+/// Whether somebody has said before that this one may go there.
+pub fn is_known(item: &Item, program: &Program, page: &Page) -> bool {
+    match page {
+        Page::Own => programs::is_known_place(item, program, None),
+        Page::Of(page) => programs::is_known_place(item, program, Some(page)),
+        Page::Unknown => false,
+    }
+}
+
+/// How a page is called in a question, or several of them. Whose it is stands at the end of its name, so a long one loses its beginning.
+fn called(pages: &str) -> String {
+    let short = |name: &str| {
+        let host = name.trim_start_matches("https://");
+        tidy(host.char_indices().rev().nth(79).map_or(host, |(at, _)| &host[at..]))
+    };
+    pages.split(INSIDE).map(short).collect::<Vec<_>>().join(", ")
 }
 
 /// What is to be done once the window is gone.
@@ -256,15 +283,16 @@ struct Task {
 
 static IS_OPEN: AtomicBool = AtomicBool::new(false);
 
-/// So long a program may take to say which page it shows, before our window opens or something is typed there.
-const WAIT: Duration = Duration::from_millis(400);
+/// So long a program may take to say which page it shows, before our window opens and before something is typed there.
+const SOON: Duration = Duration::from_millis(300);
+const WAIT: Duration = Duration::from_millis(500);
 
 /// Our own browser is never typed into, and nobody may ask one with more rights.
 fn page_of(front: &Front) -> Page {
     if front.is_above || front.program.shows == Shows::Browser {
         return Page::Unknown;
     }
-    field_of(front, WAIT, false).map_or(Page::Unknown, |field| field.page)
+    told_by(front, SOON).map_or(Page::Unknown, |field| field.page)
 }
 
 /// Shows the window for the program that was in front, and does what somebody has chosen. There is never more than one.
@@ -327,19 +355,19 @@ fn choose(room: &Room, front: Option<&Front>, page: &Page, again: Option<(Item, 
             let name = &front.program.name;
             let site = item.sites.first().map_or("", String::as_str).trim_start_matches("https://").trim_end_matches('/');
             let about_page = match page {
-                Page::Of(page) => {
-                    let host = tidy(page.trim_start_matches("https://"));
-                    Some(match site {
-                        _ if programs::is_for_page(item, page) => (words.page)(&item.title, &host),
-                        "" => (words.some_page)(&item.title, &host),
-                        site => (words.other_page)(&item.title, &host, site),
-                    })
-                }
-                _ => None,
+                Page::Of(page) => Some(match (page.split_once(INSIDE), site) {
+                    (Some((page, around)), _) => (words.framed)(&called(page), &called(around)),
+                    _ if programs::is_for_page(item, page) => (words.page)(&item.title, &called(page)),
+                    (_, "") => (words.some_page)(&item.title, &called(page)),
+                    (_, site) => (words.other_page)(&item.title, &called(page), site),
+                }),
+                Page::Unknown if *why == Why::Pages => Some((words.pages)(&item.title, site)),
+                Page::Unknown => Some((words.unseen)(&item.title, name)),
+                Page::Own => None,
             };
             let [title, note] = match why {
                 Why::New => [(words.sure)(name), [Some((words.first_time)(&item.title, &front.program)), about_page].into_iter().flatten().collect::<Vec<_>>().join(" ")],
-                Why::Page | Why::Pages => [(words.sure)(name), about_page.unwrap_or_else(|| (words.pages)(&item.title, site))],
+                Why::Page | Why::Pages => [(words.sure)(name), about_page.unwrap_or_else(|| (words.unseen)(&item.title, name))],
                 Why::Others => [(words.sure)(name), (words.others)(&item.title, name)],
                 Why::Above => (words.above)(name),
                 Why::Browser => (words.browser)(name),
@@ -440,7 +468,7 @@ fn carry_out(room: &Room, front: Option<&Front>, task: Task) -> Option<(Item, Ho
         return None;
     }
     // Only now its fields can be asked, and not those of some other program.
-    let field = field_of(front, WAIT, false);
+    let field = told_by(front, WAIT);
     if beside.is_some_and(|beside| !field.as_ref().is_some_and(|field| field.is(&beside))) {
         return None;
     }
@@ -449,16 +477,34 @@ fn carry_out(room: &Room, front: Option<&Front>, task: Task) -> Option<(Item, Ho
     if now != page && Why::of(&known, front, &now, false).is_some() {
         return Some((known, how, now));
     }
-    let is_in_password = field.is_some_and(|field| field.is_password);
-    let words = match how {
-        How::Second => password,
-        _ if item.kind == Kind::Card || user.is_empty() || is_in_password => password,
-        _ => Zeroizing::new(format!("{}\t{}", *user, *password)),
+    let is_in_password = field.as_ref().is_some_and(|field| field.is_password);
+    let is_alone = how == How::Second || item.kind == Kind::Card || user.is_empty() || is_in_password;
+    let typed = if is_alone {
+        typing::write(&password, front)
+    } else {
+        typing::write(&format!("{}\t", *user), front).and_then(|()| if is_next(front, &now) { typing::write(&password, front) } else { Err(Stopped::Elsewhere) })
     };
-    if let Err(why @ (Stopped::Away | Stopped::Refused)) = typing::write(&words, front) {
+    if let Err(why) = typed {
         eprintln!("It was not typed to the end: {why:?}");
     }
     None
+}
+
+/// Whether the keyboard is in the field for the password now, after the name and the Tab. The page can have gone on meanwhile, the one around it can have
+/// taken the keyboard, or only the button for going on comes next. A program that has said nothing until now says nothing about this either.
+fn is_next(front: &Front, page: &Page) -> bool {
+    let end = Instant::now() + WAIT;
+    loop {
+        let left = end.saturating_duration_since(Instant::now());
+        let is_there = match field_of(front, left, false) {
+            Some(field) => field.page == *page && (field.is_password || *page == Page::Unknown),
+            None => *page == Page::Unknown,
+        };
+        if is_there || left.is_zero() {
+            return is_there;
+        }
+        std::thread::sleep(Duration::from_millis(40).min(left));
+    }
 }
 
 /// From now on nobody is asked again about these two, and about this page in that program.
@@ -466,11 +512,15 @@ fn remember(room: &Room, item: &Item, program: &Program, page: &Page) {
     let id = &item.id;
     let Some(mut ours) = items(room).into_iter().find(|item| item.id == *id).map(|item| item.ours) else { return };
     let page = match page {
-        Page::Of(page) if !programs::is_for_page(item, page) => Some(page.clone()),
-        _ => None,
+        Page::Own => None,
+        Page::Of(page) => Some(page.clone()),
+        Page::Unknown => Some(programs::UNSEEN.into()),
     };
-    let program = Program { page, ..program.clone() };
-    ours.programs.push(serde_json::to_value(program).expect("it is only words"));
+    let program = serde_json::to_value(Program { page, ..program.clone() }).expect("it is only words");
+    if ours.programs.contains(&program) {
+        return;
+    }
+    ours.programs.push(program);
     let change = Change { ours: Some(ours), ..Default::default() };
     if room.desk().keeper.change(|vault| vault.change(id, &change)).is_ok() {
         room.tell();
@@ -506,7 +556,10 @@ mod tests {
         assert!(of(&shows(Shows::Browser), false, false) == Some(Why::Browser));
         // A page of somebody else in the window of a program that is known.
         let on = |page: Page| Why::of(&item, &Front::like(steam.clone(), false), &page, false);
-        assert!(on(Page::Unknown).is_none() && on(Page::Of("https://evil.test".into())) == Some(Why::Page));
+        assert!(on(Page::Own).is_none() && on(Page::Unknown) == Some(Why::Page) && on(Page::Of("https://evil.test".into())) == Some(Why::Page));
+        // The end of a name says whose it is.
+        let name = called(&format!("https://steam.test.{}evil.test{INSIDE}http://evil.test", "sign-in.".repeat(40)));
+        assert!(name.ends_with("sign-in.evil.test, http://evil.test") && name.chars().count() < 110, "{name}");
         for (why, is_typed) in [(Why::New, true), (Why::Page, true), (Why::Pages, true), (Why::Others, true), (Why::Above, false), (Why::Browser, false), (Why::Odd, false)] {
             assert_eq!(why.is_typed(), is_typed);
         }

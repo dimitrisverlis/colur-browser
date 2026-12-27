@@ -148,7 +148,7 @@ impl Computer {
             self.keeper.look(None).unwrap();
         }
         if !is_ours(self) {
-            self.keeper.restore(None).unwrap();
+            self.keeper.restore(None, None).unwrap();
         }
         assert!(is_ours(self) && self.keeper.trouble().is_none());
     }
@@ -193,7 +193,7 @@ impl Computer {
         let is_open = self.passwords.iter().rev().map(|words| Composite::from_password(words)).any(|key| {
             let opened = self.keeper.unlock(key.clone(), None, None);
             // Another file lies there, and this was the right one for ours.
-            opened.is_ok() || opened == Err(Trouble::OtherPassword) && self.keeper.restore(Some(key)).is_ok()
+            opened.is_ok() || opened == Err(Trouble::OtherPassword) && self.keeper.restore(Some(key), None).is_ok()
         });
         assert!(is_open);
     }

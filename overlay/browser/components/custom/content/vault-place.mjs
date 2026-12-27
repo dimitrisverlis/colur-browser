@@ -5,7 +5,7 @@ import { icon, make, wordButton } from './make.mjs'
 import { onceRead, pressOnce } from './setting-rows.mjs'
 import { brand, language } from './texts.mjs'
 import { say } from './toast.mjs'
-import { askOther, askToOpen, chooseFile } from './vault-open.mjs'
+import { askOther, askToOpen, chooseFile, sayBack } from './vault-open.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
@@ -18,10 +18,9 @@ const WORDS = {
     otherPassword: { title: 'Το αρχείο με τους κωδικούς έχει τώρα άλλον κύριο κωδικό', hint: () => 'Αν τον αλλάξατε εσείς σε άλλη συσκευή, γράψτε τον καινούριο.', do: { back: 'Δεν τον άλλαξα εγώ', type: 'Να τον γράψω' } },
     stranger: { title: 'Στο αρχείο με τους κωδικούς μπήκαν πολλά καινούρια μαζί', hint: () => 'Είναι κλειδωμένο με τον προηγούμενο κύριο κωδικό σας. Αν δεν τα βάλατε εσείς, τα έβαλε κάποιος που τον ξέρει.', do: { back: 'Δεν είναι δικά μου', takeIn: 'Είναι δικά μου' } },
     newer: { title: 'Το αρχείο με τους κωδικούς το έγραψε νεότερο πρόγραμμα', hint: () => `Ανοίγει μόλις ενημερωθεί το ${brand} και εδώ.`, do: { back: 'Να μπει αυτό που είχα' } },
-    tooLarge: { title: 'Στη θέση του αρχείου με τους κωδικούς υπάρχει άλλο', hint: () => 'Δεν ανοίγει εδώ. Το δικό σας το κρατάμε.', do: { back: 'Να μπει το δικό μου' } },
+    tooLarge: { title: 'Στη θέση του αρχείου με τους κωδικούς υπάρχει άλλο, πολύ βαρύ', hint: () => 'Αν το αλλάξατε εσείς με άλλο πρόγραμμα, ξεκλειδώστε το ξανά. Μπορεί να πάρει ένα λεπτό.', do: { back: 'Δεν το άλλαξα εγώ', type: 'Ξεκλείδωμα' } },
     disk: { title: 'Το αρχείο με τους κωδικούς δεν γράφεται τώρα', hint: () => 'Ίσως το κρατά άλλο πρόγραμμα. Θα δοκιμάσουμε ξανά μόνοι μας.', do: { again: 'Δοκιμή ξανά' } },
     look: 'Δείτε γιατί',
-    isBack: 'Το αρχείο σας είναι πάλι στη θέση του',
     follows: 'Το αρχείο σας είναι τώρα εκεί που το βάλατε',
     there: 'Εκεί το αρχείο έχει άλλον κύριο κωδικό. Γράψτε τον.',
     notTheSame: 'Αυτό είναι άλλο αρχείο, όχι το δικό σας',
@@ -33,10 +32,9 @@ const WORDS = {
     otherPassword: { title: 'The file with your passwords has another main password now', hint: () => 'If you have changed it on another device, type the new one.', do: { back: 'I have not changed it', type: 'Type it' } },
     stranger: { title: 'Many new things have come into the file with your passwords at once', hint: () => 'It is locked with your earlier main password. If you have not put them there, somebody who knows that one has.', do: { back: 'They are not mine', takeIn: 'They are mine' } },
     newer: { title: 'A newer program has written the file with your passwords', hint: () => `It opens as soon as ${brand} is up to date here, too.`, do: { back: 'Put mine there' } },
-    tooLarge: { title: 'Something else is in the place of the file with your passwords', hint: () => 'It does not open here. We still have yours.', do: { back: 'Put mine there' } },
+    tooLarge: { title: 'Another file is in the place of the one with your passwords, and it is very heavy', hint: () => 'If you have changed it with another program, unlock it again. That can take a minute.', do: { back: 'I have not changed it', type: 'Unlock' } },
     disk: { title: 'The file with your passwords cannot be written now', hint: () => 'Another program may be holding it. We will try again by ourselves.', do: { again: 'Try again' } },
     look: 'See why',
-    isBack: 'Your file is in its place again',
     follows: 'Your file is where you have put it now',
     there: 'The file there has another main password. Type it.',
     notTheSame: 'This is another file, and not yours',
@@ -47,8 +45,7 @@ const words = WORDS[language]
 
 const WORK = {
   async back() {
-    await lazy.vault.ask('restore')
-    say(words.isBack, { picture: 'circle-check' })
+    sayBack(await lazy.vault.ask('restore'))
   },
   async elsewhere() {
     const file = await chooseFile()
@@ -62,10 +59,11 @@ const WORK = {
     }
     say(words.follows, { picture: 'circle-check' })
   },
-  /** It opens with the new one, and then whatever was new here goes there. */
+  /** It opens with the new one, and then whatever was new here goes there. Whoever had their passwords in front of them has them again afterwards. */
   async type() {
+    const wasThere = document.getElementById('vault')
     await lazy.vault.ask('lock')
-    await askToOpen()
+    if ((await askToOpen()) && wasThere) (await import('./vault.mjs')).openVault()
   },
   takeIn: () => lazy.vault.ask('look', { whose: 'ours' }),
   again: () => lazy.vault.ask('look'),
@@ -94,7 +92,7 @@ function rowFor(trouble, file) {
 /** For the top of a window: there as long as something is wrong. */
 export function placeBar(signal) {
   const { CHANGED, state } = lazy.vault
-  const bar = pressOnce(make('div', { className: 'set-panel vault-watch vault-place', role: 'status', hidden: true }), signal)
+  const bar = pressOnce(make('div', { className: 'set-panel vault-place', role: 'status', hidden: true }), signal)
   let last = null
   const hear = () => {
     const { trouble, file } = state() ?? {}

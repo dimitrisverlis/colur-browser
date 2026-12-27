@@ -115,7 +115,8 @@ async function turn({ isOurs = false, ...how } = {}) {
     }
     isSure = true
     isOurs = false
-    const bytes = await IOUtils.read(path)
+    // For a moment it can also be away: a program for a folder of a cloud puts another one there.
+    const bytes = await IOUtils.read(path).catch(error => (error.name === 'NotFoundError' ? new Uint8Array() : Promise.reject(error)))
     const sum = await sumOf(bytes)
     if (there && sum === kept.same) return
     // Somebody has just written it, or it was damaged. Only what the program knows goes there, and it sees to that in a moment.

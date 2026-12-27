@@ -81,6 +81,7 @@ class Turn {
   /** Before anybody looks whether something is here. Whatever comes next, up to there each page sees the same, and cannot tell whose browser this is. */
   begin() {
     this.#giveBack = this.asker.takeFrom(this.browser)
+    this.wait()
   }
 
   /** From now on there is so much time again. */

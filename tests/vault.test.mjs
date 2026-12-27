@@ -87,6 +87,35 @@ test('what somebody signs in with is kept there, also when it was locked at that
   await sound()
 })
 
+// A page can bring up a message, a question for a name and a password, another page or a small window at any moment, and each of these takes the keyboard.
+test('no page takes the keyboard away from whoever types their main password', { skip, timeout: 150_000 }, async t => {
+  const EARS = `<!doctype html><title>Page ears</title><body><input id="net" autofocus><script>let heard = ''; document.getElementById('net').focus(); addEventListener('keydown', ({ key }) => (document.title = 'Page heard: ' + (heard += key)))</script>`
+  const pages = { '/ears': EARS, '/door': { status: 401, headers: { 'www-authenticate': 'Basic realm="A door"' }, body: 'closed' } }
+  const { home, page, run, sound, web } = await begin(t, { pages, settings: { 'dom.disable_open_during_load': false } })
+  await run(MADE, home, PASSWORD)
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  for (const [name, work] of [
+    ['a question', `document.title = 'Page got: ' + prompt('Your name?')`],
+    ['a message', `alert('Hello')`],
+    ['a door', `document.body.append(Object.assign(document.createElement('iframe'), { src: '/door' }))`],
+    ['another page', `open('/ears')`],
+    ['a small window', `open('/ears', 'small', 'width=300,height=300')`],
+  ]) {
+    await run(`await vault.ask('lock'); await until(() => !vault.isOpen()); for (const other of [...Services.wm.getEnumerator('navigator:browser')]) if (other !== window) other.close(); gBrowser.selectedTab = gBrowser.tabs[0]; window.openTrustedLinkIn('about:logins', 'tab'); await until(() => $('#vault-lock')); await wait(400)`)
+    await page(`setTimeout(() => { ${work} }, 1100)`)
+    // Nothing else is asked meanwhile: whoever drives the browser from here would answer the page. Real keys go to the window in front.
+    await run(`const field = $('#vault-lock input'); field.focus(); window.typed_ = null; (async words => { for (const letter of words) { hands.synthesizeKey(letter, {}, Services.focus.activeWindow ?? window); await wait(110) } await wait(200); window.typed_ = field.value })(args[0]); return true`, PASSWORD)
+    await wait(4200)
+    const seen = () => run(`return [window.typed_, [...Services.wm.getEnumerator('navigator:browser')].flatMap(one => one.gBrowser.tabs.map(tab => tab.label)).filter(one => /heard/.test(one)), Boolean($('#vault-lock'))]`)
+    // The first question can only say that there was a message.
+    const said = await seen().catch(seen).catch(seen)
+    assert.deepEqual(said, [PASSWORD, [], true], name)
+    await run(`await push('Unlock', $('#vault-lock')); await until(() => vault.isOpen()); await until(() => $('#vault .vault-list')); $('#vault .glass-close').click(); await wait(200)`)
+    assert.ok(web.url)
+  }
+  await sound()
+})
+
 test('everything in the window: a new thing, its secrets, a change, how it was before, the bin', { skip, timeout: 120_000 }, async t => {
   const { home, run, sound } = await begin(t, { pages: PAGES })
   const seen = await run(
@@ -237,7 +266,7 @@ test('nobody takes the file of somebody else for theirs without having been aske
   assert.equal(await run(`${HELP} return lock('not this one')`), 'This is not the password.')
   assert.match(await run(`${HELP} return lock(args[0])`, PASSWORD), /^This was the right one, but the file has another one now/)
   const back = await run(`${HELP} await wait(1100); await push('I have not changed it', $('#vault-lock')); await until(() => !$('#vault-lock')); const words = await until(said); await until(() => $('#vault .vault-row')); $('#vault .glass-close').click(); return [words, await titles()]`)
-  assert.deepEqual(back, ['Your file is in its place again', ['Bank']])
+  assert.deepEqual(back, ['Your file is in its place again. We have kept the other one, too', ['Bank']])
 
   // Or they type one that opens the other file, because they have used it somewhere else.
   await put()

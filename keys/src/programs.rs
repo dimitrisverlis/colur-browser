@@ -18,13 +18,16 @@ pub struct Program {
     /// The sum of the file, for one that nobody has signed. Another one could take its place under the same name.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sum: Option<String>,
-    /// The page that it has shown when somebody said yes, by its beginning. Without one it was a window of its own.
+    /// What it has shown when somebody said yes: a page, by its beginning, or `UNSEEN`. With nothing here it was a window of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
     /// What somebody sees in its window. It is found out anew each time.
     #[serde(skip)]
     pub shows: Shows,
 }
+
+/// Nobody could see what it was. A yes for that counts only once.
+pub const UNSEEN: &str = "?";
 
 /// Whether a program says by itself what a password is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -157,9 +160,11 @@ pub fn is_for_page(item: &Item, page: &str) -> bool {
     !host.is_empty() && item.sites.iter().map(|site| plain(site)).any(|(own, site)| site == host && (kind == own || kind == "https"))
 }
 
-/// Whether somebody has said before that this one may go to that page in this program.
-pub fn is_known_page(item: &Item, program: &Program, page: &str) -> bool {
-    is_for_page(item, page) || programs(item).any(|known| known.is_same(program) && known.page.as_deref() == Some(page))
+/// Whether somebody has said before that this one may go there: into the window of the program itself, or into a page that it shows. To one of its own
+/// sites it may go in every program that was used for it.
+pub fn is_known_place(item: &Item, program: &Program, page: Option<&str>) -> bool {
+    let is_site = is_for(item, program) && page.is_some_and(|page| is_for_page(item, page));
+    is_site || page != Some(UNSEEN) && programs(item).any(|known| known.is_same(program) && known.page.as_deref() == page)
 }
 
 /// Words that stand in the names of many programs and say nothing about them.
@@ -314,10 +319,23 @@ mod tests {
             assert_eq!(is_for_page(games, page), is_its, "{page}");
         }
         let steam = Program { name: "Steam".into(), file: "steam.exe".into(), publisher: Some("Valve Corp.".into()), path: "C:\\Steam\\steam.exe".into(), ..Default::default() };
-        assert!(is_for(epic, &steam) && !is_known_page(epic, &steam, "https://login.test"));
-        let mut other = epic.clone();
-        other.ours.programs.push(serde_json::to_value(Program { page: Some("https://login.test".into()), ..steam.clone() }).unwrap());
-        assert!(is_known_page(&other, &steam, "https://login.test") && !is_known_page(&other, &steam, "https://evil.test"));
-        assert!(!is_known_page(&other, &Program { publisher: Some("Somebody".into()), ..steam }, "https://login.test"));
+        let known = |item: &Item, page: Option<&str>| is_known_place(item, &steam, page);
+        assert!(known(epic, None) && !known(epic, Some("https://login.test")));
+        // A yes for a page counts for that one, and neither for the window of the program nor for another page. One for something unseen counts for nothing.
+        let with = |page: &str| {
+            let mut other = epic.clone();
+            other.ours.programs = vec![serde_json::to_value(Program { page: Some(page.into()), ..steam.clone() }).unwrap()];
+            other
+        };
+        let (page, unseen) = (with("https://login.test"), with(UNSEEN));
+        assert!(is_for(&page, &steam) && known(&page, Some("https://login.test")) && !known(&page, Some("https://evil.test")) && !known(&page, None));
+        assert!(is_for(&unseen, &steam) && !known(&unseen, None) && !known(&unseen, Some(UNSEEN)));
+        assert!(!known(&page, Some("https://login.test / https://evil.test")), "inside of another page it is another place");
+        assert!(!is_known_place(&page, &Program { publisher: Some("Somebody".into()), ..steam.clone() }, Some("https://login.test")));
+        // One of its own sites needs no word of its own, once it was used for that program.
+        let mut both = games.clone();
+        assert!(!known(&both, Some("https://store.steampowered.com")));
+        both.ours.programs = unseen.ours.programs.clone();
+        assert!(known(&both, Some("https://store.steampowered.com")) && !known(&both, Some("https://store.steampowered.com / https://evil.test")));
     }
 }

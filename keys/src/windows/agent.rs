@@ -241,11 +241,10 @@ impl Keys for Door<'_> {
         // The same one can be there twice, and somebody else can have written the public part of one beside something of their own.
         let mut all = self.room.desk().ssh_keys();
         all.retain(|one| PublicKey::from_openssh(&one.public).is_ok_and(|public| *public.key_data() == wanted.public));
-        all.truncate(MOST);
         self.choose(&mut all, &wanted.public);
-        // When nobody can tell which one it is all of their names are said.
+        // When nobody can tell which one it is their names are said.
         let or = if self.is_greek() { GREEK.or } else { ENGLISH.or };
-        let first = &Shown { name: all.iter().map(|one| one.name.as_str()).collect::<Vec<_>>().join(or), ..all.first()?.clone() };
+        let first = &Shown { name: all.iter().take(MOST).map(|one| one.name.as_str()).collect::<Vec<_>>().join(or), ..all.first()?.clone() };
         let wanted = &as_it_is(self.who.as_ref(), wanted);
         let _one_after_the_other = locked(&ASKING);
         if !is_time(self.time) || self.is_refused() {
@@ -264,6 +263,7 @@ impl Keys for Door<'_> {
         }
         // It can have been locked until now.
         self.choose(&mut all, &wanted.public);
+        all.truncate(MOST);
         let desk = self.room.desk();
         let vault = desk.keeper.vault().ok()?;
         let items = vault.items();
@@ -289,6 +289,7 @@ const HELLO: u32 = 3;
 
 /// Nobody has the same key more often than this. Each can take a moment to open.
 const MOST: usize = 3;
+const LONGEST_LOOK: Duration = Duration::from_millis(1500);
 
 impl Door<'_> {
     fn is_greek(&self) -> bool {
@@ -303,7 +304,9 @@ impl Door<'_> {
         let desk = self.room.desk();
         let Ok(vault) = desk.keeper.vault() else { return };
         let items = vault.items();
-        let fits = |one: &Shown| items.iter().find(|item| item.id == one.id && !item.is_gone).is_some_and(|item| is_whole(vault, item, public));
+        // Somebody can also have made very many that each take a moment.
+        let end = Instant::now() + LONGEST_LOOK;
+        let fits = |one: &Shown| Instant::now() < end && items.iter().find(|item| item.id == one.id && !item.is_gone).is_some_and(|item| is_whole(vault, item, public));
         if let Some(at) = all.iter().position(fits) {
             *all = vec![all.swap_remove(at)];
         }
@@ -341,7 +344,9 @@ impl Door<'_> {
         // From the window in which somebody has begun it down to this one. Each says its name itself, so behind that stands who has signed it.
         let mut above: Vec<_> = chain.iter().skip(1).rev().collect();
         above.dedup_by(|one, other| one.is_same(other));
-        let names: Vec<_> = above.iter().map(|one| format!("{} ({})", one.name, one.publisher.as_deref().unwrap_or(words.unsigned))).collect();
+        // And no name may look as if it were two.
+        let plain = |name: &str| name.replace(['(', ')', ','], " ").split_whitespace().collect::<Vec<_>>().join(" ");
+        let names: Vec<_> = above.iter().map(|one| format!("{} ({})", plain(&one.name), one.publisher.as_deref().unwrap_or(words.unsigned))).collect();
         let started = (!names.is_empty()).then(|| (words.started)(&names.join(", ")));
         let unsure = self.who.as_ref().filter(|who| !who.is_sure).map(|_| words.unsure.to_string());
         let details = [started, leaf.map(|leaf| (words.signed)(leaf)), unsure].into_iter().flatten().collect::<Vec<_>>().join("\n");

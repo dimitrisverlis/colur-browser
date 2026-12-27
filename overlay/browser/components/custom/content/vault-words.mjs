@@ -72,7 +72,9 @@ const WORDS = {
       leftBehind: 'Όσα υπήρχαν μόνο εδώ έμειναν σε ένα παλιότερο αντίγραφο. Ανοίγει με τον κύριο κωδικό που είχατε πριν',
       seeIt: 'Δείτε το',
       elsewhere: 'Το έβαλα αλλού…',
+      earlierOne: 'Ισχύει ο κύριος κωδικός που γράψατε δεύτερο. Ο άλλος είναι παλιότερος, και δεν ανοίγει πια τους κωδικούς σας',
       isBack: 'Το αρχείο σας είναι πάλι στη θέση του',
+      isBackBeside: 'Το αρχείο σας είναι πάλι στη θέση του. Κρατήσαμε και το άλλο',
       mended: 'Το αρχείο με τους κωδικούς σας είχε χαλάσει. Βάλαμε στη θέση του ό,τι υπήρχε εδώ τελευταία. Αν προσθέσατε κάτι σε άλλη συσκευή, δείτε αν ήρθε',
     },
     begin: {
@@ -199,7 +201,9 @@ const WORDS = {
       leftBehind: 'What was only here has stayed in an older copy. It opens with the main password that you had before',
       seeIt: 'Show it',
       elsewhere: 'I have put it elsewhere…',
+      earlierOne: 'The main password that you typed second counts. The other one is an earlier one, and does not open your passwords any more',
       isBack: 'Your file is in its place again',
+      isBackBeside: 'Your file is in its place again. We have kept the other one, too',
       mended: 'The file with your passwords was damaged. We have put what was here last in its place. If you have added something on another device, see whether it has come',
     },
     begin: {

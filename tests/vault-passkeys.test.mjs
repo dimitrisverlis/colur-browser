@@ -431,8 +431,9 @@ test('whoever fills in a form without looking has not said yes', { skip, timeout
   assert.ok(!(await log()).some(([, name]) => name === 'form'), JSON.stringify(await log()))
 
   // With the keyboard, and with some peace, somebody can say it all the same.
-  const said_ = await run(`await until(question); await wait(1300); const names = []; for (let n = 0; n < 6; n++) { hands.synthesizeKey('KEY_Tab', {}, window); await wait(80); const at = document.activeElement; names.push(at.label || at.textContent.trim()); if (/Sign in/.test(names.at(-1))) break } hands.synthesizeKey('KEY_Enter', {}, window); await until(() => !question()); return names`)
-  assert.equal(said_.at(-1), 'Sign in')
+  const said_ = await run(`await until(question); await wait(1300); const names = []; for (let n = 0; n < 6; n++) { hands.synthesizeKey('KEY_Tab', {}, window); await wait(80); const at = document.activeElement; names.push(at.label || at.textContent.trim()); if (/Sign in/.test(names.at(-1))) break } hands.synthesizeKey('KEY_Enter', {}, window); await wait(300); names.unshift(Boolean(question())); await wait(1300); hands.synthesizeKey('KEY_Enter', {}, window); await until(() => !question()); return names`)
+  // Whoever passes over some fields with one Tab after the other, and then presses Enter, has not meant this button either.
+  assert.deepEqual([said_[0], said_.at(-1)], [true, 'Sign in'])
   await run(`await wait(700)`)
   assert.deepEqual((await log()).filter(([, name]) => name === 'form').map(([, , what]) => what), ['signed in'])
 

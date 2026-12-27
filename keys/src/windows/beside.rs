@@ -3,7 +3,7 @@
 //! fields makes many of them slower for as long as they run. And when such a program shows a page of somebody else in its window, only what is for
 //! that page comes.
 
-use super::field::{field_of, Field, Page};
+use super::field::{field_of, Field};
 use super::front::{Front, Seen};
 use super::look::{area, letter_scale, plain, Area, Look, Painter, Side, NAME, SMALL};
 use super::pick::{self, picture};
@@ -207,11 +207,7 @@ fn found(front: &Front, items: &[Item]) -> Option<(Field, Vec<Item>)> {
     if !field.is_for_signing_in || !is_large {
         return None;
     }
-    let is_right = |item: &&Item| match &field.page {
-        Page::Own => true,
-        Page::Of(page) => programs::is_known_page(item, &front.program, page),
-        Page::Unknown => false,
-    };
+    let is_right = |item: &&Item| pick::is_known(item, &front.program, &field.page);
     let all: Vec<_> = items.iter().filter(is_right).cloned().collect();
     (!all.is_empty()).then_some((field, all))
 }

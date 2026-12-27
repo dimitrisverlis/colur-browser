@@ -259,7 +259,13 @@ impl OnlyNew<'_> {
         let is_here = |one: &Element| {
             let id = id_of(one);
             let is_gone = || self.gone.get(&id).is_some_and(|&time| time >= changed(one).max(moved(one)));
-            self.is_known(&id, one) || is_before && (is_gone() || self.is_known(&beside(&id), one))
+            // The one beside ours has another number in it, too.
+            let is_beside = || {
+                let mut other = one.clone();
+                other.set("UUID", &crate::vault::uuid_words(&beside(&id)));
+                self.is_known(&beside(&id), &other)
+            };
+            self.is_known(&id, one) || is_before && (is_gone() || is_beside())
         };
         group.parts.retain(|part| !matches!(part, Part::Element(one) if one.name == "Entry" && is_here(one)));
         self.same += before - group.parts.len();

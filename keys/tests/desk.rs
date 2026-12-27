@@ -224,7 +224,8 @@ fn a_strange_file_does_not_take_the_finger_away() {
     *room.machine.is_there.lock().unwrap() = false;
     assert_eq!(room.ask(json!({ "do": "restore" }))["wrong"], "locked");
     *room.machine.is_there.lock().unwrap() = true;
-    assert_eq!(room.ask(json!({ "do": "restore" })), true);
+    let other = room.ask(json!({ "do": "restore" }))["other"].as_str().map(PathBuf::from).unwrap();
+    assert!(other.starts_with(&home) && other.exists());
     assert_eq!((room.ask(json!({ "do": "items" }))[0]["title"].clone(), has_finger(&mut room)), (json!("Bank"), json!(true)));
 
     // They have really chosen another one. Then the finger opens nothing any more, and somebody has to turn it on again.
@@ -247,6 +248,54 @@ fn a_strange_file_does_not_take_the_finger_away() {
     assert_eq!(room.ask(json!({ "do": "hello" }))["wrong"], "password");
     assert_eq!(room.ask(json!({ "do": "unlock", "password": "another one" })), true);
     assert_eq!(has_finger(&mut room), false);
+}
+
+/// Whoever knows a password that somebody has replaced can put an older file there. Neither that password nor anything else of it counts, and the finger
+/// opens theirs as before.
+#[test]
+fn an_older_file_changes_nothing() {
+    let mut room = Room::new("older");
+    room.create();
+    let file = room.folder.join("a.kdbx");
+    let older = std::fs::read(&file).unwrap();
+    room.ask(json!({ "do": "changePassword", "old": "one two three", "new": "four five six" }));
+    room.ask(json!({ "do": "add", "all": [{ "fields": { "Title": { "value": "Bank" } } }] }));
+    room.ask(json!({ "do": "helloOn", "password": "four five six" }));
+    for how in ["yes", "no", "finger"] {
+        room.ask(json!({ "do": "lock" }));
+        std::fs::write(&file, &older).unwrap();
+        if how == "finger" {
+            assert_eq!(room.ask(json!({ "do": "hello" })), true);
+        } else {
+            assert_eq!(room.ask(json!({ "do": "unlock", "password": "one two three" }))["wrong"], "stranger");
+        }
+        if how == "yes" {
+            assert_eq!(room.ask(json!({ "do": "unlock", "password": "one two three", "whose": "theirs", "before": "four five six" })), false, "it is not the one that counts");
+        } else if how == "no" {
+            assert_eq!(room.ask(json!({ "do": "restore", "password": "four five six", "typed": "one two three" })), json!({ "other": null }));
+        }
+        room.ask(json!({ "do": "look" }));
+        assert_eq!(room.ask(json!({ "do": "check", "password": "one two three" }))["wrong"], "password", "{how}");
+        assert_eq!(room.ask(json!({ "do": "check", "password": "four five six" })), true, "{how}");
+        assert_eq!((room.ask(json!({ "do": "items" }))[0]["title"].clone(), room.ask(json!({ "do": "state" }))["hello"]["on"].clone()), (json!("Bank"), json!(true)), "{how}");
+        let there = std::fs::read(&file).unwrap();
+        assert!(keys::vault::Vault::open(&there, &keys::kdbx::Composite::from_password("one two three")).is_err(), "{how}");
+    }
+}
+
+/// Somebody has turned it off, and begins again one day with another file of the same name and the same password.
+#[test]
+fn what_was_here_before_does_not_come_into_another_file() {
+    let mut room = Room::new("again");
+    room.create();
+    let file = room.folder.join("a.kdbx");
+    let empty = std::fs::read(&file).unwrap();
+    room.ask(json!({ "do": "add", "all": [{ "fields": { "Title": { "value": "From long ago" } } }] }));
+    room.ask(json!({ "do": "forget" }));
+    std::fs::write(&file, empty).unwrap();
+    assert_eq!(room.ask(json!({ "do": "take", "file": file, "password": "one two three" })), true);
+    assert_eq!(room.ask(json!({ "do": "items" })), json!([]));
+    assert!(!room.ask(json!({ "do": "copies" })).as_array().unwrap().is_empty(), "it is not thrown away either");
 }
 
 #[test]

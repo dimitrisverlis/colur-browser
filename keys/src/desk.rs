@@ -173,8 +173,7 @@ impl Desk {
             }
             "unlock" => {
                 let before = part::<Option<String>>(ask, "before")?.map(Zeroizing::new).map(|words| Composite::from_password(&words));
-                keeper.unlock(Composite::from_password(&words(ask, "password")?), part(ask, "whose")?, before.as_ref())?;
-                Ok(json!(true))
+                Ok(json!(keeper.unlock(Composite::from_password(&words(ask, "password")?), part(ask, "whose")?, before.as_ref())?))
             }
             // Something else lies in the place of theirs. They get back what was here last, with the password from before, or with Windows Hello, or because
             // it is open.
@@ -184,8 +183,9 @@ impl Desk {
                     None if keeper.is_open() => None,
                     None => Some(self.key_from_hello()?),
                 };
-                self.keeper.restore(key)?;
-                Ok(json!(true))
+                let typed = part::<Option<String>>(ask, "typed")?.map(Zeroizing::new).map(|words| Composite::from_password(&words));
+                // Somebody can want to look into the one that lay there.
+                Ok(json!({ "other": self.keeper.restore(key, typed.as_ref())? }))
             }
             // The same file lies somewhere else now.
             "followTo" => {
@@ -195,8 +195,7 @@ impl Desk {
             }
             "hello" => {
                 let key = self.key_from_hello()?;
-                self.keeper.unlock_with_hello(key)?;
-                Ok(json!(true))
+                Ok(json!(self.keeper.unlock_with_hello(key)?))
             }
             "helloOn" => {
                 let key = keeper.key()?.clone();
@@ -298,10 +297,7 @@ impl Desk {
             // Nothing is there any more to look into, and the file stays where it is.
             "forget" => {
                 self.lock();
-                let keeper = &mut self.keeper;
-                keeper.settings.file = None;
-                keeper.settings.hello = None;
-                keeper.keep_settings()?;
+                self.keeper.forget()?;
                 self.machine.forget_hello();
                 Ok(json!(true))
             }

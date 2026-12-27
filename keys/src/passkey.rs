@@ -426,8 +426,9 @@ pub fn take_back(vault: &mut Vault, undo: &Undo) -> bool {
             ours.unheard.push(credential.to_string());
             put(vault, id, fields, Some(ours))
         }
-        // It was made for this one alone.
-        None => vault.erase(id),
+        // It was made for this one alone, unless something else has come into it since.
+        None if has_only_that(vault, id) => vault.erase(id),
+        None => put(vault, id, &BTreeMap::new(), None),
     }
 }
 
@@ -437,6 +438,11 @@ impl Undo {
     }
 }
 
+/// Whether a thing has nothing beside its passkey but what every one has.
+fn has_only_that(vault: &Vault, id: &str) -> bool {
+    vault.fields(id).is_some_and(|fields| fields.iter().all(|(name, field)| is_of_passkey(name) || [TITLE, USER, SITE].contains(&name.as_str()) || field.value.is_empty()))
+}
+
 /// Takes it off a thing. Whatever has nothing else goes to the deleted ones, from where it can come back.
 pub fn remove(vault: &mut Vault, id: &str, bin: &str) -> bool {
     let Some(fields) = vault.fields(id) else { return false };
@@ -444,8 +450,7 @@ pub fn remove(vault: &mut Vault, id: &str, bin: &str) -> bool {
     if names.is_empty() {
         return false;
     }
-    let usual = [TITLE, USER, SITE];
-    if fields.iter().all(|(name, field)| names.contains(name) || usual.contains(&name.as_str()) || field.value.is_empty()) {
+    if has_only_that(vault, id) {
         return vault.remove(id, bin);
     }
     vault.change(id, &Change { fields: names.into_iter().map(|name| (name, Field::default())).collect(), ..Default::default() })
@@ -472,6 +477,23 @@ mod tests {
             fields: [(TITLE, "One"), (USER, user), (SITE, site), (PASSWORD, "secret")].map(|(name, value)| (name.to_string(), plain(value))).into(),
             ..Default::default()
         })
+    }
+
+    /// Somebody has saved a password for the same account while the page was still thinking about it.
+    #[test]
+    fn taking_one_back_takes_nothing_else_away() {
+        let mut vault = Vault::new("a");
+        let (made, undo) = super::make(&mut vault, &wanted(), true);
+        let password = |value: &str| Change { fields: [(PASSWORD.to_string(), Field { value: value.into(), is_secret: true })].into(), ..Default::default() };
+        assert!(vault.change(&made.id, &password("just saved")));
+        assert!(take_back(&mut vault, &undo));
+        let fields = vault.fields(&made.id).unwrap();
+        assert_eq!((fields[PASSWORD].value.as_str(), counts(&vault, &made.id, &made.credential)), ("just saved", false));
+        assert!(list(&vault, "example.com", &[]).is_empty());
+        // Without that nothing is left of it.
+        let (made, undo) = super::make(&mut Vault::new("b"), &wanted(), true);
+        let mut other = Vault::new("b");
+        assert!(!take_back(&mut other, &undo) && other.fields(&made.id).is_none());
     }
 
     /// What a site does: it takes the key out of what it got, and later it looks whether the signature is from there.

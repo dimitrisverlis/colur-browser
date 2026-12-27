@@ -16,6 +16,8 @@ pub enum Stopped {
     Away,
     /// Windows has let none of it through.
     Refused,
+    /// The next field is not the one for the password.
+    Elsewhere,
 }
 
 /// Some programs lose letters that come faster.
