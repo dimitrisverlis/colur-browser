@@ -1,5 +1,5 @@
-/* Hears one answer from a page, on this computer alone. When somebody gives a permission on Google's page, that page leads to an
- * address with 127.0.0.1, wherever it is open: here, or in another browser of the same computer. Google asks for this way. */
+/* Hears one answer from a page, on this computer alone. When somebody gives a permission on the page of Google, Microsoft or Dropbox, that page
+ * leads to an address with 127.0.0.1, wherever it is open: here, or in another browser of the same computer. They ask for this way. */
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, { NetUtil: 'resource://gre/modules/NetUtil.sys.mjs' })
@@ -8,10 +8,16 @@ const { KeepWhenOffline, LoopbackOnly } = Ci.nsIServerSocket
 const { TIMEOUT_READ_WRITE } = Ci.nsISocketTransport
 const ServerSocket = Components.Constructor('@mozilla.org/network/server-socket;1', 'nsIServerSocket', 'initSpecialConnection')
 
-/** Windows gives any free number, and pages may not go to all of them. */
-function openSocket() {
-  for (let left = 100; left; left--) {
-    const socket = new ServerSocket(-1, LoopbackOnly | KeepWhenOffline, -1)
+/** Windows gives any free number, and pages may not go to all of them. Some companies want to know the number beforehand (`ports`). */
+function openSocket(ports = Array(100).fill(-1)) {
+  for (const port of ports) {
+    let socket
+    try {
+      socket = new ServerSocket(port, LoopbackOnly | KeepWhenOffline, -1)
+    } catch {
+      // Another program listens there.
+      continue
+    }
     if (Services.io.allowPort(socket.port, 'http')) return socket
     socket.close()
   }
@@ -55,10 +61,10 @@ function hearOne(transport, hear) {
 
 /** { address, answer, stop }. The page is to lead to the address. The answer is what it says there (URLSearchParams), or nothing once
  * somebody has stopped it. Other programs of this computer can knock there too, so only one with the right `state` counts. Whoever
- * comes with it sees the `page`. */
-export function waitForAnswer({ state, page }) {
-  const socket = openSocket()
-  const host = `127.0.0.1:${socket.port}`
+ * comes with it sees the `page`. `name` is the one by which this computer calls itself there. */
+export function waitForAnswer({ state, page, name = '127.0.0.1', ports }) {
+  const socket = openSocket(ports)
+  const host = `${name}:${socket.port}`
   const { promise: answer, resolve } = Promise.withResolvers()
   const stop = () => {
     socket.close()
