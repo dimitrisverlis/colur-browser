@@ -438,7 +438,9 @@ test('a page cannot borrow a press for a button of ours', { timeout: 60_000 }, a
     const offer = () => [...own().querySelectorAll('button')].find(one => one.textContent === 'Bring it'), planted = async () => (await keys()).filter(one => one.includes('planted')).length
     const hide = async how => {
       gBrowser.selectedTab = gBrowser.addTrustedTab(args[0] + how); await until(() => gBrowser.selectedTab.label === 'Page ' + how); await openSteps()
-      const { left, top } = box(gBrowser.selectedBrowser); await press([left + 60, top + 330]); await until(offer); await until(() => !offer().closest('[inert]')); await wait(300)
+      const { left, top } = box(gBrowser.selectedBrowser), go = [left + 60, top + 330]
+      // As long as a hand presses: a page gets the whole screen only once it has heard that it has the keyboard.
+      mouse('mousemove', go); mouse('mousedown', go); await wait(150); mouse('mouseup', go); await until(offer); await until(() => !offer().closest('[inert]')); await wait(300)
     }
     /** Somebody presses twice, and the second press comes just when ours is there again. */
     const steal = async () => { const isInert = Boolean(offer().closest('[inert]')); const at = middle(offer()); for (const type of ['mousemove', 'mousedown', 'mouseup']) mouse(type, at); await wait(600); return [isInert, await planted()] };`
