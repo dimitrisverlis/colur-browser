@@ -12,6 +12,7 @@
 use keys::desk::{Desk, Machine};
 use keys::keeper::Keeper;
 use keys::room::Room;
+use keys::windows::front::Seen;
 use keys::windows::{agent, beside, guard, machine, pick, pipe, tray};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -154,6 +155,9 @@ fn stay(way: &Way) -> io::Result<()> {
     if is_test_of("--pageant") {
         agent::listen_like_pageant(&room);
     }
+    if is_test_of("--beside") {
+        beside::follow(&room, true);
+    }
     Ok(tray::run(room, NAME, way.person.as_deref(), &ssh, is_test_of("--keys"))?)
 }
 
@@ -203,7 +207,9 @@ fn serve(pipe: File, room: &Arc<Room>, is_strict: bool) -> io::Result<()> {
             // The window for other programs, as if somebody had pressed the keys for it.
             "pick" => {
                 let room = room.clone();
-                std::thread::spawn(move || pick::pick(&room, None));
+                // A test on the screen that somebody looks at means the program in front, as the keys do (tests/keys-typing.test.mjs).
+                let front = if ask["front"] == true && !is_strict { Seen::now().map(Seen::look) } else { None };
+                std::thread::spawn(move || pick::pick(&room, front));
                 say(&mut to, &format!("{{\"n\":{},\"is\":true}}", ask.get("n").unwrap_or(&serde_json::Value::Null)))?;
             }
             _ => {

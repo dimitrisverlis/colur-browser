@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.Collections.Generic; using System.Drawing; using System.Runtime.InteropServices; using System.Text; using System.Threading;
 public static class Hands {
-  public class Seen { public long window; public uint process; public int width, height; public string kind, title; public List<string> inside = new List<string>(); }
+  public class Seen { public long window; public uint process; public int left, top, width, height; public string kind, title; public List<string> inside = new List<string>(); }
   delegate bool Each(IntPtr window, IntPtr data);
   [StructLayout(LayoutKind.Sequential)] struct Rect { public int left, top, right, bottom; }
   [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr OpenDesktop(string name, int flags, bool inherit, uint access);
@@ -58,7 +58,7 @@ public static class Hands {
       if (!IsWindowVisible(window) || (kind != "" && KindOf(window) != kind)) return true;
       var seen = new Seen { window = (long)window, kind = KindOf(window), title = TextOf(window) };
       GetWindowThreadProcessId(window, out seen.process);
-      Rect size; GetWindowRect(window, out size); seen.width = size.right - size.left; seen.height = size.bottom - size.top;
+      Rect size; GetWindowRect(window, out size); seen.left = size.left; seen.top = size.top; seen.width = size.right - size.left; seen.height = size.bottom - size.top;
       EnumChildWindows(window, (child, more) => {
         string text = TextOf(child);
         if (field == IntPtr.Zero && KindOf(child) == "Edit") field = child;
@@ -105,6 +105,6 @@ public static class Hands {
   }
 }
 '@
-$found = @([Hands]::Do($Do, $Kind, $Name, $Out, $Desktop) | ForEach-Object { @{ window = $_.window; process = $_.process; width = $_.width; height = $_.height; kind = $_.kind; title = $_.title; inside = @($_.inside) } })
+$found = @([Hands]::Do($Do, $Kind, $Name, $Out, $Desktop) | ForEach-Object { @{ window = $_.window; process = $_.process; left = $_.left; top = $_.top; width = $_.width; height = $_.height; kind = $_.kind; title = $_.title; inside = @($_.inside) } })
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 ConvertTo-Json -InputObject $found -Depth 4 -Compress
