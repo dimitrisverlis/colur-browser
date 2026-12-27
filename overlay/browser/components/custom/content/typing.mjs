@@ -17,8 +17,8 @@ const isOurs = part => Boolean(part?.matches?.(FIELDS)) && part.checkVisibility(
 /** Windows of the browser that have come without a hand. */
 const uncalled = new WeakSet()
 
-/** A page, or a message of one, has the keyboard now. */
-const hasPage = () => document.activeElement?.localName === 'browser'
+/** A page, or a message of one. */
+const isPage = part => part?.localName === 'browser'
 
 export function buildTyping() {
   const note = () => (last = performance.now())
@@ -26,8 +26,17 @@ export function buildTyping() {
   window.addEventListener('pointerdown', note, how)
   window.addEventListener('keydown', ({ key, ctrlKey, altKey, metaKey }) => (LEADS.includes(key) || /^F\d/.test(key) || ctrlKey || altKey || metaKey ? note() : null), how)
 
-  // Who has it now is known only afterwards.
-  document.addEventListener('focusout', ({ target }) => isOurs(target) && !isByHand(SOON) && setTimeout(() => isOurs(target) && hasPage() && target.focus()), how)
+  document.addEventListener(
+    'blur',
+    ({ target, relatedTarget: next }) => {
+      if (!isOurs(target) || isByHand(SOON)) return
+      // Whoever takes it back at this very moment keeps it, and no letter goes anywhere else. Before another page comes nobody has it for a moment.
+      if (isPage(next) || (!next && Services.focus.activeWindow === window)) target.focus()
+      // Some do it in more than one step, and then it is known only afterwards who has it.
+      setTimeout(() => isOurs(target) && isPage(document.activeElement) && target.focus())
+    },
+    how,
+  )
   window.addEventListener(
     'deactivate',
     () => {
