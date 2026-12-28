@@ -429,9 +429,5 @@ test('when a page cannot be shown', { timeout: 180_000 }, async t => {
     assert.deepEqual(seen, [])
   })
 
-  await t.test('nothing went wrong on the way', async () => {
-    // Whoever leaves a page while it is still being drawn stops its script (ProcessHangMonitor.cpp). Nothing is wrong then.
-    const all = await complaints(browser)
-    assert.deepEqual(all.filter(one => !one.includes('Script terminated')), [])
-  })
+  await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 })

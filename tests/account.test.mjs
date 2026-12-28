@@ -126,10 +126,13 @@ test('another account asks first, and signing out leaves everything where it is'
   await signIn()
   const left = await run(`await openIt(); await push('Sign out', account()); await push('Yes, sign out', account()); await until(() => head() === 'The same on all of your devices'); return [(await kept()).bar, (await state()).kind]`)
   assert.deepEqual(left, [['Mail'], 'off'])
-  // The engine tells Mozilla a moment later.
-  for (let n = 0; n < 50 && server.devices.length; n++) await new Promise(resolve => setTimeout(resolve, 100))
+  // The engine tells Mozilla a moment later, and gives back each of its keys by itself.
+  let from
+  for (let n = 0; n < 8 && (server.devices.length || from !== server.asked.length); n++) {
+    from = server.asked.length
+    await run(`await wait(1000)`)
+  }
   assert.equal(server.devices.length, 0)
-  const from = server.asked.length
   await run(`await wait(2500)`)
   assert.deepEqual(server.asked.slice(from), [], 'Nobody asks Mozilla anything any more')
 

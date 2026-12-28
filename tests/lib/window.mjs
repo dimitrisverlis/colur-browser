@@ -86,12 +86,13 @@ export async function trial(t, { settings = {}, pages = {}, args = [], ...option
   return { ...browser, web, hands }
 }
 
-// A page that is left before its letters have arrived stops loading them (NS_BINDING_ABORTED). Nothing is wrong then.
-const LEFT_EARLY = 'status=2152398850'
+// A page that is left before its letters have arrived stops loading them (NS_BINDING_ABORTED), and one that is left while it is still being drawn
+// has its script stopped (ProcessHangMonitor.cpp). Nothing is wrong then.
+const LEFT_EARLY = ['status=2152398850', 'Script terminated by timeout']
 
 /** What our own code complained about. Nothing is what it should be. For extensions out of Chrome's store the engine writes down
  * every refusal that is meant to be so, with the names of our modules in it (webstore-*). */
 export const complaints = async browser => {
   const all = await browser.chrome(`return Services.console.getMessageArray().map(one => one.message ?? String(one)).filter(one => /\\/custom\\/content\\/|resource:\\/\\/custom\\/(?!webstore-)/.test(one)).map(one => one.slice(0, 400))`)
-  return all.filter(one => !one.includes(LEFT_EARLY))
+  return all.filter(one => !LEFT_EARLY.some(words => one.includes(words)))
 }
