@@ -25,7 +25,10 @@ export async function connect({ port = 2828, timeout = 60_000 } = {}) {
   let buffer = Buffer.alloc(0)
   let lastId = 0
 
+  /** Why the browser does not hear any more. Whoever asks it something afterwards would wait for ever. */
+  let gone = null
   const failAll = error => {
+    gone ??= error
     for (const { reject } of pending.values()) reject(error)
     pending.clear()
   }
@@ -51,10 +54,11 @@ export async function connect({ port = 2828, timeout = 60_000 } = {}) {
 
   const send = (command, params = {}) =>
     new Promise((resolve, reject) => {
+      if (gone) return reject(gone)
       const id = ++lastId
       pending.set(id, { resolve, reject })
       const body = Buffer.from(JSON.stringify([0, id, command, params]))
-      socket.write(Buffer.concat([Buffer.from(`${body.length}:`), body]))
+      return socket.write(Buffer.concat([Buffer.from(`${body.length}:`), body]))
     })
 
   await send('WebDriver:NewSession', {

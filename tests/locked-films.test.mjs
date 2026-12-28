@@ -13,7 +13,9 @@ const HARDWARE = { system: 'com.microsoft.playready.recommendation.3000', level:
 const uhd = { rate: 17600334, codec: 'avc1.640033' }, hd = { rate: 5820064, codec: 'avc1.640028' }
 
 // The desktop that nobody sees has no process for the graphics card, so the card has to be allowed by hand there.
-const settings = { 'custom.guide.done': true, 'custom.mail.asked': true, 'media.autoplay.default': 0, 'media.wmf.media-engine.bypass-gfx-blocklist': true }
+// Drawing without that process has a way of its own with layers that does not know such a picture and stops the whole browser (an assertion in
+// RenderCompositorLayersSWGL.cpp). Nobody else gets there, because the engine would not play these films then. So the simplest way draws here.
+const settings = { 'custom.guide.done': true, 'custom.mail.asked': true, 'media.autoplay.default': 0, 'media.wmf.media-engine.bypass-gfx-blocklist': true, 'gfx.webrender.software.d3d11': false }
 
 /** A page that asks for the lock, fetches the keys and hands the film over. `demand` is the level that the keys insist on. */
 const page = ({ system, level, rate, codec, demand }) => `<!doctype html><title>film</title><video id="film" muted width="900"></video><script type="module">
