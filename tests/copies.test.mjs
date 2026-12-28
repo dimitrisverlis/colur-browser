@@ -49,6 +49,7 @@ const FILLED = `
   Services.perms.addFromPrincipal(Services.scriptSecurityManager.createContentPrincipalFromOrigin('https://map.test'), 'geo', Services.perms.ALLOW_ACTION)
   const { formAutofillStorage } = ChromeUtils.importESModule('resource://autofill/FormAutofillStorage.sys.mjs'); await formAutofillStorage.initialize()
   await formAutofillStorage.creditCards.add({ 'cc-name': 'Maria P', 'cc-number': '4111111111111111', 'cc-exp-month': 4, 'cc-exp-year': 2036 })
+  await IOUtils.writeUTF8(PathUtils.join(PathUtils.profileDir, 'home-picture.webp'), 'a picture of the sea'); Services.prefs.setStringPref('custom.home.picture', 'own')
   Services.prefs.setBoolPref('custom.easy', true); Services.prefs.setStringPref('services.sync.username', 'maria@mail.test'); Services.prefs.setBoolPref('custom.bridge.on', false)
   const page = gBrowser.addTrustedTab(args[0]); await until(() => page.label === 'Shop')
   // The store of the engine writes passwords and cards down only a moment later.
@@ -66,12 +67,13 @@ const SEEN = `
     allowed: Services.perms.testExactPermissionFromPrincipal(Services.scriptSecurityManager.createContentPrincipalFromOrigin('https://map.test'), 'geo') === Services.perms.ALLOW_ACTION,
     card: paid && (await OSKeyStore.decrypt(paid['cc-number-encrypted'], 'test')),
     easy: Services.prefs.getBoolPref('custom.easy', false),
+    behind: [Services.prefs.getStringPref('custom.home.picture', ''), await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, 'home-picture.webp')).catch(() => null)],
     page: pages().some(address => address.startsWith('http://127.0.0.1')),
     account: Services.prefs.getStringPref('services.sync.username', ''),
     guide: Boolean($('#guide')),
   }`
 
-const ALL = { kept: 'Kept', seen: 'Seen', password: ['maria my secret word'], cookie: ['signed in'], allowed: true, card: '4111111111111111', easy: true, page: true, account: '', guide: false }
+const ALL = { kept: 'Kept', seen: 'Seen', password: ['maria my secret word'], cookie: ['signed in'], allowed: true, card: '4111111111111111', easy: true, behind: ['own', 'a picture of the sea'], page: true, account: '', guide: false }
 
 /** Somebody with a browser and a few things in it, and a folder for the files. */
 async function begin(t, { code = FILLED, settings } = {}) {
@@ -176,8 +178,9 @@ test('without a password nothing secret is in it, and a file that is wrong chang
   const { folder, first } = await begin(t)
   const file = path.join(folder, 'open.html')
   await first(`answer(args[0]); await open(); line('Locked with a password').click(); await push('Save'); await until(() => said(), 30000); await wait(1100)`, file)
-  const names = await first(`const found = await Copies.unpack(args[0]); const names = (await IOUtils.getChildren(PathUtils.join(PathUtils.profileDir, 'copy-coming', 'all'))).map(path => PathUtils.filename(path)).sort(); await found.end(); return names`, file)
-  assert.deepEqual(names, ['addons', 'backup-manifest.json', 'places', 'preferences', 'sessionstore', 'site_settings'])
+  const names = await first(`const found = await Copies.unpack(args[0]); const parts = PathUtils.join(PathUtils.profileDir, 'copy-coming', 'all'), inside = async folder => (await IOUtils.getChildren(folder)).map(path => PathUtils.filename(path)).sort(); const names = [await inside(parts), await inside(PathUtils.join(parts, 'ours'))]; await found.end(); return names`, file)
+  // The picture behind the home page belongs to the settings.
+  assert.deepEqual(names, [['addons', 'backup-manifest.json', 'ours', 'places', 'preferences', 'sessionstore', 'site_settings'], ['home-picture.webp']])
   assert.equal(openPart(file).about.encConfig, null)
 
   const whole = readFileSync(file, 'latin1')
