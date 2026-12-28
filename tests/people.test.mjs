@@ -18,7 +18,7 @@ const DRESS = `[Services.prefs.getStringPref('custom.theme'), Services.prefs.get
 test('one more browser for the same person, beside this one and with nothing of it', { timeout: 100_000 }, async t => {
   const { people, first, second } = await two(t, { asks: true, before: `${DRESSED}; Services.prefs.setBoolPref('custom.easy', true); const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs'); await PlacesUtils.history.insert({ url: 'https://mine.test/', visits: [{}] })` })
   const seen = browser => browser.run(`const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs'); ${WINDOW}
-    return { brand: brand(), easy: Services.prefs.getBoolPref('custom.easy', false), dress: ${DRESS}, guide: Boolean($('#guide')), hasMine: Boolean(await PlacesUtils.history.fetch('https://mine.test/')), others: People.others().map(({ name }) => name), title: document.title.includes(People.me().name) }`)
+    await until(() => People.others().length); return { brand: brand(), easy: Services.prefs.getBoolPref('custom.easy', false), dress: ${DRESS}, guide: Boolean($('#guide')), hasMine: Boolean(await PlacesUtils.history.fetch('https://mine.test/')), others: People.others().map(({ name }) => name), title: document.title.includes(People.me().name) }`)
   const dress = ['forest', 'own', 'the sea']
   assert.deepEqual(await seen(first), { brand: 'Maria', easy: true, dress, guide: false, hasMine: true, others: ['Work'], title: true })
   assert.deepEqual(await seen(second), { brand: 'Work', easy: true, dress, guide: false, hasMine: false, others: ['Maria'], title: true })
