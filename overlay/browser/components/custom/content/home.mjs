@@ -1,6 +1,7 @@
 /* What our home page shows, and what it asks the window for. The page itself knows nothing about this
  * person. The window tells it, and only our own page is told. */
 
+import { pictureFile, pictureState } from './home-picture.mjs'
 import { lastElsewhere, lastPages, leaveOut, pictureOf, setOrder, takeIn, usualPlaces } from './places.mjs'
 import { text } from './texts.mjs'
 import { say } from './toast.mjs'
@@ -35,6 +36,8 @@ export function noteTold() {
 /** Something has come from another browser (moving-in.sys.mjs), or is not worth saying any more. */
 const MOVED = 'custom-moved-in'
 const ACCOUNT = 'custom-account'
+/** Somebody has chosen another picture of their own (setting-look.mjs). */
+const NEW_PICTURE = 'custom-home-picture'
 
 export const isHome = browser => HOMES.includes(browser.currentURI.spec.split(/[?#]/)[0])
 
@@ -91,7 +94,9 @@ async function contents() {
   const withPicture = async place => ({ ...place, image: place.icon ? null : await pictureOf(place.address) })
   const [places, lastHere, lastThere] = await Promise.all([usual, last, phone].map(list => Promise.all(list.map(withPicture))))
   const lacksPhone = !isAny && lazy.waitsForPhone() && !prefs.getBoolPref(TOLD, false)
-  return { ...look, hasClock, places: hasPlaces ? places : null, last: lastHere, phone: lastThere, lacksPhone, canRestore: hasLast && lazy.SessionStore.canRestoreLastSession }
+  // The page asks for the picture itself when this is another one than it has.
+  const picture = prefs.getStringPref('custom.home.picture', 'theme') === 'own' ? await pictureState() : null
+  return { ...look, picture, hasClock, places: hasPlaces ? places : null, last: lastHere, phone: lastThere, lacksPhone, canRestore: hasLast && lazy.SessionStore.canRestoreLastSession }
 }
 
 /** What a page is called before it has said its own name. That is almost always the home page. */
@@ -117,6 +122,9 @@ export function buildHome({ ask, moved, openPhone }) {
     field(browser, field) {
       fields.set(browser, field)
       if (browser === gBrowser.selectedBrowser) moved()
+    },
+    async picture(browser, _, tell) {
+      if (await pictureState()) tell(await pictureFile(), 'picture')
     },
     ask: (browser, words) => ask(String(words).slice(0, 8)),
     order: (browser, addresses) => setOrder(addresses.map(String)),
@@ -159,11 +167,11 @@ export function buildHome({ ask, moved, openPhone }) {
   Services.obs.addObserver(renew, MOVED)
   // Pages of other devices also come with the account at Mozilla (account.sys.mjs).
   const hear = () => renew(null, '', 'devices').catch(console.error)
-  Services.obs.addObserver(hear, ACCOUNT)
+  for (const topic of [ACCOUNT, NEW_PICTURE]) Services.obs.addObserver(hear, topic)
   prefs.addObserver('custom.home.', hear)
   window.addEventListener('unload', () => {
     Services.obs.removeObserver(renew, MOVED)
-    Services.obs.removeObserver(hear, ACCOUNT)
+    for (const topic of [ACCOUNT, NEW_PICTURE]) Services.obs.removeObserver(hear, topic)
     prefs.removeObserver('custom.home.', hear)
   })
 }

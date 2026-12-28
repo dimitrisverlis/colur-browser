@@ -55,7 +55,7 @@ export const toggleMenu = (button, open) =>
           tile('app-window', text.newWindow, after(newWindow), keysOf('key_newNavigator')),
           tile('eye-off', text.privateWindow, after(privateWindow), keysOf('key_privatebrowsing')),
         ),
-        make('div', { className: 'set-panel' }, ...['colours', 'textSize', 'easy'].map(id => settingRow(SETTINGS[id], signal, { small: true }))),
+        make('div', { className: 'set-panel' }, ...['theme', 'colours', 'textSize', 'easy'].map(id => settingRow(SETTINGS[id], signal, { small: true }))),
         make(
           'div',
           { className: 'menu-lines' },

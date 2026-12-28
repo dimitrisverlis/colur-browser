@@ -13,7 +13,7 @@
 import * as advanced from './setting-advanced.mjs'
 import * as downloads from './setting-downloads.mjs'
 import * as help from './setting-help.mjs'
-import { prefs } from './setting-kinds.mjs'
+import { prefs, UNCHANGED } from './setting-kinds.mjs'
 import * as spoken from './setting-language.mjs'
 import * as look from './setting-look.mjs'
 import * as pages from './setting-pages.mjs'
@@ -71,8 +71,7 @@ const keep = changes => prefs.set(LOG, JSON.stringify(changes.slice(0, KEPT)))
 /** Changes a setting and remembers how it was. */
 export async function change(setting, value) {
   const before = await setting.read()
-  await setting.write(value)
-  if (before === value) return
+  if ((await setting.write(value)) === UNCHANGED || before === value) return
   const others = recentChanges().filter(({ id }) => id !== setting.id)
   const first = recentChanges().find(({ id }) => id === setting.id)
   // Back to where it started: there is nothing left to take back.

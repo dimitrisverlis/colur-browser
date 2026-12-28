@@ -35,7 +35,7 @@
   color: var(--look-ink);
 
   &[active] {
-    outline: 2px solid light-dark(#0057f5, #4c74be);
+    outline: 2px solid var(--look-front, light-dark(#0057f5, #4c74be));
   }
 
   > .glass-bar {

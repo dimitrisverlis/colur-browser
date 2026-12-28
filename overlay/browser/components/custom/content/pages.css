@@ -103,7 +103,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    border: 2px solid light-dark(#0057f5, #4c74be);
+    border: 2px solid var(--look-front);
   }
 
   .glass-bar {

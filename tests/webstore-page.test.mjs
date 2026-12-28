@@ -362,7 +362,7 @@ test('when it does not work out', { skip, timeout: 120_000 }, async t => {
     ['a package that is another one', swapped, 'We did not add the extension, because the file that came is not the one that the Chrome Web Store gave out.'],
     ['one that the engine refuses', strange, 'This extension cannot work in this browser.'],
     ['an app', app, 'This is an app that works only inside Chrome.'],
-    ['a theme', theme, 'This one only changes the look of Chrome. Here the colours are changed in the settings.', 'Colours'],
+    ['a theme', theme, 'This one only changes the look of Chrome. There are themes of our own here, in the settings.', 'Themes'],
   ]) {
     await t.test(name, async () => {
       await go(item)

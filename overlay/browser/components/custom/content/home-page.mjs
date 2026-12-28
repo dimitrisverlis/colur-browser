@@ -89,7 +89,9 @@ byId('question').textContent = text.question
 document.querySelector('kbd').textContent = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
 for (const element of document.querySelectorAll('.icon')) setIcon(element, element.dataset.icon)
 
-let isPrivate = false
+// In a private window nothing is behind it, and that has to be so from the first moment on.
+let isPrivate = location.href.startsWith('about:privatebrowsing')
+root.toggleAttribute('private', isPrivate)
 function tick() {
   const now = new Date()
   const { greetings } = text
@@ -268,6 +270,17 @@ const promises = () =>
 
 /* ---- */
 
+/* ---- The picture behind it, when it is one of theirs (home-picture.mjs) */
+
+let picture = null
+document.addEventListener('home:picture', async ({ detail: address }) => {
+  // It appears as a whole.
+  const image = new Image()
+  image.src = address
+  await image.decode().catch(() => {})
+  root.style.setProperty('--picture', `url("${address}")`)
+})
+
 document.addEventListener('home:hear', ({ detail }) => {
   const told = JSON.parse(detail)
   root.toggleAttribute('easy', told.easy)
@@ -277,6 +290,11 @@ document.addEventListener('home:hear', ({ detail }) => {
     tick()
     byId('below').replaceChildren(promises())
     return
+  }
+  if (told.picture !== picture) {
+    picture = told.picture
+    if (picture) say('picture')
+    else root.style.removeProperty('--picture')
   }
   document.querySelector('main > header').hidden = !told.hasClock
   const lists = []

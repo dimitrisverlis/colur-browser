@@ -1,6 +1,7 @@
 /* Settings: how the browser and the pages look. */
 
-import { cards, list, onOff, prefs } from './setting-kinds.mjs'
+import { choosePicture, hasPicture } from './home-picture.mjs'
+import { cards, list, onOff, pref, prefs, UNCHANGED } from './setting-kinds.mjs'
 import { language } from './texts.mjs'
 
 const lazy = {}
@@ -39,7 +40,30 @@ const setSize = value =>
       .setGlobal(FullZoom.name, value, Cu.createLoadContext(), { handleCompletion: resolve, handleError: reject })
   })
 
+const THEME = 'custom.theme'
+const OWN_COLOUR = 'custom.theme.own'
+const PICTURE = 'custom.home.picture'
+const choose = () => choosePicture(words[language].homePicture)
+
 export const settings = {
+  theme: {
+    ...pref(THEME, { icon: 'palette', kind: 'themes', lastOwn: () => prefs.get(OWN_COLOUR) }),
+    write(value) {
+      if (value.startsWith('own ')) prefs.set(OWN_COLOUR, value.slice(4))
+      prefs.set(THEME, value)
+    },
+  },
+  homePicture: {
+    ...pref(PICTURE, { icon: 'image', kind: 'picture', options: ['theme', 'none', 'own'] }),
+    async write(value) {
+      if (value === 'own' && !(await hasPicture()) && !(await choose())) return UNCHANGED
+      return prefs.set(PICTURE, value)
+    },
+    /** Another one in the place of the one that is there. The home page notices it by itself (home.mjs). */
+    async choose() {
+      if (await choose()) Services.obs.notifyObservers(null, 'custom-home-picture')
+    },
+  },
   colours: cards(['auto', 'light', 'dark'], {
     icon: 'moon',
     pictures: true,
@@ -108,11 +132,26 @@ export const settings = {
 
 export const words = {
   el: {
+    theme: {
+      title: 'Θέμα',
+      hint: 'Τα χρώματα όλου του browser, και μια ζωγραφιά στην αρχική σελίδα.',
+      options: { blue: 'Μπλε', sea: 'Θάλασσα', forest: 'Δάσος', olive: 'Ελιά', sun: 'Μέλι', sunset: 'Ηλιοβασίλεμα', cherry: 'Κεράσι', rose: 'Τριαντάφυλλο', lavender: 'Λεβάντα', night: 'Μεσάνυχτα', coffee: 'Καφές', stone: 'Πέτρα', own: 'Δικό σας' },
+      rules: { hue: 'Χρώμα', much: 'Ένταση' },
+      words: 'θέματα χρώματα χρώμα εμφάνιση ντύσιμο theme themes skin colours',
+    },
+    homePicture: {
+      title: 'Εικόνα στην αρχική',
+      hint: 'Η ζωγραφιά του θέματος, ή μια δική σας φωτογραφία.',
+      options: { theme: 'Του θέματος', none: 'Καμία', own: 'Δική σας' },
+      another: 'Άλλη εικόνα',
+      failed: 'Αυτή η εικόνα δεν ανοίγει. Δοκιμάστε μια άλλη.',
+      words: 'φόντο φωτογραφία ταπετσαρία νέα σελίδα background wallpaper photo',
+    },
     colours: {
-      title: 'Χρώματα',
+      title: 'Φωτεινό ή σκούρο',
       hint: 'Αλλάζουν μαζί και οι σελίδες που το υποστηρίζουν.',
       options: { auto: 'Όπως ο υπολογιστής', light: 'Φωτεινό', dark: 'Σκούρο' },
-      words: 'σκοτεινό νύχτα μαύρο άσπρο λευκό θέμα dark light mode theme',
+      words: 'χρώματα σκοτεινό νύχτα μαύρο άσπρο λευκό θέμα dark light mode theme',
     },
     pagesPlace: {
       title: 'Πού είναι οι ανοιχτές σελίδες',
@@ -188,11 +227,26 @@ export const words = {
     },
   },
   en: {
+    theme: {
+      title: 'Theme',
+      hint: 'The colours of the whole browser, and a drawing on the home page.',
+      options: { blue: 'Blue', sea: 'Sea', forest: 'Forest', olive: 'Olive', sun: 'Honey', sunset: 'Sunset', cherry: 'Cherry', rose: 'Rose', lavender: 'Lavender', night: 'Midnight', coffee: 'Coffee', stone: 'Stone', own: 'Your own' },
+      rules: { hue: 'Colour', much: 'Strength' },
+      words: 'themes colours colors look skin',
+    },
+    homePicture: {
+      title: 'Picture on the home page',
+      hint: 'The drawing of the theme, or a photograph of your own.',
+      options: { theme: 'Of the theme', none: 'None', own: 'Your own' },
+      another: 'Another picture',
+      failed: 'This picture does not open. Try another one.',
+      words: 'background wallpaper photo new tab',
+    },
     colours: {
-      title: 'Colours',
+      title: 'Light or dark',
       hint: 'Pages that support it change too.',
       options: { auto: 'Like the computer', light: 'Light', dark: 'Dark' },
-      words: 'dark light mode theme night black white',
+      words: 'colours dark light mode theme night black white',
     },
     pagesPlace: {
       title: 'Where your open pages are',

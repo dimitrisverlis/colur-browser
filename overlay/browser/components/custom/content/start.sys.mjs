@@ -3,6 +3,7 @@
 import { answerCookieQuestions } from './cookie-answers.sys.mjs'
 import { handleCrashes } from './crashes.sys.mjs'
 import { askAboutFiles } from './file-question.sys.mjs'
+import { startThemes } from './themes.sys.mjs'
 import { WebstorePackage } from './webstore-package.sys.mjs'
 import { WebstoreWebsites } from './webstore-websites.sys.mjs'
 
@@ -76,6 +77,7 @@ export const Start = {
   beforeWindows() {
     chooseLanguage()
     spellBoth()
+    startThemes()
     answerCookieQuestions()
     handleCrashes()
     askAboutFiles()
@@ -123,7 +125,7 @@ export const Start = {
       parent: { esModuleURI: 'resource://custom/actors/PdfParent.sys.mjs' },
       child: {
         esModuleURI: 'resource://custom/actors/PdfChild.sys.mjs',
-        events: { 'pdf:find': { wantUntrusted: true }, 'pdf:saving': { wantUntrusted: true } },
+        events: { 'pdf:begins': { wantUntrusted: true }, 'pdf:find': { wantUntrusted: true }, 'pdf:saving': { wantUntrusted: true }, pageshow: { createActor: false } },
       },
       allFrames: true,
     })

@@ -466,7 +466,7 @@
 
   > .tab-stack > .tab-background {
     border-color: var(--look-accent);
-    background-color: light-dark(#e6eeff, #16284d) !important;
+    background-color: var(--theme-dragged, light-dark(#e6eeff, #16284d)) !important;
   }
 
   &[multiselected]:not([small-stack], [big-stack], [hasactivetab]) {

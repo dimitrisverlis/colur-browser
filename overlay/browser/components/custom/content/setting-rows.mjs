@@ -5,6 +5,7 @@ import { openUnder, part } from './list.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
 import { change, isHere, SETTINGS, settingWords as words } from './setting-list.mjs'
 import { text } from './texts.mjs'
+import { themeRow } from './theme-row.mjs'
 import { say } from './toast.mjs'
 import { begins, matches } from './words.mjs'
 
@@ -356,6 +357,23 @@ const KINDS = {
     const options = optionsOf(setting).then(all => all.map(one => ({ ...one, note: small ? null : one.note, picture: setting.pictures && !small ? one.value : null })))
     const look = small ? 'pills' : setting.pictures ? 'pictures' : notes ? 'cards' : 'pills'
     return choiceRow(aboutSetting(setting), options, value => change(setting, value), { look, label: title })
+  },
+
+  themes: (setting, { small }) => themeRow(aboutSetting(setting), words[setting.id], value => change(setting, value), { small, lastOwn: setting.lastOwn }),
+
+  /** A few choices, and a button for the one that needs a file. */
+  picture(setting) {
+    const { title, another } = words[setting.id]
+    const row = choiceRow(aboutSetting(setting), optionsOf(setting), changing(setting, () => row), { label: title })
+    const button = wordButton(another, () => setting.choose())
+    row.element.querySelector('.set-choices').after(button)
+    return {
+      element: row.element,
+      show(value) {
+        button.hidden = value !== 'own'
+        return row.show(value)
+      },
+    }
   },
 
   list: setting => listRow(aboutSetting(setting), () => optionsOf(setting), value => change(setting, value), { label: words[setting.id].title }),

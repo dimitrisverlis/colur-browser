@@ -9,6 +9,11 @@
 {
   const { own: words, buttons, sentences } = PDF_WORDS
 
+  /** What this page cannot do on its own (actors/PdfChild.sys.mjs). */
+  const tellWindow = name => document.dispatchEvent(new CustomEvent(name, { bubbles: true }))
+  // Before anything can be seen, for the colours.
+  tellWindow('pdf:begins')
+
   /** Inside another page, for example in the page of a bank. */
   const isInside = window.parent !== window
   const byId = id => document.getElementById(id)
@@ -635,9 +640,6 @@
   /* ---- Together with PDF.js */
 
   let app
-
-  /** What this page cannot do on its own (actors/PdfChild.sys.mjs). */
-  const tellWindow = name => document.dispatchEvent(new CustomEvent(name, { bubbles: true }))
 
   /** What was in the file when somebody began to save it, until it is on its way. Something can be added meanwhile. */
   let begunWith = null

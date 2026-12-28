@@ -8,6 +8,7 @@ What it does differently:
 - **Moving in takes one press.** Favourites, history, passwords and more come from Chrome and its relatives, or from Firefox. Whoever keeps Chrome on their phone finds here what they open there, and can have the same favourites on both. With Firefox on the phone an account at Mozilla does all of that.
 - **A browser for everybody** on the same computer, or for each of somebody's accounts.
 - **Passwords for the whole computer**, for whoever wants them: one locked file, also with cards, notes, codes that change, passkeys and keys for ssh. Other programs get theirs from it with Ctrl Shift Space, and it can lie in somebody's own Google Drive, OneDrive or Dropbox. [How it works, and what it does not protect against](docs/passwords.md).
+- **Themes** with drawings of our own on the home page, or a colour and a photograph of one's own. Whatever can be read in one can be read in all.
 - **Easy mode** for older people: larger letters and buttons, with words on them, and a way out of pages that do not let go.
 - **It says "no" to cookies by itself**, blocks adverts after one press, reads pages aloud and translates them on the computer itself.
 - **Firefox's extensions** work, from Mozilla's site. Many of those for Chrome work too, directly [from the Chrome Web Store](docs/webstore.md).

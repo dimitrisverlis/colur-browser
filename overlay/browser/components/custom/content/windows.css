@@ -3,10 +3,10 @@
 
 #tabbrowser-tabbox {
   --glass-fill: var(--look-float);
-  --glass-bar: light-dark(rgba(226, 231, 241, 0.42), rgba(8, 13, 19, 0.32));
+  --glass-bar: var(--theme-glass-bar, light-dark(rgba(226, 231, 241, 0.42), rgba(8, 13, 19, 0.32)));
   --glass-panel: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.04));
   /* The title bar of a page has no other glass under it. */
-  --glass-page-bar: light-dark(rgba(232, 237, 246, 0.76), rgba(26, 33, 44, 0.55));
+  --glass-page-bar: var(--theme-glass-page-bar, light-dark(rgba(232, 237, 246, 0.76), rgba(26, 33, 44, 0.55)));
   --glass-blur: var(--look-float-blur);
   /* The only shadow there is: a window that moves has to lie above the page, but only just. */
   --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.1), 0 10px 24px -14px rgba(15, 23, 42, 0.28);
@@ -56,7 +56,7 @@
   animation: glass-open 140ms ease-out;
 
   &[active] {
-    outline: 2px solid light-dark(#0057f5, #4c74be);
+    outline: 2px solid var(--look-front);
     outline-offset: -1px;
   }
 
@@ -742,10 +742,10 @@
 
 /* ---- Solid colours for whoever turned transparency off, here or in Windows. Less motion on request. */
 :root[solid] #tabbrowser-tabbox {
-  --glass-fill: light-dark(#f3f6fb, #151d26);
-  --glass-bar: light-dark(#e4e9f2, #0c1118);
-  --glass-panel: light-dark(#fff, #1c252f);
-  --glass-page-bar: light-dark(#e4e9f2, #0c1118);
+  --glass-fill: var(--theme-glass-solid, light-dark(#f3f6fb, #151d26));
+  --glass-bar: var(--theme-glass-bar-solid, light-dark(#e4e9f2, #0c1118));
+  --glass-panel: var(--theme-glass-panel-solid, light-dark(#fff, #1c252f));
+  --glass-page-bar: var(--theme-glass-bar-solid, light-dark(#e4e9f2, #0c1118));
   --glass-blur: none;
 }
 

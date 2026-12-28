@@ -17,7 +17,7 @@
   padding: 12px;
   overflow: auto;
   border-inline-end: 1px solid var(--look-rule);
-  background: light-dark(rgba(226, 231, 241, 0.4), rgba(8, 13, 19, 0.36));
+  background: var(--theme-glass-bar, light-dark(rgba(226, 231, 241, 0.4), rgba(8, 13, 19, 0.36)));
   scrollbar-width: thin;
 
   .own & [role="tab"] {
@@ -110,7 +110,7 @@
 }
 
 /* What can be pressed goes under the words when it leaves them little room. */
-.set-pane div.set-row:not([data-look="pictures"], [data-look="cards"], [many]) {
+.set-pane div.set-row:not([data-look="pictures"], [data-look="themes"], [data-look="cards"], [many]) {
   flex-wrap: wrap;
   justify-content: end;
 
@@ -143,7 +143,7 @@
   }
 }
 
-.set-row:is([data-look="pictures"], [data-look="cards"], [many]) {
+.set-row:is([data-look="pictures"], [data-look="themes"], [data-look="cards"], [many]) {
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
@@ -456,6 +456,90 @@
   }
 }
 
+/* The themes: a small window in the colours of each, or only a dot. */
+.own [data-look="themes"] > .set-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  padding-inline-start: 46px;
+
+  .set-choice {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+    padding: 6px 6px 8px;
+    text-align: center;
+  }
+}
+
+.own [data-look="dots"] {
+  flex-wrap: wrap;
+}
+
+.own [data-look="dots"] > .set-choices {
+  flex-wrap: wrap;
+  gap: 7px;
+
+  .set-dot {
+    padding: 2px;
+    border-radius: 50%;
+
+    > .set-picture {
+      width: 20px;
+      height: 20px;
+      border: 0;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--side) 46%, var(--deep) 46%);
+    }
+  }
+}
+
+/* Two rules to pull: the hue, and how strong it is. */
+.set-mixer {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 12px 16px;
+  margin-block-start: 4px;
+  padding-inline-start: 46px;
+  font-size: 13px;
+  font-weight: 600;
+
+  > label {
+    display: contents;
+  }
+
+  input[type="range"] {
+    appearance: none;
+    width: 100%;
+    height: 24px;
+    margin: 0;
+    background: none;
+
+    &::-moz-range-track {
+      height: 12px;
+      border: 1px solid var(--look-rule-strong);
+      border-radius: 6px;
+      background: var(--all);
+    }
+
+    &::-moz-range-thumb {
+      box-sizing: border-box;
+      width: 22px;
+      height: 22px;
+      border: 3px solid #fff;
+      border-radius: 50%;
+      outline: 1px solid rgba(15, 23, 42, 0.5);
+      background: var(--look-primary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--look-accent);
+      outline-offset: 2px;
+      border-radius: 12px;
+    }
+  }
+}
+
 /* Of these several can be chosen, and so each says for itself that it is. */
 .own .set-choice[role="checkbox"][aria-checked="true"]::before {
   content: "✓";
@@ -467,7 +551,7 @@
   --page: #fff;
   --side: #e2e8f0;
   --line: #cbd5e1;
-  --mark: #3679fe;
+  --mark: var(--theme-mark, #3679fe);
 
   display: block;
   height: 84px;
@@ -481,6 +565,25 @@
     linear-gradient(var(--side), var(--side)) 0 0 / 100% 12px,
     var(--page);
   background-repeat: no-repeat;
+
+  &[data-picture="theme"] {
+    --drawing: var(--drawing-day);
+
+    height: 66px;
+    background:
+      linear-gradient(var(--mark), var(--mark)) 6px 20px / 26px 7px,
+      linear-gradient(var(--line), var(--line)) 6px 33px / 26px 5px,
+      linear-gradient(var(--line), var(--line)) 6px 44px / 20px 5px,
+      linear-gradient(var(--side), var(--side)) 0 0 / 38px 100%,
+      linear-gradient(var(--bar), var(--bar)) 38px 0 / 100% 12px,
+      var(--drawing) right bottom / calc(100% - 38px) auto,
+      var(--page);
+    background-repeat: no-repeat;
+
+    @media (prefers-color-scheme: dark) {
+      --drawing: var(--drawing-night);
+    }
+  }
 
   &[data-picture="dark"] {
     --page: #141c25;
@@ -669,8 +772,17 @@
     padding-inline: 14px;
   }
 
-  .set-pane div.set-row:not([data-look="pictures"], [data-look="cards"], [many]) > .set-about {
+  .set-pane div.set-row:not([data-look="pictures"], [data-look="themes"], [data-look="cards"], [many]) > .set-about {
     flex-basis: 200px;
+  }
+
+  .own [data-look="themes"] > .set-choices {
+    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+    padding-inline-start: 0;
+  }
+
+  .set-mixer {
+    padding-inline-start: 0;
   }
 }
 

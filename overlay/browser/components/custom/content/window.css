@@ -7,10 +7,10 @@
  * stands in this file too. */
 
 :root {
-  --look-titlebar: light-dark(rgba(226, 232, 241, 0.74), rgba(8, 13, 19, 0.8));
-  --look-bar: light-dark(rgba(255, 255, 255, 0.76), rgba(14, 21, 29, 0.76));
-  --look-bar-solid: light-dark(#fff, #0e151d);
-  --look-edge: light-dark(#0057f5, #4c74be);
+  --look-titlebar: var(--theme-side, light-dark(rgba(226, 232, 241, 0.74), rgba(8, 13, 19, 0.8)));
+  --look-bar: var(--theme-bar, light-dark(rgba(255, 255, 255, 0.76), rgba(14, 21, 29, 0.76)));
+  --look-bar-solid: var(--theme-bar-solid, light-dark(#fff, #0e151d));
+  --look-edge: var(--look-front);
   --look-window-corner: 7px;
 
   /* What lies above what, for the parts of the engine that ask. */
@@ -41,11 +41,11 @@
   }
 
   &:-moz-window-inactive {
-    --look-edge: light-dark(#bbc4cf, #37404b);
+    --look-edge: var(--theme-quiet, light-dark(#bbc4cf, #37404b));
   }
 
   &[solid] {
-    --look-titlebar: light-dark(#e2e8f1, #0a1017);
+    --look-titlebar: var(--theme-side-solid, light-dark(#e2e8f1, #0a1017));
     --look-bar: var(--look-bar-solid);
   }
 
@@ -311,7 +311,7 @@ split-view-footer {
 /* ---- The whole screen for the browser (F11): the page has all of it. The bars and the menu lie over it
  * only while the mouse is at the upper edge. */
 :root[inFullscreen]:not([inDOMFullscreen]) {
-  --look-titlebar: light-dark(#e2e8f1, #0a1017);
+  --look-titlebar: var(--theme-side-solid, light-dark(#e2e8f1, #0a1017));
   --look-bar: var(--look-bar-solid);
 
   #navigator-toolbox {

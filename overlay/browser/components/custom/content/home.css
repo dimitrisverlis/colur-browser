@@ -30,6 +30,48 @@ main {
   margin: 0 auto;
 }
 
+/* ---- Behind everything: the drawing of the theme at the foot (themes.sys.mjs), or a picture of the person over the whole page. A private window has
+ * neither. */
+:root {
+  --drawing: var(--theme-drawing, none);
+
+  @media (prefers-color-scheme: dark) {
+    --drawing: var(--theme-drawing-dark, none);
+  }
+}
+
+:root:not([private]) body::before {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: var(--drawing) bottom center / max(100%, 900px) auto no-repeat;
+  pointer-events: none;
+
+  @media -moz-pref("custom.home.picture", "none") {
+    display: none;
+  }
+
+  @media -moz-pref("custom.home.picture", "own") {
+    background: var(--picture, none) center / cover no-repeat;
+    animation: appear 200ms ease-out;
+  }
+}
+
+/* Whatever the picture shows, the words stand on glass. */
+@media -moz-pref("custom.home.picture", "own") {
+  :root:not([private]) main {
+    --look-ink-soft: var(--glass-ink-soft);
+
+    width: min(940px, 100%);
+    padding: 26px 30px 30px;
+    border: 1px solid var(--look-rule);
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--look-canvas) 80%, transparent);
+    backdrop-filter: blur(18px) saturate(1.5);
+  }
+}
+
 /* Whoever does not want the greeting and the clock (setting-start.mjs). */
 main > header[hidden] {
   display: none;

@@ -3,7 +3,7 @@
  * addresses are Firefox's, and so are the names of its parts. */
 
 :root {
-  --box-select: light-dark(#0057f5, #2f6ff0);
+  --box-select: var(--theme-select, light-dark(#0057f5, #2f6ff0));
 }
 
 #urlbar {

@@ -45,8 +45,8 @@
     /* ---- One blue */
     --color-accent-attention: var(--look-accent);
     --color-accent-primary: var(--look-accent);
-    --color-accent-primary-hover: light-dark(#0b4ac5, #8bb2ff);
-    --color-accent-primary-active: light-dark(#08399a, #a9c7ff);
+    --color-accent-primary-hover: var(--theme-chosen-ink, light-dark(#0b4ac5, #8bb2ff));
+    --color-accent-primary-active: var(--theme-glass-chosen-ink, light-dark(#08399a, #a9c7ff));
     --color-accent-primary-selected: var(--look-accent);
     --focus-outline-color: var(--look-accent);
     --link-color: var(--look-accent);
@@ -71,7 +71,7 @@
     --button-text-color: var(--look-ink);
     --button-background-color-primary: var(--look-primary);
     --button-background-color-primary-hover: var(--look-primary-hover);
-    --button-background-color-primary-active: #08399a;
+    --button-background-color-primary-active: var(--theme-primary-hover, #08399a);
     --button-text-color-primary: #fff;
     --button-background-color-destructive: #be123c;
     --button-background-color-destructive-hover: #9f1239;

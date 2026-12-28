@@ -26,13 +26,21 @@ The engine is Firefox's, and we say so. The interface is ours: whoever knows Fir
 - **Lines:** `--look-rule-hair` inside a group, `--look-rule` around a surface, `--look-rule-strong` around a field or a button.
 - **Corners:** controls 5px, panels 8px, windows 10px, lists and cards that float 14px, the tile of a picture 7px.
 - **Letters:** Fira Sans (`--look-font`), 400, 500 to 600, 700. Page title 26 to 34px and 700; title of a row 14 to 15px and 500 to 600; note 12.5 to 13px in `--look-ink-soft`; running text 15px. Never smaller than 12px.
-- **One blue** for what leads on, is chosen or has the keyboard. Chosen means a blue wash, a blue line and blue letters. A primary button is filled with `--look-primary`, and there is only one of them in a place.
+- **One blue** for what leads on, is chosen or has the keyboard; in a theme it is the colour of that theme. Chosen means a blue wash, a blue line and blue letters. A primary button is filled with `--look-primary`, and there is only one of them in a place.
 - **Tones** (`--tone-…`, `make.mjs`): blue leads somewhere, green brings something in, amber is dear or wants a look (a page that an extension uses has an amber line around it), violet is quiet or private, red takes away, plain is neutral. A picture stands on a small tile of its tone.
 - **Pictures:** Lucide, 24 by 24, line 1.75, in `content/icons/`. A new one uses `context-fill` like the others. No emoji.
 - **Files** show their own picture when they have one: the logo of a program, also of one for a Mac inside its disk image, the cover of a song, the photograph itself (up to 64 MB and 110 million points). All others have the drawing of their kind (`file-kinds.mjs`), and never the icon of whichever program would open them.
 - **Glass:** whatever floats lets the page through, blurred so little that shapes and colours can still be told, and dimmed so much that every word stays readable over a white and over a black page. There is one recipe for windows, menus, cards and messages (`--look-float`), and one for lists and panels, which Windows blurs itself (`--look-list`). Soft and blue letters are stronger on glass. A page of ours that stands in such a card has no ground of its own, or it would be a wall in front of the glass. `:root[solid]` has the same thing without glass. Three things are solid on purpose: the notice that a page fills the whole screen and the sign that an extension uses a page, because no page may imitate or hide them, and the address of a link at the bottom, which comes and goes with every move of the mouse.
 - **Buttons are pictures only** in the bar and in title bars, with their name as a hint. Names beside them are an option, and part of Easy mode.
 - **Motion** is short (120 to 160ms), only for what appears or moves, and gone with `prefers-reduced-motion`.
+
+## Themes
+
+A theme changes the colours of everything that is ours at once: the window, its line, the home page, the settings, also pages that are open. It is a hue, how strong it is, and how much of it lies in what is otherwise grey. The lightness of each colour stays that of the usual look, so whatever can be read there can be read in every theme, in the light and in the dark. What means something keeps its colour: green brings in, amber wants a look, red takes away, and the line of a private window is violet.
+
+Twelve are ready, with names of things and not of colours, and one is for a colour of one's own, with two rules to pull. Each has a drawing at the foot of the home page: flat shapes in a few quiet steps, drawn by us. The usual look has none. Somebody can have a photograph there instead. Then everything on the page stands on one sheet of glass.
+
+The gallery stands first in «Εμφάνιση» and in the guide. In the menu and in the box the themes are dots. The reader for PDF files has them too. No page of the internet hears which theme somebody has, also not through an empty frame of its own, so films and other things that we draw over such a page stay blue.
 
 ## Words
 

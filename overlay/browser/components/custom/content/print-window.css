@@ -4,7 +4,7 @@
  * windows and settings, whatever these say about the same parts. */
 
 :root {
-  --glass-bar: light-dark(rgba(226, 231, 241, 0.42), rgba(8, 13, 19, 0.32));
+  --glass-bar: var(--theme-glass-bar, light-dark(rgba(226, 231, 241, 0.42), rgba(8, 13, 19, 0.32)));
   --glass-panel: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.04));
 
   height: 100%;
@@ -13,8 +13,8 @@
   font: 400 15px/1.5 var(--look-font);
 
   &[solid] {
-    --glass-bar: light-dark(#e4e9f2, #0c1118);
-    --glass-panel: light-dark(#fff, #1c252f);
+    --glass-bar: var(--theme-glass-bar-solid, light-dark(#e4e9f2, #0c1118));
+    --glass-panel: var(--theme-glass-panel-solid, light-dark(#fff, #1c252f));
   }
 }
 

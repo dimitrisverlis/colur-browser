@@ -34,6 +34,16 @@ export function followFrame() {
   paint(TITLE_BAR, NONE)
   follow()
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', follow)
+  // Another theme has another line (themes.sys.mjs).
+  const again = () => setTimeout(follow)
+  Services.obs.addObserver(again, 'custom-theme')
   for (const type of ['activate', 'deactivate']) window.addEventListener(type, () => setTimeout(follow))
-  window.addEventListener('unload', () => library.close(), { once: true })
+  window.addEventListener(
+    'unload',
+    () => {
+      Services.obs.removeObserver(again, 'custom-theme')
+      library.close()
+    },
+    { once: true },
+  )
 }

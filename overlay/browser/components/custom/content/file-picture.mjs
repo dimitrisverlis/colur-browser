@@ -95,6 +95,24 @@ async function drawnElsewhere(blob, measures, isWhole) {
   }
 }
 
+/** The picture in this file, as a canvas of at most so many points, for whoever has chosen it themselves (home-picture.mjs). */
+export async function smaller(path, largest) {
+  const { measures } = (await lookInside({ path, kind: 'picture' })) ?? {}
+  if (!measures) throw new Error('No picture that can be drawn')
+  const share = Math.min(1, largest / Math.max(...measures))
+  const [width, height] = measures.map(length => Math.max(1, Math.round(length * share)))
+  const address = URL.createObjectURL(await File.createFromFileName(path))
+  try {
+    const image = make('img', { src: `moz-remote-image://?width=${width}&height=${height}&url=${encodeURIComponent(address)}` })
+    await image.decode()
+    const canvas = make('canvas', { width: image.naturalWidth, height: image.naturalHeight })
+    canvas.getContext('2d').drawImage(image, 0, 0)
+    return canvas
+  } finally {
+    URL.revokeObjectURL(address)
+  }
+}
+
 /** A picture in which there is nothing to see. */
 const isEmpty = canvas => colours(canvas).every((value, at) => at % 4 !== 3 || value === 0)
 

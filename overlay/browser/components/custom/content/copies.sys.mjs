@@ -100,6 +100,8 @@ class SignIns extends CookiesBackupResource {
 
 /** What has come from other browsers (moving-in.sys.mjs). */
 const LEDGER = 'moved-in.sqlite'
+/** Behind the home page (home-picture.mjs). */
+const PICTURE = 'home-picture.webp'
 /** How the next copy is locked without asking for the password again. The password itself does not stand in it. */
 const LOCK = 'copies-lock.json'
 
@@ -112,11 +114,12 @@ class Ours extends BackupResource {
   }
   async backup(place, folder, isLocked) {
     await copySqliteDatabases(folder, place, [LEDGER])
+    await copyFiles(folder, place, [PICTURE])
     if (isLocked) await copyFiles(folder, place, [LOCK])
     return me() ?? {}
   }
   async recover(_entry, place, folder) {
-    await copyFiles(place, folder, [LEDGER, LOCK])
+    await copyFiles(place, folder, [LEDGER, LOCK, PICTURE])
     return null
   }
 }

@@ -6,6 +6,9 @@ ChromeUtils.defineESModuleGetters(lazy, { Preferences: 'resource://gre/modules/P
 
 export const { Preferences: prefs } = lazy
 
+/** What `write()` gives back when somebody has thought better of it on the way, for example when they were to choose a file. */
+export const UNCHANGED = Symbol('unchanged')
+
 export const pref = (name, extra) => ({ prefs: [name], read: () => prefs.get(name), write: value => prefs.set(name, value), ...extra })
 
 export const onOff = (name, on = true, off = false) =>

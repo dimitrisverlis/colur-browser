@@ -3,6 +3,7 @@
 
 import { inTheMiddle } from './geometry.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
+import { hasPicture, NAME as HOME_PICTURE } from './home-picture.mjs'
 import { extensionsThere, offerExtensions } from './moving-extensions.mjs'
 import { openFileSteps } from './moving-file.mjs'
 import { SETTINGS } from './setting-list.mjs'
@@ -478,6 +479,7 @@ function fill(win, person) {
           const fillFolder = async folder => {
             const { lacksPasswords } = isAll ? await lazy.copyInto(source.folder, folder) : {}
             const { settings: more, without = [] } = kind === 'me' && isWithExtensions ? await lazy.copyExtensions(folder) : {}
+            if (kind === 'me' && (await hasPicture())) await IOUtils.copy(PathUtils.join(PathUtils.profileDir, HOME_PICTURE), PathUtils.join(folder, HOME_PICTURE))
             lack.push(...without)
             return { ...more, ...(lacksPasswords && { [LACKS]: true }) }
           }
