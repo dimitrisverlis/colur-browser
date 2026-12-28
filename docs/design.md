@@ -6,7 +6,7 @@ What people see and why it is so. The colours and sizes live in `overlay/browser
 
 1. **Nothing takes you away from your page.** Settings, downloads, history, passwords, extensions and questions open as windows over it, like the windows of Workflow Repair: title bar, drag, resize, put away, blue line around the one in use.
 2. **Open pages stand in a list with their full names,** at the side, or at the top for whoever prefers that. Windows that are put away stand in the same list, as in a taskbar. While the mouse rests on a page, a card says how much memory it takes. A page can be put to sleep, which gives that memory back.
-3. **One box for everything** (Ctrl K, Ctrl L, a click on the page's name): addresses, searches, open pages, history, favourites, settings and commands.
+3. **One box for everything** (Ctrl K, Ctrl L, a click on the page's name): addresses, searches, open pages, history, favourites, settings and commands. Whoever opens a new page gets that page at once, as in every browser, with the box open on its field. Escape leaves the home page there, and an open page that is chosen in the box takes the place of the new one.
 4. **Settings are plain sentences.** They change at once behind the window and can be taken back.
 5. **A page can be a window too,** over another page or beside it.
 
@@ -121,7 +121,7 @@ Off until somebody wants it, in the settings under «Κωδικοί». Until the
 - **The window has three parts**: what kind, the list, and one thing with all that belongs to it. In a narrow window one thing takes the place of the list. Secrets are dots until somebody presses the eye. Copying says that it goes from the clipboard by itself.
 - What is deleted goes into the bin first. How a password was before stands behind «Παλιότεροι κωδικοί».
 - **What wants a look** is a group of its own in the window, and stands there only when there is something in it. Each password says why, in a sentence, with one button that leads to the page and one that says «Το ξέρω». Nobody is warned anywhere else.
-- **In other programs** one small window opens over them with Ctrl Shift Space, and Enter types. The first time it says who has signed that program.
+- **In other programs** one small window opens over them with Ctrl Shift Space, and Enter types. The first time it says who has signed that program. After that a suggestion comes by itself beside the field, but not for what has just been typed.
 - **A key for ssh** is given only after a yes that names the program and the key. Most people never see a word of this: the group for keys appears with the first one.
 - **On the phone too**: one window says where the file can lie, in the words of the companies, and below that what to press on the phone, with the names as they stand there. The words «συγχρονισμός» and «cloud» stand nowhere. How it stands is one sentence: the same there and here since when, or what is in the way and who does something about it. When the permission has gone somebody hears it wherever they are.
 - **When a page wants a passkey** the first answer is our file, and the way to Windows, a phone or a key in a plug stands below it as a line. Whoever has no passkey here is not asked at all.
@@ -131,7 +131,7 @@ Off until somebody wants it, in the settings under «Κωδικοί». Until the
 
 ## Favourites
 
-A folder opens in place, with the way back above it. The favourites bar is off until somebody wants it, or had one before; the one that came along goes again with what lay on it. An open page can be pulled out of its list onto the bar or into a folder, and stays open. Every change has its «Αναίρεση», also a new name, another order and a new folder.
+A folder opens in place, with the way back above it. Those of one folder can stand beside the address all the time. That is off until somebody wants it, or had such a bar before; the one that came along goes again with what lay on it. They stand in the same line, so the page loses nothing for them, behind what belongs to the page itself. How much of the line is theirs depends on the window and never on the page, so each of them stays in its place while somebody goes from page to page. When there is little room long names get shorter, then a page is only its picture, and at last one button leads to those that have none. Whose page it is, and the sign that an extension uses it, come first. An open page can be pulled out of its list onto the bar or into a folder, and stays open. Every change has its «Αναίρεση», also a new name, another order and a new folder.
 
 ## Easy mode
 
