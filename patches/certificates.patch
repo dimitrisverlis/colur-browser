@@ -1,0 +1,31 @@
+diff --git a/services/settings/Attachments.sys.mjs b/services/settings/Attachments.sys.mjs
+index e266cb4e0a..8d813e9725 100644
+--- a/services/settings/Attachments.sys.mjs
++++ b/services/settings/Attachments.sys.mjs
+@@ -202,6 +202,7 @@ export class Downloader {
+       `${Services.uuid.generateUUID().toString().slice(1, -1)}.zip`
+     );
+     let allSuccess = true;
++    let opened = null;
+ 
+     try {
+       // 1. Download the zip archive to disk
+@@ -222,6 +223,7 @@ export class Downloader {
+ 
+       const tmpZipFile = await IOUtils.getFile(tmpZipFilePath);
+       zipReader.open(tmpZipFile);
++      opened = zipReader;
+ 
+       const cacheEntries = [];
+       const zipFiles = Array.from(zipReader.findEntries("*.meta.json"));
+@@ -288,6 +290,10 @@ export class Downloader {
+         ex
+       );
+       return false;
++    } finally {
++      // Everything of it is in the cache now. Otherwise each new profile would leave four megabytes behind, and Windows lets nothing go that is open.
++      opened?.close();
++      await IOUtils.remove(tmpZipFilePath, { ignoreAbsent: true }).catch(console.error);
+     }
+ 
+     return allSuccess;

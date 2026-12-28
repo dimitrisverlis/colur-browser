@@ -1,7 +1,7 @@
 // With whom does the browser talk when nobody touches it? Everything it wants goes through a door that writes down the
 // names. A new name here means that a new version of the engine wants something that nobody has looked at yet.
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import os from 'node:os'
@@ -50,11 +50,14 @@ test('it talks only with those that it needs', { timeout: 120_000 }, async t => 
   })
   await new Promise(resolve => door.listen(0, '127.0.0.1', resolve))
   const { port } = door.address()
+  const folder = mkdtempSync(path.join(os.tmpdir(), 'quiet-test-'))
+  const temporary = path.join(folder, 'temporary')
+  mkdirSync(temporary)
   const browser = await launch({
     visible: 'hidden',
-    settings: { 'custom.guide.done': true, 'network.proxy.type': 1, 'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': port, 'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': port },
+    env: { TEMP: temporary, TMP: temporary },
+    settings: { 'security.remote_settings.intermediates.enabled': true, 'custom.guide.done': true, 'network.proxy.type': 1, 'network.proxy.http': '127.0.0.1', 'network.proxy.http_port': port, 'network.proxy.ssl': '127.0.0.1', 'network.proxy.ssl_port': port },
   })
-  const folder = mkdtempSync(path.join(os.tmpdir(), 'quiet-test-'))
   const shop = http.createServer((request, response) => response.writeHead(200, { 'content-type': 'application/octet-stream' }).end('MZ, but nothing that runs'))
   await new Promise(resolve => shop.listen(0, '127.0.0.1', resolve))
   t.after(async () => {
@@ -63,7 +66,7 @@ test('it talks only with those that it needs', { timeout: 120_000 }, async t => 
       one.close()
       one.closeAllConnections()
     }
-    rmSync(folder, { recursive: true, force: true })
+    rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
   })
   // When the way there is locked (https), only the name goes through the door. What is asked for behind it the engine knows.
   await browser.chrome(`window.toGoogle = []; Services.obs.addObserver(one => { const { URI } = one.QueryInterface(Ci.nsIHttpChannel); if (URI.host === '${GOOGLE}') window.toGoogle.push(URI.spec) }, 'http-on-modify-request')`)
@@ -81,4 +84,10 @@ test('it talks only with those that it needs', { timeout: 120_000 }, async t => 
   // Our own places have no address yet (brand.json).
   assert.deepEqual([...asked].filter(name => !Object.hasOwn(KNOWN, name) && !name.endsWith('.invalid')), [])
   assert.ok(asked.size > 0, 'the door was never used, so this says nothing')
+  // The certificates between a site and those who vouch for it come as one file. The engine itself would leave it there.
+  const { count, theirFolder } = await browser.chrome(`const { RemoteSecuritySettings } = ChromeUtils.importESModule('resource://gre/modules/psm/RemoteSecuritySettings.sys.mjs')
+    const all = await RemoteSecuritySettings.init().IntermediatePreloadsClient.client.db.list(); return { count: all.filter(one => one.cert_import_complete).length, theirFolder: PathUtils.tempDir }`)
+  assert.ok(count > 1000, `only ${count} of them have come`)
+  assert.equal(theirFolder.toLowerCase(), temporary.toLowerCase())
+  assert.deepEqual(readdirSync(temporary).filter(name => name.endsWith('.zip')), [])
 })

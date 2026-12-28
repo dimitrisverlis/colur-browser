@@ -87,6 +87,7 @@ Look at the originals after every new Firefox version.
 | Sharing the screen | `sharing.css` | `browser/themes/shared/webRTC-indicator.css`, `browser/base/content/webrtcIndicator.*` |
 | Answers to cookie questions | `cookie-answers.sys.mjs`, `patches/cookies.patch` | `toolkit/components/cookiebanners/` |
 | Installing, removing, and what Windows knows about the browser | `setup/`, `system.mjs`, `patches/installer.patch` | `browser/installer/windows/nsis/`, `toolkit/mozapps/installer/windows/nsis/`, `browser/components/shell/` |
+| Certificates that are fetched ahead: the file is deleted once it was read | `patches/certificates.patch` | `services/settings/Attachments.sys.mjs` |
 | After the whole browser fell over | `report.mjs`, `patches/crash-privacy.patch` | `toolkit/crashreporter/client/app/` |
 
 What still has Firefox's own styles is listed in `leftovers.css`: a few rare panels (signing in with an account of another site, keeping an address that was typed). The one for addresses now also comes up in Greece, since they can be kept here.
