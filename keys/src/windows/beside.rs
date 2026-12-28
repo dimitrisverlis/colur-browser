@@ -13,7 +13,7 @@ use crate::vault::Item;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 use windows::core::{w, Result, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
@@ -212,6 +212,48 @@ fn found(front: &Front, items: &[Item]) -> Option<(Field, Vec<Item>)> {
     (!all.is_empty()).then_some((field, all))
 }
 
+/// What we have typed ourselves, and where. Our letters go from field to field, and nobody wants to be asked again on the way or right after it. In
+/// the next step of a program, where only the password is missing, they do.
+struct Filled {
+    window: HWND,
+    since: Instant,
+    /// Nothing as long as we are still typing.
+    fields: Option<Vec<Field>>,
+}
+
+// Only the number of the window is looked at.
+unsafe impl Send for Filled {}
+
+static FILLED: Mutex<Option<Filled>> = Mutex::new(None);
+const FILLED_FOR: Duration = Duration::from_secs(8);
+
+fn filled() -> MutexGuard<'static, Option<Filled>> {
+    FILLED.lock().unwrap_or_else(|broken| broken.into_inner())
+}
+
+/// As long as this is there we type into that window, and nothing comes. Whichever way it ends, it says then which fields have something in them.
+pub struct Typing<'a> {
+    front: &'a Front,
+    pub fields: Vec<Field>,
+}
+
+impl<'a> Typing<'a> {
+    pub fn into(front: &'a Front) -> Typing<'a> {
+        *filled() = Some(Filled { window: front.window(), since: Instant::now(), fields: None });
+        Typing { front, fields: vec![] }
+    }
+}
+
+impl Drop for Typing<'_> {
+    fn drop(&mut self) {
+        *filled() = Some(Filled { window: self.front.window(), since: Instant::now(), fields: Some(std::mem::take(&mut self.fields)) });
+    }
+}
+
+fn is_filled(window: HWND, field: &Field) -> bool {
+    filled().as_ref().is_some_and(|one| one.window == window && one.since.elapsed() < FILLED_FOR && one.fields.as_ref().is_none_or(|all| all.iter().any(|one| one.is(field))))
+}
+
 /// How often it looks after somebody has come to such a program or to another field in it, and how often while something is shown.
 const SOON: u32 = 250;
 const OFTEN: u32 = 500;
@@ -231,8 +273,6 @@ struct Watch {
     tries: u32,
     /// Somebody has begun to type there, or does not want any of it. Until they go elsewhere nothing comes.
     is_quiet: bool,
-    /// What we type ourselves goes from field to field, and nobody wants to be asked again on the way.
-    until: Instant,
     /// Who the programs are that are running now. To look takes a moment. Another file can be in the place of theirs by the next time that they begin.
     known: HashMap<(u32, u64), Program>,
 }
@@ -289,7 +329,7 @@ impl Watch {
         }
         let since = CARD.with(|card| card.borrow().as_ref().map(|card| card.since));
         let is_same = |field: &Field| self.shown.as_ref().is_some_and(|(known, _)| known.is(field));
-        match (found(front, items), since) {
+        match (found(front, items).filter(|(field, _)| !is_filled(front.window(), field)), since) {
             (Some((field, _)), Some(since)) if is_same(&field) && since.elapsed() < LONGEST => {}
             (Some(_), Some(since)) if since.elapsed() >= LONGEST => {
                 self.is_quiet = true;
@@ -321,7 +361,6 @@ impl Watch {
         hide();
         self.rest();
         self.is_quiet = true;
-        self.until = Instant::now() + Duration::from_secs(8);
         let (Some((front, _)), Some((field, items))) = (self.front.clone(), self.shown.take()) else { return };
         let room = self.room.clone();
         let _ = std::thread::Builder::new().spawn(move || match items.into_iter().take(MOST).nth(at) {
@@ -339,7 +378,7 @@ unsafe extern "system" fn heard(_: HWINEVENTHOOK, event: u32, window: HWND, obje
         match event {
             EVENT_SYSTEM_FOREGROUND => watch.begin(true),
             // Only in a program that is one of these.
-            EVENT_OBJECT_FOCUS if watch.front.is_some() && Instant::now() > watch.until => {
+            EVENT_OBJECT_FOCUS if watch.front.is_some() => {
                 watch.is_quiet = false;
                 watch.begin(false);
             }
@@ -376,7 +415,7 @@ pub fn follow(room: &Arc<Room>, is_wanted: bool) {
         let class = w!("KeysWatch");
         RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(turn), hInstance: own.into(), lpszClassName: class, ..Default::default() });
         let Ok(window) = CreateWindowExW(WINDOW_EX_STYLE(0), class, w!(""), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(own.into()), None) else { return };
-        WATCH.set(Some(Watch { room, window, front: None, shown: None, tries: 0, is_quiet: false, until: Instant::now(), known: HashMap::new() }));
+        WATCH.set(Some(Watch { room, window, front: None, shown: None, tries: 0, is_quiet: false, known: HashMap::new() }));
         let how = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
         for event in [EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_FOCUS, EVENT_OBJECT_VALUECHANGE] {
             SetWinEventHook(event, event, None, Some(heard), 0, 0, how);
@@ -431,4 +470,25 @@ pub fn try_it(rows: Vec<Row>, others: &str, field: RECT, most: Duration) -> Opti
     }
     hide();
     taken
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_we_have_just_filled_is_not_suggested_again_but_the_next_step_is() {
+        let front = Front::like(Program::default(), false);
+        let at = |left: i32, is_password: bool| Field { is_password, place: RECT { left, right: left + 100, ..Default::default() }, ..Default::default() };
+        let (name, word, later) = (at(0, false), at(200, true), at(400, true));
+        let mut typing = Typing::into(&front);
+        typing.fields.extend([name.clone(), word.clone()]);
+        assert!(is_filled(front.window(), &name) && is_filled(front.window(), &later), "nothing comes while we type");
+        drop(typing);
+        assert!(is_filled(front.window(), &name) && is_filled(front.window(), &word));
+        assert!(!is_filled(front.window(), &later), "the password that is asked for in the next step");
+        assert!(!is_filled(HWND(7 as *mut _), &word), "another window");
+        filled().as_mut().unwrap().since -= FILLED_FOR;
+        assert!(!is_filled(front.window(), &word), "somebody who comes back later can want it again");
+    }
 }

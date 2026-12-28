@@ -1,6 +1,7 @@
 //! Ctrl Shift Space, from anywhere: a small window with everything that somebody keeps, what goes with the program in front first. Enter types it
 //! there. The first time it asks whether it is really for this program, because a window can look like any other one.
 
+use super::beside::Typing;
 use super::field::{field_of, told_by, Field, Page, INSIDE};
 use super::front::Front;
 use super::look::Look;
@@ -463,6 +464,7 @@ fn carry_out(room: &Room, front: Option<&Front>, task: Task) -> Option<(Item, Ho
     let fields = room.desk().keeper.vault().ok().and_then(|vault| vault.fields(&item.id))?;
     let value = |name: &str| Zeroizing::new(fields.get(name).map_or(String::new(), |field| field.value.clone()));
     let (user, password) = (value(USER), value(secret));
+    let mut now_typing = Typing::into(front);
     if let Err(why) = typing::go_to(front) {
         eprintln!("Nothing was typed: {why:?}");
         return None;
@@ -479,10 +481,14 @@ fn carry_out(room: &Room, front: Option<&Front>, task: Task) -> Option<(Item, Ho
     }
     let is_in_password = field.as_ref().is_some_and(|field| field.is_password);
     let is_alone = how == How::Second || item.kind == Kind::Card || user.is_empty() || is_in_password;
+    now_typing.fields.extend(field);
     let typed = if is_alone {
         typing::write(&password, front)
     } else {
-        typing::write(&format!("{}\t", *user), front).and_then(|()| if is_next(front, &now) { typing::write(&password, front) } else { Err(Stopped::Elsewhere) })
+        typing::write(&format!("{}\t", *user), front).and_then(|()| next(front, &now)).and_then(|second| {
+            now_typing.fields.extend(second);
+            typing::write(&password, front)
+        })
     };
     if let Err(why) = typed {
         eprintln!("It was not typed to the end: {why:?}");
@@ -490,20 +496,18 @@ fn carry_out(room: &Room, front: Option<&Front>, task: Task) -> Option<(Item, Ho
     None
 }
 
-/// Whether the keyboard is in the field for the password now, after the name and the Tab. The page can have gone on meanwhile, the one around it can have
+/// The field for the password, once the keyboard is there after the name and the Tab. The page can have gone on meanwhile, the one around it can have
 /// taken the keyboard, or only the button for going on comes next. A program that has said nothing until now says nothing about this either.
-fn is_next(front: &Front, page: &Page) -> bool {
+fn next(front: &Front, page: &Page) -> Result<Option<Field>, Stopped> {
     let end = Instant::now() + WAIT;
     loop {
         let left = end.saturating_duration_since(Instant::now());
-        let is_there = match field_of(front, left, false) {
-            Some(field) => field.page == *page && (field.is_password || *page == Page::Unknown),
-            None => *page == Page::Unknown,
-        };
-        if is_there || left.is_zero() {
-            return is_there;
+        match field_of(front, left, false) {
+            Some(field) if field.page == *page && (field.is_password || *page == Page::Unknown) => return Ok(Some(field)),
+            None if *page == Page::Unknown => return Ok(None),
+            _ if left.is_zero() => return Err(Stopped::Elsewhere),
+            _ => std::thread::sleep(Duration::from_millis(40).min(left)),
         }
-        std::thread::sleep(Duration::from_millis(40).min(left));
     }
 }
 
