@@ -17,7 +17,8 @@
 body {
   margin: 0;
   min-height: 100vh;
-  padding: max(36px, 9vh) 24px 40px;
+  /* The favourites lie over the empty room at the top (favourites-bar.mjs). */
+  padding: max(56px, 9vh) 24px 40px;
   font: 400 15px/1.4 var(--look-font);
   color: var(--look-ink);
   background: var(--look-canvas);
@@ -480,6 +481,7 @@ a {
 /* ---- Easy mode */
 :root[easy] {
   body {
+    padding-block-start: max(68px, 9vh);
     font-size: 19px;
   }
 

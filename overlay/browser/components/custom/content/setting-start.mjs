@@ -71,7 +71,10 @@ export const settings = {
     /** The page in front, if it is one that can be opened again. */
     ready: () => (/^(https?|file):/.test(gBrowser.currentURI.spec) ? gBrowser.currentURI.spec : null),
   },
-  homeShows: checks({ clock: 'custom.home.clock', places: 'custom.home.places', last: 'custom.home.last', phone: 'custom.home.phone' }, { icon: 'layout-grid', isRare: true }),
+  homeShows: checks(
+    { favourites: 'custom.home.favourites', clock: 'custom.home.clock', places: 'custom.home.places', last: 'custom.home.last', phone: 'custom.home.phone' },
+    { icon: 'layout-grid', isRare: true },
+  ),
   boxShows: checks(
     { history: 'browser.urlbar.suggest.history', favourites: 'browser.urlbar.suggest.bookmark', open: 'browser.urlbar.suggest.openpage', sums: 'browser.urlbar.suggest.calculator' },
     { icon: 'list', isRare: true },
@@ -130,8 +133,8 @@ export const words = {
     },
     homeShows: {
       title: 'Τι δείχνει η αρχική',
-      options: { clock: 'Χαιρετισμός και ώρα', places: 'Τα μέρη σας', last: 'Εκεί που σταματήσατε', phone: 'Από το κινητό σας' },
-      words: 'νέα σελίδα new tab ρολόι',
+      options: { favourites: 'Γραμμή αγαπημένων', clock: 'Χαιρετισμός και ώρα', places: 'Τα μέρη σας', last: 'Εκεί που σταματήσατε', phone: 'Από το κινητό σας' },
+      words: 'νέα σελίδα καρτέλα new tab ρολόι σελιδοδείκτες bookmarks',
     },
     boxShows: {
       title: 'Τι προτείνει το κουτί',
@@ -185,8 +188,8 @@ export const words = {
     },
     homeShows: {
       title: 'What the home page shows',
-      options: { clock: 'Greeting and time', places: 'Your places', last: 'Where you stopped', phone: 'From your phone' },
-      words: 'new tab clock',
+      options: { favourites: 'Favourites bar', clock: 'Greeting and time', places: 'Your places', last: 'Where you stopped', phone: 'From your phone' },
+      words: 'new tab clock bookmarks',
     },
     boxShows: {
       title: 'What the box suggests',

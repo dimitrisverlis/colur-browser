@@ -9,6 +9,7 @@
 :root {
   --look-titlebar: light-dark(rgba(226, 232, 241, 0.74), rgba(8, 13, 19, 0.8));
   --look-bar: light-dark(rgba(255, 255, 255, 0.76), rgba(14, 21, 29, 0.76));
+  --look-bar-solid: light-dark(#fff, #0e151d);
   --look-edge: light-dark(#0057f5, #4c74be);
   --look-window-corner: 7px;
 
@@ -45,7 +46,7 @@
 
   &[solid] {
     --look-titlebar: light-dark(#e2e8f1, #0a1017);
-    --look-bar: light-dark(#fff, #0e151d);
+    --look-bar: var(--look-bar-solid);
   }
 
   /* Windows paints the blur behind the bars, a little darker or lighter, so that every word stays readable. */
@@ -311,7 +312,7 @@ split-view-footer {
  * only while the mouse is at the upper edge. */
 :root[inFullscreen]:not([inDOMFullscreen]) {
   --look-titlebar: light-dark(#e2e8f1, #0a1017);
-  --look-bar: light-dark(#fff, #0e151d);
+  --look-bar: var(--look-bar-solid);
 
   #navigator-toolbox {
     position: fixed;

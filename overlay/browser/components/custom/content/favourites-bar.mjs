@@ -1,7 +1,9 @@
-/* The favourites beside the address: what lies in one folder, always at hand. They stand in the same line, so the page loses nothing for them.
- * Whoever had such a bar in another browser gets it here too (moving-in.sys.mjs), and everybody else can turn it on. */
+/* The favourites that are always at hand: what lies in one folder. Beside the address they stand in the same line, so the page loses nothing for
+ * them. Whoever had such a bar in another browser gets it here too (moving-in.sys.mjs), and everybody else can turn it on. On the home page, and
+ * so on each new page, they have a line of their own at its top, also for whoever does not want them beside the address. */
 
 import { BAR, dragKept, dropKept, hintOf, mayDrop, nameOf, openKept, openListFor, pictureOf, renewPictures, whereOf, words as kept } from './favourites.mjs'
+import { isHome } from './home.mjs'
 import { deeper, entry, openList, part, xul } from './list.mjs'
 import { icon, make, pictureButton } from './make.mjs'
 import { language, text } from './texts.mjs'
@@ -23,6 +25,11 @@ const { prefs } = Services
 
 export const toggleBar = () => prefs.setBoolPref(BAR, !prefs.getBoolPref(BAR, false))
 
+/** Whether the home page shows them (setting-start.mjs). */
+const AT_HOME = 'custom.home.favourites'
+/** Whether there were any the last time. The first window knows it before the store of favourites has opened. */
+const SOME = 'custom.favourites.some'
+
 const root = document.documentElement
 /** A name with less room than this says nothing to anybody. In Easy mode the letters are larger. */
 const leastName = () => (root.hasAttribute('easy') ? 120 : 92)
@@ -32,8 +39,12 @@ export function buildFavouritesBar({ openAll }) {
   const items = make('div', { className: 'bar-items' })
   const rest = pictureButton('chevrons-right', words.rest, event => openList(event, [], list => list.append(...linesFor(hiddenOnes()))), { id: 'favourites-rest', hidden: true })
   const bar = make('div', { id: 'favourites-bar', className: 'own', role: 'toolbar', 'aria-label': kept.bar }, items, rest)
-  document.getElementById('page-bar').after(bar)
+  const beside = document.getElementById('page-bar')
+  const space = document.getElementById('tabbrowser-tabbox')
+  beside.after(bar)
   let all = new Map()
+  /** Something has changed since they were read. */
+  let isOld = true
 
   const folder = () => all.get(lazy.PlacesUtils.bookmarks.toolbarGuid)
   const oneOf = element => all.get(element?.closest('[data-guid]')?.dataset.guid)
@@ -89,8 +100,9 @@ export function buildFavouritesBar({ openAll }) {
     )
   }
 
-  /** When there is little room, long names get shorter first. Then a page is only its picture, and at last the others stand behind the last
-   * button. First all of them are measured, and only then something changes, or the whole bar would be laid out anew for each. */
+  /** Beside the address there is little room. So long names get shorter first, then a page is only its picture, and at last the others stand
+   * behind the last button. In a line of their own all names are whole, and only the last step is left. First all of them are measured, and only
+   * then something changes, or the whole bar would be laid out anew for each. */
   function fit() {
     const all = [...items.children]
     const wide = one => one.getBoundingClientRect().width
@@ -103,12 +115,14 @@ export function buildFavouritesBar({ openAll }) {
 
     const [room, sizes] = [wide(items) + 0.5, all.map(wide)]
     if (sum(sizes, Infinity) <= room) return
-    let most = Math.floor(Math.max(...sizes))
-    while (most >= leastName() && sum(sizes, most) > room) most--
-    items.style.setProperty('--most', `${Math.max(most, leastName())}px`)
-    if (most >= leastName()) return
-    bar.setAttribute('pictures', '')
-    if (sum(all.map(wide), Infinity) <= room) return
+    if (!bar.hasAttribute('row')) {
+      let most = Math.floor(Math.max(...sizes))
+      while (most >= leastName() && sum(sizes, most) > room) most--
+      items.style.setProperty('--most', `${Math.max(most, leastName())}px`)
+      if (most >= leastName()) return
+      bar.setAttribute('pictures', '')
+      if (sum(all.map(wide), Infinity) <= room) return
+    }
     rest.hidden = false
     const { right } = items.getBoundingClientRect()
     const outside = all.filter(item => item.getBoundingClientRect().right > right + 0.5)
@@ -133,13 +147,36 @@ export function buildFavouritesBar({ openAll }) {
     ;(seen.includes(next) ? next : (seen.at(-1) ?? gBrowser.selectedBrowser)).focus()
   }
 
-  /** A small window that a page has opened has no bars. */
-  const isShown = () => prefs.getBoolPref(BAR, false) && toolbar.visible
+  const isOn = () => prefs.getBoolPref(BAR, false)
+  const isShown = () => !bar.hidden
+  /** A page that is a window itself, or fills one side, has no room for them. */
+  const isAtHome = () => isHome(gBrowser.selectedBrowser) && !gBrowser.selectedTab.hasAttribute('floats') && prefs.getBoolPref(AT_HOME, true)
 
+  /** Where they stand now. A small window that a page has opened has no bars. */
+  function place() {
+    const wasHidden = bar.hidden
+    const isRow = toolbar.visible && isAtHome() && (isOn() || prefs.getBoolPref(SOME, false))
+    bar.hidden = !isRow && !(isOn() && toolbar.visible)
+    if (isRow !== bar.hasAttribute('row')) {
+      const hadKeyboard = bar.contains(document.activeElement)
+      bar.toggleAttribute('row', isRow)
+      if (isRow) space.prepend(bar)
+      else beside.after(bar)
+      if (hadKeyboard) gBrowser.selectedBrowser.focus()
+    } else if (!wasHidden) return
+    if (isShown()) fit()
+  }
+
+  /** Reads them when somebody can see them, now or on the next new page. */
   async function look() {
-    if (!isShown()) return
-    all = await lazy.everythingKept()
-    show()
+    if (!toolbar.visible || (!isOn() && !prefs.getBoolPref(AT_HOME, true))) return place()
+    if (isOld) {
+      isOld = false
+      all = await lazy.everythingKept()
+      prefs.setBoolPref(SOME, folder().children.length > 0)
+      show()
+    }
+    return place()
   }
 
   bar.addEventListener('keydown', event => {
@@ -157,7 +194,7 @@ export function buildFavouritesBar({ openAll }) {
         id: 'kept',
         lines: [
           { icon: 'star', words: words.all, press: openAll },
-          { icon: 'panel-top', words: kept.hideBar, press: toggleBar },
+          { icon: 'panel-top', words: isOn() ? kept.hideBar : kept.showBar, press: toggleBar },
         ],
       }),
     ])
@@ -197,25 +234,38 @@ export function buildFavouritesBar({ openAll }) {
     dropKept(event, all, into, index)
   })
 
+  place()
+  gBrowser.tabContainer.addEventListener('TabSelect', place)
+  gBrowser.tabContainer.addEventListener('TabAttrModified', ({ target }) => target.selected && place())
+  gBrowser.addProgressListener({
+    QueryInterface: ChromeUtils.generateQI(['nsIWebProgressListener', 'nsISupportsWeakReference']),
+    onLocationChange: place,
+  })
+
   // What stands on it needs the store of favourites, which opens only after the window has loaded.
   const gone = new AbortController()
+  const renew = () => {
+    isOld = true
+    return look()
+  }
   window.addEventListener(
     'load',
     () => {
       look()
-      lazy.followKept(look, gone.signal, window)
+      lazy.followKept(renew, gone.signal, window)
       renewPictures(items, gone.signal)
-      prefs.addObserver(BAR, look)
+      for (const name of [BAR, AT_HOME]) prefs.addObserver(name, look)
       // Its own size says nothing, because it is as wide as what stands in it. Easy mode, words everywhere, and an extension that uses the page
       // change what fits.
       const again = () => isShown() && fit()
-      new ResizeObserver(again).observe(bar.parentElement)
+      const sizes = new ResizeObserver(again)
+      for (const room of [beside.parentElement, space]) sizes.observe(room)
       new MutationObserver(again).observe(root, { attributeFilter: ['easy', 'names', 'driven'] })
     },
     { once: true },
   )
   window.addEventListener('unload', () => {
     gone.abort()
-    prefs.removeObserver(BAR, look)
+    for (const name of [BAR, AT_HOME]) prefs.removeObserver(name, look)
   })
 }

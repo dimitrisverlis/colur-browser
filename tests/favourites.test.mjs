@@ -219,12 +219,45 @@ test('favourites', { timeout: 100_000 }, async t => {
   await t.test('each of them stays in its place, whichever page is open', async () => {
     const seen = await run(`
       const places = () => all('#favourites-bar .bar-item').map(one => Math.round(box(one).left)).join(), seen = [places()], before = gBrowser.selectedTab
-      // A page with a long name, one that cannot be kept, and one that can be read without its pictures.
-      const home = gBrowser.addTrustedTab('about:home'); gBrowser.selectedTab = home; await wait(700); seen.push(places())
+      // One that cannot be kept, a page with a long name, and one that can be read without its pictures.
+      const blank = gBrowser.addTrustedTab('about:license'); gBrowser.selectedTab = blank; await wait(700); seen.push(places())
       gBrowser.selectedTab = before; before.label = 'A page with a name that goes on and on and does not end anywhere near here'; before.dispatchEvent(new CustomEvent('TabAttrModified', { bubbles: true, detail: { changed: ['label'] } })); await wait(200); seen.push(places())
       $('#page-reading').hidden = false; await wait(200); seen.push(places()); $('#page-reading').hidden = true
-      gBrowser.removeTab(home); await wait(200); return new Set(seen).size`)
+      gBrowser.removeTab(blank); await wait(200); return new Set(seen).size`)
     assert.equal(seen, 1)
+  })
+
+  await t.test('each new page has them in a line of their own at its top, also for whoever does not want them elsewhere', async () => {
+    const seen = await run(`
+      const line = $('#favourites-bar'), turn = value => Services.prefs.setBoolPref('custom.favourites.bar', value), before = gBrowser.selectedTab, count = tabs().length
+      const how = () => { const { left, top, right, height } = box(line), space = box($('#tabbrowser-tabbox')); return line.hidden ? 'none' : !line.hasAttribute('row') ? 'beside' : left === space.left && right === space.right && top === space.top && height === 38 ? 'line' : 'odd' }
+      const field = () => { const { top } = box(gURLBar); return Math.round(top) }
+      const seen = { on: [how()] }
+      BrowserCommands.openTab(); await until(() => how() === 'line'); await wait(500); seen.on.push(how(), bar().length); const withIt = field()
+      gBrowser.selectedTab = before; await wait(200); seen.on.push(how())
+      turn(false); await wait(200); seen.off = [how()]; gBrowser.selectedTab = tabs().at(-1); await wait(200); seen.off.push(how(), bar().length)
+      // Nothing on the page moves for it, and a folder opens as everywhere else.
+      Services.prefs.setBoolPref('custom.home.favourites', false); await wait(200); seen.off.push(how()); gURLBar.focus(); await wait(200); seen.isStill = Math.abs(field() - withIt) <= 1; Services.prefs.clearUserPref('custom.home.favourites'); await wait(200)
+      await press(onBar('Work')); await until(list); seen.folder = [...list().children].map(one => one.label); list().hidePopup(); await wait(200)
+      // One of them opens on that very page, and with that the line goes.
+      await press(onBar('Weather')); await until(() => gBrowser.currentURI.spec.endsWith('/weather')); await wait(300); seen.after = [how(), tabs().length - count]
+      gBrowser.removeTab(gBrowser.selectedTab); gBrowser.selectedTab = before; turn(true); await wait(300); return seen`)
+    assert.deepEqual(seen, { on: ['beside', 'line', 3, 'beside'], off: ['none', 'line', 3, 'none'], isStill: true, folder: ['Mail', 'Notes'], after: ['none', 1] })
+  })
+
+  await t.test('there an open page can be let go on them too, and in a small window the others stand behind the last button', async () => {
+    const seen = await run(`
+      const before = gBrowser.selectedTab, home = gBrowser.addTrustedTab('about:home'); gBrowser.selectedTab = home; await until(() => $('#favourites-bar').hasAttribute('row')); await wait(400)
+      const two = tabs().find(tab => tab.label === 'Page two'); hands.document = document
+      // Pulled without going to it first, so that the home page stays in front.
+      const data = new DataTransfer(); data.mozSetDataAt('text/x-moz-url', args[0] + 'three\\nPage three', 0); const target = onBar('Weather'), { left, top, width, height } = box(target)
+      for (const type of ['dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data, clientX: left + width * 0.9, clientY: top + height / 2 })); await wait(400); const now = bar(); await undo(); await wait(200)
+      const more = await bookmarks.insertTree({ guid: bookmarks.toolbarGuid, children: Array.from({ length: 12 }, (_, at) => ({ title: 'Another one ' + at, url: args[0] + 'another' + at })) }); await until(() => bar().length > 5)
+      window.resizeTo(560, 700); await wait(500); const small = [bar().length < 8, !$('#favourites-rest').hidden, $('#favourites-bar').hasAttribute('pictures')]
+      window.resizeTo(1320, 860); await bookmarks.remove(more.map(({ guid }) => ({ guid }))); await wait(500); const back = bar()
+      window.fullScreen = true; gBrowser.selectedBrowser.focus(); await until(() => document.documentElement.hasAttribute('alone')); await wait(300); const whole = box($('#favourites-bar')).top; window.fullScreen = false; await until(() => !document.documentElement.hasAttribute('inFullscreen')); await wait(400)
+      gBrowser.removeTab(home); gBrowser.selectedTab = before; await wait(200); return { now, back, whole, small }`, url)
+    assert.deepEqual(seen, { now: ['Bank', 'Work', 'Weather', 'Page three'], back: ['Bank', 'Work', 'Weather'], whole: 0, small: [true, true, false] })
   })
 
   await t.test('a page of the bar opens here, or beside with Ctrl, and a folder shows what is in it', async () => {

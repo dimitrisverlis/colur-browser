@@ -130,12 +130,7 @@
   /* The last button always has room. */
   --least: 50px;
 
-  display: none;
-
-  :root[favourites]:not([chromehidden~="toolbar"]) & {
-    display: flex;
-  }
-
+  display: flex;
   flex: 0 1 auto;
   align-items: center;
   gap: 2px;
@@ -162,6 +157,36 @@
   :root[easy] & {
     --least: 60px;
     font-size: 15px;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+
+  /* On the home page: a line of its own, over the empty room at the top of that page. So nothing there moves when it comes, and the page is as
+   * large as every other one. Windows and messages lie above it. */
+  &[row] {
+    position: absolute;
+    z-index: 1;
+    inset: 0 var(--room-right, 0) auto var(--room-left, 0);
+    height: 38px;
+    max-width: none;
+    margin: 0;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--look-rule);
+    background: var(--look-bar-solid);
+
+    :root[easy] & {
+      height: 48px;
+    }
+
+    #tabbrowser-tabbox:has(> &) > #notifications-toolbar {
+      inset-block-start: 50px;
+    }
+
+    :root[inDOMFullscreen] & {
+      display: none;
+    }
   }
 
   /* A page that is pulled along the strip above goes over the bar (bar.css), but here it can be let go. */
@@ -195,7 +220,7 @@
 /* Half of a small screen. The button at the side leads to all of them. */
 @container bar (width <= 520px) {
   #favourites-bar {
-    display: none !important;
+    display: none;
   }
 }
 
@@ -216,6 +241,11 @@
   /* Shorter when there is little room (favourites-bar.mjs). */
   max-width: min(150px, var(--most, 150px));
   height: 32px;
+
+  [row] > .bar-items > & {
+    max-width: 180px;
+    height: 28px;
+  }
   padding: 0 8px;
   font-weight: 500;
 
@@ -255,6 +285,11 @@
     max-width: min(200px, var(--most, 200px));
     height: 42px;
     padding: 0 10px;
+  }
+
+  :root[easy] [row] > .bar-items > & {
+    max-width: 230px;
+    height: 36px;
   }
 
   /* Its name is there for the mouse and for screen readers. A folder keeps it, because they all look the same. */

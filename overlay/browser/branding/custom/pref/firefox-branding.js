@@ -136,6 +136,7 @@ pref("custom.bridge.store", "{{bridgeStore}}");
 pref("custom.glass", true);
 pref("custom.easy", false);
 pref("custom.toolbar.names", false);
+pref("custom.home.favourites", true);
 pref("custom.home.clock", true);
 pref("custom.home.places", true);
 pref("custom.home.last", true);
