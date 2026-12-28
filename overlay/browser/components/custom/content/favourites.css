@@ -1,4 +1,4 @@
-/* The favourites: the window with their folders, and the bar under the address. */
+/* The favourites: the window with their folders, and those that stand beside the address. */
 
 /* ---- The way down to the folder that is open, and a new folder at its end */
 .kept-way {
@@ -122,42 +122,51 @@
   padding-inline-start: calc(12px + 18px * var(--depth));
 }
 
-/* ---- The bar. Its room is part of the window from the beginning, so that nothing moves when it is filled. */
-:root {
-  --look-favourites-height: 0px;
-
-  &[favourites]:not([chromehidden~="toolbar"]) {
-    --look-favourites-height: 38px;
-
-    &[easy] {
-      --look-favourites-height: 48px;
-    }
-  }
-}
-
+/* ---- Beside the address, in the same line. How much of it they take depends on the window and never on the page, so that each of them
+ * stays in its place while somebody goes from page to page. */
 #favourites-bar {
+  /* The name of the page, whose it is, and what can be done with it. */
+  --page-least: 350px;
+  /* The last button always has room. */
+  --least: 50px;
+
   display: none;
 
-  /* On the whole screen the bars are pushed out of sight by as much as they were high. One that came afterwards would stand
-     over the page. */
-  :root[favourites]:not([chromehidden~="toolbar"], [alone]) & {
+  :root[favourites]:not([chromehidden~="toolbar"]) & {
     display: flex;
   }
 
-  position: relative;
+  flex: 0 1 auto;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   box-sizing: border-box;
-  height: var(--look-favourites-height);
-  padding: 0 8px;
-  border-bottom: 1px solid var(--look-rule);
-  background: var(--look-bar);
+  min-width: var(--least);
+  max-width: max(var(--least), min(62%, 100% - var(--page-least)));
+  margin-inline-start: 6px;
+  padding-inline-start: 8px;
   font: 400 13px/1.4 var(--look-font);
   color: var(--look-ink);
+  /* A short line sets them apart from what belongs to the page. */
+  background: linear-gradient(var(--look-rule-strong), var(--look-rule-strong)) 0 50% / 1px 20px no-repeat;
   -moz-window-dragging: drag;
 
+  :root[names] & {
+    --page-least: 400px;
+  }
+
+  /* Nobody may miss that an extension uses the page (driven.mjs). */
+  :root[driven] & {
+    --page-least: 640px;
+  }
+
   :root[easy] & {
+    --least: 60px;
     font-size: 15px;
+  }
+
+  /* A page that is pulled along the strip above goes over the bar (bar.css), but here it can be let go. */
+  #navigator-toolbox[movingtab] & {
+    pointer-events: auto;
   }
 
   button {
@@ -165,17 +174,28 @@
   }
 
   #favourites-rest {
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
 
     &[hidden] {
       display: none;
     }
 
-    :root[easy] & {
-      width: 36px;
-      height: 36px;
+    &[alone] > .glass-icon {
+      mask-image: url("icons/bookmark.svg");
     }
+
+    :root[easy] & {
+      width: 42px;
+      height: 42px;
+    }
+  }
+}
+
+/* Half of a small screen. The button at the side leads to all of them. */
+@container bar (width <= 520px) {
+  #favourites-bar {
+    display: none !important;
   }
 }
 
@@ -188,13 +208,15 @@
 }
 
 .own .bar-item {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: 180px;
-  height: 28px;
-  padding: 0 9px;
+  /* Shorter when there is little room (favourites-bar.mjs). */
+  max-width: min(150px, var(--most, 150px));
+  height: 32px;
+  padding: 0 8px;
   font-weight: 500;
 
   &[hidden] {
@@ -230,12 +252,35 @@
   }
 
   :root[easy] & {
-    max-width: 230px;
-    height: 36px;
+    max-width: min(200px, var(--most, 200px));
+    height: 42px;
+    padding: 0 10px;
+  }
+
+  /* Its name is there for the mouse and for screen readers. A folder keeps it, because they all look the same. */
+  [pictures] > .bar-items > &:not([aria-haspopup]) > span {
+    position: absolute;
+    clip-path: inset(50%);
   }
 }
 
 .bar-empty {
-  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0 8px;
   color: var(--look-ink-soft);
+
+  > .glass-icon {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+
+  > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }

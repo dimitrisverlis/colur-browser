@@ -1,5 +1,5 @@
 /* The window with the favourites: folders that open in place, a search through all of them, and what can be done with each
- * one. The bar under the address shows one of these folders all the time (favourites-bar.mjs). */
+ * one. One of these folders stands beside the address all the time (favourites-bar.mjs). */
 
 import { deeper, entry, head, openList, part, xul } from './list.mjs'
 import { icon, make, pictureButton, siteOf, wordButton } from './make.mjs'
@@ -48,8 +48,8 @@ const WORDS = {
     named: name => `Νέο όνομα: ${name}`,
     made: name => `Νέος φάκελος: ${name}`,
     thereIsMore: 'Υπάρχουν κι άλλα. Γράψτε λίγα γράμματα ακόμη.',
-    showBar: 'Να φαίνεται πάντα κάτω από τη διεύθυνση',
-    hideBar: 'Να μη φαίνεται κάτω από τη διεύθυνση',
+    showBar: 'Να φαίνεται πάντα δίπλα στη διεύθυνση',
+    hideBar: 'Να μη φαίνεται δίπλα στη διεύθυνση',
     newName: 'Νέο όνομα',
   },
   en: {
@@ -76,8 +76,8 @@ const WORDS = {
     named: name => `New name: ${name}`,
     made: name => `New folder: ${name}`,
     thereIsMore: 'There are more. Write a few more letters.',
-    showBar: 'Always show it under the address',
-    hideBar: 'Do not show it under the address',
+    showBar: 'Always show it beside the address',
+    hideBar: 'Do not show it beside the address',
     newName: 'New name',
   },
 }

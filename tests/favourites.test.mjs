@@ -1,4 +1,4 @@
-// The favourites: their window with folders, what can be done with each one and taken back, and the bar under the address.
+// The favourites: their window with folders, what can be done with each one and taken back, and those that stand beside the address.
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { test } from 'node:test'
@@ -207,14 +207,24 @@ test('favourites', { timeout: 100_000 }, async t => {
     assert.deepEqual(seen, { gone: ['Older', ['Recipes', 'Dark bread', ['Fish', 'Soup']], ['Sweet', 'Cake', 'Ice']], back: ['Older', ['Recipes', 'Dark bread', ['Fish', 'Soup']], 'Newer', ['Sweet', 'Cake', 'Ice']], same: true })
   })
 
-  await t.test('the bar comes with Ctrl Shift B, and the page makes room for it', async () => {
+  await t.test('with Ctrl Shift B they stand beside the address, and the page loses nothing for them', async () => {
     const seen = await run(`
-      const page = () => box($('#tabbrowser-tabbox')).top, rail = () => box($('#rail-brand')).top
-      const before = [page(), rail()], wasSeen = $('#favourites-bar').checkVisibility()
-      await key('b', { accelKey: true, shiftKey: true }); await until(() => bar().length)
-      const { bottom, height } = box($('#favourites-bar'))
-      return { wasSeen, moved: page() - before[0], height, touches: bottom === page(), rail: rail() === before[1], bar: bar() }`)
-    assert.deepEqual(seen, { wasSeen: false, moved: 38, height: 38, touches: true, rail: true, bar: ['Bank', 'Work', 'Weather'] })
+      const page = () => box($('#tabbrowser-tabbox')).top, before = page(), wasSeen = $('#favourites-bar').checkVisibility()
+      await key('b', { accelKey: true, shiftKey: true }); await until(() => bar().length); await wait(200)
+      const line = box($('#nav-bar')), place = box($('#favourites-bar')), last = all('#page-bar > *').filter(one => box(one).width).at(-1), next = $('#unified-extensions-button')
+      return { wasSeen, moved: page() - before, isInLine: place.top >= line.top && place.bottom <= line.bottom, isBeside: place.left >= box(last).right && place.right <= box(next).left, bar: bar() }`)
+    assert.deepEqual(seen, { wasSeen: false, moved: 0, isInLine: true, isBeside: true, bar: ['Bank', 'Work', 'Weather'] })
+  })
+
+  await t.test('each of them stays in its place, whichever page is open', async () => {
+    const seen = await run(`
+      const places = () => all('#favourites-bar .bar-item').map(one => Math.round(box(one).left)).join(), seen = [places()], before = gBrowser.selectedTab
+      // A page with a long name, one that cannot be kept, and one that can be read without its pictures.
+      const home = gBrowser.addTrustedTab('about:home'); gBrowser.selectedTab = home; await wait(700); seen.push(places())
+      gBrowser.selectedTab = before; before.label = 'A page with a name that goes on and on and does not end anywhere near here'; before.dispatchEvent(new CustomEvent('TabAttrModified', { bubbles: true, detail: { changed: ['label'] } })); await wait(200); seen.push(places())
+      $('#page-reading').hidden = false; await wait(200); seen.push(places()); $('#page-reading').hidden = true
+      gBrowser.removeTab(home); await wait(200); return new Set(seen).size`)
+    assert.equal(seen, 1)
   })
 
   await t.test('a page of the bar opens here, or beside with Ctrl, and a folder shows what is in it', async () => {
@@ -286,17 +296,49 @@ test('favourites', { timeout: 100_000 }, async t => {
     assert.deepEqual(seen, { words: 'Added to favourites', onIt: 1, gone: true, folder: ['Page three'], pages: 0, windows: 1, shapes: Array(4).fill('full').join(' ') })
   })
 
-  await t.test('on the whole screen a bar that is turned on does not stand over the page', async () => {
+  await t.test('also when the pages stand at the top', async () => {
+    const seen = await run(`
+      Services.prefs.setBoolPref('sidebar.verticalTabs', false); await until(() => !$('#tabbrowser-tabs').verticalMode); await wait(600)
+      const count = tabs().length, windows = () => [...Services.wm.getEnumerator('navigator:browser')].length, three = tabs().find(tab => tab.label === 'Page three')
+      const line = box($('#nav-bar')), place = box($('#favourites-bar')), isInLine = place.top >= line.top && place.bottom <= line.bottom
+      await pull(three, onBar('Bank')); const words = said(), onIt = (await kept()).bar.slice(0, 3).includes('Page three'); await undo()
+      Services.prefs.setBoolPref('sidebar.verticalTabs', true); await until(() => $('#tabbrowser-tabs').verticalMode); await wait(600)
+      return { isInLine, words, onIt, pages: tabs().length - count, windows: windows() }`)
+    assert.deepEqual(seen, { isInLine: true, words: 'Added to favourites', onIt: true, pages: 0, windows: 1 })
+  })
+
+  await t.test('with less room their names get shorter, then there are only pictures, and at last one button', async () => {
+    const seen = await run(`
+      const before = await PlacesUtils.promiseBookmarksTree(bookmarks.toolbarGuid)
+      await bookmarks.remove(before.children.slice(3).map(({ guid }) => ({ guid }))); await bookmarks.insertTree({ guid: bookmarks.toolbarGuid, children: ['A shop', 'News of the day', 'The weather here'].map((title, at) => ({ title, url: args[0] + 'less' + at })) }); await until(() => bar().length === 6)
+      const button = $('#favourites-rest'), seen = {}
+      for (const width of [1800, 1500, 1200, 1100, 900]) {
+        window.resizeTo(width, 860); await wait(450)
+        const shown = all('#favourites-bar .bar-item:not([hidden])'), words = shown.filter(one => box(one.lastElementChild).width > 20 && getComputedStyle(one.lastElementChild).clipPath === 'none')
+        const isCut = words.some(({ lastElementChild: one }) => one.scrollWidth > one.clientWidth + 1), end = box($('#favourites-bar')).right
+        seen[width] = [shown.length, words.length, isCut, button.hidden ? '' : button.title, shown.every(one => box(one).right <= end + 0.5) && end <= box($('#unified-extensions-button')).left + 0.5]
+      }
+      // Behind the button that stands there alone are all of them.
+      await press(button); await until(list); const behind = list().children.length; list().hidePopup()
+      window.resizeTo(1320, 860); await wait(450); return { seen, behind }`, url)
+    assert.deepEqual(seen, {
+      // How many there are, how many of them with words, whether some words are cut, and what the last button says. A folder keeps its word.
+      seen: { 1800: [6, 6, false, '', true], 1500: [6, 6, true, '', true], 1200: [6, 1, false, '', true], 1100: [3, 1, false, 'The others', true], 900: [0, 0, false, 'Favourites', true] },
+      behind: 6,
+    })
+  })
+
+  await t.test('on the whole screen those that are turned on do not stand over the page', async () => {
     const seen = await run(`
       const isOn = () => $('#favourites-bar').checkVisibility(), turn = value => Services.prefs.setBoolPref('custom.favourites.bar', value)
       // As long as somebody writes in our window the engine leaves the bars where they are.
       $('#bookmarks .glass-close').click(); gBrowser.selectedBrowser.focus()
       turn(false); await until(() => !isOn())
       window.fullScreen = true; await until(() => document.documentElement.hasAttribute('alone')); await wait(400)
-      turn(true); await wait(400); const away = [isOn(), box($('#navigator-toolbox')).bottom <= 0]
+      turn(true); await wait(400); const away = [box($('#favourites-bar')).bottom <= 0, box($('#navigator-toolbox')).bottom <= 0]
       window.fullScreen = false; await until(() => !document.documentElement.hasAttribute('inFullscreen')); await wait(400)
       return { away, back: isOn() }`)
-    assert.deepEqual(seen, { away: [false, true], back: true })
+    assert.deepEqual(seen, { away: [true, true], back: true })
   })
 
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))

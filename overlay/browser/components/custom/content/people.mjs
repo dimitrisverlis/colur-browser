@@ -234,7 +234,7 @@ const NEW_FROM = 'custom.people.from'
 const NEW_WHOSE = 'custom.people.from.person'
 /** Whether the passwords had to stay there (firefox-files.sys.mjs). */
 const LACKS = 'custom.people.lacks'
-/** The bar with favourites under the address (favourites-bar.mjs). */
+/** The favourites beside the address (favourites-bar.mjs). */
 const BAR = 'custom.favourites.bar'
 const isWhole = ({ browser }) => browser.isLikeFirefox
 /** Whether somebody has heard already that there were others here before. */

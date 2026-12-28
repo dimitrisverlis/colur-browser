@@ -1,5 +1,5 @@
-/* The bar with favourites under the address: what lies in one folder, always at hand. Whoever had such a bar in another
- * browser gets it here too (moving-in.sys.mjs), and everybody else can turn it on. */
+/* The favourites beside the address: what lies in one folder, always at hand. They stand in the same line, so the page loses nothing for them.
+ * Whoever had such a bar in another browser gets it here too (moving-in.sys.mjs), and everybody else can turn it on. */
 
 import { BAR, dragKept, dropKept, hintOf, mayDrop, nameOf, openKept, openListFor, pictureOf, renewPictures, whereOf, words as kept } from './favourites.mjs'
 import { deeper, entry, openList, part, xul } from './list.mjs'
@@ -14,8 +14,8 @@ ChromeUtils.defineESModuleGetters(lazy, {
 })
 
 const WORDS = {
-  el: { rest: 'Τα υπόλοιπα', empty: 'Σύρετε εδώ όσες σελίδες θέλετε πάντα μπροστά σας.', nothing: 'Άδειος φάκελος', all: 'Όλα τα αγαπημένα' },
-  en: { rest: 'The others', empty: 'Drag here the pages that you always want at hand.', nothing: 'Empty folder', all: 'All favourites' },
+  el: { rest: 'Τα υπόλοιπα', empty: 'Σύρετε εδώ σελίδες', nothing: 'Άδειος φάκελος', all: 'Όλα τα αγαπημένα' },
+  en: { rest: 'The others', empty: 'Drag pages here', nothing: 'Empty folder', all: 'All favourites' },
 }
 const words = WORDS[language]
 
@@ -23,12 +23,16 @@ const { prefs } = Services
 
 export const toggleBar = () => prefs.setBoolPref(BAR, !prefs.getBoolPref(BAR, false))
 
+const root = document.documentElement
+/** A name with less room than this says nothing to anybody. In Easy mode the letters are larger. */
+const leastName = () => (root.hasAttribute('easy') ? 120 : 92)
+
 /** `openAll` opens the window with all of them. */
 export function buildFavouritesBar({ openAll }) {
   const items = make('div', { className: 'bar-items' })
   const rest = pictureButton('chevrons-right', words.rest, event => openList(event, [], list => list.append(...linesFor(hiddenOnes()))), { id: 'favourites-rest', hidden: true })
   const bar = make('div', { id: 'favourites-bar', className: 'own', role: 'toolbar', 'aria-label': kept.bar }, items, rest)
-  document.getElementById('nav-bar').after(bar)
+  document.getElementById('page-bar').after(bar)
   let all = new Map()
 
   const folder = () => all.get(lazy.PlacesUtils.bookmarks.toolbarGuid)
@@ -85,18 +89,34 @@ export function buildFavouritesBar({ openAll }) {
     )
   }
 
-  /** Those for which there is no room stand behind the last button. First all of them are measured, and only then some are
-   * hidden, or the whole bar would be laid out anew for each. */
+  /** When there is little room, long names get shorter first. Then a page is only its picture, and at last the others stand behind the last
+   * button. First all of them are measured, and only then something changes, or the whole bar would be laid out anew for each. */
   function fit() {
     const all = [...items.children]
+    const wide = one => one.getBoundingClientRect().width
+    const gap = parseFloat(getComputedStyle(items).columnGap) || 0
+    const sum = (sizes, most) => sizes.reduce((sum, size) => sum + gap + Math.min(size, most), -gap)
     for (const item of all) item.hidden = false
-    const outside = () => {
-      const { right } = items.getBoundingClientRect()
-      return all.filter(item => item.getBoundingClientRect().right > right + 0.5)
-    }
-    rest.hidden = !outside().length
-    // With that button there is a little less room.
-    if (!rest.hidden) for (const item of outside()) item.hidden = true
+    rest.hidden = true
+    bar.removeAttribute('pictures')
+    items.style.removeProperty('--most')
+
+    const [room, sizes] = [wide(items) + 0.5, all.map(wide)]
+    if (sum(sizes, Infinity) <= room) return
+    let most = Math.floor(Math.max(...sizes))
+    while (most >= leastName() && sum(sizes, most) > room) most--
+    items.style.setProperty('--most', `${Math.max(most, leastName())}px`)
+    if (most >= leastName()) return
+    bar.setAttribute('pictures', '')
+    if (sum(all.map(wide), Infinity) <= room) return
+    rest.hidden = false
+    const { right } = items.getBoundingClientRect()
+    const outside = all.filter(item => item.getBoundingClientRect().right > right + 0.5)
+    for (const item of outside) item.hidden = true
+    // In a narrow window it stands there alone, and has to say what is behind it.
+    const isAlone = outside.length === all.length
+    rest.toggleAttribute('alone', isAlone)
+    rest.title = rest.ariaLabel = isAlone ? text.bookmarks : words.rest
   }
 
   function show() {
@@ -104,7 +124,7 @@ export function buildFavouritesBar({ openAll }) {
     // Whoever has the keyboard on one of them keeps it there: on the same one, or on the next one when that has gone.
     const used = items.contains(document.activeElement) ? document.activeElement : null
     const at = [...items.children].indexOf(used)
-    items.replaceChildren(...(ones.length ? ones.map(button) : [make('span', { className: 'bar-empty' }, words.empty)]))
+    items.replaceChildren(...(ones.length ? ones.map(button) : [make('span', { className: 'bar-empty', title: words.empty }, icon('bookmark'), make('span', {}, words.empty))]))
     fit()
     if (!used) return
     const next = items.querySelector(`[data-guid="${used.dataset.guid}"]`) ?? items.children[Math.min(at, ones.length - 1)]
@@ -177,8 +197,7 @@ export function buildFavouritesBar({ openAll }) {
     dropKept(event, all, into, index)
   })
 
-  // The room for it is there from the beginning (main.mjs). What stands on it needs the store of favourites, which opens
-  // only after the window has loaded.
+  // What stands on it needs the store of favourites, which opens only after the window has loaded.
   const gone = new AbortController()
   window.addEventListener(
     'load',
@@ -187,7 +206,11 @@ export function buildFavouritesBar({ openAll }) {
       lazy.followKept(look, gone.signal, window)
       renewPictures(items, gone.signal)
       prefs.addObserver(BAR, look)
-      new ResizeObserver(() => isShown() && fit()).observe(bar)
+      // Its own size says nothing, because it is as wide as what stands in it. Easy mode, words everywhere, and an extension that uses the page
+      // change what fits.
+      const again = () => isShown() && fit()
+      new ResizeObserver(again).observe(bar.parentElement)
+      new MutationObserver(again).observe(root, { attributeFilter: ['easy', 'names', 'driven'] })
     },
     { once: true },
   )

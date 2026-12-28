@@ -137,7 +137,7 @@ export const words = {
     },
     favouritesBar: {
       title: 'Γραμμή αγαπημένων',
-      hint: 'Κάτω από τη διεύθυνση, με όσες σελίδες θέλετε πάντα μπροστά σας.',
+      hint: 'Δίπλα στη διεύθυνση, με όσες σελίδες θέλετε πάντα μπροστά σας. Δεν πιάνει χώρο από τη σελίδα.',
       words: 'μπάρα σελιδοδείκτες bookmarks bar toolbar favorites',
     },
     glass: {
@@ -213,7 +213,7 @@ export const words = {
     },
     favouritesBar: {
       title: 'Favourites bar',
-      hint: 'Under the address, with the pages that you always want at hand.',
+      hint: 'Beside the address, with the pages that you always want at hand. It takes no room from the page.',
       words: 'bookmarks bar toolbar favorites links',
     },
     glass: {

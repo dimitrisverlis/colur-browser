@@ -60,8 +60,9 @@ function whoseParts(browser) {
   const uri = maker(browser) ?? uriOf(browser)
   if (!isWeb(uri)) return [make('b', {}, whose(browser))]
   const { before, owned } = nameOf(uri)
-  // It gives way at its beginning, and that is where the dots stand then.
-  return [before && make('span', { dir: 'rtl' }, make('bdi', { dir: 'ltr' }, before)), make('b', {}, owned)].filter(Boolean)
+  // Both give way at their beginning, and that is where the dots stand then. Anybody can begin a name with that of a bank.
+  const cut = (tag, words) => make(tag, { dir: 'rtl' }, make('bdi', { dir: 'ltr' }, words))
+  return [before && cut('span', before), cut('b', owned)].filter(Boolean)
 }
 
 export const canBeKept = (browser = gBrowser.selectedBrowser) => /^(https?|file|ftp)$/.test(uriOf(browser).scheme)

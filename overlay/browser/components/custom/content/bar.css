@@ -245,6 +245,17 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
   }
 }
 
+/* With favourites beside the address (favourites.css) they go earlier. */
+@container bar (width <= 1300px) {
+  :root[names][favourites] :is(#forward-button, #reload-button, #stop-button) {
+    padding: 0;
+
+    > .toolbarbutton-text {
+      display: none;
+    }
+  }
+}
+
 @container bar (width <= 800px) {
   :root[names] #back-button {
     padding: 0;

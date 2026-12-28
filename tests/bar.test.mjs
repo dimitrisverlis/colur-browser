@@ -46,18 +46,38 @@ test('whose page this is', { timeout: 90_000 }, async t => {
     assert.deepEqual(seen, { words: 'example.com', whole: true, inside: true })
   })
 
+  await t.test('and when even that is too long, its end stays', async () => {
+    const seen = await run(`
+      const uri = Services.io.newURI('https://eurobank-gr-sign-in-for-everybody-who-has-an-account-there-and-elsewhere.example/')
+      const { currentURI } = gBrowser.selectedBrowser
+      Object.defineProperty(gBrowser.selectedBrowser, 'currentURI', { configurable: true, get: () => uri })
+      window.resizeTo(700, 860); await wait(400)
+      gBrowser.selectedTab.dispatchEvent(new CustomEvent('TabAttrModified', { bubbles: true, detail: { changed: ['label'] } })); await wait(100)
+      const owned = $('.page-site b'), words = owned.querySelector('bdi').firstChild, range = document.createRange(), at = box(owned)
+      const isSeen = (from, to) => { range.setStart(words, from); range.setEnd(words, to); const { left, right } = range.getBoundingClientRect(); return left >= at.left - 1 && right <= at.right + 1 }
+      const seen = [isSeen(0, 8), isSeen(words.length - 17, words.length)]
+      delete gBrowser.selectedBrowser.currentURI
+      window.resizeTo(1320, 860); await wait(300)
+      return seen`)
+    assert.deepEqual(seen, [false, true])
+  })
+
   await t.test('in a narrow window nothing lies on anything else, and the extensions are always there', async () => {
     const seen = await run(`
-      const wrong = []
-      for (const [width, easy] of [[480, false], [640, false], [480, true], [640, true], [1050, true]]) {
+      const wrong = [], { PlacesUtils: { bookmarks } } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs')
+      const made = await bookmarks.insertTree({ guid: bookmarks.toolbarGuid, children: Array.from({ length: 12 }, (_, at) => ({ title: 'Favourite number ' + at, url: 'https://favourite.test/' + at })) })
+      for (const [width, easy, kept] of [[480, false], [640, false], [480, true], [640, true], [1050, true], ...[480, 560, 700, 900, 1050, 1320, 1700].flatMap(width => [[width, false, true], [width, true, true]])]) {
         Services.prefs.setBoolPref('custom.easy', easy)
-        window.resizeTo(width, 860); await wait(500)
+        Services.prefs.setBoolPref('custom.favourites.bar', Boolean(kept))
+        window.resizeTo(width, 860); await wait(400)
         if (!$('#unified-extensions-button').checkVisibility()) wrong.push(width + ': no extensions')
-        const parts = [...$('#page-bar').children, ...$('#nav-bar-customization-target').children].filter(one => one.id !== 'urlbar-container' && one.checkVisibility() && box(one).width).sort((a, b) => box(a).left - box(b).left)
+        if (kept && !$('.page-site b').checkVisibility()) wrong.push(width + ': whose page is it')
+        const parts = [...$('#page-bar').children, $('#favourites-bar'), ...$('#nav-bar-customization-target').children].filter(one => one.id !== 'urlbar-container' && one.checkVisibility() && box(one).width).sort((a, b) => box(a).left - box(b).left)
         parts.forEach((one, at) => { const next = parts[at + 1]; if (next && box(one).right > box(next).left + 0.5) wrong.push(width + ': ' + one.id + ' over ' + next.id) })
         for (const one of $('#page-name').children) if (box(one).width && box(one).right > box($('#page-name')).right + 0.5) wrong.push(width + ': ' + one.className + ' reaches out of the name')
       }
-      Services.prefs.clearUserPref('custom.easy')
+      for (const name of ['custom.easy', 'custom.favourites.bar']) Services.prefs.clearUserPref(name)
+      await bookmarks.remove(made.map(({ guid }) => ({ guid })))
       window.resizeTo(1320, 860); await wait(300)
       return wrong`)
     assert.deepEqual(seen, [])

@@ -157,6 +157,8 @@ export function buildDriven() {
     }
 
     const [first, ...others] = all
+    // The favourites beside the address make room for this (favourites.css).
+    root.toggleAttribute('driven', Boolean(first))
     const count = first?.pages.length
     const said = !first ? [] : others.length ? [words.many(all.length)] : sentence(count > 1 ? words.several(count) : here.has(gBrowser.selectedTab) ? words.here : words.elsewhere, first.name)
     for (const one of [inBar, over]) {
