@@ -56,7 +56,7 @@ function leadPages(windows) {
   })
 }
 
-export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
+export function leadToOurs({ downloads, history, bookmarks, here }) {
   const showHistory = () => toggleWindow(history)
   const showBookmarks = () => toggleWindow(bookmarks)
   /** Whoever has the locked file finds all of them there (vault.mjs). */
@@ -76,8 +76,6 @@ export function leadToOurs({ newPage, downloads, history, bookmarks, here }) {
   const commands = {
     ...Object.fromEntries(UNUSED.map(id => [id, () => {}])),
     ...chromeKeys,
-    cmd_newNavigatorTab: newPage,
-    cmd_newNavigatorTabNoEvent: newPage,
     'Tools:Search': () => openBox(),
     goHome,
     'Tools:Downloads': () => toggleWindow(downloads),

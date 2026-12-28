@@ -124,11 +124,8 @@ const TOLD = 'custom.cookies.told'
 
 function build() {
   followFrame()
-  const newPage = () => {
-    // An extension may have a page of its own for this. The engine tells the person about it the first time.
-    if (BROWSER_NEW_TAB_URL.startsWith('moz-extension:')) BrowserCommands.openTab()
-    else openBox({ newPage: true })
-  }
+  // The box follows by itself (box.mjs).
+  const newPage = () => BrowserCommands.openTab()
   const tools = [downloads, history, bookmarks, settings]
 
   buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone })
@@ -176,7 +173,7 @@ function build() {
   buildForgetPrivate()
   buildSidePanel()
   buildLeftovers()
-  leadToOurs({ newPage, downloads, history, bookmarks, here })
+  leadToOurs({ downloads, history, bookmarks, here })
 
   followClosing()
 

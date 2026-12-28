@@ -26,6 +26,9 @@ const LONG = 6
 const { RESULT_TYPE: TYPE, RESULT_SOURCE: SOURCE } = lazy.UrlbarUtils
 const isWeb = address => /^https?:/.test(address)
 
+/** On a page that has only just opened (box.mjs). */
+const isNew = () => document.documentElement.getAttribute('box') === 'new'
+
 let count = 0
 const option = (tag, className, properties = {}, ...inside) =>
   make(tag, { id: `box-item-${++count}`, role: 'option', className, ...properties }, ...inside)
@@ -192,9 +195,13 @@ export function buildList({ commands, close }) {
           }, { className: 'glass-control box-remove', tabindex: '-1' }),
         ),
         run() {
+          const { selectedTab: before } = gBrowser
+          const wasNew = isNew()
           close()
           gBrowser.selectedTab = tab
           tab.linkedBrowser.focus()
+          // The page that they had just opened to get here is not needed any more.
+          if (wasNew && before.isEmpty) gBrowser.removeTab(before)
         },
       }
       return made
@@ -217,8 +224,7 @@ export function buildList({ commands, close }) {
     const others = gBrowser.visibleTabs.filter(tab => !tab.selected && !tab.closing && !tab.isEmpty).sort((a, b) => b.lastAccessed - a.lastAccessed)
     const pages = { title: text.openPages, look: 'cards', items: others.slice(0, MOST.cards).map(card) }
     const usual = { title: text.usualPlaces, look: 'places', items: places.map(place) }
-    const isNew = document.documentElement.getAttribute('box') === 'new'
-    draw(isNew ? [usual, pages] : [pages, usual])
+    draw(isNew() ? [usual, pages] : [pages, usual])
     foot.replaceChildren(make('span', { className: 'box-hint' }, text.boxHint))
   }
 

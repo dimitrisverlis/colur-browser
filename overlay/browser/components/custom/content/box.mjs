@@ -9,8 +9,13 @@ import { text } from './texts.mjs'
 
 const root = document.documentElement
 
-/** 'new' and 'here' say where its page will open. 'home' is the box at rest on the home page. */
+/** 'new' is the box on a page that has only just opened, 'here' on any other one. 'home' is the box at rest on the home page. */
 const state = () => root.getAttribute('box')
+
+/** The page that somebody has just opened. The box waits until it has said where its field is, or it would jump there. */
+let fresh = null
+/** Longer than this nobody waits for the box. */
+const LATEST = 700
 
 /** Over the field of the home page, or in the middle without one. */
 function lay(field) {
@@ -28,16 +33,15 @@ function lay(field) {
   }
 }
 
-/** With `newPage` the box starts empty and what is chosen opens as another page. */
-export function openBox({ newPage = false, words = '' } = {}) {
+/** With `isNew` it starts empty, on a page that has only just opened. */
+export function openBox({ isNew = false, words = '' } = {}) {
+  fresh = null
   // In the small windows that pages open, Firefox locks its address field.
   if (gURLBar.readOnly) gURLBar.readOnly = false
-  const field = homeField()
-  const isNew = newPage && !field && !gBrowser.selectedTab.isEmpty
-  lay(field)
+  lay(homeField())
   root.setAttribute('box', isNew ? 'new' : 'here')
   gURLBar.focus()
-  if (newPage || words) gURLBar.value = words
+  if (isNew || words) gURLBar.value = words
   // All of it, from its end to its beginning. The field shows where the selection ends, and of a long
   // address the beginning is what counts: it says whose page this is.
   else gURLBar.inputField.setSelectionRange(0, gURLBar.value.length, 'backward')
@@ -61,8 +65,31 @@ export function restBox() {
     if (state() === 'home') closeBox()
     return
   }
+  if (fresh === gBrowser.selectedBrowser) {
+    openBox({ isNew: true })
+    return
+  }
   lay(field)
   if (!state()) root.setAttribute('box', 'home')
+}
+
+/** Whoever opens another page gets the box on it at once, whichever way they did it. The page of an extension that stands in the place of
+ * ours has its own things to do. */
+function followNew() {
+  const TOPIC = 'browser-open-newtab-start'
+  const opened = async ({ wrappedJSObject: made }) => {
+    const browser = await made
+    if (browser?.documentGlobal !== window || browser !== gBrowser.selectedBrowser || BROWSER_NEW_TAB_URL.startsWith('moz-extension:')) return
+    // Whoever is writing already has it.
+    if (gURLBar.value) return
+    // It can have been open over the page before.
+    closeBox()
+    fresh = browser
+    setTimeout(() => fresh === browser && browser === gBrowser.selectedBrowser && gURLBar.focused && openBox({ isNew: true }), LATEST)
+    restBox()
+  }
+  Services.obs.addObserver(opened, TOPIC)
+  window.addEventListener('unload', () => Services.obs.removeObserver(opened, TOPIC), { once: true })
 }
 
 /** Closes the box, and the keyboard goes back to the page. */
@@ -109,13 +136,13 @@ export function buildBox({ commands }) {
     const place = where.call(this, event)
     if (place !== 'current') return place
     // Ctrl and Enter make a whole address out of a word. With Shift too it opens in a window of its own, as in Chrome.
-    if (event?.key === 'Enter' && event.ctrlKey && event.shiftKey) return 'window'
-    return state() === 'new' ? 'tab' : place
+    return event?.key === 'Enter' && event.ctrlKey && event.shiftKey ? 'window' : place
   }
 
   // Firefox puts the cursor in the field on a new page. The box opens once somebody types.
   inputField.addEventListener('input', () => {
     if (state() === 'new' || state() === 'here') return
+    fresh = null
     lay(homeField())
     root.setAttribute('box', 'here')
   })
@@ -125,6 +152,7 @@ export function buildBox({ commands }) {
     if (Services.focus.activeWindow === window) setTimeout(() => gURLBar.focused || closeBox())
   })
   gBrowser.tabContainer.addEventListener('TabSelect', ({ detail: { previousTab } }) => {
+    fresh = null
     if (state() === 'home') closeBox()
     // What was typed and not used does not wait on the page that was left.
     else if (state()) previousTab.linkedBrowser.userTypedValue = null
@@ -172,4 +200,5 @@ export function buildBox({ commands }) {
   )
 
   window.openLocation = () => openBox()
+  followNew()
 }

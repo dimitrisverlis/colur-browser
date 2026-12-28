@@ -7,6 +7,8 @@ const HELP = `
   const rows = () => all('#box-list [role=option]').map(row => row.textContent.trim())
   const chosen = () => $('#box-list [aria-selected]')?.textContent.trim() ?? null
   const state = () => document.documentElement.getAttribute('box')
+  const home = () => gBrowser.currentURI.spec === 'about:newtab'
+  const until = async (test, ms = 4000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await wait(20) } }
   const ask = async words => { await key('k', { accelKey: true }); await wait(300); await key('KEY_Backspace'); await type(words) }
   /** Goes down until this row is chosen. */
   const down = async start => { for (let n = 0; n < 20 && !start.test(chosen() ?? ''); n++) await key('KEY_ArrowDown') }
@@ -21,8 +23,32 @@ test('the box', { timeout: 120_000 }, async t => {
   await step('Ctrl+K opens it with the other open pages, Escape closes it', `await key('k', { accelKey: true }); await wait(500); const seen = [state(), rows().filter(row => row.includes('Page')).length]; await key('KEY_Escape'); await wait(200); return [...seen, state(), gURLBar.focused]`, ['here', 2, null, false])
   await step('Down and Enter go to an open page', `await key('k', { accelKey: true }); await wait(300); await key('KEY_ArrowDown'); const name = chosen(); await key('KEY_Enter'); await wait(400); return [name.includes(used()), state()]`, [true, null])
   await step('an address and Enter open it here', `const count = tabs().length; await ask(args[1] + 'typed'); await key('KEY_Enter'); await wait(900); return [gBrowser.currentURI.spec === args[0] + 'typed', tabs().length - count, state()]`, [true, 0, null])
-  await step('Ctrl+T, an address and Enter open another page', `const count = tabs().length; await key('t', { accelKey: true }); await wait(300); const seen = [state(), gURLBar.value]; await type(args[1] + 'new'); await key('KEY_Enter'); await wait(900); return [...seen, gBrowser.currentURI.spec === args[0] + 'new', tabs().length - count, state()]`, ['new', '', true, 1, null])
-  await step('Ctrl+T and Escape leave no empty page behind', `const count = tabs().length; await key('t', { accelKey: true }); await wait(300); await key('KEY_Escape'); await wait(200); return [tabs().length - count, state()]`, [0, null])
+  await step('Ctrl+T opens another page with the box on it, and an address opens there', `const count = tabs().length; await key('t', { accelKey: true }); await until(state); const seen = [state(), gURLBar.value, tabs().length - count, home()]; await type(args[1] + 'new'); await key('KEY_Enter'); await wait(900); return [...seen, gBrowser.currentURI.spec === args[0] + 'new', tabs().length - count, state()]`, ['new', '', 1, true, true, 1, null])
+  await step('Ctrl+T and Escape leave the home page, and the keyboard is on it', `const count = tabs().length; await key('t', { accelKey: true }); await until(state); await key('KEY_Escape'); await wait(200); return [tabs().length - count, state(), home(), document.activeElement === gBrowser.selectedBrowser]`, [1, null, true, true])
+  await step('the button, the menu, a double click beside the pages and the line of a page do the same', `
+    const seen = [], opened = async (name, open) => {
+      const count = tabs().length; await open(); await until(() => state() === 'new'); await wait(150)
+      // It lies on the field of the page, and does not jump there from somewhere else.
+      const { left, top } = box(gURLBar), at = [left, top]; await wait(300); const later = box(gURLBar)
+      seen.push([name, tabs().length - count, state(), gURLBar.focused, home(), Math.abs(at[0] - later.left) + Math.abs(at[1] - later.top) < 1])
+      gBrowser.removeTab(gBrowser.selectedTab); await wait(150)
+    }
+    await opened('button', () => press('.rail-heading .glass-control'))
+    await opened('menu', async () => { await press('#rail-brand'); await wait(200); await press('#menu .tiles button') })
+    await opened('beside', async () => { const { left, right, bottom } = box(tabs().at(-1)), at = [(left + right) / 2, bottom + 40]; for (const clickCount of [1, 2]) hands.synthesizeMouseAtPoint(...at, { clickCount }, window) })
+    await opened('line', () => gBrowser.addAdjacentNewTab(tabs()[0]))
+    return seen`, ['button', 'menu', 'beside', 'line'].map(name => [name, 1, 'new', true, true, true]))
+  await step('whoever writes at once loses no letter', `
+    const seen = []
+    for (const late of [0, 25, 90]) {
+      hands.synthesizeKey('t', { accelKey: true }, window); if (late) await wait(late)
+      for (const letter of 'qw') hands.synthesizeKey(letter, {}, window)
+      await wait(600); seen.push([gURLBar.value, Boolean(state()), home()]); await key('KEY_Escape'); gBrowser.removeTab(gBrowser.selectedTab); await wait(150)
+    }
+    return seen`, Array(3).fill(['qw', true, true]))
+  await step('an open page that is chosen there takes the place of the new one', `const count = tabs().length, name = used(); await key('t', { accelKey: true }); await until(() => $('.box-card')); await wait(200); await press($('.box-card')); await wait(300); return [tabs().length - count, used() === name, state()]`, [0, true, null])
+  await step('in a private window too, and only in the window where somebody wanted it', `const next = OpenBrowserWindow({ private: true }); await new Promise(resolve => next.addEventListener('load', resolve, { once: true })); await next.delayedStartupPromise; await wait(500); next.BrowserCommands.openTab(); const there = () => next.document.documentElement.getAttribute('box'); await until(() => there() === 'new'); const seen = [there(), next.gBrowser.tabs.length, next.gBrowser.currentURI.spec, state()]; next.close(); await wait(400); window.focus(); await wait(200); return seen`, ['new', 2, 'about:privatebrowsing', null])
+  await step('whoever goes elsewhere before it has come does not get it there', `const first = gBrowser.selectedTab; BrowserCommands.openTab(); gBrowser.selectedTab = first; await wait(900); const seen = state(); gBrowser.removeTab(tabs().at(-1)); await wait(150); return seen`, null)
   await step('a setting changes in it with Enter, and it stays open', `await ask('light'); await down(/^Colours/); await key('KEY_Enter'); await wait(500); const seen = [Services.prefs.getIntPref('ui.systemUsesDarkTheme', -1), state()]; await key('KEY_Escape'); Services.prefs.clearUserPref('ui.systemUsesDarkTheme'); return seen`, [0, 'here'])
   await step('a window opens by its name', `await ask('downloa'); await down(/^Downloads/); await key('KEY_Enter'); await wait(400); const seen = [Boolean($('#downloads')), state()]; $('#downloads .glass-close').click(); return seen`, [true, null])
   await step('it can calculate', `await ask('12*12+6'); const found = rows().some(row => /= 150/.test(row)); await key('KEY_Escape'); return found`, true)
