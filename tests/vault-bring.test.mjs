@@ -149,7 +149,7 @@ test('the window waits for the file, brings all of it once, and deletes the file
   await run(`await Services.logins.addLogins([login('https://shop.test', 'maria', 'first 🔑')]); ${MADE} ${ROWS}; await openIt()`, home, PASSWORD)
   const file = onePassword(path.join(downloads, 'maria.1pux'))
   const seen = await run(
-    `${ROWS}; await until(() => button('Bring them', own())); await wait(700); await push('Bring them', own()); await until(() => button('Delete it', own())); const first = rows(); await push('Bring it too', own()); await until(() => rows().length === 3); const second = rows()
+    `${ROWS}; await until(() => button('Bring them', own())); await wait(700); await push('Bring them', own()); await until(() => button('Delete it', own())); const first = rows(); await push('Bring it too', own()); await until(() => own().textContent.includes('1 password came over')); const second = rows()
      await push('Delete it', own()); await until(() => own().textContent.includes('The file has been deleted')); const things = await vault.items()
      return { first, second, count: things.length, shop: things.find(({ title }) => title === 'Shop'), found: (await Services.logins.searchLoginsAsync({ origin: 'https://shop.gr' })).map(({ password }) => password) }`,
   )
