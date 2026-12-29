@@ -35,7 +35,7 @@ A new part needs `addPart` where it is made, a line in `USUAL` of `part-list.mjs
 
 ## What always holds
 
-- Everybody sees whose page it is. The sign over the page comes for four seconds with a new site and while somebody writes a password, and stays while the connection is not safe, while the page sees or hears somebody, or while it asks something. The questions of a page hang from it then.
+- Everybody sees whose page it is. The sign over the page comes for four seconds with a new site and while somebody writes a password, and stays while the connection is not safe, while the page sees or hears somebody, or while it asks something. The questions of a page hang from it then. Whether the address is in sight is measured and not guessed (`isAddressInSight`): it can stand in a column that is too narrow for it, or that somebody has moved up, and on the whole screen it goes with its edge. The same holds for the sign that an extension uses a page: its button can always be pressed, beside the address or over the page (`driven.mjs`).
 - A small window that a page has opened has the usual bar, whatever somebody has made of their own.
 - Whoever changes nothing sees what they saw before. `:root[arranged="usual"]` is for rules that are only right there.
 - The buttons of the window, once somebody has put them away, come out of the upper right corner.
@@ -59,7 +59,7 @@ Such an edge lies over the page and leaves it the whole window (`:root[hides~="l
 
 The numbers that somebody can change have names: `--look-button`, `--look-tool`, `--look-icon`, `--look-row`, `--look-bar-height`, `--strip-now`, and `--look-round` in each corner. Use them in new styles for the window. Corners and letters also go to our own pages, as one sheet of the engine under names that begin with `--shape`; a page of the internet never has them.
 
-Somebody's own styles are laid over ours in the window alone. `own-look-check.mjs` refuses whatever would ask for something on the internet, however it is written, because whoever answers there would hear each time when this browser opens. They can hide anything, also the address, so they are never part of a file for others, and a new one stays only after a yes. While something is only tried, `custom.trial` holds how it was before; the next start puts that back.
+Somebody's own styles are laid over ours in the window alone. `own-look-check.mjs` refuses whatever would ask for something on the internet, however it is written, because whoever answers there would hear each time when this browser opens. The engine's own tokenizer (`InspectorCSSParser`) cuts the text for that, so nothing can be read otherwise there than here; never do it with patterns, and lay exactly the text that was checked. Each piece is a sheet of its own, so what is left open in one ends there. They can hide anything, also the address, so they are never part of a file for others, and a new one stays only after a yes. While something is only tried, `custom.trial` holds how it was before; the next start puts that back. Only one thing is tried at a time, in all windows together, and whoever began it ends it (`beginTrial(who, …)`).
 
 ## The home page
 
@@ -75,7 +75,7 @@ Each list that opens has a name too (`list` in `part()` of `list.mjs`), and its 
 
 ## Pages with a place of their own
 
-A tile or a line belongs to a favourite in a folder. Its page is a page of the window like all others, but hidden from the list, as the engine does it for extensions and for a page of its own (`FirefoxViewHandler`). `kept-pages.mjs` stands in the place of four functions of `gBrowser` for that: one shows each page that comes to the front, one counts what is left when a page closes, one says who comes next, and one belongs to Ctrl and a number. The session keeps to which favourite a page belongs (`custom-kept`). A page whose favourite has gone, or whose folder does not stand in the window any more, goes to the list.
+A tile or a line belongs to a favourite in a folder. Its page is a page of the window like all others, but hidden from the list, as the engine does it for extensions and for a page of its own (`FirefoxViewHandler`). `kept-pages.mjs` stands in the place of four functions of `gBrowser` for that: one shows each page that comes to the front, one counts what is left when a page closes, one says who comes next, and one belongs to Ctrl and a number. The session keeps to which favourite a page belongs (`custom-kept`). After a restart most pages sleep, and the engine tells of none of them, only that the window is there again (`SSWindowRestored`); without looking through all of them then they would be hidden and nowhere. A page whose favourite has gone, or whose folder does not stand in the window any more, goes to the list. The list does not show such a page, so its tile has to say everything that matters about it: sound, the camera, an extension that uses it.
 
 `LAYOUT=side node --test tests/…` runs any test in another arrangement. Not each of them means that one: what looks for something in the bar will not find it there.
 
