@@ -6,7 +6,8 @@ import { site } from './site.mjs'
 /** How many times longer a test waits on a computer that is known to be slow (PATIENCE). */
 export const patience = Number(process.env.PATIENCE) || 1
 
-const HANDS = `
+/** What the code of a test can use in the window. */
+export const HANDS = `
   const hands = { window, parent: window, _EU_Ci: Ci, _EU_Cc: Cc, KeyboardEvent: window.KeyboardEvent, navigator: window.navigator, setTimeout: (...how) => window.setTimeout(...how) }
   Services.scriptloader.loadSubScript('chrome://remote/content/external/EventUtils.js', hands)
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms * ${patience}))
