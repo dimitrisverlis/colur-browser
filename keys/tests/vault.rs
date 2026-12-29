@@ -126,6 +126,22 @@ fn what_only_we_know_of_it_comes_back_too() {
 }
 
 #[test]
+fn a_star_on_something_from_another_program_does_not_change_what_it_is() {
+    let mut vault = Vault::new("Passwords");
+    let all = [&[(TITLE, "Key"), (USER, "maria")][..], &[(TITLE, "Card"), ("Number", "4111"), ("Expiry", "07/29")], &[(TITLE, "Note"), (NOTES, "words")]];
+    let ids = all.map(|fields| vault.add(&change(fields)));
+    vault.attach(&ids[0], "KeeAgent.settings", b"<EntrySettings/>");
+    // As if another program had written them: nothing of ours stands there.
+    vault.file.tree.walk(&mut |one| drop(one.take(|inside| inside.name == "CustomData")));
+    let kinds = |vault: &Vault| ids.clone().map(|id| vault.items().into_iter().find(|item| item.id == id).unwrap()).map(|item| (item.kind, item.ours.is_star));
+    assert_eq!(kinds(&vault), [Kind::Ssh, Kind::Card, Kind::Note].map(|kind| (kind, false)));
+    for item in vault.items() {
+        vault.change(&item.id, &Change { ours: Some(Ours { is_star: true, ..item.ours.clone() }), ..Change::default() });
+    }
+    assert_eq!(kinds(&vault), [Kind::Ssh, Kind::Card, Kind::Note].map(|kind| (kind, true)));
+}
+
+#[test]
 fn whatever_another_program_has_put_there_stays() {
     let (mut vault, id) = sample();
     let mut strange = Element::with("Strange", "stays");

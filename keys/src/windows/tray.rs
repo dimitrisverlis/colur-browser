@@ -4,10 +4,11 @@
 use super::front::Seen;
 use super::guard::{self, pointer};
 use super::{agent, beside, pick, wide};
+use crate::keeper::Keys;
 use crate::room::Room;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime};
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
@@ -16,8 +17,7 @@ use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, RegSetK
 use windows::Win32::System::RemoteDesktop::{WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetLastInputInfo, RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, LASTINPUTINFO, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, VK_F24,
-    VK_SPACE,
+    GetLastInputInfo, RegisterHotKey, UnregisterHotKey, LASTINPUTINFO, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, VK_F23, VK_F24,
 };
 use windows::Win32::UI::Shell::{
     ExtractIconExW, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NOTIFYICONDATAW,
@@ -49,8 +49,11 @@ static PERSON: OnceLock<Option<String>> = OnceLock::new();
 static SSH: OnceLock<String> = OnceLock::new();
 /// Windows says this to everybody after its bar has begun anew. All pictures there are gone then.
 static BAR: AtomicU32 = AtomicU32::new(0);
-/// The keys for the small window (pick.rs). A test takes others, which no keyboard has.
-static WHICH: OnceLock<(HOT_KEY_MODIFIERS, u32)> = OnceLock::new();
+/// Whether anybody hears the keys for the small window (pick.rs) at all, and whether this is the test about them.
+static HEARS_KEYS: AtomicBool = AtomicBool::new(false);
+static IS_ABOUT_KEYS: AtomicBool = AtomicBool::new(false);
+/// Those that Windows gives to us now.
+static WHICH: Mutex<Option<Keys>> = Mutex::new(None);
 
 const PRESSED: u32 = WM_APP + 1;
 const CHANGED: u32 = WM_APP + 2;
@@ -78,10 +81,8 @@ fn words() -> &'static Words {
 /// `is_about_keys` stands for the test about these.
 pub fn run(room: Arc<Room>, name: &str, person: Option<&str>, ssh: &str, is_about_keys: bool) -> windows::core::Result<()> {
     let _ = SSH.set(ssh.into());
-    let usual = (MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, u32::from(VK_SPACE.0));
-    if person.is_some() || is_about_keys {
-        let _ = WHICH.set(if is_about_keys { (MOD_CONTROL | MOD_SHIFT | MOD_ALT | MOD_WIN | MOD_NOREPEAT, u32::from(VK_F24.0)) } else { usual });
-    }
+    HEARS_KEYS.store(person.is_some() || is_about_keys, Ordering::Relaxed);
+    IS_ABOUT_KEYS.store(is_about_keys, Ordering::Relaxed);
     let news = room.listen();
     let is_seen = person.is_some();
     let _ = PERSON.set(person.map(String::from));
@@ -236,12 +237,26 @@ fn say_to_others(window: HWND, what: u32) -> bool {
     false
 }
 
+/// A test takes keys that no keyboard has, whatever is asked for: all four at the side together with one of the last that Windows knows.
+fn for_test(keys: Keys) -> Keys {
+    Keys { ctrl: true, shift: true, alt: true, win: true, code: if keys == Keys::USUAL { u32::from(VK_F24.0) } else { u32::from(VK_F23.0) } }
+}
+
 /// Windows gives the keys to one program only. When several people use this browser it is that of whoever has opened their passwords last.
-fn follow_keys(window: HWND, room: &Room, is_wanted: bool, is_open: bool) {
-    let Some(&(with, key)) = WHICH.get() else { return };
+fn follow_keys(window: HWND, room: &Room, is_wanted: bool, which: Keys, is_open: bool) {
+    if !HEARS_KEYS.load(Ordering::Relaxed) {
+        return;
+    }
+    let which = if IS_ABOUT_KEYS.load(Ordering::Relaxed) { for_test(which) } else { which };
+    // Somebody has chosen others.
+    let is_other = WHICH.lock().unwrap_or_else(|broken| broken.into_inner()).replace(which) != Some(which);
+    if is_other {
+        give(window);
+    }
     WANTS_KEYS.store(is_wanted, Ordering::Relaxed);
+    let with = [(which.ctrl, MOD_CONTROL), (which.shift, MOD_SHIFT), (which.alt, MOD_ALT), (which.win, MOD_WIN)].into_iter().filter(|(is, _)| *is).fold(MOD_NOREPEAT, |all, (_, one)| all | one);
     let take = || {
-        let is_ours = has_keys() || unsafe { RegisterHotKey(Some(window), KEYS, with, key) }.is_ok();
+        let is_ours = has_keys() || unsafe { RegisterHotKey(Some(window), KEYS, with, which.code) }.is_ok();
         HAS_KEYS.store(is_ours, Ordering::Relaxed);
         is_ours
     };
@@ -282,7 +297,7 @@ fn follow(window: HWND) {
     // Nobody who has no key needs any of this.
     let wants_ssh = has_file && settings.has_ssh && !settings.ssh.is_empty();
     agent::follow(room, SSH.get().map_or("", String::as_str), wants_ssh);
-    follow_keys(window, room, has_file && settings.has_keys, is_open);
+    follow_keys(window, room, has_file && settings.has_keys, settings.which_keys.unwrap_or(Keys::USUAL), is_open);
     let Some(Some(person)) = PERSON.get() else { return };
     if wants_ssh {
         agent::listen_like_pageant(room);
@@ -333,8 +348,12 @@ fn quiet() -> Duration {
     }
 }
 
+/// After so many turns somebody looks for second files beside ours. That is about a minute.
+const TURNS: u32 = 12;
+
 /// Every few seconds: whether it is time to lock, and whether the file was changed by somebody else.
 fn turn(window: HWND) {
+    static COUNT: AtomicU32 = AtomicU32::new(0);
     static SEEN: std::sync::Mutex<Option<(PathBuf, SystemTime, u64)>> = std::sync::Mutex::new(None);
     let Some(room) = ROOM.get() else { return };
     // Whoever had the keys may have ended meanwhile.
@@ -359,6 +378,9 @@ fn turn(window: HWND) {
         // To open it takes a moment, and nobody should wait for that here.
         let room = room.clone();
         std::thread::spawn(move || room.look());
+    } else if COUNT.fetch_add(1, Ordering::Relaxed) % TURNS == 1 {
+        let room = room.clone();
+        std::thread::spawn(move || room.look_beside());
     }
 }
 

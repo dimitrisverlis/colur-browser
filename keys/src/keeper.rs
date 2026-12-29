@@ -6,16 +6,18 @@
 //! lacks, and mend it when it is damaged. Nobody is locked out because something else lies in its place, or nothing at all: then they go on with
 //! what we had last, hear what is wrong, and whatever is new waits beside the settings until it can go to its place again.
 
-use crate::kdbx::{is_quick, most, sha256, Composite, Kdf, Wrong};
-use crate::merge::{count, merge, only_new, By, Held};
+use crate::kdbx::{is_as_quick, is_quick, most, sha256, Composite, Kdf, Wrong};
+use crate::merge::{count, gather, merge, only_new, By, Held};
+use crate::past::is_same_root;
 use crate::retired;
 use crate::ssh::things::Shown;
 use crate::time;
 use crate::vault::Vault;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Why something could not be done. Each of these has words of its own in the browser.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,6 +69,36 @@ impl From<Wrong> for Trouble {
 
 pub type Result<T> = std::result::Result<T, Trouble>;
 
+/// Keys that are pressed together, by the numbers that Windows has for them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Keys {
+    pub ctrl: bool,
+    pub shift: bool,
+    pub alt: bool,
+    pub win: bool,
+    pub code: u32,
+}
+
+impl Keys {
+    /// Those with which everybody begins: Ctrl Shift Space.
+    pub const USUAL: Keys = Keys { ctrl: true, shift: true, alt: false, win: false, code: 0x20 };
+
+    /// Whoever takes a single key, or one together with Shift, or something like Ctrl C, would take it away from every program.
+    pub fn is_fine(&self) -> bool {
+        const F1: u32 = 0x70;
+        const F4: u32 = 0x73;
+        const F24: u32 = 0x87;
+        let together = usize::from(self.ctrl) + usize::from(self.alt) + usize::from(self.win);
+        let is_sign = matches!(self.code, 0x30..=0x39 | 0x41..=0x5A | 0xBA..=0xC0 | 0xDB..=0xDF | 0xE2);
+        let is_key = is_sign || matches!(self.code, 0x20..=0x2F | 0x60..=0x6F | F1..=F24);
+        // Ctrl and Alt together are what AltGr is, with which many keyboards write € and @. With Alt and the numbers at the side people write other signs, Alt F4
+        // closes a window, and Alt Space opens its menu.
+        let is_needed = !self.win && self.alt && if self.ctrl { is_sign } else { matches!(self.code, 0x20 | 0x60..=0x69 | F4) };
+        is_key && !is_needed && together > 0 && (together + usize::from(self.shift) > 1 || (F1..=F24).contains(&self.code))
+    }
+}
+
 /// What has to be known before the file is open. Nothing here is secret, and nothing here makes anything less safe when another program
 /// changes it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -77,6 +109,9 @@ pub struct Settings {
     pub lock_after: u32,
     /// Whether Ctrl Shift Space opens the window for other programs, and whether this program begins with Windows.
     pub has_keys: bool,
+    /// Others than these keys, for whoever wants that.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub which_keys: Option<Keys>,
     pub begins: bool,
     /// Whether a suggestion comes beside the field of a program that somebody has used with these keys before (windows/beside.rs).
     pub has_beside: bool,
@@ -120,7 +155,7 @@ pub struct Hello {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { file: None, lock_after: 15, has_keys: true, begins: true, has_beside: true, has_ssh: true, ssh: vec![], language: "en".into(), name: String::new(), profile: None, hello: None, renewed: None }
+        Settings { file: None, lock_after: 15, has_keys: true, which_keys: None, begins: true, has_beside: true, has_ssh: true, ssh: vec![], language: "en".into(), name: String::new(), profile: None, hello: None, renewed: None }
     }
 }
 
@@ -229,6 +264,22 @@ pub struct Keeper {
     shut: Option<Sum>,
     /// What we had last could not be written, so the one that lies there is an older one.
     is_rest_old: bool,
+    second: Second,
+}
+
+/// The files with nearly the same name in the same folder.
+#[derive(Default)]
+struct Second {
+    /// Beside which one of ours they lie.
+    of: PathBuf,
+    /// Those at which somebody has looked already: how large each was then, when it was written, and its sum when it was opened.
+    seen: HashMap<PathBuf, (u64, Option<SystemTime>, Option<Sum>)>,
+    /// The one at which somebody has looked last. The next time it goes on behind it, so that none keeps the others from their turn.
+    last: PathBuf,
+    /// Those out of which something has come.
+    twins: Vec<PathBuf>,
+    /// Of how many things a later state was in them, while they had been changed here too. It lies in their history now.
+    left: usize,
 }
 
 /// For so long that counts for a site that wants to know it. Afterwards somebody else can sit there.
@@ -245,7 +296,13 @@ const SETTINGS: &str = "settings.json";
 const COPIES: &str = "copies";
 /// What was damaged, or was none of ours. It has a folder of its own, or it would push the good ones out.
 const OTHERS: &str = "others";
+/// Second files whose things are all here (`end_twins`). They must not push out what somebody else has put in the place of ours.
+const SECONDS: &str = "seconds";
 const FEW: usize = 5;
+/// At so many names somebody looks each time. A folder can hold thousands.
+const NAMES: usize = 200;
+/// So much larger than ours a second file may be.
+const ROOM: u64 = 64 << 20;
 /// So many of the last ones stay, and one for each of so many days.
 const LAST: usize = 10;
 const DAYS: i64 = 30;
@@ -507,7 +564,7 @@ impl Keeper {
     /// `home` is the folder for the settings and the older files.
     pub fn new(home: &Path) -> Keeper {
         let settings = std::fs::read(home.join(SETTINGS)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
-        Keeper { home: home.into(), settings, open: None, session: 0, opening: String::new(), proved: None, strange: None, is_mended: false, shut: None, is_rest_old: false }
+        Keeper { home: home.into(), settings, open: None, session: 0, opening: String::new(), proved: None, strange: None, is_mended: false, shut: None, is_rest_old: false, second: Second::default() }
     }
 
     pub fn keep_settings(&self) -> Result<()> {
@@ -714,7 +771,7 @@ impl Keeper {
     /// with a person who is deleted.
     pub fn take_out(&mut self, path: &Path, key: Composite, free: Option<&Path>) -> Result<()> {
         let real = |path: &Path| std::fs::canonicalize(path).ok();
-        let is_ours = [COPIES, OTHERS].iter().filter_map(|folder| real(&self.home.join(folder))).any(|folder| real(path).is_some_and(|path| path.starts_with(folder)));
+        let is_ours = [COPIES, OTHERS, SECONDS].iter().filter_map(|folder| real(&self.home.join(folder))).any(|folder| real(path).is_some_and(|path| path.starts_with(folder)));
         if !is_ours {
             return self.take(path, key);
         }
@@ -966,7 +1023,7 @@ impl Keeper {
             let mut other = None;
             if !is_right {
                 *open = mine;
-                other = keeper.put_away(path)?;
+                other = keeper.put_away(path, OTHERS)?;
                 if let Some(folder) = path.parent() {
                     std::fs::create_dir_all(folder)?;
                 }
@@ -1053,7 +1110,7 @@ impl Keeper {
         let mut looked = self.take_in(&path, &mut open, None, whose);
         let is_damaged = matches!(looked, Err(Trouble::Damaged(_))) && self.strange.as_ref().is_some_and(|one| one.counts);
         if is_damaged {
-            looked = self.put_away(&path).map(|_| {
+            looked = self.put_away(&path, OTHERS).map(|_| {
                 (open.seen, open.is_ahead) = (None, true);
                 Looked { is_new: true, is_more: true }
             });
@@ -1133,6 +1190,177 @@ impl Keeper {
             }
             Ok(looked)
         })
+    }
+
+    /* ---- When two devices have written the file at the same moment, many programs for clouds keep both: the second one lies beside ours, under nearly
+     * the same name. Whatever is new in it comes in as from anywhere else. */
+
+    /// Files in the same folder whose names begin like ours and go on.
+    fn all_beside(path: &Path) -> Vec<PathBuf> {
+        let lower = |path: &Path| path.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
+        let (stem, kind) = (lower(path), path.extension().unwrap_or_default().to_ascii_lowercase());
+        let all = path.parent().and_then(|folder| std::fs::read_dir(folder).ok()).into_iter().flatten().flatten().map(|entry| entry.path());
+        let is_like = |other: &PathBuf| {
+            let name = lower(other);
+            other.extension().unwrap_or_default().to_ascii_lowercase() == kind && name.strip_prefix(stem.as_str()).is_some_and(|rest| rest.starts_with([' ', '-', '(', '.', '_', '~']))
+        };
+        // Reading a folder takes a while to fail, and a link can lead to something that never ends.
+        let is_file = |other: &PathBuf| std::fs::metadata(other).is_ok_and(|about| about.is_file());
+        let mut all: Vec<_> = all.filter(is_like).filter(is_file).collect();
+        all.sort();
+        all
+    }
+
+    /// Gives back whether something new has come in. Only one with the same main password counts, and only one that has come out of the very same file: a copy
+    /// that somebody has made themselves has nothing new, and nobody hears anything of it. To open one takes a moment, in which nobody else is answered, and
+    /// whoever may write into this folder can put many there. So it reads one each time, and opens none that is more work than ours.
+    pub fn look_beside(&mut self) -> Result<bool> {
+        let path = self.path()?;
+        if self.second.of != path {
+            self.second = Second { of: path.clone(), ..Second::default() };
+        }
+        if !self.is_open() || self.strange.is_some() {
+            return Ok(false);
+        }
+        let mut all = Self::all_beside(&path);
+        let next = all.partition_point(|one| *one <= self.second.last);
+        all.rotate_left(next);
+        for other in all.into_iter().take(NAMES) {
+            self.second.last.clone_from(&other);
+            if let Some(is_new) = self.look_at(&path, &other)? {
+                return Ok(is_new);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Whether something new has come out of this one, or nothing when it is as it was and nobody had to read it.
+    fn look_at(&mut self, path: &Path, other: &Path) -> Result<Option<bool>> {
+        let size_of = |path: &Path| std::fs::metadata(path).map(|about| (about.len(), about.modified().ok()));
+        let Ok((size, written)) = size_of(other) else { return Ok(None) };
+        if self.second.seen.get(other).is_some_and(|(known, when, _)| (*known, *when) == (size, written)) {
+            return Ok(None);
+        }
+        if size > size_of(path).map_or(0, |(size, _)| size).saturating_mul(2).saturating_add(ROOM) {
+            self.second.seen.insert(other.into(), (size, written, None));
+            return Ok(None);
+        }
+        // One that cannot be read has had its turn too.
+        let Ok(bytes) = read(other, SHORT) else { return Ok(Some(false)) };
+        let open = self.open.as_ref().ok_or(Trouble::Locked)?;
+        let theirs = if is_as_quick(&bytes, &open.vault.file.kdf) { Vault::open(&bytes, &open.key).ok() } else { None };
+        let Some(theirs) = theirs.filter(|theirs| is_same_root(&open.vault, theirs)) else {
+            // Whatever it was before, somebody has made something else of it, and nobody takes that away.
+            self.second.seen.insert(other.into(), (size, written, None));
+            self.second.twins.retain(|known| known != other);
+            return Ok(Some(false));
+        };
+        let (is_new, left) = self.gather(&theirs)?;
+        // Only now: what could not be written down is tried again.
+        self.second.seen.insert(other.into(), (size, written, Some(sha256(&[&bytes]))));
+        if is_new {
+            self.second.twins.retain(|known| known != other);
+            self.second.twins.push(other.into());
+            self.second.left += left;
+        }
+        Ok(Some(is_new))
+    }
+
+    fn gather(&mut self, theirs: &Vault) -> Result<(bool, usize)> {
+        self.with_open(|keeper, path, open| {
+            let before = Held::of(&open.vault.file);
+            let left = gather(&mut open.vault.file, &theirs.file);
+            let is_new = Held::of(&open.vault.file) != before;
+            if is_new {
+                keeper.keep_with(path, open, None)?;
+            }
+            Ok((is_new, left))
+        })
+    }
+
+    /// Those out of which something has come, as long as they still lie there and nobody has said what shall become of them.
+    pub fn twins(&self) -> Vec<PathBuf> {
+        let is_ours = self.settings.file.as_ref() == Some(&self.second.of);
+        self.second.twins.iter().filter(|path| is_ours && path.exists()).cloned().collect()
+    }
+
+    /// Of how many things the state in them lies only in the history, because they had been changed here too.
+    pub fn left(&self) -> usize {
+        if self.twins().is_empty() {
+            0
+        } else {
+            self.second.left
+        }
+    }
+
+    /// Everything in them is here now. They go to where a few of them are kept, or stay where they are, and nobody hears of them again. One that was written once
+    /// more since, and could not come in, stays until next time. Gives back how many have gone.
+    pub fn end_twins(&mut self, is_unwanted: bool) -> Result<usize> {
+        if !is_unwanted {
+            self.second.twins.clear();
+            self.second.left = 0;
+            return Ok(0);
+        }
+        let mut count = 0;
+        let path = self.path()?;
+        for twin in self.twins() {
+            let is_known = |keeper: &Keeper| sum_at(&twin, SHORT).is_ok_and(|sum| sum.is_some() && sum == keeper.second.seen.get(&twin).and_then(|(.., sum)| *sum));
+            if !is_known(self) && self.is_open() {
+                self.look_at(&path, &twin)?;
+            }
+            if is_known(self) && self.put_away(&twin, SECONDS)?.is_some() {
+                self.second.twins.retain(|known| *known != twin);
+                count += 1;
+            }
+        }
+        if self.second.twins.is_empty() {
+            self.second.left = 0;
+        }
+        Ok(count)
+    }
+
+    /* ---- What leaves it, and what somebody wants to see of an older one */
+
+    /// One of the older copies, by the time that is its name. It opens with the main password of now, with the one from just before that, or with the one that
+    /// somebody has `typed`.
+    pub fn copy_at(&self, when: i64, typed: Option<&Composite>) -> Result<Vault> {
+        let open = self.open.as_ref().ok_or(Trouble::Locked)?;
+        let (_, path) = self.copies().into_iter().find(|(name, _)| *name == when).ok_or(Trouble::NoFile)?;
+        let bytes = read_file(&path)?;
+        let last = retired::last(&open.vault);
+        for key in std::iter::once(&open.key).chain(last.as_ref()).chain(typed) {
+            match Vault::open(&bytes, key) {
+                Err(Wrong::Key) => continue,
+                found => return Ok(found?),
+            }
+        }
+        Err(Trouble::Password)
+    }
+
+    /// The whole file once more, as locked as it is here, somewhere else. With `key` it is another vault, for another person.
+    pub fn write_to(&self, path: &Path, other: Option<(&Vault, &Composite)>) -> Result<()> {
+        let open = self.open.as_ref().ok_or(Trouble::Locked)?;
+        self.is_free(path)?;
+        let (vault, key) = other.unwrap_or((&open.vault, &open.key));
+        put(path, &vault.file.write(key)?)
+    }
+
+    /// Something that is not locked, because another program shall read it.
+    pub fn write_open(&self, path: &Path, words: &str) -> Result<()> {
+        self.is_free(path)?;
+        put(path, words.as_bytes())
+    }
+
+    /// Nobody writes over the locked file itself, whatever they have chosen, nor over what this program keeps beside its settings.
+    fn is_free(&self, path: &Path) -> Result<()> {
+        let real = |path: &Path| std::fs::canonicalize(path).ok();
+        let folder = path.parent().and_then(real).ok_or(Trouble::NoFile)?;
+        let is_ours = real(&self.home).is_some_and(|home| folder.starts_with(home)) || self.settings.file.as_deref().is_some_and(|own| real(own).is_some() && real(own) == real(path));
+        if is_ours {
+            Err(Trouble::Exists)
+        } else {
+            Ok(())
+        }
     }
 
     fn keep(&mut self, path: &Path, open: &mut Open) -> Result<()> {
@@ -1226,8 +1454,8 @@ impl Keeper {
 
     /// Whatever lies in the place of ours goes elsewhere, and nothing is thrown away. It can be larger than anything that we would read. Gives back where it
     /// lies then.
-    fn put_away(&self, path: &Path) -> Result<Option<PathBuf>> {
-        let (when, mut place) = self.new_in(OTHERS)?;
+    fn put_away(&self, path: &Path, folder: &str) -> Result<Option<PathBuf>> {
+        let (when, mut place) = self.new_in(folder)?;
         match read(path, SHORT) {
             Err(Trouble::NoFile) => return Ok(None),
             Ok(bytes) => {
@@ -1245,8 +1473,7 @@ impl Keeper {
                 }
             }
         }
-        let all = self.others();
-        all.iter().rev().skip(FEW).for_each(|(_, one)| drop(std::fs::remove_file(one)));
+        self.all_in(folder).iter().rev().skip(FEW).for_each(|(_, one)| drop(std::fs::remove_file(one)));
         Ok(Some(place))
     }
 
@@ -1264,7 +1491,8 @@ impl Keeper {
         let mark = time::now().max(copy.unwrap_or(0));
         self.change_key(old, new, |vault| retired::note_renewal(vault, mark))?;
         let marks = self.open.as_ref().map(|open| retired::renewals(&open.vault)).unwrap_or_default();
-        self.settings.renewed = Some(Renewed { when: time::now(), mark, copy, marks });
+        // The same as whoever takes this file anew reads out of it.
+        self.settings.renewed = Some(Renewed { when: mark.min(time::now()), mark, copy, marks });
         self.keep_settings()
     }
 

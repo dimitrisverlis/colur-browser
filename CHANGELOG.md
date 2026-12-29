@@ -2,6 +2,50 @@
 
 `scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it.
 
+## 0.13.0 (2026-12-29)
+
+A password manager with everything in it. If you do not use the locked file for your passwords yet, you find it in the settings, under "Passwords", and the setup guide now asks about it too.
+
+**At the fields of pages**
+- **Cards and addresses** fill in a form with one press, also the three digits on the back of a card. The ones that the browser had move into the locked file, too.
+- **One-time codes** are offered right where a page asks for them. In other programs, press Ctrl Enter in the small window.
+- **Square codes:** when a site shows one for your phone, read it from the page, from a picture or from the clipboard. The one with which Google Authenticator hands over all of your accounts works, too.
+
+**Nothing gets lost**
+- **Older copies:** see what was deleted or changed since then, and bring back one thing or all of it.
+- When Google Drive, OneDrive or Dropbox keep two files because two devices wrote at the same moment, both become one again.
+
+**They are yours**
+- **Export** everything, as a locked copy, for another password manager, or as a table for any browser.
+- **Give one thing to somebody else** in a small locked file with a password of its own.
+
+**Quicker**
+- Favourites, tags, and a search that also finds what stands in your notes.
+- Other keys than Ctrl Shift Space, if you like, and a bin that you can empty.
+- People that you kept in 1Password or Bitwarden come over as addresses for forms.
+
+### Στα ελληνικά
+
+Ένας διαχειριστής κωδικών με όλα μέσα. Αν δεν έχετε ακόμη τους κωδικούς σας στο κλειδωμένο αρχείο, θα το βρείτε στις Ρυθμίσεις, στους «Κωδικούς», και το προτείνει πια και ο οδηγός.
+
+**Στα πεδία των σελίδων**
+- **Κάρτες και διευθύνσεις** συμπληρώνουν μια φόρμα με ένα πάτημα, και τα τρία ψηφία πίσω από την κάρτα. Όσες θυμόταν ο browser μπαίνουν κι αυτές στο κλειδωμένο αρχείο.
+- **Κωδικοί μίας χρήσης:** σας προτείνονται εκεί που τους ζητά η σελίδα. Σε άλλα προγράμματα πατάτε Ctrl Enter στο μικρό παράθυρο.
+- **Τετράγωνοι κωδικοί (QR):** όταν μια σελίδα δείχνει έναν για το κινητό, τον διαβάζετε από τη σελίδα, από εικόνα ή από το πρόχειρο. Και αυτόν με τον οποίο το Google Authenticator δίνει όλους τους λογαριασμούς σας μαζί.
+
+**Δεν χάνεται τίποτα**
+- **Παλιότερα αντίγραφα:** βλέπετε τι σβήστηκε ή άλλαξε από τότε, και φέρνετε πίσω ένα ή όλα.
+- Όταν το Google Drive, το OneDrive ή το Dropbox κρατά δύο αρχεία, επειδή δύο συσκευές έγραψαν την ίδια στιγμή, γίνονται πάλι ένα.
+
+**Είναι δικοί σας**
+- **Εξαγωγή** όλων, ως κλειδωμένο αντίγραφο, για άλλον διαχειριστή κωδικών, ή ως πίνακας για κάθε browser.
+- **Δίνετε έναν κωδικό σε κάποιον** μέσα σε ένα μικρό κλειδωμένο αρχείο, με δικό του κωδικό.
+
+**Πιο γρήγορα**
+- Αγαπημένα, ετικέτες, και αναζήτηση που βρίσκει και ό,τι γράφουν οι σημειώσεις σας.
+- Άλλα πλήκτρα αντί για Ctrl Shift Space, αν θέλετε, και κάδος που αδειάζει.
+- Οι άνθρωποι που είχατε στο 1Password ή στο Bitwarden έρχονται ως διευθύνσεις για φόρμες.
+
 ## 0.12.0 (2026-12-29)
 
 For computers that are not new any more.

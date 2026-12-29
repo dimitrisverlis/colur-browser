@@ -186,7 +186,7 @@ fn is_of_use(item: &Item) -> bool {
     !item.is_gone && matches!(item.kind, Kind::Login | Kind::Card)
 }
 
-/// Everything in which all of these words stand somewhere, what goes with this program first.
+/// Everything in which all of these words stand somewhere, what goes with this program first, and then what somebody has given a star.
 pub fn find<'a>(items: &'a [Item], words: &str, program: Option<&Program>) -> Vec<&'a Item> {
     let wanted = plainly(words);
     let wanted: Vec<_> = wanted.split_whitespace().collect();
@@ -199,11 +199,11 @@ pub fn find<'a>(items: &'a [Item], words: &str, program: Option<&Program>) -> Ve
         })
         .map(|item| {
             let rank = program.map_or(2, |program| if is_for(item, program) { 0 } else { 2 - usize::from(sounds_like(item, program)) });
-            (rank, plainly(&item.title), item)
+            (rank, !item.ours.is_star, plainly(&item.title), item)
         })
         .collect();
-    all.sort_by(|one, other| (one.0, &one.1).cmp(&(other.0, &other.1)));
-    all.into_iter().map(|(_, _, item)| item).collect()
+    all.sort_by(|one, other| (one.0, one.1, &one.2).cmp(&(other.0, other.1, &other.2)));
+    all.into_iter().map(|(.., item)| item).collect()
 }
 
 #[cfg(test)]
@@ -248,6 +248,9 @@ mod tests {
         assert_eq!(titles(&items, "ΜΑΡΊΑ", None), ["Τράπεζα"]);
         assert_eq!(titles(&items, "steam", None), ["Παιχνίδια"]);
         assert!(titles(&items, "nothing", None).is_empty());
+        let starred: Vec<_> = items.iter().cloned().map(|item| Item { ours: Ours { is_star: item.title == "Τράπεζα", ..item.ours.clone() }, ..item }).collect();
+        assert_eq!(titles(&starred, "", None), ["Τράπεζα", "Epic", "Παιχνίδια"]);
+        assert_eq!(titles(&starred, "", Some(&steam)), ["Epic", "Παιχνίδια", "Τράπεζα"]);
     }
 
     #[test]

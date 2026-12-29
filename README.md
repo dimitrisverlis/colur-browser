@@ -12,7 +12,7 @@ What it does differently:
 - **Pages as windows.** Any page can lie over another one or share the screen with it. Downloads, history, favourites and settings are windows too, so nobody leaves the page they are on.
 - **Moving in takes one press.** Favourites, history, passwords and more come from Chrome and its relatives, or from Firefox. Whoever keeps Chrome on their phone finds here what they open there, and can have the same favourites on both. With Firefox on the phone an account at Mozilla does all of that.
 - **A browser for everybody** on the same computer, or for each of somebody's accounts.
-- **Passwords for the whole computer**, for whoever wants them: one locked file, also with cards, notes, codes that change, passkeys and keys for ssh. Other programs get theirs from it with Ctrl Shift Space, and it can lie in somebody's own Google Drive, OneDrive or Dropbox. [How it works, and what it does not protect against](docs/passwords.md).
+- **Passwords for the whole computer**, for whoever wants them: one locked file, also with cards, addresses, notes, codes that change, passkeys and keys for ssh. It fills in forms, too. Other programs get theirs from it with Ctrl Shift Space, and it can lie in somebody's own Google Drive, OneDrive or Dropbox. [How it works, and what it does not protect against](docs/passwords.md).
 - **Themes, and a home page of one's own.** Fifteen drawings about which everything can be changed, one's own photographs, or new ones that come by themselves from Wikimedia Commons, all of them taking turns. Whatever can be read in one theme can be read in all.
 - **Easy mode** for older people: larger letters and buttons, with words on them, and a way out of pages that do not let go.
 - **It says "no" to cookies by itself**, blocks adverts after one press, reads pages aloud and translates them on the computer itself.
@@ -90,6 +90,6 @@ Not ours, and under licences of their own:
 - **The reader for PDF files (PDF.js) and Readability:** [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and so are our changes to them in `patches/pdf.patch` and `patches/reading.patch`.
 - **The letters** are Fira Sans (SIL Open Font License), and **the pictures** on buttons are from Lucide (ISC). Both texts lie beside them.
 - **The Greek dictionary** comes from Mozilla's translations and is by Steve Stavropoulos and others (MPL 1.1, GPL 2.0 or LGPL 2.1). Its text lies beside it.
-- **The program for passwords** (`keys/`) is made of crates under MIT, Apache 2.0, BSD and Zlib, whose texts are packed beside it. `keys/src/words.en.txt` is by the Electronic Frontier Foundation (CC BY), and the files in `keys/tests/files` come from the crate `keepass` (MIT).
+- **The program for passwords** (`keys/`) is made of crates under MIT, Apache 2.0, BSD, ISC and Zlib, whose texts are packed beside it. `keys/src/words.en.txt` is by the Electronic Frontier Foundation (CC BY), and the files in `keys/tests/files` come from the crate `keepass` (MIT).
 
 This is not a product of Mozilla.

@@ -98,18 +98,45 @@ impl Held {
 }
 
 fn rank_of(element: &Element, files: &[Binary]) -> Rank {
-    fn go(element: &Element, files: &[Binary], all: &mut String) {
-        all.push_str(&element.name);
-        all.push_str(element.text());
-        // Each device gives a file another number.
-        if let Some(file) = element.attribute("Ref").and_then(|at| at.parse::<usize>().ok()).and_then(|at| files.get(at)) {
-            all.extend(sha256(&[&file.bytes]).iter().map(|byte| format!("{byte:02x}")));
+    (changed(element), words_in(element, files))
+}
+
+/// What some programs write down although nobody has said it, and others leave out. The last one stands for no number at all.
+const USUAL: [(&str, &str); 7] = [
+    ("IconID", "0"),
+    ("Enabled", "True"),
+    ("DataTransferObfuscation", "0"),
+    ("QualityCheck", "True"),
+    ("EnableAutoType", "null"),
+    ("EnableSearching", "null"),
+    ("CustomIconUUID", "AAAAAAAAAAAAAAAAAAAAAA=="),
+];
+
+/// All that stands in it, in one form for every program: each writes the parts in an order of its own, and says or does not say what is empty or as usual. Without
+/// that a thing which another program has only written once more would look like another one.
+fn words_in(element: &Element, files: &[Binary]) -> String {
+    let is_said = |one: &&Element| {
+        let is_empty_field = one.name == "String" && one.child("Value").is_none_or(|value| value.text().is_empty());
+        !(["History", "Times", "LastModificationTime"].contains(&one.name.as_str()) || is_empty_field || USUAL.contains(&(one.name.as_str(), one.text())))
+    };
+    let mut parts: Vec<String> = element.elements().filter(is_said).map(|one| words_in(one, files)).filter(|words| !words.is_empty()).collect();
+    parts.sort();
+    // Each device gives a file another number.
+    let file = element.attribute("Ref").and_then(|at| at.parse::<usize>().ok()).and_then(|at| files.get(at));
+    let words = match file {
+        Some(file) => sha256(&[&file.bytes]).iter().map(|byte| format!("{byte:02x}")).collect(),
+        None if element.name == "Tags" => {
+            let mut tags = crate::vault::tags_in(element.text());
+            tags.sort();
+            tags.join(";")
         }
-        element.elements().filter(|one| one.name != "History" && one.name != "Times").for_each(|one| go(one, files, all));
+        None => element.text().to_string(),
+    };
+    if words.is_empty() && parts.is_empty() {
+        return String::new();
     }
-    let mut all = String::new();
-    go(element, files, &mut all);
-    (changed(element), all)
+    // No words in such a file can have these signs in them, so nothing can look like something else.
+    format!("{}\u{1}{words}\u{2}{}\u{3}", element.name, parts.concat())
 }
 
 /// How it was at each time, on both sides, without saying the same twice.
@@ -312,10 +339,66 @@ impl OnlyNew<'_> {
     }
 }
 
+/// What the other file may do here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum May {
+    /// It is the same one on another device: whatever has happened there has happened.
+    Everything,
+    /// It only lies beside ours.
+    Add,
+}
+
 /// Puts everything into `ours` that `theirs` has and that is not here, or older here.
 pub fn merge(ours: &mut File, theirs: &File) {
+    join(ours, theirs, May::Everything);
+}
+
+/// The same out of a second copy that only lies beside ours (keeper.rs): nobody has said what it is for, and somebody can have made it to give a part of it away. So
+/// what is new in it comes in, and so does what was changed there after the state that stands here. Where both sides have changed the same thing ours stays, and the
+/// other one goes into its history: a change there can still have the password of last year in it. And nothing goes from here, moves, or loses a part of what
+/// stands in it because of that copy. Gives back of how many things the later state is there, and went only into the history.
+pub fn gather(ours: &mut File, theirs: &File) -> usize {
+    join(ours, theirs, May::Add)
+}
+
+/// Whether something that stands in `old` is missing in `new`.
+fn lacks(new: &Element, old: &Element) -> bool {
+    let has = |entry: &Element, name: &str| crate::vault::strings(entry).any(|(key, value)| key == name && !value.text().is_empty());
+    let files = |entry: &Element| entry.all("Binary").map(|one| one.words("Key")).collect::<HashSet<_>>();
+    crate::vault::strings(old).any(|(name, value)| !value.text().is_empty() && !has(new, &name)) || !files(old).is_subset(&files(new))
+}
+
+/// Whether `new` was made out of `old`, which then stands in its history.
+fn is_made_of(new: &Element, old: &Element, files: &[Binary]) -> bool {
+    let wanted = words_in(old, files);
+    new.child("History").into_iter().flat_map(|history| history.all("Entry")).any(|state| words_in(state, files) == wanted)
+}
+
+/// Whether the history of `now` is full, and this state is older than everything in it: then it stood there once, and has gone by now.
+fn has_gone_by(now: &Element, state: &Element, most: i64) -> bool {
+    let times: Vec<_> = now.child("History").into_iter().flat_map(|history| history.all("Entry")).map(changed).collect();
+    most >= 0 && times.len() as i64 >= most && times.iter().all(|&time| changed(state) < time)
+}
+
+/// Of these new things none begins in our bin, although the folder that they had there lies in it by now.
+fn out_of_bin(ours: &File, all: &mut [One], new: &HashSet<String>, first: &str) {
+    let bin = ours.tree.child("Meta").map(|meta| crate::vault::hex(&meta.words("RecycleBinUUID"))).unwrap_or_default();
+    let around: HashMap<String, String> = all.iter().filter(|one| one.is_group).map(|one| (one.id.clone(), one.around.clone())).collect();
+    let is_in_it = |from: &str| std::iter::successors(Some(from), |id| around.get(*id).map(String::as_str)).take(around.len() + 1).any(|id| !bin.is_empty() && id == bin);
+    let lost: HashSet<String> = all.iter().filter(|one| new.contains(&one.id) && is_in_it(&one.around)).map(|one| one.id.clone()).collect();
+    // Whatever lies in a new folder goes along with it.
+    all.iter_mut().filter(|one| lost.contains(&one.id) && !lost.contains(&one.around)).for_each(|one| one.around = first.into());
+}
+
+fn join(ours: &mut File, theirs: &File, may: May) -> usize {
     let root = |file: &File| file.tree.child("Root").and_then(|root| root.child("Group")).cloned();
-    let (Some(here), Some(there)) = (root(ours), root(theirs)) else { return };
+    let (Some(here), Some(mut there)) = (root(ours), root(theirs)) else { return 0 };
+    let only_adds = may == May::Add;
+    if only_adds {
+        // What was thrown away there does not come here.
+        let bin = theirs.tree.child("Meta").map(|meta| crate::vault::hex(&meta.words("RecycleBinUUID"))).unwrap_or_default();
+        there.walk(&mut |one| drop(one.take(|inside| inside.name == "Group" && !bin.is_empty() && id_of(inside) == bin)));
+    }
     let most = ours.tree.child("Meta").and_then(|meta| meta.words("HistoryMaxItems").parse::<i64>().ok()).unwrap_or(10);
     let (first, their_first) = (id_of(&here), id_of(&there));
     let (mut all, mut others) = (vec![], vec![]);
@@ -333,10 +416,12 @@ pub fn merge(ours: &mut File, theirs: &File) {
         }
     }
 
-    let (gone_here, gone_there) = (deleted(ours), deleted(theirs));
+    let (gone_here, gone_there) = (deleted(ours), if only_adds { HashMap::new() } else { deleted(theirs) });
     let is_gone =
         |one: &One, gone: &HashMap<String, i64>| one.id != first && gone.get(&one.id).is_some_and(|&time| time >= changed(&one.own).max(moved(&one.own)));
     let mut place: HashMap<String, usize> = HashMap::new();
+    let mut new: HashSet<String> = HashSet::new();
+    let mut overtaken = 0;
     // Ours go the same way. A number that stands twice in one file is one thing, and has to be that on both sides.
     let mine = std::mem::take(&mut all);
     for (is_theirs, mut other) in mine.into_iter().map(|one| (false, one)).chain(others.into_iter().map(|one| (true, one))) {
@@ -347,18 +432,34 @@ pub fn merge(ours: &mut File, theirs: &File) {
             // A folder comes along first, and what lies in it says below whether it stays. Otherwise the two sides could disagree for ever: that
             // one would keep it because of what lies in it, and this one would put the same thing somewhere else.
             if other.is_group || !is_gone(&other, &gone_here) {
+                if is_theirs {
+                    new.insert(other.id.clone());
+                }
                 place.insert(other.id.clone(), all.len());
                 all.push(other);
             }
             continue;
         };
         let mine = &mut all[at];
-        let theirs_moved = (moved(&other.own), &other.around) > (moved(&mine.own), &mine.around);
+        let theirs_moved = !(is_theirs && only_adds) && (moved(&other.own), &other.around) > (moved(&mine.own), &mine.around);
         let place_of = if theirs_moved { (other.around.clone(), moved(&other.own)) } else { (mine.around.clone(), moved(&mine.own)) };
         let files = &ours.binaries;
-        let is_later = rank_of(&other.own, files) > rank_of(&mine.own, files);
-        let less = if is_later { std::mem::replace(&mut mine.own, other.own) } else { other.own };
-        if !mine.is_group {
+        let is_careful = is_theirs && only_adds;
+        if is_careful && mine.is_group {
+            continue;
+        }
+        let (there, here) = (rank_of(&other.own, files), rank_of(&mine.own, files));
+        let may_count = !is_careful || !lacks(&other.own, &mine.own) && is_made_of(&other.own, &mine.own, files);
+        let is_later = may_count && there > here;
+        let mut less = if is_later { std::mem::replace(&mut mine.own, other.own) } else { other.own };
+        if is_careful && !is_later {
+            overtaken += usize::from(there > here && there.1 != here.1);
+            // Only how it is there now, and nothing of ours makes room for it. Its own past would push out ours.
+            less.take(|one| one.name == "History");
+            if !has_gone_by(&mine.own, &less, most) {
+                history(&mut mine.own, vec![less], -1, files);
+            }
+        } else if !mine.is_group {
             history(&mut mine.own, vec![less], most, files);
         }
         if mine.id != first {
@@ -367,7 +468,11 @@ pub fn merge(ours: &mut File, theirs: &File) {
         }
     }
 
-    one_bin(ours, theirs, &mut all, &first);
+    if only_adds {
+        out_of_bin(ours, &mut all, &new, &first);
+    } else {
+        one_bin(ours, theirs, &mut all, &first);
+    }
 
     // A folder that still has something in it stays, whoever has deleted it.
     all.retain(|one| one.is_group || !(is_gone(one, &gone_there) || is_gone(one, &gone_here)));
@@ -410,9 +515,13 @@ pub fn merge(ours: &mut File, theirs: &File) {
     root.take(|one| one.name == "Group" || one.name == "DeletedObjects");
     root.push(whole);
     root.push(list);
-    if let Some(meta) = theirs.tree.child("Meta") {
-        about(ours.tree.child_mut("Meta"), meta);
+    match theirs.tree.child("Meta") {
+        // The pictures of what has just come.
+        Some(meta) if only_adds => bring_list(ours.tree.child_mut("Meta"), meta, LISTS[0]),
+        Some(meta) => about(ours.tree.child_mut("Meta"), meta),
+        None => {}
     }
+    overtaken
 }
 
 /// Each side may have made a folder of its own for what was deleted. What lies in the one that loses goes to the other, or it would look as if
@@ -493,14 +602,16 @@ fn about(ours: &mut Element, theirs: &Element) {
             names.iter().chain([&stamp]).for_each(|name| ours.set(name, &theirs.words(name)));
         }
     }
-    // Pictures and notes of other programs: whatever is missing here comes along.
-    for (list, name) in LISTS {
-        let Some(all) = theirs.child(list) else { continue };
-        let here = ours.child_mut(list);
-        for one in all.elements() {
-            if here.elements().all(|known| known.words(name) != one.words(name)) {
-                here.push(one.clone());
-            }
+    LISTS.iter().for_each(|list| bring_list(ours, theirs, *list));
+}
+
+/// Whatever is missing here comes along.
+fn bring_list(ours: &mut Element, theirs: &Element, (list, name): (&str, &str)) {
+    let Some(all) = theirs.child(list) else { return };
+    let here = ours.child_mut(list);
+    for one in all.elements() {
+        if here.elements().all(|known| known.words(name) != one.words(name)) {
+            here.push(one.clone());
         }
     }
 }

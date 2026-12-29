@@ -81,6 +81,11 @@ pub fn is_quick(bytes: &[u8], ours: &Kdf) -> bool {
 /// Three seconds or so, measured as `Kdf::work`.
 const QUICK: u64 = 4 << 20;
 
+/// Whether it is no more work to open this one than `ours`, for a file that nobody has asked us to open.
+pub fn is_as_quick(bytes: &[u8], ours: &Kdf) -> bool {
+    is_quick(bytes, ours) && bytes.get(12..).and_then(|rest| Header::read(rest).ok()).is_some_and(|(header, _)| header.kdf.work() <= ours.work())
+}
+
 /// Everything in the file, open.
 #[derive(Clone)]
 pub struct File {

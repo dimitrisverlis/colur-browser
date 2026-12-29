@@ -4,7 +4,7 @@ import { ask, BROUGHT, end, isOn, ON } from './vault.sys.mjs'
 import { engineStore, formOf, originOf, siteName, staysThere, useVault } from './vault-logins.sys.mjs'
 
 const lazy = {}
-ChromeUtils.defineESModuleGetters(lazy, { choose: 'resource://custom/account.sys.mjs', hasAccount: 'resource://custom/account.sys.mjs', isWanted: 'resource://custom/account.sys.mjs' })
+ChromeUtils.defineESModuleGetters(lazy, { choose: 'resource://custom/account.sys.mjs', hasAccount: 'resource://custom/account.sys.mjs', isWanted: 'resource://custom/account.sys.mjs', carry: 'resource://custom/vault-forms.sys.mjs', giveBack: 'resource://custom/vault-forms.sys.mjs' })
 
 const { logins, prefs } = Services
 
@@ -163,6 +163,8 @@ export async function moveIn() {
   // Only from now on nobody saves anything there any more. So all of them are read once more: somebody can have changed one while they were on their way.
   // Should that not work, it is tried again at the next opening.
   await finishMoving().catch(console.error)
+  // Cards and addresses come after that, and by themselves at each opening.
+  await lazy.carry().catch(console.error)
 }
 
 /** The browser can have been ended in the middle of that. Then the rest of it is done as soon as the file is open again. */
@@ -177,6 +179,7 @@ export async function moveBack() {
   // Two things in the file can be for the same name on the same site. The engine keeps the first that it gets, so the newest one goes first.
   const whenOf = ({ item }) => formOf(item).changed ?? item.changed * 1000
   const all = (await inFile()).sort((one, other) => whenOf(other) - whenOf(one))
+  await lazy.giveBack()
   useVault(false)
   try {
     const here = await inStore()

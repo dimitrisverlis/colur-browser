@@ -411,6 +411,58 @@ const KINDS = {
     }
   },
 
+  /** Keys that are pressed together. `names` says them for people, and `pressed` makes the value out of what somebody has pressed. */
+  keys(setting) {
+    const { press, wrong, back: asAtFirst } = words[setting.id]
+    const parts = aboutSetting(setting)
+    const note = make('span', { className: 'set-hint set-wrong', role: 'status' })
+    parts.querySelector('.set-words').append(note)
+    let now = ''
+    const show = () => {
+      field.textContent = setting.names(now)
+      field.removeAttribute('listening')
+      back.hidden = now === setting.usual
+    }
+    const set = async value => {
+      note.textContent = ''
+      try {
+        await change(setting, value)
+        now = value
+      } catch (error) {
+        console.error(error)
+        note.textContent = wrong
+      }
+      show()
+    }
+    const field = make('button', {
+      type: 'button',
+      className: 'glass-button set-keys',
+      on: {
+        click() {
+          field.toggleAttribute('listening', true)
+          field.textContent = press
+        },
+        blur: show,
+        keydown(event) {
+          if (!field.hasAttribute('listening') || (event.key === 'Tab' && !event.ctrlKey && !event.altKey)) return
+          event.preventDefault()
+          event.stopPropagation()
+          if (event.key === 'Escape') return show()
+          const value = setting.pressed(event)
+          return value ? set(value) : undefined
+        },
+      },
+    })
+    const back = pictureButton('rotate-ccw', asAtFirst, () => set(setting.usual))
+    return {
+      element: make('div', { className: 'set-row' }, parts, make('span', { className: 'set-actions' }, field, back)),
+      show(value) {
+        now = value
+        show()
+      },
+    }
+  },
+
   steps: setting => stepsRow(aboutSetting(setting), setting.steps, value => change(setting, value), setting.show),
 
   folder(setting) {

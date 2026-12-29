@@ -3,28 +3,36 @@
 
 import { icon, make, pictureButton, wordButton } from './make.mjs'
 import { language, text } from './texts.mjs'
-import { why, words } from './vault-words.mjs'
 import { say } from './toast.mjs'
+import { countryCode, countryName } from './vault-countries.mjs'
+import { chooseSquare } from './vault-square.mjs'
+import { why, words } from './vault-words.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
 
 /** What belongs to each kind. A name with a `*` is secret. */
 const FIELDS = {
-  login: ['Title', 'UserName', 'Password*', 'URL', 'otp*', 'Notes'],
-  card: ['Title', 'UserName', 'Number*', 'Expiry', 'CVV*', 'PIN*', 'Notes'],
-  note: ['Title', 'Notes'],
+  login: ['Title', 'UserName', 'Password*', 'URL', 'otp*', 'Notes', 'Tags'],
+  card: ['Title', 'UserName', 'Number*', 'Expiry', 'CVV*', 'PIN*', 'Notes', 'Tags'],
+  address: ['Title', 'UserName', 'Street', 'PostalCode', 'City', 'State', 'Country', 'Phone', 'Email', 'Organization', 'Notes', 'Tags'],
+  note: ['Title', 'Notes', 'Tags'],
 }
-/** These have room for several lines. */
-const LONG = ['URL', 'Notes']
+/** These have room for several lines, and so many are seen at first. */
+const LONG = { URL: 1, Notes: 4, Street: 2 }
+/** They are no fields in the file, and stand in places of their own there. */
+const ELSEWHERE = ['URL', 'Tags']
 /** Names that mean something to a program, so nobody can give them to a field of their own. */
-const TAKEN = /^(Title|UserName|Password|URL|Notes|otp|KP2A_URL.*|KP.._.*|_etm_.*|TimeOtp-.*|HmacOtp-.*)$/i
+const TAKEN = /^(Title|UserName|Password|URL|Tags|Notes|otp|KP2A_URL.*|KP.._.*|_etm_.*|TimeOtp-.*|HmacOtp-.*)$/i
 
 const linesIn = value =>
   value
     .split('\n')
     .map(line => line.trim())
     .filter(Boolean)
+
+/** Each of them once, however somebody has written them. */
+const tagsIn = value => [...new Set(value.split(/[,;\n]/).map(tag => tag.trim()).filter(Boolean))]
 
 /* ---- How somebody likes their new passwords */
 
@@ -78,7 +86,7 @@ export function fillEdit(place, item, { signal, done, draft }) {
   /** Fields with a name that somebody has just given them. */
   const own = []
 
-  const labelOf = name => words.fields[kind === 'card' && name === 'UserName' ? 'holder' : name] ?? name
+  const labelOf = name => words.fields[name === 'UserName' ? ({ card: 'holder', address: 'person' }[kind] ?? name) : name] ?? name
 
   function fieldFor(wanted, value = '') {
     const [, name, star] = /^(.*?)(\*?)$/.exec(wanted)
@@ -86,8 +94,8 @@ export function fillEdit(place, item, { signal, done, draft }) {
     const isSecret = Boolean(star)
     const properties = { 'aria-label': label, spellcheck: 'false', autocomplete: 'off' }
     // A field for one line would throw the ends of all others away.
-    const isLong = LONG.includes(name) || value.includes('\n')
-    const rows = LONG.includes(name) && name !== 'URL' ? 4 : Math.min(8, Math.max(1, linesIn(value).length))
+    const isLong = name in LONG || value.includes('\n')
+    const rows = Math.min(8, Math.max(LONG[name] ?? 1, linesIn(value).length))
     const field = isLong
       ? make('textarea', { ...properties, rows, className: isSecret ? 'vault-hidden' : undefined })
       : make('input', { ...properties, type: isSecret ? 'password' : 'text', placeholder: name === 'Expiry' ? words.expiryExample : undefined })
@@ -105,8 +113,16 @@ export function fillEdit(place, item, { signal, done, draft }) {
       makeOne()
       if (!choices) line.after((choices = wishes(makeOne)))
     })
-    const hint = { URL: words.sitesHint, otp: words.otpHint, Password: isNew ? words.makeHint : null }[name]
-    line.append(make('span', { className: 'vault-input' }, make('span', { className: 'glass-search' }, field), name === 'Password' ? maker : ''), ...(hint ? [make('small', { className: 'set-hint' }, hint)] : []))
+    const hint = { URL: words.sitesHint, otp: words.otpHint, Tags: words.tagsHint, Password: isNew ? words.makeHint : null }[name]
+    // Most sites show a picture first, for the camera of a phone.
+    const square = pictureButton('scan-text', words.square.title, async () => {
+      const found = await chooseSquare(square)
+      if (!found || signal.aborted) return
+      field.value = found
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      field.focus()
+    })
+    line.append(make('span', { className: 'vault-input' }, make('span', { className: 'glass-search' }, field), { Password: maker, otp: square }[name] ?? ''), ...(hint ? [make('small', { className: 'set-hint' }, hint)] : []))
     return line
   }
 
@@ -144,18 +160,24 @@ export function fillEdit(place, item, { signal, done, draft }) {
     const bad = more.findIndex(isTaken)
     if (bad >= 0) return complain(more[bad].name ? words.ownTaken(more[bad].name) : words.ownNeedsName, own.filter(({ field }) => field.value.trim())[bad].title)
 
-    const wanted = [...fields].filter(([name, one]) => name !== 'URL' && (isNew ? one.field.value : isOther(one)))
-    const hasOtherSites = fields.has('URL') && (isNew || isOther(fields.get('URL')))
-    if (!isNew && !wanted.length && !more.length && !hasOtherSites) return over(item.id)
+    const wanted = [...fields].filter(([name, one]) => !ELSEWHERE.includes(name) && (isNew ? one.field.value : isOther(one)))
+    const hasOther = name => fields.has(name) && (isNew || isOther(fields.get(name)))
+    const [hasOtherSites, hasOtherTags] = ELSEWHERE.map(hasOther)
+    const tags = tagsIn(value('Tags'))
+    if (!isNew && !wanted.length && !more.length && !hasOtherSites && !hasOtherTags) return over(item.id)
     go.disabled = true
+    const valueIn = (name, { field, isSecret }) => {
+      if (kind === 'address' && name === 'Country') return countryCode(field.value)
+      return field.localName === 'textarea' || isSecret ? field.value : field.value.trim()
+    }
     const written = some =>
       Object.fromEntries([
-        ...some.map(([name, { field, isSecret }]) => [name, { value: field.localName === 'textarea' || isSecret ? field.value : field.value.trim(), isSecret }]),
+        ...some.map(([name, one]) => [name, { value: valueIn(name, one), isSecret: one.isSecret }]),
         ...more.map(({ name, value: words_, isSecret }) => [name, { value: words_, isSecret }]),
       ])
-    const change = { fields: written(wanted), ...(hasOtherSites && { sites }), ...(isNew && { ours: { kind } }) }
+    const change = { fields: written(wanted), ...(hasOtherSites && { sites }), ...(hasOtherTags && { tags }), ...(isNew && { ours: { kind } }) }
     /** Everything that stands here, as if it were new. */
-    const whole = () => ({ fields: written([...fields].filter(([name, one]) => name !== 'URL' && one.field.value)), sites, ours: { kind } })
+    const whole = () => ({ fields: written([...fields].filter(([name, one]) => !ELSEWHERE.includes(name) && one.field.value)), sites, tags, ours: { kind } })
     try {
       if (item.ours?.login && 'Password' in change.fields) {
         // As it stands there now: meanwhile somebody can have taken a program its permission.
@@ -215,8 +237,13 @@ export function fillEdit(place, item, { signal, done, draft }) {
     const usual = FIELDS[kind] ?? FIELDS.login
     const names = new Set(usual.map(name => name.replace('*', '')))
     // What other programs have added can be changed here as well.
-    const more = Object.entries(known).filter(([name, { value }]) => value && !names.has(name) && !/^(KP2A_URL|KP.._PASSKEY_)/.test(name) && name !== 'URL')
-    const valueOf = name => (name === 'URL' ? (item.sites ?? []).join('\n') : (known[name]?.value ?? ''))
+    const more = Object.entries(known).filter(([name, { value }]) => value && !names.has(name) && !/^(KP2A_URL|KP.._PASSKEY_)/.test(name) && !ELSEWHERE.includes(name))
+    const valueOf = name => {
+      if (name === 'URL') return (item.sites ?? []).join('\n')
+      if (name === 'Tags') return (item.tags ?? []).join(', ')
+      const value = known[name]?.value ?? ''
+      return kind === 'address' && name === 'Country' ? countryName(value) : value
+    }
     form.append(make('h3', {}, isNew ? words.new[kind] : words.edit), ...usual.map(name => fieldFor(name, valueOf(name.replace('*', '')))), ...more.map(([name, { value, isSecret }]) => fieldFor(name + (isSecret ? '*' : ''), value)), moreFields, wrong, foot)
     for (const [name, value] of draft?.fields ?? []) if (fields.has(name)) fields.get(name).field.value = value
     draft?.own.forEach(ownField)

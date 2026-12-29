@@ -7,6 +7,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: 'resource://gre/modules/AsyncShutdown.sys.mjs',
   BrowserWindowTracker: 'resource:///modules/BrowserWindowTracker.sys.mjs',
   clearInterval: 'resource://gre/modules/Timer.sys.mjs',
+  clearTimeout: 'resource://gre/modules/Timer.sys.mjs',
   me: 'resource://custom/people.sys.mjs',
   setInterval: 'resource://gre/modules/Timer.sys.mjs',
   setTimeout: 'resource://gre/modules/Timer.sys.mjs',
@@ -127,10 +128,10 @@ async function begin() {
 const TURNS = ['create', 'take', 'unlock', 'restore', 'followTo', 'look', 'hello', 'lock', 'forget']
 
 /** Whatever else is asked can change what lies there. */
-const ONLY_LOOKS = ['state', 'sum', 'check', 'judge', 'renewBegin', 'isProved', 'prove', 'items', 'fields', 'passwords', 'earlier', 'file', 'code', 'password', 'copies', 'copyBefore', 'copy', 'speak', 'lookOver', 'passkeys', 'passkeyPlace', 'passkeySign', 'passkeysBefore']
+const ONLY_LOOKS = ['state', 'sum', 'check', 'judge', 'renewBegin', 'isProved', 'prove', 'items', 'fields', 'passwords', 'earlier', 'file', 'code', 'password', 'copies', 'copyBefore', 'copy', 'speak', 'lookOver', 'passkeys', 'passkeyPlace', 'passkeySign', 'passkeysBefore', 'cards', 'cardWith', 'addresses', 'search', 'count', 'export', 'share', 'copyLook', 'twinsLook']
 
 /** Asks the program, which begins with the first question. Gives back what it says, or throws a Trouble. */
-export async function ask(what, more) {
+export async function ask(what, more, tries = 0) {
   // One that runs already can still answer and lock, whatever has become of its file.
   if (!way && !isThere()) throw new Trouble({ wrong: 'missing' })
   let started = false
@@ -140,8 +141,10 @@ export async function ask(what, more) {
     way.catch(() => (way = null))
   }
   const mine = way
+  let isAsked = false
   try {
     const { say } = await mine
+    isAsked = true
     const answer = await say(what, more)
     // The news about it comes a moment later, and whoever has changed something looks at once.
     if (!ONLY_LOOKS.includes(what)) known = null
@@ -154,10 +157,10 @@ export async function ask(what, more) {
       tell()
       throw new Trouble({ wrong: 'missing' })
     }
-    // It was closed for a new version, or by hand, and is there again a moment later.
-    if (error.wrong !== 'gone' || started) throw error
+    // It was closed for a new version, or by hand, and is there again a moment later. On a computer with much to do it can also take a while until it hears.
+    if (error.wrong !== 'gone' || (started && isAsked) || tries === 2) throw error
     if (way === mine) way = null
-    return ask(what, more)
+    return ask(what, more, tries + 1)
   }
 }
 
@@ -171,6 +174,30 @@ const isNewVersionWaiting = () =>
 
 // Somebody has another name now, or is not alone here any more.
 obs.addObserver(() => way && ask('speak', whose()).catch(console.error), 'custom-people')
+
+/** Somebody can have made a picture that keeps whoever reads it busy. */
+const PATIENCE = 10_000
+
+/** What stands in the square codes of a picture, whose points come line by line, each as one byte. The same program does that, but another one of it, which
+ * knows nothing of anybody and ends right afterwards. */
+export async function readSquares(width, height, grey) {
+  if (!isThere()) throw new Trouble({ wrong: 'missing' })
+  // Without a place for its complaints it does not get the picture either.
+  const reader = await lazy.Subprocess.call({ command: program().path, arguments: ['--read-square'], stderr: 'pipe' })
+  const { stdin, stdout, stderr } = reader
+  const tooLong = lazy.setTimeout(() => reader.kill(0), PATIENCE)
+  reader.exitPromise.finally(() => lazy.clearTimeout(tooLong))
+  const [answer, complaint] = [stdout, stderr].map(async from => {
+    let words = ''
+    for (let more; (more = await from.readString()); ) words += more
+    return words
+  })
+  complaint.then(words => words && console.error(words))
+  await stdin.write(new Uint32Array([width, height]).buffer)
+  await stdin.write(grey.buffer)
+  await stdin.close()
+  return JSON.parse((await answer) || '[]')
+}
 
 /** Ends the program for this person, for example before a new version takes its place. With the next question it is there again. */
 export async function end() {

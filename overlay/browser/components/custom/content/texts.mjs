@@ -8,6 +8,8 @@ export const brand = Services.strings.createBundle('chrome://branding/locale/bra
 /** Our own number, from there too. The engine has another one (Services.appinfo.version). */
 export const version = '{{version}}'
 
+const isWindows = Services.appinfo.OS === 'WINNT'
+
 export const TEXTS = {
   el: {
     minimise: 'Ελαχιστοποίηση',
@@ -707,6 +709,7 @@ export const TEXTS = {
         arrangement: { title: 'Πώς θέλετε το παράθυρο;', hint: 'Κάθε κομμάτι του μπορεί να πάει και αλλού, όποτε θέλετε.' },
         easy: { title: 'Πόσο μεγάλα να είναι όλα;', hint: 'Η εύκολη λειτουργία έχει μεγαλύτερα κουμπιά και γράμματα, με λέξεις παντού.' },
         moving: { title: 'Να φέρουμε τα πράγματά σας;', hint: 'Από τον browser που είχατε ως τώρα. Εκεί δεν αλλάζει τίποτα.' },
+        passwords: { title: 'Πού να μένουν οι κωδικοί σας;', hint: 'Αλλάζει όποτε θέλετε από τις Ρυθμίσεις, και τότε μετακομίζουν όλοι μαζί.' },
         start: { title: 'Πώς θέλετε να ξεκινάτε;', hint: 'Τι βλέπετε όταν ανοίγει ο browser, και πού ψάχνετε.' },
         adverts: { title: 'Να μπλοκάρουμε τις διαφημίσεις;', hint: 'Οι σελίδες γίνονται πιο καθαρές, χωρίς πράγματα που πετάγονται μπροστά σας.' },
         links: { title: 'Να βρίσκετε εύκολα τον browser', hint: 'Πού θέλετε να είναι στον υπολογιστή σας.' },
@@ -715,6 +718,14 @@ export const TEXTS = {
       },
       normal: 'Κανονική',
       easy: 'Εύκολη',
+      passwords: {
+        browser: ['Στον browser', 'Όπως σε κάθε browser. Συμπληρώνονται μόνοι τους στις σελίδες.'],
+        vault: [
+          'Σε κλειδωμένο αρχείο',
+          // Elsewhere only the browser gets them (vault.sys.mjs, stays).
+          `${isWindows ? 'Για όλο τον υπολογιστή, μαζί' : 'Μαζί'} με κάρτες, σημειώσεις και κωδικούς μίας χρήσης. Ανοίγει με έναν κύριο κωδικό${isWindows ? ' ή με το δάχτυλό σας' : ''}. Το ετοιμάζουμε στο τέλος του οδηγού.`,
+        ],
+      },
       notNow: 'Όχι τώρα',
       blockAdverts: 'Μπλοκάρισμα διαφημίσεων',
       blockAdvertsHint: 'Με το δωρεάν uBlock Origin. Κατεβαίνει μόνο του μόλις συνεχίσετε.',
@@ -1424,6 +1435,7 @@ export const TEXTS = {
         arrangement: { title: 'How do you want the window?', hint: 'Each part of it can also go elsewhere, whenever you want.' },
         easy: { title: 'How big should everything be?', hint: 'Easy mode has bigger buttons and letters, with words everywhere.' },
         moving: { title: 'Shall we bring your things over?', hint: 'From the browser that you used until now. Nothing changes there.' },
+        passwords: { title: 'Where shall your passwords stay?', hint: 'You can change it whenever you want in the settings, and then all of them move together.' },
         start: { title: 'How would you like to start?', hint: 'What you see when the browser opens, and where you search.' },
         adverts: { title: 'Shall we block adverts?', hint: 'Pages become cleaner, with nothing jumping out in front of you.' },
         links: { title: 'Make it easy to find', hint: 'Where you want it to be on your computer.' },
@@ -1432,6 +1444,13 @@ export const TEXTS = {
       },
       normal: 'Normal',
       easy: 'Easy',
+      passwords: {
+        browser: ['In the browser', 'As in every browser. They fill themselves in on pages.'],
+        vault: [
+          'In a locked file',
+          `${isWindows ? 'For the whole computer, together' : 'Together'} with cards, notes and one-time codes. A main password${isWindows ? ' or your finger' : ''} opens it. We set it up when this guide is over.`,
+        ],
+      },
       notNow: 'Not now',
       blockAdverts: 'Block adverts',
       blockAdvertsHint: 'With the free uBlock Origin. It is fetched as soon as you continue.',

@@ -1,16 +1,19 @@
 //! What the browser and other parts can ask, and the answers, as lines of JSON. `{"n": 1, "do": "fields", "id": "…"}` gets `{"n": 1, "is": …}`, or
 //! `{"n": 1, "wrong": "locked"}` when it cannot be done. Everything that is not about passwords, such as Windows Hello, comes from the machine.
 
+use crate::cards::{cards, with_number};
+use crate::give;
 use crate::kdbx::Composite;
-use crate::keeper::{read_file, Hello, Keeper, Settings, Trouble};
+use crate::keeper::{read_file, Hello, Keeper, Keys, Settings, Trouble};
 use crate::make::{self, Wish};
 use crate::merge::{merge, only_new, By};
 use crate::passkey::{self, Letters, Wanted};
+use crate::past;
 use crate::ssh::key;
 use crate::ssh::things::{shown, thing, Shown};
 use crate::otp::Codes;
 use crate::time;
-use crate::vault::{Came, Change, Coming, Field, Vault, CODES, PASSWORD, USER};
+use crate::vault::{Came, Change, Coming, Field, Kind, Vault, CODES, PASSWORD, USER};
 use crate::watch::{is_weak, keep_quiet, look_over};
 use base64::prelude::*;
 use serde::de::DeserializeOwned;
@@ -77,6 +80,15 @@ const RENEWAL: Duration = Duration::from_secs(5 * 60);
 
 type Answer = Result<Value, Trouble>;
 
+/// After these nothing is different, and nobody has to look again.
+const ONLY_LOOKS: [&str; 33] = [
+    "state", "sum", "check", "judge", "renewBegin", "isProved", "prove", "unprove", "lookOver", "passkeys", "passkeyPlace", "passkeySign", "passkeysBefore", "items", "fields",
+    "passwords", "speak", "earlier", "file", "code", "password", "copies", "copyBefore", "copyLook", "copy", "cards", "cardWith", "addresses", "search", "count", "export", "share", "twinsLook",
+];
+
+/// Whoever wants more of it at once for somebody else has to export it, and that wants the main password.
+const MOST_SHARED: usize = 20;
+
 /// One that is larger can only be taken out with another program. As letters it is a third longer, and has to fit into one line (main.rs).
 const LARGEST_FILE: usize = 128 << 20;
 
@@ -87,6 +99,11 @@ fn part<T: DeserializeOwned>(ask: &Value, name: &str) -> Result<T, Trouble> {
 
 fn words(ask: &Value, name: &str) -> Result<Zeroizing<String>, Trouble> {
     part::<String>(ask, name).map(Zeroizing::new)
+}
+
+/// The key that somebody has typed for something else than the file itself, if they have.
+fn typed(ask: &Value) -> Result<Option<Composite>, Trouble> {
+    Ok(part::<Option<String>>(ask, "password")?.map(Zeroizing::new).map(|words| Composite::from_password(&words)))
 }
 
 /// What leaves the program of a thing. The keys of passkeys sign here, and nobody outside has to see them.
@@ -113,12 +130,16 @@ impl Desk {
             // What is wrong with the place of the file. Whatever is new stays here until that is over.
             "trouble": self.keeper.trouble().map(|trouble| wrong(trouble)["wrong"].clone()),
             "isHeavy": self.keeper.is_heavy(),
+            // Second files that a program of a cloud has kept beside ours, out of which something has come.
+            "twins": self.keeper.twins(),
+            // Of how many things a later state was in them that went only into the history here.
+            "twinsLeft": self.keeper.left(),
             "lockAfter": settings.lock_after,
             "hello": { "can": self.machine.can_hello(), "on": settings.hello.is_some() },
             // When somebody has chosen another main password with nothing but a finger or a PIN. It can have been somebody else who knows the PIN.
             "renewed": self.keeper.renewed(),
             "hasCopyBefore": self.keeper.copy_before().is_some(),
-            "keys": { "on": settings.has_keys, "areTaken": self.machine.are_keys_taken(), "areHere": self.machine.has_keys() },
+            "keys": { "on": settings.has_keys, "which": settings.which_keys.unwrap_or(Keys::USUAL), "areTaken": self.machine.are_keys_taken(), "areHere": self.machine.has_keys() },
             "begins": settings.begins,
             "beside": settings.has_beside,
             "ssh": { "on": settings.has_ssh, "isTaken": self.machine.is_ssh_taken(), "count": settings.ssh.len(), "pipe": self.machine.ssh_pipe() },
@@ -149,7 +170,7 @@ impl Desk {
         let what = ask.get("do").and_then(Value::as_str).unwrap_or_default().to_string();
         let result = self.work(&what, &ask);
         let is_new = result.is_ok()
-            && !["state", "sum", "check", "judge", "renewBegin", "isProved", "prove", "unprove", "lookOver", "passkeys", "passkeyPlace", "passkeySign", "passkeysBefore", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copyBefore", "copy"].contains(&what.as_str())
+            && !ONLY_LOOKS.contains(&what.as_str())
             && !(what == "look" && result == Ok(json!(false)))
             && !(what == "meet" && result.as_ref().is_ok_and(|looked| looked["isNew"] == false));
         if is_new {
@@ -320,7 +341,13 @@ impl Desk {
                 let now = &keeper.settings;
                 let (keys, begins, beside, ssh) =
                     (part("keys", now.has_keys)?, part("begins", now.begins)?, part("beside", now.has_beside)?, part("ssh", now.has_ssh)?);
-                keeper.settings = Settings { has_keys: keys, begins, has_beside: beside, has_ssh: ssh, ..now.clone() };
+                let which = match self::part::<Option<Keys>>(ask, "which")? {
+                    Some(which) if !which.is_fine() => return Err(Trouble::Unknown),
+                    Some(Keys::USUAL) => None,
+                    Some(which) => Some(which),
+                    None => now.which_keys,
+                };
+                keeper.settings = Settings { has_keys: keys, which_keys: which, begins, has_beside: beside, has_ssh: ssh, ..now.clone() };
                 keeper.keep_settings()?;
                 Ok(json!(true))
             }
@@ -345,7 +372,11 @@ impl Desk {
                 self.machine.forget_hello();
                 Ok(json!(true))
             }
-            "look" => keeper.look(part(ask, "whose")?).map(|is_new| json!(is_new)),
+            "look" => {
+                let is_new = keeper.look(part(ask, "whose")?)?;
+                // Whatever is wrong with a second file, what was new in ours has come in.
+                Ok(json!(keeper.look_beside().unwrap_or(false) || is_new))
+            }
             // The same passwords as they lie at Google or elsewhere. The browser has fetched the file, and it is as locked as ours.
             "meet" => {
                 let password = part::<Option<String>>(ask, "password")?.map(Zeroizing::new);
@@ -356,8 +387,66 @@ impl Desk {
             // Only a file with this sum is one of which everything is here. Whoever sends it anywhere looks at that first.
             "sum" => Ok(json!(keeper.sum()?)),
             "copies" => Ok(json!(keeper.copies().into_iter().map(|(when, path)| json!({ "when": when, "path": path })).collect::<Vec<_>>())),
+            // What was in one of them and is not here any more, or not like that, without anything secret. One from before the main password was changed opens
+            // only with that one.
+            "copyLook" => {
+                let then = keeper.copy_at(part(ask, "when")?, typed(ask)?.as_ref())?;
+                Ok(json!(past::compare(keeper.vault()?, &then)))
+            }
+            "copyBring" => {
+                let (then, ids) = (keeper.copy_at(part(ask, "when")?, typed(ask)?.as_ref())?, ids()?);
+                keeper.change(|vault| json!(past::bring(vault, &then, &ids)))
+            }
+            // Second files that a cloud has kept: everything in them is here now.
+            "twinsLook" => Ok(json!(keeper.twins())),
+            "twinsEnd" => Ok(json!(keeper.end_twins(part(ask, "unwanted")?)?)),
 
             "items" => Ok(json!(keeper.vault()?.items())),
+            // Also in notes and in fields of somebody's own. Only the numbers of what was found leave the program.
+            "search" => Ok(json!(keeper.vault()?.search(&part::<String>(ask, "words")?))),
+            // For the forms of pages. Of a card only what may stand in a list, and the rest once somebody has chosen it (`fields`).
+            "cards" => Ok(json!(cards(keeper.vault()?))),
+            // Which ones have this number, however it is written there.
+            "cardWith" => Ok(json!(with_number(keeper.vault()?, &words(ask, "number")?))),
+            "addresses" => {
+                let vault = keeper.vault()?;
+                let all = vault.items().into_iter().filter(|item| item.kind == Kind::Address && !item.is_gone);
+                Ok(json!(all
+                    .map(|item| {
+                        let fields = vault.fields(&item.id).unwrap_or_default();
+                        let open: BTreeMap<_, _> = fields.iter().filter(|(_, field)| !field.is_secret && !field.value.is_empty()).map(|(name, field)| (name.as_str(), field.value.as_str())).collect();
+                        json!({ "id": item.id, "title": item.title, "changed": item.changed, "created": item.created, "fields": open })
+                    })
+                    .collect::<Vec<_>>()))
+            }
+            "count" => Ok(json!(give::count(keeper.vault()?))),
+            // All of it for another program, or as a second locked file. Somebody who only sits down here for a moment shall not carry everything away.
+            "export" => {
+                let (path, password) = (part::<PathBuf>(ask, "file")?, words(ask, "password")?);
+                if !keeper.key()?.is(&Composite::from_password(&password)) {
+                    return Err(Trouble::Password);
+                }
+                let Some(form) = part::<Option<give::Form>>(ask, "form")? else {
+                    keeper.write_to(&path, None)?;
+                    return Ok(json!({ "things": keeper.vault()?.items().iter().filter(|item| !item.is_gone).count() }));
+                };
+                let (words, given) = match form {
+                    give::Form::Table => give::table(keeper.vault()?),
+                    give::Form::List => give::list(keeper.vault()?),
+                };
+                keeper.write_open(&path, &words)?;
+                Ok(json!(given))
+            }
+            // A few things in a small locked file of their own, for somebody else.
+            "share" => {
+                let ids = ids()?;
+                if ids.is_empty() || ids.len() > MOST_SHARED {
+                    return Err(Trouble::Unknown);
+                }
+                let (vault, given) = give::some(keeper.vault()?, &ids, &part::<String>(ask, "name")?);
+                keeper.write_to(&part::<PathBuf>(ask, "file")?, Some((&vault, &Composite::from_password(&words(ask, "password")?))))?;
+                Ok(json!(given))
+            }
             // Which passwords want a look, without saying any of them.
             "lookOver" => Ok(json!(look_over(keeper.vault()?))),
             "keepQuiet" => {

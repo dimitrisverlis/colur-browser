@@ -1,6 +1,7 @@
 //! The codes of six digits that change every half a minute (TOTP, RFC 6238). The secret for them stands in the file as an address, in the way that
 //! KeePassXC and the programs for the phone read it.
 
+use base64::prelude::*;
 use hmac::{Hmac, Mac};
 use sha1::Sha1;
 use sha2::{Sha256, Sha512};
@@ -125,6 +126,105 @@ impl Codes {
     }
 }
 
+/* ---- Moving out of Google Authenticator. It puts several secrets at once into one square code, in a small language of Google's own (protocol buffers): each
+ * piece says its number and its kind, and then how long it is or its value. */
+
+/// Nobody has more of them in one picture.
+const MOST: usize = 100;
+
+struct Pieces<'a>(&'a [u8]);
+
+enum Piece<'a> {
+    Number(u64),
+    Bytes(&'a [u8]),
+}
+
+impl<'a> Pieces<'a> {
+    fn number(&mut self) -> Option<u64> {
+        let mut all = 0_u64;
+        for at in 0..10 {
+            let (&byte, rest) = self.0.split_first()?;
+            self.0 = rest;
+            all |= u64::from(byte & 0x7F).checked_shl(at * 7)?;
+            if byte & 0x80 == 0 {
+                return Some(all);
+            }
+        }
+        None
+    }
+
+    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
+        let (piece, rest) = self.0.split_at_checked(count)?;
+        self.0 = rest;
+        Some(piece)
+    }
+}
+
+impl<'a> Iterator for Pieces<'a> {
+    type Item = (u64, Piece<'a>);
+
+    /// Ends also at the first one that makes no sense.
+    fn next(&mut self) -> Option<Self::Item> {
+        let head = self.number()?;
+        let piece = match head & 7 {
+            0 => Piece::Number(self.number()?),
+            1 => Piece::Bytes(self.take(8)?),
+            2 => {
+                let length = self.number()?;
+                Piece::Bytes(self.take(usize::try_from(length).ok()?)?)
+            }
+            5 => Piece::Bytes(self.take(4)?),
+            _ => return None,
+        };
+        Some((head >> 3, piece))
+    }
+}
+
+fn to_base32(bytes: &[u8]) -> String {
+    const LETTERS: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let bit = |at: usize| bytes.get(at / 8).is_some_and(|byte| byte >> (7 - at % 8) & 1 == 1);
+    (0..bytes.len() * 8).step_by(5).map(|from| LETTERS[(from..from + 5).fold(0, |all, at| all << 1 | usize::from(bit(at)))] as char).collect()
+}
+
+/// A word of somebody's for a place in an address.
+fn quoted(words: &str) -> String {
+    words.bytes().map(|byte| if byte.is_ascii_alphanumeric() || b"-_.~@".contains(&byte) { (byte as char).to_string() } else { format!("%{byte:02X}") }).collect()
+}
+
+/// Each account out of such a picture, as the address that all others know (`Codes::read`). Only those that go by the time: the others count, and that would
+/// not fit any more after the first use elsewhere.
+pub fn moved(words: &str) -> Vec<String> {
+    let Some(data) = words.trim().strip_prefix("otpauth-migration://offline?").and_then(|asked| asked.split('&').find_map(|part| part.strip_prefix("data="))) else { return vec![] };
+    let Ok(bytes) = BASE64_STANDARD_NO_PAD.decode(plain(data).replace(' ', "+").trim_end_matches('=')).map(Zeroizing::new) else { return vec![] };
+    let accounts = Pieces(&bytes).filter_map(|(number, piece)| if let (1, Piece::Bytes(one)) = (number, piece) { Some(one) } else { None });
+    accounts.take(MOST).filter_map(one_moved).collect()
+}
+
+fn one_moved(bytes: &[u8]) -> Option<String> {
+    let (mut secret, mut name, mut issuer, mut kind, mut digits, mut counts) = (&[][..], String::new(), String::new(), "SHA1", 6, false);
+    for (number, piece) in Pieces(bytes) {
+        match (number, piece) {
+            (1, Piece::Bytes(bytes)) => secret = bytes,
+            (2, Piece::Bytes(bytes)) => name = String::from_utf8_lossy(bytes).into_owned(),
+            (3, Piece::Bytes(bytes)) => issuer = String::from_utf8_lossy(bytes).into_owned(),
+            (4, Piece::Number(which)) => kind = *["SHA1", "SHA1", "SHA256", "SHA512"].get(which as usize)?,
+            (5, Piece::Number(2)) => digits = 8,
+            (6, Piece::Number(which)) => counts = which == 1,
+            _ => {}
+        }
+    }
+    if secret.is_empty() || counts {
+        return None;
+    }
+    let mut address = format!("otpauth://totp/{}?secret={}", quoted(if name.is_empty() { &issuer } else { &name }), to_base32(secret));
+    for (name, value, usual) in [("issuer", quoted(&issuer), ""), ("algorithm", kind.into(), "SHA1"), ("digits", digits.to_string(), "6")] {
+        if value != usual {
+            address += &format!("&{name}={value}");
+        }
+    }
+    Some(address)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,6 +243,30 @@ mod tests {
                 assert_eq!(all.at(when).0, code);
             }
         }
+    }
+
+    #[test]
+    fn many_come_out_of_one_picture() {
+        let piece = |number: u8, bytes: &[u8]| [&[number << 3 | 2, bytes.len() as u8], bytes].concat();
+        let number = |at: u8, value: u8| vec![at << 3, value];
+        let one = [piece(1, b"Hello!\xDE\xAD\xBE\xEF"), piece(2, "maria@shop.test".as_bytes()), piece(3, b"The Shop"), number(4, 1), number(5, 1), number(6, 2)].concat();
+        let two = [piece(1, b"12345678901234567890"), piece(2, "Μαρία".as_bytes()), number(4, 2), number(5, 2), number(6, 2), number(7, 0)].concat();
+        let counting = [piece(1, b"1234567890"), piece(2, b"old"), number(6, 1)].concat();
+        let all = [piece(1, &one), piece(1, &two), piece(1, &counting), number(2, 1)].concat();
+        let address = format!("otpauth-migration://offline?data={}", quoted(&BASE64_STANDARD.encode(&all)));
+        let found = moved(&address);
+        assert_eq!(found[0], "otpauth://totp/maria@shop.test?secret=JBSWY3DPEHPK3PXP&issuer=The%20Shop");
+        assert_eq!(found[1], "otpauth://totp/%CE%9C%CE%B1%CF%81%CE%AF%CE%B1?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&algorithm=SHA256&digits=8");
+        assert_eq!(found.len(), 2, "one that counts would not fit any more");
+        assert!(found.iter().all(|address| Codes::read(address).is_some()));
+        // Cut off anywhere, and with anything in it, it ends without a word.
+        for length in 0..all.len() {
+            moved(&format!("otpauth-migration://offline?data={}", quoted(&BASE64_STANDARD.encode(&all[..length]))));
+            let mut odd = all.clone();
+            odd[length] ^= 0xFF;
+            moved(&format!("otpauth-migration://offline?data={}", quoted(&BASE64_STANDARD.encode(&odd))));
+        }
+        assert!(moved("otpauth-migration://offline?data=%%%").is_empty() && moved("otpauth://totp/a?secret=AB").is_empty());
     }
 
     #[test]

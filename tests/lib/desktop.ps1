@@ -4,6 +4,7 @@
 #        desktop.ps1 -Do enter -Kind <class> -Name "Cancel"       goes there with the Tab key and presses Enter
 #        desktop.ps1 -Do type -Kind <class> -Name "words"        puts these into its first field
 #        desktop.ps1 -Do key -Kind <class> -Name 13              presses the key with this number where the keyboard is
+#        desktop.ps1 -Do ctrl -Kind <class> -Name 13             the same key while Ctrl is held
 #        desktop.ps1 -Do click -Kind <class> -Name "40,30"       a press of the mouse there, counted from its corner
 #        desktop.ps1 -Do close -Kind <class>
 #        desktop.ps1 -Do picture -Kind <class> -Out <file.png>
@@ -31,6 +32,10 @@ public static class Hands {
   [StructLayout(LayoutKind.Sequential)] struct Focus { public int size, flags; public IntPtr active, focus, capture, menu, move, caret; public Rect rect; }
   [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref Focus info);
   [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageTimeoutW")] static extern IntPtr SendWords(IntPtr window, uint message, IntPtr wide, string text, uint flags, uint ms, out IntPtr result);
+  [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool on);
+  [DllImport("user32.dll")] static extern bool GetKeyboardState(byte[] keys);
+  [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] keys);
+  [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
   static IEnumerable<string> RowsOf(IntPtr list) {
     IntPtr count, same, chosen;
     SendMessageTimeout(list, 0x18B, IntPtr.Zero, null, 2, 1000, out count);
@@ -89,6 +94,17 @@ public static class Hands {
       var info = new Focus(); info.size = Marshal.SizeOf(info);
       GetGUIThreadInfo(thread, ref info);
       PostMessage(info.focus == IntPtr.Zero ? target : info.focus, 0x100, (IntPtr)int.Parse(name), IntPtr.Zero);
+    }
+    if (what == "ctrl") {
+      // Two threads that hear together also share which keys are held. No other window hears of it.
+      uint process, thread = GetWindowThreadProcessId(target, out process), mine = GetCurrentThreadId();
+      var info = new Focus(); info.size = Marshal.SizeOf(info);
+      GetGUIThreadInfo(thread, ref info);
+      if (!AttachThreadInput(mine, thread, true)) throw new Exception("It does not hear together with us");
+      var keys = new byte[256]; GetKeyboardState(keys); keys[0x11] = 0x80; SetKeyboardState(keys);
+      PostMessage(info.focus == IntPtr.Zero ? target : info.focus, 0x100, (IntPtr)int.Parse(name), IntPtr.Zero);
+      Thread.Sleep(300);
+      keys[0x11] = 0; SetKeyboardState(keys); AttachThreadInput(mine, thread, false);
     }
     if (what == "click" && target != IntPtr.Zero) {
       var at = name.Split(','); var spot = (IntPtr)(int.Parse(at[1]) << 16 | int.Parse(at[0]));

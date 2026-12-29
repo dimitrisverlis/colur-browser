@@ -69,6 +69,7 @@ function newThing(kind, title) {
     has: name => Boolean(fields.get(name)?.value),
     file: (name, bytes) => thing.files.push([name, bytes.toBase64()]),
     kind: value => (thing.ours.kind = value),
+    star: () => (thing.ours.isStar = true),
     end: () => ({ ...thing, fields: Object.fromEntries(fields) }),
   }
 }
@@ -97,9 +98,12 @@ const fileOf = text => new TextEncoder().encode(text.endsWith('\n') ? text : `${
 /* ---- 1Password. What the numbers of its categories and the fields inside of them mean is not written down anywhere by its makers, except that
  * each field holds one value with the name of its kind. */
 
-const KINDS = { '001': 'login', '002': 'card', '003': 'note', '005': 'login', 114: 'ssh' }
+const KINDS = { '001': 'login', '002': 'card', '003': 'note', '004': 'address', '005': 'login', 114: 'ssh' }
 /** Its own names for the fields of a card. */
 const OF_CARD = { cardholder: 'UserName', ccnum: 'Number', expiry: 'Expiry', cvv: 'CVV', pin: 'PIN' }
+/** And those of a person. The name comes in parts. */
+const OF_PERSON = { company: 'Organization', defphone: 'Phone', cellphone: 'Phone', homephone: 'Phone', busphone: 'Phone', email: 'Email' }
+const NAMES = ['firstname', 'initial', 'lastname']
 /** Servers, databases and the like also have these. */
 const OF_OTHERS = { username: 'UserName', password: 'Password', credential: 'Password' }
 const SECRET = ['concealed', 'totp', 'creditCardNumber']
@@ -121,6 +125,17 @@ function valueOf(kind, content) {
   return typeof value === 'object' && value ? JSON.stringify(value) : value
 }
 
+/** The first address of a person gets fields that a form can use, and any other one stays a line of words. */
+function putPlace(thing, label, content) {
+  const { street, city, state, zip, country } = content
+  if (['Street', 'City', 'PostalCode'].some(thing.has)) return thing.put(label, READ.address(content))
+  thing.own('Street', street)
+  thing.own('City', city)
+  thing.own('State', state)
+  thing.own('PostalCode', zip)
+  return thing.own('Country', isText(country) ? country.toUpperCase() : country)
+}
+
 async function fromOnePassword(item, { vault, files, stored, left }) {
   const [details, overview] = [item.details ?? {}, item.overview ?? {}]
   const kind = KINDS[item.categoryUuid]
@@ -132,14 +147,17 @@ async function fromOnePassword(item, { vault, files, stored, left }) {
   }
   thing.own('Password', details.password, true)
   const documents = [details.documentAttributes].filter(Boolean)
+  const name = []
   for (const { title: section, fields } of listIn(details.sections)) {
     for (const { id, title, value } of listIn(fields)) {
       const [[type, content] = []] = Object.entries(value ?? {})
       if (content === null || content === undefined || content === '') continue
       const label = title || section || id
       const isSecret = SECRET.includes(type)
-      const meaning = (kind === 'card' ? OF_CARD : kind ? {} : OF_OTHERS)[id]
+      const meaning = ({ card: OF_CARD, address: OF_PERSON }[kind] ?? (kind ? {} : OF_OTHERS))[id]
       if (type === 'file') documents.push(content)
+      else if (kind === 'address' && NAMES.includes(id)) name[NAMES.indexOf(id)] = valueOf(type, content)
+      else if (kind === 'address' && type === 'address') putPlace(thing, label, content)
       else if (type === 'reference') left.links++
       else if (type === 'totp') thing.either('otp', label, valueOf(type, content), true)
       else if (type === 'sshKey') {
@@ -152,11 +170,13 @@ async function fromOnePassword(item, { vault, files, stored, left }) {
       else thing.put(label, valueOf(type, content), isSecret)
     }
   }
+  thing.own('UserName', name.filter(isText).join(' '))
   // Whatever one signs in to is found among the pages and programs, whichever category it had there.
   if (!kind && thing.has('Password')) thing.kind('login')
   thing.own('Notes', details.notesPlain)
   for (const { url } of [...listIn(overview.urls), { url: overview.url }]) thing.site(url)
   for (const tag of listIn(overview.tags)) thing.tag(tag)
+  if (item.favIndex > 0) thing.star()
   if (vault) thing.tag(vault)
   for (const { time, value } of listIn(details.passwordHistory)) thing.before(time, value)
   thing.times(item.createdAt, item.updatedAt)
@@ -188,7 +208,9 @@ async function readOnePassword(all) {
 /* ---- Bitwarden, and whatever else writes the same list */
 
 const [LOGIN, NOTE, CARD, PERSON, KEY] = [1, 2, 3, 4, 5]
-const OF_BITWARDEN = { [LOGIN]: 'login', [NOTE]: 'note', [CARD]: 'card', [PERSON]: 'note', [KEY]: 'ssh' }
+const OF_BITWARDEN = { [LOGIN]: 'login', [NOTE]: 'note', [CARD]: 'card', [PERSON]: 'address', [KEY]: 'ssh' }
+/** Those of its parts of a person that forms know. All others show under a name that somebody can read. */
+const OF_IDENTITY = { company: 'Organization', city: 'City', state: 'State', postalCode: 'PostalCode', country: 'Country', phone: 'Phone', email: 'Email' }
 /** Of a field that somebody has made: one that is hidden, and one that only leads to another one. */
 const [HIDDEN, LINKED] = [1, 3]
 
@@ -230,7 +252,15 @@ async function fromBitwarden(item, { folders, files, stored, labels, left }) {
     thing.own('CVV', code, true)
     thing.put(labels.brand, brand)
   }
-  for (const [name, value] of Object.entries(identity ?? {})) thing.put(labels[name] ?? name, value, ['ssn', 'passportNumber', 'licenseNumber'].includes(name))
+  if (identity) {
+    const { firstName, middleName, lastName, address1, address2, address3, ...rest } = identity
+    thing.own('UserName', [firstName, middleName, lastName].filter(isText).join(' '))
+    thing.own('Street', [address1, address2, address3].filter(isText).join('\n'))
+    for (const [name, value] of Object.entries(rest)) {
+      if (name in OF_IDENTITY) thing.own(OF_IDENTITY[name], value)
+      else thing.put(labels[name] ?? name, value, ['ssn', 'passportNumber', 'licenseNumber'].includes(name))
+    }
+  }
   if (sshKey) {
     if (isText(sshKey.privateKey)) thing.file(nameOfKey(sshKey.publicKey), fileOf(sshKey.privateKey))
     thing.put('Public key', sshKey.publicKey)
@@ -238,6 +268,7 @@ async function fromBitwarden(item, { folders, files, stored, labels, left }) {
   }
   for (const { name, value, type } of listIn(item.fields)) if (type !== LINKED) thing.put(name, typeof value === 'boolean' ? String(value) : value, type === HIDDEN)
   thing.own('Notes', item.notes)
+  if (item.favorite) thing.star()
   for (const id of [item.folderId, ...listIn(item.collectionIds)]) thing.tag(folders.get(id))
   for (const { lastUsedDate, password } of listIn(item.passwordHistory)) thing.before(secondsOf(lastUsedDate), password)
   thing.times(secondsOf(item.creationDate), secondsOf(item.revisionDate))

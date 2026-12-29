@@ -26,6 +26,13 @@ const WORDS = {
     there: 'Εκεί το αρχείο έχει άλλον κύριο κωδικό. Γράψτε τον.',
     notTheSame: 'Αυτό είναι άλλο αρχείο, όχι το δικό σας',
     failed: 'Δεν έγινε. Αν το αρχείο είναι σε άλλον δίσκο, συνδέστε τον πρώτα',
+    twins: {
+      title: 'Μπήκαν εδώ και όσα είχε ένα δεύτερο αρχείο κωδικών',
+      hint: names => `Δίπλα στο αρχείο σας υπάρχει και το ${names}, όπως το αφήνει ένα cloud όταν δύο συσκευές γράφουν την ίδια στιγμή. Ό,τι καινούριο είχε ήρθε εδώ, και τίποτα δικό σας δεν σβήστηκε. Αν δεν το φτιάξατε εσείς για κάποιον λόγο, δεν χρειάζεται πια.`,
+      left: count => `${count === 1 ? 'Ένα πράγμα είχε αλλάξει και εδώ και εκεί, και έμεινε' : `${count} πράγματα είχαν αλλάξει και εδώ και εκεί, και έμειναν`} όπως τα έχετε εδώ. Αν ο κωδικός εκεί ήταν άλλος, τον βρίσκετε στους «Παλιότερους κωδικούς».`,
+      keep: 'Να μείνει',
+      away: 'Να φύγει',
+    },
   },
   en: {
     here: 'Until this is sorted out, whatever you change stays only on this computer.',
@@ -40,6 +47,13 @@ const WORDS = {
     there: 'The file there has another main password. Type it.',
     notTheSame: 'This is another file, and not yours',
     failed: 'That did not work. If the file is on another disk, connect that first',
+    twins: {
+      title: 'What a second file with your passwords had is here now, too',
+      hint: names => `Beside your file lies ${names}, as a cloud leaves it when two devices write at the same moment. Whatever was new in it has come here, and nothing of yours has gone. Unless you have made it yourself for some reason, nobody needs it any more.`,
+      left: count => `${count === 1 ? 'One thing had been changed both here and there, and stays' : `${count} things had been changed both here and there, and stay`} as you have it here. If the password was another one there, you find it under “Earlier passwords”.`,
+      keep: 'Keep it',
+      away: 'Take it away',
+    },
   },
 }
 const words = WORDS[language]
@@ -97,18 +111,26 @@ function rowForRenewed(when, hasCopy) {
   return make('div', { className: 'set-row' }, icon('triangle-alert'), make('div', { className: 'set-words' }, make('strong', {}, title(when)), make('span', { className: 'set-hint' }, hasCopy ? `${hint} ${copyHint}` : hint)), show)
 }
 
+/** A cloud has kept a second file beside ours, and all of it has come in (keys/src/keeper.rs). */
+function rowForTwins(twins, count) {
+  const { title, hint, left, keep, away } = words.twins
+  const names = new Intl.ListFormat(language).format(twins.map(path => `«${PathUtils.filename(path)}»`))
+  const end = unwanted => () => lazy.vault.ask('twinsEnd', { unwanted }).catch(console.error)
+  return make('div', { className: 'set-row' }, icon('cloud'), make('div', { className: 'set-words' }, make('strong', {}, title), make('span', { className: 'set-hint' }, count ? `${hint(names)} ${left(count)}` : hint(names))), make('span', { className: 'set-actions' }, wordButton(keep, end(false)), wordButton(away, end(true), { className: 'glass-button primary' })))
+}
+
 /** For the top of a window: there as long as something is wrong. */
 export function placeBar(signal) {
   const { CHANGED, state } = lazy.vault
   const bar = pressOnce(make('div', { className: 'set-panel vault-place', role: 'status', hidden: true }), signal)
   let last = ''
   const hear = () => {
-    const { trouble, file, renewed, hasCopyBefore } = state() ?? {}
-    const now = [trouble, renewed, hasCopyBefore].join()
+    const { trouble, file, renewed, hasCopyBefore, twins = [], twinsLeft } = state() ?? {}
+    const now = [trouble, renewed, hasCopyBefore, twinsLeft, ...twins].join()
     if (last === now) return
     last = now
-    bar.hidden = !trouble && !renewed
-    bar.replaceChildren(...(trouble ? [rowFor(trouble, file)] : []), ...(renewed ? [rowForRenewed(renewed, hasCopyBefore)] : []))
+    bar.hidden = !trouble && !renewed && !twins.length
+    bar.replaceChildren(...(trouble ? [rowFor(trouble, file)] : []), ...(renewed ? [rowForRenewed(renewed, hasCopyBefore)] : []), ...(twins.length ? [rowForTwins(twins, twinsLeft)] : []))
   }
   Services.obs.addObserver(hear, CHANGED)
   signal.addEventListener('abort', () => Services.obs.removeObserver(hear, CHANGED))
@@ -118,6 +140,9 @@ export function placeBar(signal) {
 
 /** Also those hear it who open their passwords and never look into that window. */
 export const sayRenewed = (when, open) => say(vaultWords.renewed.title(when), { picture: 'triangle-alert', stays: true, isUnasked: true, button: [words.look, open] })
+
+/** Nothing was lost, and whoever wants to know more finds it in that bar. */
+export const sayTwins = open => say(words.twins.title, { picture: 'cloud', stays: true, isUnasked: true, button: [words.look, open] })
 
 /** Whoever is doing something else hears it once, and `open` leads to that bar. */
 export const sayTrouble = (trouble, open) => say(words[trouble].title, { picture: 'triangle-alert', stays: true, isUnasked: true, button: [words.look, open] })

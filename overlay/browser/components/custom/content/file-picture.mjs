@@ -95,13 +95,15 @@ async function drawnElsewhere(blob, measures, isWhole) {
   }
 }
 
-/** The picture in this file, as a canvas of at most so many points, for whoever has chosen it themselves (home-picture.mjs). */
-export async function smaller(path, largest) {
-  const { measures } = (await lookInside({ path, kind: 'picture' })) ?? {}
+/** The picture in this file, or the one that somebody has copied, as a canvas of at most so many points, for whoever has chosen it themselves (home-picture.mjs,
+ * vault-square.mjs). */
+export async function smaller(from, largest) {
+  const isFile = typeof from === 'string'
+  const { measures } = (await lookInside({ ...(isFile ? { path: from } : { copied: from }), kind: 'picture' })) ?? {}
   if (!measures) throw new Error('No picture that can be drawn')
   const share = Math.min(1, largest / Math.max(...measures))
   const [width, height] = measures.map(length => Math.max(1, Math.round(length * share)))
-  const address = URL.createObjectURL(await File.createFromFileName(path))
+  const address = URL.createObjectURL(isFile ? await File.createFromFileName(from) : from)
   try {
     const image = make('img', { src: `moz-remote-image://?width=${width}&height=${height}&url=${encodeURIComponent(address)}` })
     await image.decode()

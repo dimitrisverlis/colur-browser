@@ -1,0 +1,22 @@
+diff --git a/toolkit/actors/AutoCompleteParent.sys.mjs b/toolkit/actors/AutoCompleteParent.sys.mjs
+index 0000000000..0000000000 100644
+--- a/toolkit/actors/AutoCompleteParent.sys.mjs
++++ b/toolkit/actors/AutoCompleteParent.sys.mjs
+@@ -527,7 +527,8 @@ export class AutoCompleteParent extends JSWindowActorParent {
+   // entry. LoginManager is prioritized to handle potential username fields first,
+   // allowing FormAutofill to safely support single email fields without
+   // manual exclusions.
+-  #AUTOCOMPLETE_PROVIDERS = ["LoginManager", "FormAutofill", "FormHistory"];
++  // A field for a one-time code is for nothing else (vault-codes.sys.mjs).
++  #AUTOCOMPLETE_PROVIDERS = ["CustomCodes", "LoginManager", "FormAutofill", "FormHistory"];
+ 
+   /**
+    * Search across multiple module to gather autocomplete entries for a given search string.
+@@ -572,6 +573,7 @@ export class AutoCompleteParent extends JSWindowActorParent {
+     const prefixToActor = [
+       { prefix: "PasswordManager", actor: "LoginManager" },
+       { prefix: "FormAutofill", actor: "FormAutofill" },
++      { prefix: "CustomCodes", actor: "CustomCodes" },
+     ];
+ 
+     const name = prefixToActor.find(x => message.startsWith(x.prefix))?.actor;

@@ -1,7 +1,8 @@
 //! The file on the disk: opened, changed, locked, changed by somebody else meanwhile, and what happens when it cannot be written.
 
-use keys::kdbx::{Composite, Kdf};
-use keys::keeper::{Keeper, Trouble, Whose};
+use base64::prelude::*;
+use keys::kdbx::{Composite, Element, Kdf};
+use keys::keeper::{Keeper, Keys, Trouble, Whose};
 use keys::time;
 use keys::vault::{Change, Field, Vault, PASSWORD, TITLE};
 use std::path::{Path, PathBuf};
@@ -1057,4 +1058,303 @@ fn what_counts_for_the_whole_file_is_written_down_too() {
     keeper.lock();
     keeper.unlock(key("one"), None, None).unwrap();
     assert_eq!(keeper.vault().unwrap().file.tree.child("Meta").unwrap().words("DatabaseName"), "Family");
+}
+
+/// Each time only one of them is opened, so that nobody waits long for this. Gives back how many have brought something.
+fn look_beside(keeper: &mut Keeper) -> usize {
+    (0..8).filter(|_| keeper.look_beside().unwrap()).count()
+}
+
+/// A phone and this computer have written the file at the same moment, and the program of the cloud has kept both.
+#[test]
+fn a_second_file_that_a_cloud_has_kept_comes_in() {
+    let folder = Folder::new("twins");
+    let mut keeper = begin(&folder);
+    keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+    let beside = |name: &str| folder.file().with_file_name(name);
+    // Whatever somebody has put there themselves has nothing new, and nobody hears of it.
+    std::fs::copy(folder.file(), beside("passwords - Copy.kdbx")).unwrap();
+    assert_eq!(look_beside(&mut keeper), 0);
+    assert!(keeper.twins().is_empty() && beside("passwords - Copy.kdbx").exists());
+
+    let twin = beside("passwords (Maria's conflicted copy 2026-12-29).kdbx");
+    std::fs::copy(folder.file(), &twin).unwrap();
+    elsewhere(&twin, |other| drop(other.add(&word(TITLE, "From the phone"))));
+    // These are none of ours: another file with the same password, one with another password, one with another name, and something that is no such file at all.
+    std::fs::write(beside("passwords (1).kdbx"), stranger("Theirs", "one")).unwrap();
+    std::fs::write(beside("passwords-LAPTOP.kdbx"), stranger("Theirs", "another")).unwrap();
+    std::fs::copy(&twin, beside("others.kdbx")).unwrap();
+    std::fs::write(beside("passwords (2).kdbx"), b"nothing").unwrap();
+    assert_eq!(look_beside(&mut keeper), 1);
+    assert_eq!(there(&folder.file(), "one"), ["From the phone", "Shop"]);
+    assert_eq!(keeper.twins(), [twin.clone()]);
+    assert_eq!(look_beside(&mut keeper), 0, "each is looked at only once");
+    // Also when it was locked meanwhile.
+    keeper.lock();
+    assert_eq!(keeper.look_beside(), Ok(false));
+    keeper.unlock(key("one"), None, None).unwrap();
+    assert_eq!((look_beside(&mut keeper), keeper.twins().len()), (0, 1));
+
+    // It is written once more just before somebody says that it may go. That comes in first.
+    elsewhere(&twin, |other| drop(other.add(&word(TITLE, "Later"))));
+    assert_eq!(keeper.end_twins(true), Ok(1));
+    assert!(!twin.exists() && keeper.twins().is_empty() && keeper.others().is_empty());
+    assert_eq!(there(&folder.file(), "one"), ["From the phone", "Later", "Shop"]);
+    for name in ["passwords - Copy.kdbx", "passwords (1).kdbx", "passwords-LAPTOP.kdbx", "others.kdbx", "passwords (2).kdbx"] {
+        assert!(beside(name).exists(), "{name}");
+    }
+    // Many of them do not push out what somebody else has put in the place of ours.
+    let foreign = folder.home().join("others").join("7.kdbx");
+    std::fs::create_dir_all(foreign.parent().unwrap()).unwrap();
+    std::fs::write(&foreign, b"something else").unwrap();
+    for number in 0..7 {
+        std::fs::copy(folder.file(), &twin).unwrap();
+        elsewhere(&twin, |other| drop(other.add(&word(TITLE, &format!("More {number}")))));
+        assert_eq!((look_beside(&mut keeper), keeper.end_twins(true)), (1, Ok(1)));
+    }
+    assert_eq!((keeper.others().len(), std::fs::read_dir(folder.home().join("seconds")).unwrap().count()), (1, 5));
+}
+
+/// Somebody can also have made such a copy to give a part of it away, and has deleted everything else in it.
+#[test]
+fn a_second_file_takes_nothing_away() {
+    let folder = Folder::new("a poorer twin");
+    let mut keeper = begin(&folder);
+    let mut add = |title: &str| keeper.change(|vault| vault.add(&Change { fields: [word(TITLE, title), word(PASSWORD, "mine")].into_iter().flat_map(|one| one.fields).collect(), ..Default::default() })).unwrap();
+    let (bank, shop, mail, card) = (add("Bank"), add("Shop"), add("Mail"), add("Card"));
+    let twin = folder.file().with_file_name("passwords - Nikos.kdbx");
+    std::fs::copy(folder.file(), &twin).unwrap();
+    // A later change is one from a later second.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    elsewhere(&twin, |other| {
+        other.erase(&bank);
+        other.remove(&shop, "Bin");
+        other.change(&mail, &word(PASSWORD, ""));
+        other.change(&card, &word(PASSWORD, "later"));
+        let thrown_away = other.add(&word(TITLE, "Nobody wants this"));
+        other.remove(&thrown_away, "Bin");
+        other.add(&word(TITLE, "New"));
+    });
+    assert_eq!(look_beside(&mut keeper), 1);
+    let vault = keeper.vault().unwrap();
+    let mut all: Vec<_> = vault.items().into_iter().map(|item| (item.title, item.is_gone)).collect();
+    all.sort();
+    assert_eq!(all, ["Bank", "Card", "Mail", "New", "Shop"].map(|title| (title.to_string(), false)));
+    let password = |id: &str| vault.fields(id).unwrap()[PASSWORD].value.clone();
+    assert_eq!([&bank, &shop, &mail, &card].map(|id| password(id)), ["mine", "mine", "mine", "later"]);
+    assert_eq!(vault.earlier(&card)[0].1[PASSWORD].value, "mine");
+}
+
+/// The copy is from January, and in April somebody has written a note into it. The password was changed here in March.
+#[test]
+fn a_later_note_in_an_old_copy_does_not_bring_back_the_old_password() {
+    let folder = Folder::new("an older twin");
+    let mut keeper = begin(&folder);
+    let month = || std::thread::sleep(std::time::Duration::from_millis(1100));
+    let id = keeper.change(|vault| vault.add(&word(PASSWORD, "january"))).unwrap();
+    let twin = folder.file().with_file_name("passwords 2.kdbx");
+    std::fs::copy(folder.file(), &twin).unwrap();
+    month();
+    keeper.change(|vault| vault.change(&id, &word(PASSWORD, "march"))).unwrap();
+    month();
+    elsewhere(&twin, |other| assert!(other.change(&id, &word("Notes", "april"))));
+    assert_eq!(look_beside(&mut keeper), 1);
+    let now = |keeper: &Keeper| {
+        let fields = keeper.vault().unwrap().fields(&id).unwrap();
+        [PASSWORD, "Notes"].map(|name| fields.get(name).map_or(String::new(), |field| field.value.clone()))
+    };
+    assert_eq!((now(&keeper), keeper.left()), (["march".to_string(), String::new()], 1), "and somebody hears that there was a later one");
+    let before: Vec<_> = keeper.vault().unwrap().earlier(&id).into_iter().map(|(_, fields)| fields.get("Notes").map_or(String::new(), |field| field.value.clone())).collect();
+    assert!(before.contains(&"april".to_string()), "and nothing is lost: {before:?}");
+
+    // What was written after that counts.
+    std::fs::copy(folder.file(), &twin).unwrap();
+    month();
+    elsewhere(&twin, |other| assert!(other.change(&id, &word("Notes", "may"))));
+    assert_eq!((look_beside(&mut keeper), now(&keeper)), (1, ["march".to_string(), "may".into()]));
+    keeper.end_twins(true).unwrap();
+    assert_eq!(keeper.left(), 0);
+
+    // One that stood here so long ago that nobody keeps it any more is no news.
+    std::fs::copy(folder.file(), &twin).unwrap();
+    for number in 0..12 {
+        keeper.change(|vault| vault.change(&id, &word("Notes", &number.to_string()))).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(if number < 2 { 1100 } else { 0 }));
+    }
+    assert_eq!((look_beside(&mut keeper), now(&keeper)), (0, ["march".to_string(), "11".into()]));
+}
+
+/// As KeePassXC and its relatives write a thing once more: in an order of their own, with all that is empty, and with what is usual said aloud.
+fn in_their_form(vault: &mut Vault) {
+    vault.file.tree.walk(&mut |one| {
+        if one.name != "Entry" {
+            return;
+        }
+        one.parts.reverse();
+        for name in ["ForegroundColor", "BackgroundColor", "OverrideURL", "Tags"] {
+            if one.child(name).is_none() {
+                one.push(Element::new(name));
+            }
+        }
+        let mut typing = Element::new("AutoType");
+        for (name, words) in [("Enabled", "True"), ("DataTransferObfuscation", "0"), ("DefaultSequence", "")] {
+            typing.push(Element::with(name, words));
+        }
+        one.push(typing);
+    });
+}
+
+#[test]
+fn a_second_file_from_another_program_counts_like_ours() {
+    let folder = Folder::new("a twin of theirs");
+    let mut keeper = begin(&folder);
+    let id = keeper.change(|vault| vault.add(&word(PASSWORD, "old"))).unwrap();
+    let twin = folder.file().with_file_name("passwords (conflicted copy).kdbx");
+    std::fs::copy(folder.file(), &twin).unwrap();
+    elsewhere(&twin, in_their_form);
+    assert_eq!(look_beside(&mut keeper), 0, "nothing is new in it");
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    elsewhere(&twin, |other| assert!(other.change(&id, &word(PASSWORD, "from the phone"))));
+    elsewhere(&twin, in_their_form);
+    // At the same moment something else is written here.
+    keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+    assert_eq!((look_beside(&mut keeper), keeper.left()), (1, 0));
+    assert_eq!(keeper.vault().unwrap().fields(&id).unwrap()[PASSWORD].value, "from the phone");
+    // Written once more with another main password it is none of ours any more, and stays.
+    let mut other = Vault::open(&std::fs::read(&twin).unwrap(), &key("one")).unwrap();
+    other.add(&word(TITLE, "Theirs alone"));
+    std::fs::write(&twin, other.file.write(&key("two")).unwrap()).unwrap();
+    assert_eq!((keeper.end_twins(true), keeper.twins().len(), twin.exists()), (Ok(0), 0, true));
+}
+
+/// Folders with such names take no time, and neither does what lies behind them.
+#[test]
+fn folders_with_such_a_name_are_no_second_files() {
+    let folder = Folder::new("folders like twins");
+    let mut keeper = begin(&folder);
+    for number in 0..300 {
+        std::fs::create_dir_all(folder.file().with_file_name(format!("passwords ({number:03}).kdbx"))).unwrap();
+    }
+    let twin = folder.file().with_file_name("passwords (999).kdbx");
+    std::fs::copy(folder.file(), &twin).unwrap();
+    elsewhere(&twin, |other| drop(other.add(&word(TITLE, "New"))));
+    let begin = std::time::Instant::now();
+    assert_eq!(keeper.look_beside(), Ok(true));
+    assert!(begin.elapsed() < std::time::Duration::from_secs(3), "{:?}", begin.elapsed());
+}
+
+/// The folder "Work" lies in the bin here, and in the other file somebody has put something new into it.
+#[test]
+fn something_new_does_not_begin_in_the_bin() {
+    let folder = Folder::new("a twin and a bin");
+    let mut keeper = begin(&folder);
+    let work = || {
+        let mut group = Element::new("Group");
+        group.push(Element::with("UUID", &BASE64_STANDARD.encode([7; 16])));
+        group.push(Element::with("Name", "Work"));
+        group
+    };
+    fn root(vault: &mut Vault) -> &mut Element {
+        vault.file.tree.child_mut("Root").child_mut("Group")
+    }
+    let old = keeper.change(|vault| (root(vault).push(work()), vault.add(&word(TITLE, "Old"))).1).unwrap();
+    let twin = folder.file().with_file_name("passwords (1).kdbx");
+    std::fs::copy(folder.file(), &twin).unwrap();
+    keeper
+        .change(|vault| {
+            vault.remove(&old, "Bin");
+            let lost = root(vault).take(|one| one.name == "Group" && one.words("Name") == "Work");
+            let bin = root(vault).elements_mut().find(|one| one.name == "Group" && one.words("Name") == "Bin").unwrap();
+            lost.into_iter().for_each(|one| bin.push(one));
+        })
+        .unwrap();
+    elsewhere(&twin, |other| {
+        let new = other.add(&word(TITLE, "New"));
+        let entry = root(other).take(|one| one.name == "Entry" && one.words("UUID") == BASE64_STANDARD.encode((0..16).map(|at| u8::from_str_radix(&new[at * 2..at * 2 + 2], 16).unwrap()).collect::<Vec<_>>()));
+        let group = root(other).elements_mut().find(|one| one.name == "Group" && one.words("Name") == "Work").unwrap();
+        entry.into_iter().for_each(|one| group.push(one));
+    });
+    assert_eq!(look_beside(&mut keeper), 1);
+    let mut all: Vec<_> = keeper.vault().unwrap().items().into_iter().map(|item| (item.title, item.is_gone)).collect();
+    all.sort();
+    assert_eq!(all, [("New".to_string(), false), ("Old".into(), true)]);
+}
+
+/// Somebody writes one of them again and again. The others still have their turn.
+#[test]
+fn no_second_file_keeps_the_others_from_their_turn() {
+    let folder = Folder::new("many twins");
+    let mut keeper = begin(&folder);
+    let twin = folder.file().with_file_name("passwords (9).kdbx");
+    std::fs::copy(folder.file(), &twin).unwrap();
+    elsewhere(&twin, |other| drop(other.add(&word(TITLE, "New"))));
+    let mut rounds = 0;
+    while keeper.vault().unwrap().items().is_empty() {
+        for number in 0..3 {
+            std::fs::write(folder.file().with_file_name(format!("passwords (0{number}).kdbx")), format!("{number} {rounds}")).unwrap();
+        }
+        keeper.look_beside().unwrap();
+        rounds += 1;
+        assert!(rounds < 8, "it never has its turn");
+    }
+}
+
+/// Whoever may write into that folder could keep this program busy with files that take long to open.
+#[test]
+fn a_second_file_is_no_more_work_than_ours() {
+    let folder = Folder::new("a slow twin");
+    let mut keeper = begin(&folder);
+    let twin = folder.file().with_file_name("passwords (1).kdbx");
+    std::fs::copy(folder.file(), &twin).unwrap();
+    elsewhere(&twin, |other| {
+        other.add(&word(TITLE, "New"));
+        let Kdf::Argon2 { memory, .. } = &mut other.file.kdf else { panic!("it is another kind") };
+        *memory *= 2;
+    });
+    assert_eq!((look_beside(&mut keeper), keeper.vault().unwrap().items().len()), (0, 0));
+    assert!(twin.exists());
+}
+
+#[test]
+fn keys_that_people_need_for_writing_are_none_for_the_small_window() {
+    let keys = |ctrl, shift, alt, win, code| Keys { ctrl, shift, alt, win, code };
+    let [space, k, f4, f9, one_at_the_side] = [0x20, 0x4B, 0x73, 0x78, 0x61];
+    for fine in [Keys::USUAL, keys(true, true, false, false, k), keys(true, false, true, false, space), keys(true, false, true, true, k), keys(false, false, true, false, f9), keys(false, false, false, true, f9)] {
+        assert!(fine.is_fine(), "{fine:?}");
+    }
+    let not_fine = [
+        keys(false, false, false, false, k),
+        keys(false, true, false, false, k),
+        keys(true, false, false, false, k),
+        // As AltGr, with which people write €.
+        keys(true, false, true, false, k),
+        keys(true, true, true, false, k),
+        keys(false, false, true, false, f4),
+        keys(false, true, true, false, one_at_the_side),
+        keys(false, true, true, false, space),
+        keys(true, true, false, false, 0),
+    ];
+    for wrong in not_fine {
+        assert!(!wrong.is_fine(), "{wrong:?}");
+    }
+}
+
+#[test]
+fn an_older_copy_opens_with_the_password_that_it_had() {
+    let folder = Folder::new("older copies");
+    let mut keeper = begin(&folder);
+    let id = keeper.change(|vault| vault.add(&word(TITLE, "First"))).unwrap();
+    keeper.change(|vault| vault.change(&id, &word(TITLE, "Second"))).unwrap();
+    let (first, _) = *keeper.copies().iter().find(|(_, path)| there(path, "one") == ["First"]).unwrap();
+    let title = |vault: &Vault| vault.items()[0].title.clone();
+    assert_eq!(title(&keeper.copy_at(first, None).unwrap()), "First");
+    keeper.change_password("one", "two").unwrap();
+    assert_eq!(title(&keeper.copy_at(first, None).unwrap()), "First", "the one from just before still stands in the file");
+    keeper.change_password("two", "three").unwrap();
+    assert_eq!(keeper.copy_at(first, None).err(), Some(Trouble::Password));
+    assert_eq!(keeper.copy_at(first, Some(&key("wrong"))).err(), Some(Trouble::Password));
+    assert_eq!(title(&keeper.copy_at(first, Some(&key("one"))).unwrap()), "First");
+    assert_eq!(keeper.copy_at(12, None).err(), Some(Trouble::NoFile));
+    keeper.lock();
+    assert_eq!(keeper.copy_at(first, Some(&key("one"))).err(), Some(Trouble::Locked));
 }

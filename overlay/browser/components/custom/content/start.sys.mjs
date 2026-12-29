@@ -13,6 +13,7 @@ import { WebstoreWebsites } from './webstore-websites.sys.mjs'
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   COPIES: 'resource://custom/chrome-files.sys.mjs',
+  FormAutofill: 'resource://autofill/FormAutofill.sys.mjs',
   forgetPages: 'resource://custom/moving-in.sys.mjs',
   forgetTraces: 'resource://custom/moving-in.sys.mjs',
   prepareAccount: 'resource://custom/account.sys.mjs',
@@ -74,6 +75,13 @@ function tidyAfterMoving() {
     lazy.forgetPages(deleted.map(({ url }) => url)).catch(console.error)
   })
   IOUtils.remove(lazy.COPIES, { recursive: true, ignoreAbsent: true }).catch(console.error)
+}
+
+/** A form that does not ask for the country means the one in which somebody lives. The engine would take America, because it asks nobody where this
+ * computer is. */
+function noteCountry() {
+  const { region } = new Intl.Locale(Services.locale.regionalPrefsLocales[0] ?? 'en')
+  if (region) lazy.FormAutofill.DEFAULT_REGION = region
 }
 
 /** One of them that fails, for example because of a setting that makes no sense, does not take the others with it. */
@@ -164,6 +172,7 @@ export const Start = {
   /** Once the first window has had its time. */
   later() {
     askAboutMail()
+    noteCountry()
     tidyAfterMoving()
     countCores().catch(console.error)
     lazy.startFollowing()

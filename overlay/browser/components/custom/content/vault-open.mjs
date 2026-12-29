@@ -9,6 +9,7 @@ import { about, choiceRow, onceRead, pressOnce, sureButton, switchRow, words as 
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { openSheet } from './vault-sheet.mjs'
+import { fromProgram, namesOf } from './vault-hotkey.mjs'
 import { why, words } from './vault-words.mjs'
 import { closeWindow, openWindow } from './windows.mjs'
 
@@ -475,7 +476,7 @@ export const openBegin = () => openWindow({ id: 'vault-begin', title: words.begi
 /** A small window with password fields. `work` gets what was typed, and the window goes when that has worked. Resolves with whether it has. With the
  * `signal` nobody needs it any more. It only says so then, and stays until somebody closes it: otherwise a page could end it in the middle of a
  * password, and would hear the rest of that. */
-const askWords = ({ title, hint, picture, labels, go: label, work, signal, other }) =>
+const askWords = ({ title, hint, picture, labels, go: label, work, signal, other, whyNot = ({ wrong }) => why(wrong) }) =>
   new Promise(resolve => {
     if (signal?.aborted) return resolve(false)
     const fill = win => {
@@ -501,7 +502,7 @@ const askWords = ({ title, hint, picture, labels, go: label, work, signal, other
             wrong.textContent = problem
           } catch (error) {
             console.error(error)
-            wrong.textContent = why(error.wrong)
+            wrong.textContent = whyNot(error)
           }
           go.disabled = false
           return fields[0].focus()
@@ -518,6 +519,9 @@ const askWords = ({ title, hint, picture, labels, go: label, work, signal, other
 
 /** Asks for the main password of another file. `work` gets it, and throws a Trouble when it is not the right one. */
 export const askOther = (hint, work) => askWords({ title: words.unlock.title, hint, picture: 'key-round', labels: [words.unlock.field], go: words.next, work: typed => asTyped(typed, work).then(() => '') })
+
+/** Asks whoever sits here for the main password of their own file before something large. `work` gets it, and `whyNot` says what went wrong. */
+export const askMain = (title, hint, picture, work, whyNot) => askWords({ title, hint, picture, labels: [words.unlock.field], go: words.next, whyNot, work: typed => asTyped(typed, work).then(() => '') })
 
 /** Some sites want to hear that it is really this person who sits here now (vault-passkeys.sys.mjs). */
 export const askToProve = (site, signal) =>
@@ -618,14 +622,14 @@ export async function lookWhetherTaken(what) {
   await new Promise(resolve => setTimeout(resolve, 600))
   const { keys, ssh } = await lazy.vault.ask('state')
   const isTaken = { keys: keys.areTaken, ssh: ssh.isTaken }[what]
-  if (isTaken) say({ keys: words.keysTaken, ssh: words.sshTaken }[what], { picture: 'triangle-alert', stays: true })
+  if (isTaken) say({ keys: words.keysTaken(namesOf(fromProgram(keys.which))), ssh: words.sshTaken }[what], { picture: 'triangle-alert', stays: true })
 }
 
 /** Theirs is in its place again. What lay there is kept, too, and they can look at it. */
 export const sayBack = ({ other }) => say(other ? words.unlock.isBackBeside : words.unlock.isBack, { picture: 'circle-check', ...(other && { button: [words.unlock.seeIt, () => reveal(other)] }) })
 
 /** In its folder, where somebody can copy it. */
-function reveal(path) {
+export function reveal(path) {
   const file = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile)
   file.initWithPath(path)
   file.reveal()

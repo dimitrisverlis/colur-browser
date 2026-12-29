@@ -1,6 +1,7 @@
 //! The one place where the desk stands. Several programs ask at the same time, and all of them hear when something is different.
 
 use crate::desk::Desk;
+use crate::keeper::{self, Keeper};
 use serde_json::json;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Mutex, MutexGuard};
@@ -55,9 +56,18 @@ impl Room {
 
     /// Looks whether the file was changed by somebody else, for example by a cloud after a change on the phone.
     pub fn look(&self) {
+        self.look_with(|keeper| keeper.look(None));
+    }
+
+    /// Looks whether such a program has kept a second one beside it.
+    pub fn look_beside(&self) {
+        self.look_with(Keeper::look_beside);
+    }
+
+    fn look_with(&self, look: impl FnOnce(&mut Keeper) -> keeper::Result<bool>) {
         let is_new = {
             let mut desk = self.desk();
-            let is_new = desk.keeper.look(None);
+            let is_new = look(&mut desk.keeper);
             desk.ssh_keys();
             is_new
         };

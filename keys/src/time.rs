@@ -63,6 +63,20 @@ fn days(year: i64, month: i64, day: i64) -> i64 {
     age * 146_097 + year * 365 + year / 4 - year / 100 + of_year - 719_468
 }
 
+/// The other way round: 2026-12-26T21:05:09Z.
+pub fn to_words(seconds: i64) -> String {
+    let (day, rest) = (seconds.div_euclid(86_400) + 719_468, seconds.rem_euclid(86_400));
+    // Ages of 400 years, and again years that begin in March.
+    let (age, of_age) = (day.div_euclid(146_097), day.rem_euclid(146_097));
+    let year = (of_age - of_age / 1460 + of_age / 36_524 - of_age / 146_096) / 365;
+    let of_year = of_age - (365 * year + year / 4 - year / 100);
+    let month = (5 * of_year + 2) / 153;
+    let date = of_year - (153 * month + 2) / 5 + 1;
+    let month = if month < 10 { month + 3 } else { month - 9 };
+    let year = year + age * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{date:02}T{:02}:{:02}:{:02}Z", rest / 3600, rest / 60 % 60, rest % 60)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,5 +91,10 @@ mod tests {
             assert_eq!(from_file(&to_file(when)), Some(when));
         }
         assert_eq!(from_file("2024-02-29T12:30:05Z"), Some(1_709_209_805));
+        assert_eq!(to_words(1_709_209_805), "2024-02-29T12:30:05Z");
+        for day in (-719_000..800_000_i64).step_by(997) {
+            let when = day * 86_400 + day.rem_euclid(86_400);
+            assert_eq!(from_words(&to_words(when)), Some(when).filter(|_| to_words(when).len() == 20), "{}", to_words(when));
+        }
     }
 }
