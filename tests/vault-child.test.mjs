@@ -34,7 +34,7 @@ test('it locks when nobody has touched the computer for as long as the settings 
   const seen = await run(
     `const hand = { QueryInterface: ChromeUtils.generateQI(['nsIUserIdleService']), idleTime: 0 }
      Components.manager.QueryInterface(Ci.nsIComponentRegistrar).registerFactory(Services.uuid.generateUUID(), '', '@mozilla.org/widget/useridleservice;1', { createInstance: kind => hand.QueryInterface(kind) })
-     ${MADE} await vault.ask('lockAfter', { minutes: 5 }); await until(() => vault.state().lockAfter === 5); const isOpenAfter = async ms => { hand.idleTime = ms; await wait(11_000); return vault.isOpen() }
+     ${MADE} await vault.ask('lockAfter', { minutes: 5 }); await until(() => vault.state().lockAfter === 5); const isOpenAfter = async ms => { hand.idleTime = ms; await new Promise(resolve => setTimeout(resolve, 11_000)); return vault.isOpen() }
      const seen = [await isOpenAfter(299_000), await isOpenAfter(300_000)]; await vault.ask('unlock', { password: args[1] }); seen.push(vault.isOpen()); await vault.ask('lockAfter', { minutes: 0 }); await until(() => vault.state().lockAfter === 0); seen.push(await isOpenAfter(9_000_000)); return seen`,
     home,
     PASSWORD,

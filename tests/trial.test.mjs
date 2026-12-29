@@ -2,12 +2,12 @@
 // does not wait as long as it should. What counts is that it goes all the way: three ways of drawing, with two new starts in between, and one file.
 // With TRIAL it is the finished version for trials (scripts/trial.mjs), which begins by itself and has its own films.
 import assert from 'node:assert/strict'
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { engine } from '../scripts/moz.mjs'
+import { engine, root } from '../scripts/moz.mjs'
 import { stagePage } from '../scripts/trial.mjs'
-import { forNow } from './lib/browser.mjs'
 import { crowd } from './lib/people.mjs'
 
 const FILMS = { 'h264-360.mp4': 'gizmo.mp4', 'h264-1080.mp4': 'gizmo.mp4', 'vp9-360.webm': 'vp9.webm', 'vp9-1080.webm': 'vp9.webm', 'av1-360.webm': 'av1.mp4', 'av1-1080.webm': 'av1.mp4' }
@@ -34,6 +34,8 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
     browser = await people.reach(undefined, 240_000).catch(async error => {
       // How far the one before has come, for whoever has to find out why.
       const said = await browser.run(`${inside} const now = await state(); return JSON.stringify([gBrowser.selectedTab.label, now?.at, now?.step, now?.way?.steps])`).catch(({ message }) => message)
+      // And what lies in front there.
+      if (process.platform === 'darwin') spawnSync('bash', ['-c', 'mkdir -p logs/pictures && screencapture -x logs/pictures/trial.png'], { cwd: root })
       throw new Error(`${error.message}. The one before: ${said}`)
     })
     assert.equal(await browser.run(`${inside} return (await until(async () => (await state())?.at === args[0] && state(), 30000))?.at`, at), at)

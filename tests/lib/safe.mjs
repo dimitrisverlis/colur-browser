@@ -1,6 +1,8 @@
 // No test may reach what belongs to whoever works on this computer. One that asks Windows for the folder in which programs keep their data
 // gets the real one, and could put its empty files in the place of somebody's favourites and passwords. So every browser that a test drives
 // gets made-up folders before any code of the test runs in it, and that code can only touch files that belong to the test (marionette.mjs).
+import { realpathSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { root } from '../../scripts/moz.mjs'
 
@@ -33,6 +35,9 @@ export const MAKE_UP = `
     places.set(name, folder)
   }`
 
+/** The same one as PathUtils.tempDir. On a Mac that is only a link to it. */
+const TEMPORARY = realpathSync(os.tmpdir())
+
 /** Takes the place of IOUtils in the code of a test. It says no to every file outside of the folders of tests, of this browser, and of this
  * repository, also when somebody only wants to look. */
 export const OWN_FILES = `new Proxy(IOUtils, {
@@ -40,7 +45,7 @@ export const OWN_FILES = `new Proxy(IOUtils, {
     const work = all[name]
     if (typeof work !== 'function') return work
     return (...how) => {
-      const own = [PathUtils.tempDir, PathUtils.profileDir, PathUtils.localProfileDir, Services.dirsvc.get('UAppData', Ci.nsIFile).path, Services.dirsvc.get('GreD', Ci.nsIFile).path, ${JSON.stringify(root)}]
+      const own = [PathUtils.tempDir, PathUtils.profileDir, PathUtils.localProfileDir, Services.dirsvc.get('UAppData', Ci.nsIFile).path, Services.dirsvc.get('GreD', Ci.nsIFile).path, ${JSON.stringify(root)}, ${JSON.stringify(TEMPORARY)}]
       for (const path of how.slice(0, ['copy', 'move'].includes(name) ? 2 : 1)) {
         // One that leads up again could lead out of them.
         const isOwn = !/(^|[\\\\/])\\.\\.([\\\\/]|$)/.test(path) && own.some(folder => ${IS_IN}(path, folder))

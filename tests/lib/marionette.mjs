@@ -3,6 +3,9 @@
 import net from 'node:net'
 import { MAKE_UP, OWN_FILES } from './safe.mjs'
 
+/** How many times longer a test waits on a computer that is known to be slow (PATIENCE). */
+export const patience = Number(process.env.PATIENCE) || 1
+
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 async function open(port, deadline) {
@@ -65,7 +68,7 @@ export async function connect({ port = 2828, timeout = 60_000 } = {}) {
     capabilities: { alwaysMatch: { acceptInsecureCerts: false } },
   })
   // It would stop waiting after 30 seconds, whatever a script itself asks for.
-  await send('WebDriver:SetTimeouts', { script: 60_000 })
+  await send('WebDriver:SetTimeouts', { script: 60_000 * patience })
 
   // The code of a test has only files of its own (safe.mjs). A web page has none at all.
   const script = (context, files = context === 'chrome' ? OWN_FILES : 'undefined') => async (code, ...args) => {
@@ -77,7 +80,7 @@ export async function connect({ port = 2828, timeout = 60_000 } = {}) {
       args,
       newSandbox: true,
       sandbox: context === 'chrome' ? 'system' : null,
-      scriptTimeout: 60_000,
+      scriptTimeout: 60_000 * patience,
     })
     if (value?.error) throw new Error(value.error)
     return value?.value

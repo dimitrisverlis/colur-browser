@@ -184,6 +184,7 @@ jobs:
       # They have no graphics card. What takes a second elsewhere can take four there (tests/lib/window.mjs).
       - run: |
           sed -i '' -E 's/timeout: ([0-9][0-9_]+)/timeout: 4 * \1/' tests/*.test.mjs
+          sed -i '' -E 's/(until = async \(test, ms = )([0-9_]+)/\13 * \2/' tests/*.test.mjs tests/lib/*.mjs
           echo "PATIENCE=3" >> "$GITHUB_ENV"
       - name: The version for trials, as somebody opens it
         run: |

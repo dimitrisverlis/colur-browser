@@ -1,7 +1,8 @@
 // The bar above the page: it always tells whose page this is, and the keyboard always goes where people can see it.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { complaints, patience, trial } from './lib/window.mjs'
+import { patience } from './lib/marionette.mjs'
+import { complaints, trial } from './lib/window.mjs'
 
 /** A page that dresses up as a bank, made by the site itself without an address of its own. */
 const MAKER = `<!doctype html><title>Page maker</title><script>

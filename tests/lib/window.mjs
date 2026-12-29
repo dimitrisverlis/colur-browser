@@ -1,10 +1,8 @@
 // Our window on the hidden desktop, with a few pages of a small website open, and with a mouse and a keyboard that
 // do what a person's do. The code of a test runs in the window itself and can use everything in HANDS.
 import { launch } from './browser.mjs'
+import { patience } from './marionette.mjs'
 import { site } from './site.mjs'
-
-/** How many times longer a test waits on a computer that is known to be slow (PATIENCE). */
-export const patience = Number(process.env.PATIENCE) || 1
 
 const HANDS = `
   const hands = { window, parent: window, _EU_Ci: Ci, _EU_Cc: Cc, KeyboardEvent: window.KeyboardEvent, navigator: window.navigator, setTimeout: (...how) => window.setTimeout(...how) }

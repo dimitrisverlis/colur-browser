@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, readFileSync, renameSync, rmSync } from 'node
 import path from 'node:path'
 import { test } from 'node:test'
 import { keys, skip, skipStaying } from './lib/keys.mjs'
+import { patience } from './lib/marionette.mjs'
 import { begin, MADE, PASSWORD } from './lib/vault.mjs'
 
 const FORM = `<!doctype html><title>Page sign in</title><body style="margin:0"><form action="/in" style="padding:40px"><p><input id="user" name="user" autocomplete="username" style="width:300px;height:30px"></p>
@@ -93,7 +94,7 @@ test('no page takes the keyboard away from whoever types their main password', {
   const pages = { '/ears': EARS, '/door': { status: 401, headers: { 'www-authenticate': 'Basic realm="A door"' }, body: 'closed' } }
   const { home, page, run, sound, web } = await begin(t, { pages, settings: { 'dom.disable_open_during_load': false } })
   await run(MADE, home, PASSWORD)
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms * patience))
   for (const [name, work] of [
     ['a question', `document.title = 'Page got: ' + prompt('Your name?')`],
     ['a message', `alert('Hello')`],
@@ -129,7 +130,7 @@ test('the keys for copying stay with the field in every alphabet, and whoever pu
     const card = await begin(), field = [...card.querySelectorAll('input')].find(one => one.checkVisibility()); field.type = 'password'
     const page = gBrowser.selectedBrowser, had = () => document.activeElement === field, stays = {}
     await press(field); await type('pear')
-    for (const [name, sign, code] of [['a', 'a', 'KeyA'], ['c in Greek', 'ψ', 'KeyC'], ['v in Greek', 'ω', 'KeyV']]) { field.focus(); await key(sign, { ctrlKey: true, code, keyCode: code.charCodeAt(3) }); page.focus(); await wait(50); stays[name] = had() }
+    for (const [name, sign, code] of [['a', 'a', 'KeyA'], ['c in Greek', 'ψ', 'KeyC'], ['v in Greek', 'ω', 'KeyV']]) { field.focus(); await key(sign, { accelKey: true, code, keyCode: code.charCodeAt(3) }); page.focus(); await wait(50); stays[name] = had() }
     // Somebody who is not in a hurry presses on the line that stands for the window.
     field.focus(); const entry = middle($('.window-entry')); mouse('mousemove', entry); mouse('mousedown', entry); await wait(400); mouse('mouseup', entry); await until(() => card.hasAttribute('away')); await wait(300)
     await key('k', { accelKey: true }); await until(() => gURLBar.focused); await wait(200); await type('hello'); const { value } = gURLBar; await key('VK_ESCAPE'); await key('VK_ESCAPE')
@@ -162,13 +163,13 @@ test('no page gets the keyboard with the very press by which somebody asks for t
   const pages = { '/ears': ears, '/nest': nest, ...Object.fromEntries(Object.values(TRAPS).map((work, at) => [`/trap${at}`, trap(work)])) }
   const { home, run, sound, web } = await begin(t, { pages, settings: { 'dom.disable_open_during_load': false, 'full-screen-api.allow-trusted-requests-only': false } })
   await run(MADE, home, PASSWORD)
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms * patience))
   const spring = async at => {
     await run(`await vault.ask('lock'); await until(() => !vault.isOpen()); for (const other of [...Services.wm.getEnumerator('navigator:browser')]) if (other !== window) other.close()
       while (gBrowser.tabs.length > 1) gBrowser.removeTab(gBrowser.tabs.at(-1)); gBrowser.selectedBrowser.fixupAndLoadURIString(args[0], { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })
       await until(() => gBrowser.selectedTab.label === 'Page sign in'); await wait(1200); window.focus(); await until(() => Services.focus.activeWindow === window)`, `${web.url}trap${at}`)
     // Nothing else is asked meanwhile. Real keys go to the window in front.
-    await run(`const begun = performance.now(); await press(pageAt(100, 118)); const line = await until(() => [...popup().querySelectorAll('.field-row')].find(one => one.checkVisibility() && one.textContent.includes('Unlock'))); await wait(${LINE} - (performance.now() - begun)); window.typed_ = null
+    await run(`const begun = performance.now(); await press(pageAt(100, 118)); const line = await until(() => [...popup().querySelectorAll('.field-row')].find(one => one.checkVisibility() && one.textContent.includes('Unlock'))); await new Promise(resolve => setTimeout(resolve, ${LINE} - (performance.now() - begun))); window.typed_ = null
       ;(async words => { await press(line); const field = await until(() => $('#vault-lock input'), 3000); if (!field) return; for (const letter of words) { hands.synthesizeKey(letter, {}, Services.focus.activeWindow ?? window); await wait(90) } await wait(300); window.typed_ = field.value })(args[0]); return true`, PASSWORD)
     await wait(3600)
     // On a computer with much to do it takes a little longer until all of it is written.

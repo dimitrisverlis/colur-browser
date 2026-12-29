@@ -77,6 +77,9 @@ const HELP = `
 
 /** On Linux a browser without any window can neither copy a picture nor hide its scroll bars. */
 const HOW = process.platform === 'linux' && 'hidden'
+const isMac = process.platform === 'darwin'
+/** Without a window a Mac gives them a place of their own beside the page, and such a place is not in the picture. */
+const BARS = isMac ? { 'ui.useOverlayScrollbars': 1 } : {}
 
 /** Everything is kept in the profile of the test, which goes away with it. */
 const prepare = profile => {
@@ -86,7 +89,7 @@ const prepare = profile => {
 }
 
 test('a picture of the page', { timeout: 170_000 }, async t => {
-  const browser = await trial(t, { visible: HOW, pages: PAGES, prepare })
+  const browser = await trial(t, { visible: HOW, pages: PAGES, prepare, settings: BARS })
   const go = async where => browser.goto(browser.web.url + where)
   const step = (name, code, wanted, where) =>
     t.test(name, async () => {
@@ -105,7 +108,7 @@ test('a picture of the page', { timeout: 170_000 }, async t => {
   await step(
     'keys that are only held down ask once, and make no pictures',
     `await wait(600); const before = await files(), tip = hands._getTIP(window), send = (type, key, code, repeat = false) => tip[type](new KeyboardEvent('', { key, code, repeat }))
-     card()?.querySelector('header button').click(); gBrowser.selectedBrowser.focus(); await wait(60); const keys = [['Control', 'ControlLeft'], ['Shift', 'ShiftLeft'], ['S', 'KeyS']]; for (const one of keys) send('keydown', ...one)
+     card()?.querySelector('header button').click(); gBrowser.selectedBrowser.focus(); await wait(60); const keys = [${isMac ? "['Meta', 'MetaLeft']" : "['Control', 'ControlLeft']"}, ['Shift', 'ShiftLeft'], ['S', 'KeyS']]; for (const one of keys) send('keydown', ...one)
      await until(layer); for (let n = 0; n < 10; n++) { send('keydown', 'S', 'KeyS', true); await wait(30) } for (const one of keys.reverse()) send('keyup', ...one)
      await wait(300); const open = Boolean(layer()); await key('KEY_Escape'); return [open, String(await files()) === String(before)]`,
     [true, true],

@@ -94,7 +94,8 @@ test('pages that share their memory', { timeout: 60_000 }, async t => {
     // Away and back six times, before the number was there. After that it is still asked for only once each time, and not six times.
     let count = 0; const watcher = new MutationObserver(() => count++); watcher.observe(preview.querySelector('.tab-memory'), { childList: true })
     for (let i = 0; i < 6; i++) { for (const name of ['TabHoverEnd', 'TabHoverStart']) tabs()[2].dispatchEvent(new CustomEvent(name, { bubbles: true })); await wait(3) }
-    await wait(5000); watcher.disconnect()
+    // It is asked for anew every few seconds, so this does not last longer on a slow computer.
+    await new Promise(resolve => setTimeout(resolve, 5000)); watcher.disconnect()
     return [said, preview.querySelector('.tab-preview-title').textContent, heights.size, count <= 9]`)
   assert.deepEqual(found, ['together with 2 other pages', 'Page three', 1, true])
   assert.deepEqual(await complaints(browser), [])
