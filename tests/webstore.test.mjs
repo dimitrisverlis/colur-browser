@@ -123,8 +123,8 @@ const INSIDE = `
 
 const isRelease = (process.env.BUILD ?? 'release') !== 'quick'
 
-// On Linux and on a Mac these browsers share one screen, and whichever opens takes the keyboard from the others. What waits for that closes then.
-describe('extensions from the Chrome Web Store', { concurrency: process.platform === 'win32' ? 3 : 1, skip: isRelease && 'only the quick build believes a store of our own' }, () => {
+// One after the other: they share one screen, and whichever opens takes the keyboard from the others. A small window of ours closes then.
+describe('extensions from the Chrome Web Store', { concurrency: 1, skip: isRelease && 'only the quick build believes a store of our own' }, () => {
   test('which packages come in', { timeout: 90_000 }, async t => {
     const folder = mkdtempSync(path.join(os.tmpdir(), 'packages-'))
     const browser = await launch({ settings: believes })
@@ -431,10 +431,12 @@ describe('extensions from the Chrome Web Store', { concurrency: process.platform
     })
 
     await t.test('a website that somebody took away from it stays away, and the others stay although they are written in another way', async () => {
-      await run(`await ExtensionPermissions.remove(args[0], { permissions: [], origins: ['https://two.example/*'], data_collection: [] }, WebExtensionPolicy.getByID(args[0]).extension)`, id)
+      // Right after a new version has come in it starts again, and is not there for a moment.
+      const there = `await until(() => WebExtensionPolicy.getByID(args[0])?.extension)`
+      await run(`const extension = ${there}; await ExtensionPermissions.remove(args[0], { permissions: [], origins: ['https://two.example/*'], data_collection: [] }, extension)`, id)
       shop.offer(made, '1.5', pack(made, '1.5', { host_permissions: ['*://one.example/*', '*://two.example/*'], permissions: ['storage', 'history', 'alarms', 'proxy'] }))
       assert.deepEqual(await next(), ['1.5', 5, true], 'nobody is asked about what they have answered before')
-      const power = `const store = ChromeUtils.importESModule('resource://custom/webstore.sys.mjs'); await store.learnLacks({ id: args[0] }); return [WebExtensionPolicy.getByID(args[0]).extension.hasPermission('proxy'), store.lacksOf(args[0])]`
+      const power = `const store = ChromeUtils.importESModule('resource://custom/webstore.sys.mjs'); await store.learnLacks({ id: args[0] }); const extension = ${there}; return [extension.hasPermission('proxy'), store.lacksOf(args[0])]`
       assert.deepEqual(await run(power, id), [false, ['proxy']], 'nor about what it does not get')
       const given = 'return (await ExtensionPermissions.get(args[0])).origins'
       assert.deepEqual(await run(given, id), ['https://one.example/*', '*://one.example/*'])
