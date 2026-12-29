@@ -10,6 +10,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { brand } from '../scripts/lib/brand.mjs'
+import { buildIn } from '../scripts/lib/build-number.mjs'
 import { isSignedBy, sign } from '../scripts/lib/mar.mjs'
 import { noteOf, systemHere } from '../scripts/lib/systems.mjs'
 import { root } from '../scripts/moz.mjs'
@@ -29,6 +30,8 @@ const skip = !(updates && existsSync(updates)) && 'there is no packed program wi
 /** The program that somebody has until now. */
 const before = whole && process.env.OLD && !isMac ? path.dirname(process.env.OLD) : whole
 
+const buildOf = folder => /^BuildID=(\d{14})/m.exec(readFileSync(inside(folder, 'application.ini'), 'utf8'))[1]
+
 /** A picture that every version brings along. The old copy has something else in its place. */
 const MARK = { win32: 'browser/VisualElements/VisualElements_70.png', linux: 'browser/chrome/icons/default/default64.png', darwin: 'firefox.icns' }[process.platform]
 
@@ -46,19 +49,21 @@ function unsigned(file) {
 
 const [NAME] = skip ? [] : readdirSync(updates).filter(one => one.endsWith('.mar'))
 const SOON = '20990101000000'
+const NEXT = '99.0.0'
 
-/** A release with `file` in it, and with a note that says when it was built. `renew` puts another one in its place. */
-async function shop(file, build = SOON, pace) {
+/** A release with `file` in it, and with a note that says when it was built and which version that is. `renew` puts another one in its place. */
+async function shop(file, { build = SOON, version = NEXT, pace } = {}) {
   const files = {}
   const there = await openReleases(files, { pace })
-  function renew(next, when) {
+  function renew(next, when = SOON, called = NEXT) {
     files['new.mar'] = next
     files[noteOf(systemHere)] = readFileSync(path.join(updates, noteOf(systemHere)), 'utf8')
       .replace(/URL="[^"]*\.mar"/, `URL="${there.folder}new.mar"`)
       .replace(/hashValue="[^"]*" size="[^"]*"/, `hashValue="${createHash('sha512').update(next).digest('hex')}" size="${next.length}"`)
       .replace(/buildID="[^"]*"/, `buildID="${when}"`)
+      .replace(/displayVersion="[^"]*"/, `displayVersion="${called}"`)
   }
-  renew(file, build)
+  renew(file, build, version)
   return { ...there, renew, address: `${there.page}/download/${noteOf(systemHere)}` }
 }
 
@@ -81,8 +86,8 @@ function forgetPlace(place, folder) {
 }
 
 /** Starts the old copy, lets it fetch the new version, closes it and starts it once more. */
-async function update(t, file, build) {
-  const server = await shop(file, build)
+async function update(t, file, how) {
+  const server = await shop(file, how)
   const { folder, copy } = oldCopy(server.address)
   const old = path.join(copy, path.relative(whole, program))
   // The new version is put together in a copy of this folder. So the file about its data has to lie there from the beginning.
@@ -121,6 +126,9 @@ test('everybody is told to look in the newest release, and what lies there fits'
   const said = readFileSync(inside(whole, 'application.ini'), 'utf8')
   assert.equal(/^URL=(.*)$/m.exec(said)[1].trim(), `${brand.downloadPage}/download/${noteOf(systemHere)}`)
   assert.ok(isSignedBy(readFileSync(path.join(updates, NAME)), readFileSync(path.join(root, 'overlay/toolkit/mozapps/update/updater/release_primary.der'))))
+  // The program itself knows its number, and the note has to say the same. The other tests start it with an application.ini of their own, which hides that.
+  const note = readFileSync(path.join(updates, noteOf(systemHere)), 'utf8')
+  assert.deepEqual([/buildID="(\d+)"/.exec(note)[1], /displayVersion="([^"]+)"/.exec(note)[1]], [buildIn(whole), brand.version])
 })
 
 test('our own update goes in', { timeout: 170_000, skip }, async t => {
@@ -132,9 +140,10 @@ test('our own update goes in', { timeout: 170_000, skip }, async t => {
   assert.ok(asked.some(one => one.startsWith(`GET /latest/download/${noteOf(systemHere)}`)) && asked.some(one => one.startsWith('GET /assets/2')), asked.join('\n'))
 })
 
-/* ---- By itself. An older version says it in another way, so these need this one. */
+/* ---- By itself, as 0.13.1 was the first to do it. */
 
-const byItself = { timeout: 240_000, skip: skip || (Boolean(process.env.OLD) && 'an older one says it in another way') }
+const FIRST = '20261229151730'
+const byItself = { timeout: 240_000, skip: skip || (buildOf(before) < FIRST && 'an older one says it in another way') }
 /** The setup, the folder with what is prepared and the updater's own file are like this only there. */
 const onWindows = { ...byItself, skip: byItself.skip || (process.platform !== 'win32' && 'only for Windows') }
 
@@ -156,7 +165,7 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 /** An older copy of the program for several starts, and a GitHub that has `file`. It looks every two seconds, and nobody presses anything. One that `isFixed` lies
  * where only the system may write. */
 async function stay(t, file, { pace, isFixed = false } = {}) {
-  const server = await shop(file, SOON, pace)
+  const server = await shop(file, { pace })
   const { folder, copy } = oldCopy(server.address)
   const allow = rights => execFileSync('chmod', ['-R', rights, folder])
   if (isFixed) allow('a-w')
@@ -277,7 +286,6 @@ test('whoever installs the program anew while a version waits still gets it', on
   rmSync(path.join(copy, 'updated'), { recursive: true, maxRetries: 10, retryDelay: 200 })
   const second = await start()
   assert.ok(isOld())
-  await second.until(PREPARING)
   assert.deepEqual((await second.until(READY)).map(({ words }) => words), [COMING, PREPARING, READY])
   await second.leave()
   const third = await start()
@@ -345,12 +353,14 @@ test('one that somebody else has signed is refused', { timeout: 170_000, skip },
   assert.notEqual(history[0]?.state, 'succeeded')
 })
 
-// Everybody gets the same note, so also somebody who has this version, or tries a newer one.
-test('the same version again is no update, and an older one neither', { timeout: 170_000, skip }, async t => {
-  const [, build] = /^BuildID=(\d{14})/m.exec(readFileSync(inside(before, 'application.ini'), 'utf8'))
-  for (const one of [build, String(Number(build) - 1)]) {
+// Everybody gets the same note, so also somebody who has this version, or tries a newer one. And when the number of the build in it is wrong, as in that of 0.13.1,
+// nobody gets the version that they have once more.
+test('the same version again is no update, and an older one neither', { timeout: 200_000, skip }, async t => {
+  const build = buildOf(before)
+  const notes = [{ build }, { build: String(Number(build) - 1) }, ...(process.env.OLD ? [] : [{ version: brand.version }, { version: '0.1.0' }])]
+  for (const one of notes) {
     const { seen, history, copy, asked } = await update(t, Buffer.from('nobody fetches this'), one)
-    assert.deepEqual([seen.at(-1), history.length, mark(copy).toString()], ['NO_UPDATES_FOUND', 0, 'old'])
+    assert.deepEqual([seen.at(-1), history.length, mark(copy).toString()], ['NO_UPDATES_FOUND', 0, 'old'], JSON.stringify(one))
     assert.ok(!asked.some(address => address.includes('new.mar')), asked.join('\n'))
   }
 })

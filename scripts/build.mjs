@@ -36,6 +36,9 @@ const env = {
 }
 // Quick builds use the engine files that Mozilla built from exactly this source version.
 if (kind === 'quick') env.MOZ_ARTIFACT_REVISION = lock.commit
+// The engine is called more than once below, and would give each time a number of its own: the first to the program, the last only to application.ini
+// (lib/build-number.mjs). It is the time here, and has to grow from one version to the next.
+if (kind === 'release' && !part) env.MOZ_BUILD_DATE = numberNow()
 
 const log = path.join(logs, `build-${kind}.log`)
 const output = openSync(log, 'w')
@@ -58,6 +61,12 @@ const minutes = ((Date.now() - started) / 60_000).toFixed(1)
 if (status !== 0) console.error(errorsIn(readFileSync(log, 'utf8')))
 console.log(`${status === 0 ? 'Built' : 'FAILED'}: ${kind}, ${minutes} minutes. Log: ${log}`)
 process.exit(status)
+
+/** As the engine itself would make it (build/variables.py). */
+function numberNow() {
+  const now = new Date()
+  return [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()].map(part => String(part).padStart(2, '0')).join('')
+}
 
 /** What the compilers complained about, with a few lines around it, or the end of it all. */
 function errorsIn(words) {

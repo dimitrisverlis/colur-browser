@@ -2,14 +2,16 @@
 
 `scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it.
 
-## Next version
+## 0.13.2 (2026-12-29)
 
-Not out yet. Whoever makes the next version gives this part its number, and adds what else is new.
+**If your browser fetches 0.13.1 again and again, this one ends it.** The number inside of 0.13.1 was not the one that we had given out with it, so it took itself for an older version. Now each version has one number everywhere, and the browser never takes the one that it has for a new one.
 
 - When a page asks to see your screen, the question says what that means: the others see whatever it shows, also messages that come in.
 - On the whole screen (F11), whoever keeps the bars in sight now has them beside the page. Until now they lay over it.
 
 ### Στα ελληνικά
+
+**Αν ο browser σας κατεβάζει ξανά και ξανά την 0.13.1, αυτή η έκδοση το σταματά.** Ο αριθμός μέσα στην 0.13.1 δεν ήταν αυτός που είχαμε ανακοινώσει, κι έτσι νόμιζε ότι ήταν παλιότερη. Τώρα κάθε έκδοση έχει παντού τον ίδιο αριθμό, και ο browser δεν παίρνει ποτέ για καινούρια αυτήν που έχει ήδη.
 
 - Όταν μια σελίδα ζητά να δει την οθόνη σας, η ερώτηση λέει τι σημαίνει αυτό: οι άλλοι βλέπουν ό,τι δείχνει, ακόμα και μηνύματα που έρχονται.
 - Στην πλήρη οθόνη (F11), όποιος κρατάει τις μπάρες στη θέση τους τις έχει πια δίπλα στη σελίδα. Μέχρι τώρα τη σκέπαζαν.
