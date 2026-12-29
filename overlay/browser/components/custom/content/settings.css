@@ -585,6 +585,12 @@
     &[data-shape="line"] {
       width: 1px;
     }
+    /* Three of them. */
+    &[data-shape="tiles"] {
+      flex: 1;
+      height: 8px;
+      background: repeating-linear-gradient(to right, var(--line) 0 calc(33.3% - 2px), transparent calc(33.3% - 2px) calc(33.3% + 1px));
+    }
     /* The one in front is blue, and two more. */
     &[data-shape="pages"] {
       flex: 1;

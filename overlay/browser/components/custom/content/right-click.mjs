@@ -6,6 +6,7 @@
 
 import { nameOf } from './hints.mjs'
 import { pageOf, toDevices } from './account.mjs'
+import { linesFor } from './kept-part.mjs'
 import { deeper, entry, head, lineOf, noteBeside, part, xul } from './list.mjs'
 import { copy, make, siteOf } from './make.mjs'
 import { inWords, isAsleep, memoryOf } from './memory.mjs'
@@ -284,7 +285,8 @@ function tabParts() {
         isOne && stopFor(tab) && { icon: 'square', ...stopFor(tab) },
         pageLine(['context_reloadTab', 'context_reloadSelectedTabs'], 'rotate-cw', text.reload),
         makesSound && pageLine(['context_toggleMuteTab', 'context_toggleMuteSelectedTabs'], tab.muted ? 'volume-2' : 'volume-x', tab.muted ? words.unmute : words.mute),
-        pageLine(['context_pinTab', 'context_pinSelectedTabs'], 'pin', words.pin),
+        // Whoever has places in the window where pages stay for good keeps them there.
+        ...(linesFor(tabs).length ? linesFor(tabs) : [pageLine(['context_pinTab', 'context_pinSelectedTabs'], 'pin', words.pin)]),
         pageLine(['context_unpinTab', 'context_unpinSelectedTabs'], 'pin-off', words.unpin),
         pageLine(['context_duplicateTab', 'context_duplicateTabs'], 'copy-plus', words.twice),
         isOne && canBeKept(browser) && pageLine('context_bookmarkTab', 'star', text.keepPage, { press: () => keepPage(tab, { only: true }) }),

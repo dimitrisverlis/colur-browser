@@ -10,6 +10,7 @@ function shapeOf(id) {
   if (['space', 'gap', 'line'].includes(kind)) return kind
   if (id === 'address' || id === 'search') return 'field'
   if (id === 'menu') return 'name'
+  if (id === 'kept:tiles') return 'tiles'
   return id === PAGES ? 'pages' : isBlock(id) ? null : 'dot'
 }
 

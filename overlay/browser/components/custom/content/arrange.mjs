@@ -11,6 +11,7 @@ import { BAR } from './favourites.mjs'
 import { between } from './geometry.mjs'
 import { beyond, landing, stepFrom } from './landing.mjs'
 import { allParts, canRepeat, isColumn, nextOf, PAGES, pagesAt, partsAt, put, roomFor, takeOut, whereIs } from './layout.mjs'
+import { wayOf as wayOfKept, words as keptWords } from './kept-part.mjs'
 import { icon, make, pictureButton, wordButton } from './make.mjs'
 import { allChoices, choiceOf } from './part-list.mjs'
 import { partOf } from './parts.mjs'
@@ -388,28 +389,44 @@ function fill(win) {
     return !id.startsWith('addon:') && Boolean(partOf(id)?.querySelector('.page-word, .rail-word, .toolbarbutton-text'))
   }
 
+  /** One out of a few things that somebody can say about a part, and something that it can have or not. */
+  function chooseRow(id, name, { title, options }, now) {
+    const row = choiceRow(null, Object.entries(options).map(([value, called]) => ({ value, title: called })), value => {
+      setWay(id, { [name]: value })
+      row.show(value)
+    }, { label: title })
+    row.element.prepend(make('strong', {}, title))
+    row.show(now)
+    return row.element
+  }
+  function hasRow(id, name, [picture, ...said], now) {
+    const { element, show } = switchRow(about(picture, ...said), value => setWay(id, { [name]: value }))
+    show(now)
+    return element
+  }
+
+  /** What there is to say about favourites that stand in the window. */
+  function keptRows(id) {
+    const { as, titled, stays, named } = wayOfKept(id.slice(5))
+    return [
+      chooseRow(id, 'as', keptWords.as, as),
+      as === 'tiles' && hasRow(id, 'named', ['scan-text', words.withNames], named),
+      isColumn(whereIs(layout, id)?.edge) && hasRow(id, 'titled', ['type', keptWords.titled], titled),
+      hasRow(id, 'stays', ['pin', keptWords.stays, keptWords.staysHint], stays),
+    ].filter(Boolean)
+  }
+
   function openWays(button, id) {
     const way = layout.ways?.[id] ?? {}
     togglePopup(button, {
       id: 'arrange-ways',
       label: nameOf(id),
       fill() {
-        const rows = []
-        if (hasWords(id)) {
-          const { element, show } = switchRow(about('scan-text', words.withName), value => setWay(id, { named: value }))
-          show(way.named)
-          rows.push(element)
-        }
-        if (id === 'address') {
-          const { title, options } = words.shows
-          const row = choiceRow(null, Object.entries(options).map(([value, name]) => ({ value, title: name })), value => {
-            setWay(id, { shows: value })
-            row.show(value)
-          }, { label: title })
-          row.element.prepend(make('strong', {}, title))
-          row.show(way.shows ?? 'both')
-          rows.push(row.element)
-        }
+        const rows = [
+          ...(hasWords(id) ? [hasRow(id, 'named', ['scan-text', words.withName], way.named)] : []),
+          ...(id === 'address' ? [chooseRow(id, 'shows', words.shows, way.shows ?? 'both')] : []),
+          ...(id.startsWith('kept:') ? keptRows(id) : []),
+        ]
         return [
           make('header', { className: 'popup-head' }, ...chipOf(choiceOf(id, way))),
           rows.length ? make('div', { className: 'set-panel' }, ...rows) : null,
@@ -459,7 +476,7 @@ function fill(win) {
     const there = new Set(allParts(layout))
     if (!prefs.get(BAR, false)) there.delete('favourites')
     // One that this window cannot have, such as what is only there in private ones, is not offered.
-    const isPossible = ({ id }) => canRepeat(`${id}:`) || id === PAGES || id.startsWith('do:') || Boolean(partOf(id))
+    const isPossible = ({ id }) => canRepeat(`${id}:`) || id === PAGES || /^(do|kept):/.test(id) || Boolean(partOf(id))
     const all = [
       ...allChoices().filter(one => !there.has(one.id) && isPossible(one)),
       ...(/^(https?|file)$/.test(uriOf(gBrowser.selectedBrowser).scheme) ? [pageInFront()] : []),

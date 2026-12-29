@@ -241,7 +241,7 @@ function addButton(tab) {
 /** A page that is dragged out of the list becomes a window where it is dropped. Over the window with the favourites, and over those on the home
  * page, it is kept there instead (favourites.mjs). */
 function takeDropped(space) {
-  const isOverKept = part => Boolean(part?.closest?.('#bookmarks .glass-body, #favourites-bar'))
+  const isOverKept = part => Boolean(part?.closest?.('#bookmarks .glass-body, #favourites-bar, .kept-part'))
   const tabOf = ({ dataTransfer, target }) => {
     if (isOverKept(target)) return null
     const tab = dataTransfer.mozTypesAt(0)[0] === DRAGGED && dataTransfer.mozGetDataAt(DRAGGED, 0)

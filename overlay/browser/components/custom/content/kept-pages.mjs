@@ -32,7 +32,7 @@ function stayThere(tab, value) {
 export function takePage(tab, { guid }) {
   if (tab.pinned) gBrowser.unpinTab(tab)
   if (tab.group) gBrowser.ungroupTab(tab)
-  const { [guid]: before } = Object.fromEntries(pages)
+  const before = pages.get(guid)
   if (before && before !== tab) letGo(before)
   pages.set(guid, tab)
   tab.setAttribute(MARK, guid)
@@ -74,11 +74,13 @@ export function openKeptPage(one, { isBehind = false } = {}) {
   return tab
 }
 
-/** These favourites have a place now. The pages of all others go to the list. */
-export function settleKeptPages(guids) {
-  const known = new Set(guids)
-  for (const [guid, tab] of [...pages]) if (!known.has(guid)) letGo(tab)
+/** The page of a favourite that has no place in the window any more goes to the list. */
+export function settleKeptPages(hasPlace) {
+  for (const [guid, tab] of [...pages]) if (!hasPlace(guid)) letGo(tab)
 }
+
+/** When each page was in front the last time. */
+const usedAt = new WeakMap()
 
 /** When the last page of the list closes, one of these takes its place in front, and the window stays. The engine counts only pages that it sees, so
  * for that moment it sees the one that was used last. */
@@ -86,7 +88,8 @@ function closeOne(begin, tab, options) {
   const open = [...pages.values()].filter(one => one !== tab && !one.closing)
   const isLast = open.length > 0 && !gBrowser.tabs.some(one => one !== tab && one.isOpen && !one.hidden)
   if (!isLast) return begin.call(gBrowser, tab, options)
-  const next = open.reduce((last, one) => (one.selected || (!last.selected && one.lastAccessed > last.lastAccessed) ? one : last))
+  const when = one => (one.selected ? Infinity : (usedAt.get(one) ?? 0))
+  const next = open.reduce((last, one) => (when(one) > when(last) ? one : last))
   Object.defineProperty(next, 'hidden', { configurable: true, value: false })
   try {
     return begin.call(gBrowser, tab, options)
@@ -97,12 +100,21 @@ function closeOne(begin, tab, options) {
 }
 
 export function buildKeptPages() {
-  const { _beginRemoveTab: begin, showTab: show, selectTabAtIndex: select } = gBrowser
+  const { _beginRemoveTab: begin, _findTabToBlurTo: find, showTab: show, selectTabAtIndex: select } = gBrowser
   gBrowser._beginRemoveTab = (tab, options) => closeOne(begin, tab, options)
+  // Whoever closes a page that came out of one of these is there again. The engine leads back only to those that the list shows.
+  gBrowser._findTabToBlurTo = (tab, others = []) => {
+    const { owner } = tab
+    const isBack = tab.selected && owner && isKeptPage(owner) && !owner.closing && !others.includes(owner)
+    return isBack ? owner : find.call(gBrowser, tab, others)
+  }
   // The engine shows each page that comes to the front.
   gBrowser.showTab = tab => (isKeptPage(tab) ? undefined : show.call(gBrowser, tab))
 
   const { tabContainer } = gBrowser
+  tabContainer.addEventListener('TabSelect', ({ detail: { previousTab } }) => {
+    for (const tab of [previousTab, gBrowser.selectedTab]) if (tab) usedAt.set(tab, performance.now())
+  })
   tabContainer.addEventListener('TabClose', ({ target: tab }) => {
     if (!isKeptPage(tab)) return
     if (pages.get(tab.getAttribute(MARK)) === tab) pages.delete(tab.getAttribute(MARK))

@@ -25,6 +25,8 @@ import { buildGoogleFile } from './google-file.mjs'
 import { buildGroups } from './groups.mjs'
 import { buildHints } from './hints.mjs'
 import { buildHome } from './home.mjs'
+import { buildKeptPages } from './kept-pages.mjs'
+import { buildKeptParts } from './kept-part.mjs'
 import { buildKnownLines } from './known-lines.mjs'
 import { leadToOurs } from './lead.mjs'
 import { buildLeftovers } from './leftovers.mjs'
@@ -179,6 +181,7 @@ function build() {
   buildSidePanel()
   buildLeftovers()
   buildPartList({ all: commands(), newPage })
+  buildKeptParts(buildKeptPages())
   // Every part is made by now, and each goes to its place.
   buildEdges()
   buildFit()

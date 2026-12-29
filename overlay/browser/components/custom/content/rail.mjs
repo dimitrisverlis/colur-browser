@@ -219,7 +219,7 @@ export function buildRail({ tools, openMenu, search, newPage, openSettings }) {
     'contextmenu',
     event => {
       const { target } = event
-      if (!target.closest?.('[data-edge], #navigator-toolbox') || target.closest('.tabbrowser-tab, .window-entry, .unified-extensions-item, #urlbar, #favourites-bar')) return
+      if (!target.closest?.('[data-edge], #navigator-toolbox') || target.closest('.tabbrowser-tab, .window-entry, .unified-extensions-item, #urlbar, #favourites-bar, .kept-item')) return
       openList(event, listOfRoom({ newPage, openSettings }))
     },
     true,

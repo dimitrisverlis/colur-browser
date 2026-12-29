@@ -3,6 +3,7 @@
 
 import { words } from './arrange-words.mjs'
 import { openKept, pictureOf, whereOf, words as kept } from './favourites.mjs'
+import { foldersToChoose, PLACES, titleOf } from './kept-part.mjs'
 import { make, pictureButton, siteOf } from './make.mjs'
 import { addMaker, addPart } from './parts.mjs'
 import { language, text } from './texts.mjs'
@@ -19,7 +20,7 @@ const USUAL = {
   downloads: ['browser', 'download', text.downloads],
   history: ['browser', 'history', text.history],
   bookmarks: ['browser', 'star', text.bookmarks],
-  favourites: ['browser', 'bookmark', kept.bar],
+  favourites: ['kept', 'bookmark', kept.bar],
   settings: ['browser', 'settings', text.settings],
   fold: ['browser', 'chevrons-left', text.foldRail],
   controls: ['browser', 'square', names.controls],
@@ -55,6 +56,8 @@ const entry = (id, [group, picture, title]) => ({ id, group, picture, title })
  * `image`. */
 export const allChoices = () => [
   ...Object.entries(USUAL).map(([id, about]) => entry(id, about)),
+  ...Object.entries(PLACES).map(([name, { icon }]) => entry(`kept:${name}`, ['kept', icon, titleOf(name)])),
+  ...foldersToChoose().map(({ name, title }) => entry(`kept:${name}`, ['kept', 'folder', title])),
   ...commands.map(({ id, icon, title, note }) => ({ id: `do:${id}`, group: note ? 'page' : 'browser', picture: icon, title })),
   ...Object.entries(FILLERS).map(([id, about]) => entry(id, about)),
 ]
@@ -67,6 +70,7 @@ export function choiceOf(id, way = {}) {
     return { id, group: 'addons', picture: 'puzzle', title: policy?.name ?? id.slice(6), image: policy?.extension.getPreferredIcon(32) }
   }
   if (kind === 'page') return { id, group: 'page', picture: 'globe', title: way.name || siteOf(way.address ?? ''), image: pictureOf(way.address) }
+  if (kind === 'kept') return { id, group: 'kept', picture: PLACES[id.slice(5)]?.icon ?? 'folder', title: titleOf(id.slice(5)) }
   return allChoices().find(one => one.id === (Object.hasOwn(FILLERS, kind) ? kind : id)) ?? { id, group: 'browser', picture: 'square', title: id }
 }
 

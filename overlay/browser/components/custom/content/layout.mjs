@@ -49,10 +49,12 @@ const SMALL = isEasy => ({ bar: [words(`back forward reload address reading ${is
 /** Everything in one column, and the page reaches the top of the window. */
 const SIDE = isEasy => ({
   left: [
-    words('menu space:1 controls'),
+    words('menu controls'),
     words(`back forward reload space:2 reading star ${isEasy ? 'here leave' : 'here'}`),
     ['address'],
     ['favourites'],
+    ['kept:tiles'],
+    ['kept:pins'],
     [PAGES],
     ['windows'],
     words(`${TOOLS} forget addons space:3 fold`),
@@ -130,11 +132,11 @@ export function takeOut(layout, id) {
 }
 
 /** Where something goes of which nobody has said it: into the bar, behind everything that belongs to the page. Without a bar it goes to the pages,
- * the favourites above them and everything else below. */
+ * favourites above them and everything else below. A folder of favourites always goes there when the pages stand in a column. */
 export function roomFor(layout, id) {
   const bar = partsAt(layout, 'bar')
-  if (bar.length) return { edge: 'bar', row: 0, at: [bar.indexOf('addons'), bar.indexOf('controls'), bar.length].find(at => at >= 0), isNew: false }
   const { edge, row } = whereIs(layout, PAGES)
+  if (bar.length && !(id.startsWith('kept:') && isColumn(edge))) return { edge: 'bar', row: 0, at: [bar.indexOf('addons'), bar.indexOf('controls'), bar.length].find(at => at >= 0), isNew: false }
   if (!isColumn(edge)) return { edge, row: 0, at: partsAt(layout, edge).length, isNew: false }
   return { edge, row: isBlock(id) ? row : layout.edges[edge].length, at: 0, isNew: true }
 }
