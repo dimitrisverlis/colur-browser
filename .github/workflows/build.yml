@@ -78,6 +78,7 @@ jobs:
             obj-release/dist/*.tar.xz
             obj-release/dist/*.deb
             obj-release/dist/*.dmg
+            obj-release/dist/packed.json
           compression-level: 0
           retention-days: 14
       - name: The package for Debian on systems on which nothing was installed before
@@ -134,6 +135,7 @@ jobs:
           name: colur-mac
           path: |
             obj-release/dist/*-mac.dmg
+            obj-release/dist/packed.json
             !obj-release/dist/*-trial-*
           compression-level: 0
           retention-days: 14

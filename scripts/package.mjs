@@ -2,12 +2,11 @@
 // the build in it, and out of that the installer for Windows, the disk image for Macs, or the archive and the package for Linux. Both languages are
 // inside, and nothing about the computer on which it was built.
 // Usage: node scripts/package.mjs
-import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { apply } from './apply.mjs'
 import { brand } from './lib/brand.mjs'
+import { notePacked } from './lib/packed.mjs'
 import { namedIn, namedInFolder, takeNameOut } from './lib/unnamed.mjs'
 import { runtimeFiles } from './lib/windows-tools.mjs'
 import { packArchive, packDeb } from './linux.mjs'
@@ -71,12 +70,7 @@ else {
   made = WAYS[platform](folder)
   const named = [...namedInFolder(folder), ...namedIn(made)]
   if (named.length) throw new Error(`These still say whose computer it was: ${named.join(', ')}`)
-  // What it was made of, so that nothing else is ever given out under this version (release.mjs).
-  const git = (...words) => execFileSync('git', words, { cwd: root, encoding: 'utf8' }).trim()
-  // Somebody can be writing a page of documents or a test meanwhile.
-  const isWhole = git('status', '--porcelain', '--untracked-files=no', '--', '.', ':!docs', ':!tests', ':!*.md', ':!scripts/release.mjs') === ''
-  const files = Object.fromEntries(made.map(file => [path.basename(file), createHash('sha256').update(readFileSync(file)).digest('hex')]))
-  writeFileSync(path.join(dist, 'packed.json'), `${JSON.stringify({ version: brand.version, commit: git('rev-parse', 'HEAD'), isWhole, sha256: Object.values(files)[0], files }, null, 2)}\n`)
+  notePacked(made)
 }
 console.log(`${status === 0 ? 'Packed' : 'FAILED'}: ${((Date.now() - started) / 60_000).toFixed(1)} minutes. Log: ${log}`)
 for (const file of made) console.log(file)

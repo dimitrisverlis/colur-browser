@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { brand } from './lib/brand.mjs'
+import { notePacked } from './lib/packed.mjs'
 import { packImage, processorsOf, seal } from './mac.mjs'
 import { moz, root } from './moz.mjs'
 
@@ -46,7 +47,9 @@ try {
   mkdirSync(path.dirname(place), { recursive: true })
   run('ditto', app, place)
   seal(place)
-  console.log(packImage(place, dist))
+  const image = packImage(place, dist)
+  notePacked([image])
+  console.log(image)
 } finally {
   rmSync(work, { recursive: true, force: true })
 }
