@@ -17,9 +17,13 @@ try() {
     apt-get install -y -qq --no-install-recommends /package.deb > /tmp/install.txt 2>&1 || { tail -20 /tmp/install.txt; exit 1; }
     name=$(dpkg-deb --field /package.deb Package)
     useradd --create-home somebody
-    runuser -u somebody -- "$name" --version
-    runuser -u somebody -- timeout 150 "$name" --headless --window-size 1200,800 --screenshot /tmp/page.png "data:text/html,<body style=background:teal><h1>It opens</h1>" > /tmp/said.txt 2>&1 || { tail -20 /tmp/said.txt; exit 1; }
+    as() { runuser -u somebody -- env HOME=/home/somebody "$@"; }
+    as mkdir -p /home/somebody/mozilla /home/somebody/.mozilla/native-messaging-hosts
+    as "$name" --version
+    as timeout 150 "$name" --headless --window-size 1200,800 --screenshot /tmp/page.png "data:text/html,<body style=background:teal><h1>It opens</h1>" > /tmp/said.txt 2>&1 || { tail -20 /tmp/said.txt; exit 1; }
     [ "$(stat -c %s /tmp/page.png)" -gt 3000 ] || { echo "There is no picture of the page"; tail -20 /tmp/said.txt; exit 1; }
+    # What they have there lies in one place, whatever other programs have put beside it.
+    [ -s "/home/somebody/.config/$name/$name/profiles.ini" ] || { echo "Their data lies elsewhere:"; find /home/somebody -name profiles.ini; exit 1; }
     readlink -f /usr/bin/x-www-browser
     apt-get remove -y -qq "$name" > /dev/null 2>&1
     left=$(ls -d "/usr/lib/$name" "/usr/bin/$name" "/usr/share/applications/$name.desktop" "/etc/apparmor.d/$name" 2>/dev/null || true)

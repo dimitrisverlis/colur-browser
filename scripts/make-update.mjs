@@ -3,14 +3,12 @@
 // Usage: node scripts/make-update.mjs [<address of the folder it will lie in>]
 //        node scripts/make-update.mjs --unsigned                    where the key is not, because it never leaves the computer of the owner
 //        node scripts/make-update.mjs --sign <file> [<address>]     signs there what was made elsewhere
-import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { brand } from './lib/brand.mjs'
 import { buildIn } from './lib/build-number.mjs'
-import { isSignedBy, sign } from './lib/mar.mjs'
-import { noteOf, systemHere } from './lib/systems.mjs'
+import { systemHere } from './lib/systems.mjs'
+import { signedUpdate } from './lib/updates.mjs'
 import { moz, root } from './moz.mjs'
 
 const dist = path.join(root, 'obj-release', 'dist')
@@ -22,8 +20,6 @@ const stop = words => {
 const need = file => (existsSync(file) ? file : stop(`Missing: ${file}`))
 /** What is known about a file lies beside it until it is signed. */
 const factsOf = file => file.replace(/\.mar$/, '.json')
-/** The key never leaves the folder in which it was made, also not for a second copy of this project on the same computer (git worktree). */
-const keyFile = () => path.join(path.dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).trim()), 'secrets', 'update-primary.key')
 
 /** The file without a signature. */
 function make() {
@@ -33,15 +29,16 @@ function make() {
   const said = need(path.join(program, isMac ? 'Contents/Resources' : '', 'application.ini'))
   const { DisplayVersion: version, Version: engine } = Object.fromEntries([...readFileSync(said, 'utf8').matchAll(/^(\w+)=(.*)$/gm)].map(([, name, value]) => [name, value.trim()]))
   const build = buildIn(program)
-  // The last word about it counts: that of the system (configs/mozconfig.*).
-  const [, channel] = [...readFileSync(path.join(root, 'generated', 'mozconfig.release'), 'utf8').matchAll(/^export MAR_CHANNEL_ID=(\S+)/gm)].at(-1)
+  // The last word about it counts: that of the system. The build puts these two together in the same order.
+  const settings = ['release', process.platform].map(name => readFileSync(path.join(root, 'configs', `mozconfig.${name}`), 'utf8')).join('\n')
+  const [, channel] = [...settings.matchAll(/^export MAR_CHANNEL_ID=(\S+)/gm)].at(-1)
   const file = path.join(folder, `${brand.exe}-${version}-${systemHere}-${build}.mar`)
 
   rmSync(folder, { recursive: true, force: true })
   mkdirSync(folder, { recursive: true })
   const unix = text => text.replaceAll('\\', '/')
   const status = moz(`tools/update-packaging/make_full_update.sh -q "${unix(file)}" "${unix(program)}"`, {
-    env: { MAR: unix(path.join(dist, 'host', 'bin', process.platform === 'win32' ? 'mar.exe' : 'mar')), MOZ_PRODUCT_VERSION: `${engine}.${version}`, MAR_CHANNEL_ID: channel },
+    env: { MAR: [process.execPath, path.join(root, 'scripts', 'pack-mar.mjs')].map(one => `"${unix(one)}"`).join(' '), MOZ_PRODUCT_VERSION: `${engine}.${version}`, MAR_CHANNEL_ID: channel },
     stdio: ['ignore', 'ignore', 'inherit'],
   })
   if (status !== 0) process.exit(status)
@@ -50,29 +47,11 @@ function make() {
 }
 
 function signIt(file, where) {
-  const key = readFileSync(need(keyFile()))
-  const { system, version, engine, build } = JSON.parse(readFileSync(need(factsOf(file)), 'utf8'))
-  // Usually it lies in the release of its version (release.mjs).
-  where ??= `${brand.website}/releases/download/v${version}/`
-  const signed = sign(readFileSync(file), key)
-  // The public half of the key is inside every installed browser. If it does not fit, nobody could use this file.
-  if (!isSignedBy(signed, readFileSync(path.join(root, 'overlay/toolkit/mozapps/update/updater/release_primary.der')))) throw new Error('The key does not fit the certificate in the program')
-  writeFileSync(file, signed)
+  const facts = JSON.parse(readFileSync(need(factsOf(file)), 'utf8'))
+  const { system, version, build, files } = signedUpdate({ ...facts, name: path.basename(file), bytes: readFileSync(file) }, where)
+  for (const { name, bytes } of files) writeFileSync(path.join(path.dirname(file), name), bytes)
   rmSync(factsOf(file))
-
-  // The engine compares its own versions, and the number of the build when those are the same (patches/updates.patch). It would wait for a day before it asks for the
-  // moment to change over. Our card asks at once (updates.mjs).
-  writeFileSync(
-    path.join(path.dirname(file), noteOf(system)),
-    `<?xml version="1.0" encoding="UTF-8"?>
-<updates>
-  <update type="minor" displayVersion="${version}" appVersion="${engine}" platformVersion="${engine}" buildID="${build}" promptWaitTime="0" detailsURL="${brand.website}/releases/tag/v${version}">
-    <patch type="complete" URL="${where}${path.basename(file)}" hashFunction="SHA512" hashValue="${createHash('sha512').update(signed).digest('hex')}" size="${signed.length}"/>
-  </update>
-</updates>
-`,
-  )
-  console.log(`${file}\n${(signed.length / 2 ** 20).toFixed(1)} MB for ${system}, version ${version} with the engine ${engine}, build ${build}`)
+  console.log(`${file}\n${(files[0].bytes.length / 2 ** 20).toFixed(1)} MB for ${system}, version ${version} with the engine ${facts.engine}, build ${build}`)
 }
 
 const [first, second, third] = process.argv.slice(2)

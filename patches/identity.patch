@@ -92,3 +92,31 @@ index 6df13230a4..0000000000 100644
  #ifdef MOZ_APP_PROFILE
  Profile=@MOZ_APP_PROFILE@
  #endif
+diff --git a/toolkit/xre/nsXREDirProvider.cpp b/toolkit/xre/nsXREDirProvider.cpp
+index fea288a..1257bdb 100644
+--- a/toolkit/xre/nsXREDirProvider.cpp
++++ b/toolkit/xre/nsXREDirProvider.cpp
+@@ -1382,21 +1382,8 @@ bool nsXREDirProvider::LegacyHomeExists(nsIFile** aFile) {
+   rv = localDir->Exists(&exists);
+   NS_ENSURE_SUCCESS(rv, false);
+ 
+-  // Give a chance to (3)
+-  if (!exists) {
+-    nsCOMPtr<nsIFile> userDir;
+-    rv = parentDir->Clone(getter_AddRefs(userDir));
+-    NS_ENSURE_SUCCESS(rv, false);
+-
+-    nsAutoCString mozUserDir;
+-    mozUserDir = nsLiteralCString(MOZ_USER_DIR);
+-
+-    rv = userDir->AppendRelativeNativePath(mozUserDir);
+-    NS_ENSURE_SUCCESS(rv, false);
+-
+-    rv = userDir->Exists(&exists);
+-    NS_ENSURE_SUCCESS(rv, false);
+-  }
++  // (3) is a folder «mozilla», which is not ours. Whoever makes one there for
++  // something else would find all of their data gone here.
+ 
+   // If required, return the parent dir that may exist.
+   if (aFile) {

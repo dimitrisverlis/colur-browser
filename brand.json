@@ -1,11 +1,11 @@
 {
   "name": "Colur",
-  "version": "0.13.3",
+  "version": "0.14.0",
   "fullName": "Colur",
   "vendor": "Colur",
   "exe": "colur",
   "dataFolder": "Colur",
-  "distributionId": "invalid.colur",
+  "distributionId": "io.github.dimitrisverlis",
   "accent": "#0057f5",
   "privateAccent": "#4b2e83",
   "website": "https://github.com/dimitrisverlis/colur-browser",

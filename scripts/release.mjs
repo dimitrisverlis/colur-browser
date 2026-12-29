@@ -2,8 +2,8 @@
 // with its sum, by which anybody can see whether they have got the right file. The update that `make-update.mjs` made out of the same program goes along, and
 // from that moment on every installed browser that is open fetches it within a quarter of an hour. The release is only shown when everything of it is there.
 // Usage: node scripts/release.mjs [--all] [--look]     --look only says what it would do
-// With --all the files for Linux and for Macs go along, which GitHub has packed out of the same commit (docs/mac-linux.md). Nobody has had these before, so
-// the first time needs a yes of the owner.
+// With --all the files for Linux and for Macs go along, and the updates for these systems. GitHub has packed them out of the same commit (docs/mac-linux.md), and they
+// get their signature here.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -11,7 +11,7 @@ import { brand } from './lib/brand.mjs'
 import { fetchMade, findMade } from './lib/made-elsewhere.mjs'
 import { packedNote, sumOf } from './lib/packed.mjs'
 import { namedIn } from './lib/unnamed.mjs'
-import { areFound, notesOf, readUpdates } from './lib/updates.mjs'
+import { areFound, notesOf, readUpdates, signedUpdate } from './lib/updates.mjs'
 import { root } from './moz.mjs'
 
 const [isLook, isAll] = ['--look', '--all'].map(one => process.argv.includes(one))
@@ -64,19 +64,27 @@ for (const { system, commit, artifact } of others) {
   if (!isOfNow(commit)) stop(`What GitHub has for ${system} was made out of ${commit.slice(0, 9)}, and something in the program has changed since then.`)
 }
 
-/** For whom each file is, by how it ends. */
+/** Its version stands in none of them, so that a page can lead to the newest one of all time (README.md). */
+const plain = name => name.replace(`-${version}`, '')
+/** For whom each file is, by how it ends: in English and in Greek. */
 const FOR = {
-  '.exe': name => `**${name}** is for Windows 10 and 11, 64 bit. Nobody has signed it yet, so Windows asks before it opens it: «More info», then «Run anyway». / Για Windows 10 και 11. Δεν έχει ακόμη υπογραφή, γι' αυτό τα Windows ρωτούν πριν το ανοίξουν: «Περισσότερες πληροφορίες» και μετά «Εκτέλεση».`,
-  '.dmg': name => `**${name}** is for every Mac with macOS 11 or newer, whatever processor it has. Apple has not signed it, so the first time a Mac refuses to open it: Settings, Privacy and security, "Open anyway". / Για κάθε Mac με macOS 11 ή νεότερο. Δεν έχει υπογραφή της Apple, γι' αυτό την πρώτη φορά ανοίγει από τις Ρυθμίσεις, «Απόρρητο και ασφάλεια», «Άνοιγμα ούτως ή άλλως».`,
-  '.deb': name => `**${name}** is for Ubuntu, Mint and Debian, 64 bit. / Για Ubuntu, Mint και Debian.`,
-  '.xz': name => `**${name}** is for every other Linux: unpack it, and open \`${brand.exe}\` in its folder. / Για κάθε άλλο Linux: το αποσυμπιέζετε και ανοίγετε το \`${brand.exe}\` μέσα στον φάκελό του.`,
+  '.exe': [
+    'Windows 10 and 11, 64 bit. Nobody has signed it yet, so Windows asks before it opens it: «More info», then «Run anyway».',
+    'Για Windows 10 και 11. Δεν έχει ακόμη υπογραφή, γι\' αυτό τα Windows ρωτούν πριν το ανοίξουν: «Περισσότερες πληροφορίες» και μετά «Εκτέλεση».',
+  ],
+  '.dmg': [
+    'Every Mac with macOS 11 or newer, with a processor of Apple or of Intel. Open it and drag the browser onto «Applications». Apple has not signed it, so the first time your Mac refuses to open it. Then go to System Settings, «Privacy & Security», and press «Open Anyway» at the bottom.',
+    'Για κάθε Mac με macOS 11 ή νεότερο, με επεξεργαστή Apple ή Intel. Το ανοίγετε και σέρνετε τον browser στις «Εφαρμογές». Δεν έχει υπογραφή της Apple, γι\' αυτό την πρώτη φορά το Mac αρνείται να τον ανοίξει. Πηγαίνετε τότε στις Ρυθμίσεις συστήματος, «Απόρρητο και ασφάλεια», και πατάτε κάτω κάτω «Άνοιγμα ούτως ή άλλως».',
+  ],
+  '.deb': ['Ubuntu, Mint and Debian, 64 bit.', 'Για Ubuntu, Mint και Debian.'],
+  '.xz': [`Every other Linux, 64 bit. Unpack it, and open \`${brand.exe}\` in its folder.`, `Για κάθε άλλο Linux. Το αποσυμπιέζετε και ανοίγετε το \`${brand.exe}\` μέσα στον φάκελό του.`],
 }
 const TYPES = { '.exe': 'application/vnd.microsoft.portable-executable', '.dmg': 'application/x-apple-diskimage', '.deb': 'application/vnd.debian.binary-package', '.xz': 'application/x-xz', '.mar': 'application/octet-stream', '.xml': 'text/xml' }
 const wordsFor = files => `${news}
 
 ---
 
-${files.map(({ name }) => FOR[path.extname(name)](name)).join('\n\n')}
+${files.map(({ name }) => `- **[${name}](${brand.website}/releases/download/${tag}/${name})**<br>${FOR[path.extname(name)].join('<br>')}`).join('\n')}
 
 Whoever has the browser already need not fetch anything: a new version comes by itself. That is what the files ending in \`.mar\` and \`.xml\` are for. / Όποιος έχει ήδη τον browser δεν χρειάζεται να κατεβάσει τίποτα: η νέα έκδοση έρχεται μόνη της. Για αυτό είναι τα αρχεία που τελειώνουν σε \`.mar\` και \`.xml\`.
 
@@ -123,11 +131,14 @@ if (known) await ask(`${here}/releases/${known.id}`, { method: 'DELETE' })
 /** The one that browsers ask until now. */
 const before = releases.some(one => !one.draft && !one.prerelease) ? await ask(`${here}/releases/latest`) : null
 const ofBefore = await notesOf(before)
+for (const one of others) {
+  const { files: theirs, update } = await fetchMade(one, version, fetchIt)
+  for (const { name, bytes: data } of theirs) files.push({ name: plain(name), bytes: data, sum: sumOf(data) })
+  updates.push(signedUpdate(update))
+}
 for (const one of updates) if (one.build <= ofBefore.find(({ system }) => system === one.system).build) stop(`No browser would take this update for ${one.system}: the one that everybody has is not older.`)
 /** A note for each system, also for one that gets nothing new this time. */
 const notes = [...updates, ...ofBefore.filter(({ system }) => !updates.some(one => one.system === system))]
-
-for (const one of others) for (const file of await fetchMade(one, version, fetchIt)) files.push({ ...file, sum: sumOf(file.bytes) })
 
 const draft = await ask(`${here}/releases`, { method: 'POST', body: JSON.stringify({ tag_name: tag, target_commitish: git('rev-parse', 'HEAD'), name: `${brand.name} ${version}`, body: wordsFor(files), draft: true }) })
 const put = (name, data, type) => ask(`${draft.upload_url.replace(/\{.*$/, '')}?name=${encodeURIComponent(name)}`, { method: 'POST', body: data, type })
