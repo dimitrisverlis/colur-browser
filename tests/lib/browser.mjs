@@ -5,7 +5,7 @@ import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { engine, root } from '../../scripts/moz.mjs'
-import { connect } from './marionette.mjs'
+import { connect, patience } from './marionette.mjs'
 import { end, openProgram, whenOver } from './open.mjs'
 import { canBeTold, ownFolder } from './own-folder.mjs'
 
@@ -129,9 +129,9 @@ export async function launch({
     profile,
     exited,
     async close() {
-      // A test may have closed it like a person does.
-      if (child.exitCode === null) await browser.quit()
-      const timer = setTimeout(end, 15_000, child)
+      const timer = setTimeout(end, 15_000 * patience, child)
+      // A test may have closed it like a person does. On a Mac the system opens a new version, so that one is no child of ours, and it would stay open.
+      await browser.quit()
       await exited
       clearTimeout(timer)
       rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
