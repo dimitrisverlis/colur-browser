@@ -11,13 +11,18 @@ const MADE = [
   { system: 'Mac', branch: 'ports-build-mac', name: 'colur-mac', updates: 'mac' },
 ]
 
-/** For each system the newest that was made and passed its tests: { system, updates, commit, artifact }. Without one there is no `artifact`. `ask` reads from GitHub. */
-export const findMade = (here, ask) =>
+/** For each of these systems the newest that was made and passed its tests: { system, updates, commit, artifact }. Without one there is no `artifact`. With `isUntested` its tests
+ * can still be running. `ask` reads from GitHub. */
+export const findMade = (here, ask, systems, isUntested) =>
   Promise.all(
-    MADE.map(async ({ system, branch, name, updates }) => {
-      const { workflow_runs: [run] } = await ask(`${here}/actions/workflows/build.yml/runs?branch=${branch}&status=success&per_page=1`)
-      const { artifacts } = run ? await ask(`${here}/actions/runs/${run.id}/artifacts`) : { artifacts: [] }
-      return { system, updates, commit: run?.head_sha, artifact: artifacts.find(one => one.name === name && !one.expired) }
+    MADE.filter(({ system }) => systems.includes(system)).map(async ({ system, branch, name, updates }) => {
+      const { workflow_runs: runs } = await ask(`${here}/actions/workflows/build.yml/runs?branch=${branch}&${isUntested ? 'per_page=3' : 'per_page=1&status=success'}`)
+      for (const run of runs) {
+        const { artifacts } = await ask(`${here}/actions/runs/${run.id}/artifacts`)
+        const artifact = artifacts.find(one => one.name === name && !one.expired)
+        if (artifact) return { system, updates, commit: run.head_sha, artifact }
+      }
+      return { system, updates }
     }),
   )
 

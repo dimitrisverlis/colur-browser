@@ -41,7 +41,7 @@ node scripts/build.mjs release            # builds everything (an hour the first
 node scripts/build.mjs release screens    # only what is not compiled (a minute)
 node scripts/package.mjs                  # packs the release build: program folder and installer
 node scripts/make-update.mjs              # makes and signs the update that installed browsers fetch, out of what was packed
-node scripts/release.mjs --all --look     # says what it would give to everybody as this version, for all three systems; without --look it does
+node scripts/release.mjs --look           # says what it would give to everybody as this version, for all three systems; without --look it does
 node scripts/setup.mjs --pictures         # compiles only the installer and draws all its screens
 node scripts/patch.mjs <name> <file> …    # saves what was changed by hand in engine/ as patches/<name>.patch
 BUILD=quick node --test tests/<name>.test.mjs
