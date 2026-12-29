@@ -88,7 +88,7 @@ test('Git is told where the keys are, and hears nothing without a yes', { skip: 
 
   // Also much later, and without what somebody has changed there by hand since.
   const open = `await push('Look at it', $('[data-setting="vaultGit"]')); const card = await until(() => $('#vault-git .vault-line') && $('#vault-git'));`
-  assert.equal(await run(`${open} const canGoBack = Boolean(button('As it was before', card)); await push('Change them', card); await wait(1100); if ($('#vault-git')) await push('Change them', card); await until(() => !$('#vault-git')); return canGoBack`), false)
+  assert.equal(await run(`${open} const canGoBack = Boolean(button('As it was before', card)); await push('Change them', card); await wait(1100); if (card.isConnected && button('Change them', card)) await push('Change them', card); await until(() => !$('#vault-git')); return canGoBack`), false)
   assert.match(value('core.sshcommand'), /openssh/i)
   await run(`${open} await press(card.querySelector('[role="switch"]')); await until(() => card.querySelectorAll('.vault-line').length === 5); await wait(1100); await push('Change them', card); await until(() => !$('#vault-git'))`)
   spawnSync('git', ['config', '--file', file, 'gpg.format', 'x509'])
