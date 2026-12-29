@@ -1,24 +1,31 @@
-// A new version: it is found, fetched, checked and put in, and one that somebody else has signed is refused.
+// A new version: it is found, fetched, checked and put in. One that somebody else has signed is refused, and so is an older one of ours.
 // It needs a packed program and its update:
 //   node scripts/package.mjs && node scripts/make-update.mjs && PROGRAM=… BUILD=release node --test tests/update.test.mjs
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { brand } from '../scripts/lib/brand.mjs'
+import { isSignedBy, sign } from '../scripts/lib/mar.mjs'
+import { noteOf, systemHere } from '../scripts/lib/systems.mjs'
 import { root } from '../scripts/moz.mjs'
-import { sign } from '../scripts/lib/mar.mjs'
-import { createServer } from '../server/server.mjs'
 import { launch } from './lib/browser.mjs'
 import { ownFolder } from './lib/own-folder.mjs'
+import { openReleases } from './lib/releases.mjs'
 
 const program = process.env.PROGRAM
-const updates = program && path.join(path.dirname(program), '..', 'update')
+/** What belongs together: a folder with the program in it. On a Mac that is the program itself, and all that is no program lies in one part of it. */
+const isMac = process.platform === 'darwin'
+const whole = program && (isMac ? path.resolve(program, '../../..') : path.dirname(program))
+const inside = (folder, ...parts) => path.join(folder, isMac ? 'Contents/Resources' : '', ...parts)
+const updates = whole && path.join(whole, isMac ? '../..' : '..', 'update')
 const skip = !(updates && existsSync(updates)) && 'there is no packed program with an update'
 
 /** A picture that every version brings along. The old copy has something else in its place. */
-const MARK = 'browser/VisualElements/VisualElements_70.png'
+const MARK = { win32: 'browser/VisualElements/VisualElements_70.png', linux: 'browser/chrome/icons/default/default64.png', darwin: 'firefox.icns' }[process.platform]
 
 /** An update file without its signature, to be signed by somebody else. */
 function unsigned(file) {
@@ -32,58 +39,48 @@ function unsigned(file) {
   return Buffer.concat([head, body])
 }
 
-/** Our own server on this computer, with the new version in it. */
-async function shop(file) {
-  const data = mkdtempSync(path.join(os.tmpdir(), 'browser-server-'))
-  const server = createServer({ data, password: 'nobody asks for this here' })
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
-  const base = `http://127.0.0.1:${server.address().port}`
-  const note = readFileSync(path.join(updates, 'update.xml'), 'utf8')
-    .replace(/URL="[^"]*\.mar"/, `URL="${base}/files/new.mar"`)
+const [NAME] = skip ? [] : readdirSync(updates).filter(one => one.endsWith('.mar'))
+const SOON = '20990101000000'
+
+/** A release with `file` in it, and with a note that says when it was built. */
+async function shop(file, build = SOON) {
+  const files = { 'new.mar': file }
+  const there = await openReleases(files)
+  files[noteOf(systemHere)] = readFileSync(path.join(updates, noteOf(systemHere)), 'utf8')
+    .replace(/URL="[^"]*\.mar"/, `URL="${there.folder}new.mar"`)
     .replace(/hashValue="[^"]*" size="[^"]*"/, `hashValue="${createHash('sha512').update(file).digest('hex')}" size="${file.length}"`)
-    .replace(/buildID="[^"]*"/, 'buildID="20990101000000"')
-  mkdirSync(path.join(data, 'updates'), { recursive: true })
-  writeFileSync(path.join(data, 'updates', 'update.xml'), note)
-  writeFileSync(path.join(data, 'updates', 'new.mar'), file)
-  return {
-    address: `${base}/update/6/%PRODUCT%/%VERSION%/%BUILD_ID%/%BUILD_TARGET%/%LOCALE%/%CHANNEL%/%OS_VERSION%/default/default/update.xml`,
-    async close() {
-      await new Promise(resolve => {
-        server.close(resolve)
-        server.closeAllConnections()
-      })
-      rmSync(data, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-    },
-  }
+    .replace(/buildID="[^"]*"/, `buildID="${build}"`)
+  return { ...there, address: `${there.page}/download/${noteOf(systemHere)}` }
 }
 
 /** An older copy of the program in a folder of its own, that looks for new versions at `address`. */
 function oldCopy(address) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'browser-update-'))
-  cpSync(path.dirname(program), folder, { recursive: true })
-  writeFileSync(path.join(folder, MARK), 'old')
-  mkdirSync(path.join(folder, 'distribution'), { recursive: true })
-  writeFileSync(path.join(folder, 'distribution', 'policies.json'), JSON.stringify({ policies: { AppUpdateURL: address } }))
-  return folder
+  const copy = isMac ? path.join(folder, path.basename(whole)) : folder
+  cpSync(whole, copy, { recursive: true, verbatimSymlinks: true })
+  writeFileSync(inside(copy, MARK), 'old')
+  mkdirSync(inside(copy, 'distribution'), { recursive: true })
+  writeFileSync(inside(copy, 'distribution', 'policies.json'), JSON.stringify({ policies: { AppUpdateURL: address } }))
+  return { folder, copy }
 }
 
-const mark = folder => readFileSync(path.join(folder, MARK))
+const mark = copy => readFileSync(inside(copy, MARK))
 
 /** Starts the old copy, lets it fetch the new version, closes it and starts it once more. */
-async function update(t, file) {
-  const server = await shop(file)
-  const folder = oldCopy(server.address)
-  const old = path.join(folder, path.basename(program))
+async function update(t, file, build) {
+  const server = await shop(file, build)
+  const { folder, copy } = oldCopy(server.address)
+  const old = path.join(copy, path.relative(whole, program))
   // The new version is put together in a copy of this folder. So the file about its data has to lie there from the beginning.
   const own = ownFolder({ program: old })
-  const start = () => launch({ kind: 'release', program: old, visible: 'hidden', env: own.env, settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': true, 'app.update.log': true } })
+  const start = () => launch({ kind: 'release', program: old, visible: 'hidden', env: own.env, settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': true, 'app.update.log': true, 'app.update.disabledForTesting': false } })
   let place
   t.after(async () => {
     await server.close()
     own.forget()
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
     // The engine keeps what it fetched in a place for all users, one folder for every copy of the program.
-    if (place && /[\\/]updates[\\/][0-9A-F]{16}$/i.test(place)) rmSync(place, { recursive: true, force: true })
+    if (place && (/[\\/]updates[\\/][0-9A-F]{8,16}$/i.test(place) || place.includes(path.basename(folder)))) rmSync(place, { recursive: true, force: true })
   })
 
   const before = await start()
@@ -104,21 +101,50 @@ async function update(t, file) {
     for (let n = 0; n < 60 && !(await manager.getHistory()).length; n++) await new Promise(resolve => setTimeout(resolve, 250))
     return { history: (await manager.getHistory()).map(({ state, errorCode }) => ({ state, errorCode })) }`)
   await after.close()
-  return { seen: found.seen, history, folder }
+  return { seen: found.seen, history, copy, asked: server.asked }
 }
 
+test('everybody is told to look in the newest release, and what lies there fits', { skip }, () => {
+  const said = readFileSync(inside(whole, 'application.ini'), 'utf8')
+  assert.equal(/^URL=(.*)$/m.exec(said)[1].trim(), `${brand.downloadPage}/download/${noteOf(systemHere)}`)
+  assert.ok(isSignedBy(readFileSync(path.join(updates, NAME)), readFileSync(path.join(root, 'overlay/toolkit/mozapps/update/updater/release_primary.der'))))
+})
+
 test('our own update goes in', { timeout: 170_000, skip }, async t => {
-  const [name] = readdirSync(updates).filter(one => one.endsWith('.mar'))
-  const { seen, history, folder } = await update(t, readFileSync(path.join(updates, name)))
-  assert.equal(seen.at(-1), 'READY_FOR_RESTART', seen.join(' > '))
+  const { seen, history, copy, asked } = await update(t, readFileSync(path.join(updates, NAME)))
+  assert.equal(seen.at(-1), 'READY_FOR_RESTART', `${seen.join(' > ')} ${JSON.stringify(history)}`)
   assert.equal(history[0]?.state, 'succeeded', JSON.stringify(history))
-  assert.deepEqual(mark(folder), mark(path.dirname(program)))
+  assert.deepEqual(mark(copy), mark(whole))
+  // It went the way over the two other addresses, for the note and for the file.
+  assert.ok(asked.some(one => one.startsWith(`GET /latest/download/${noteOf(systemHere)}`)) && asked.some(one => one.startsWith('GET /assets/2')), asked.join('\n'))
 })
 
 test('one that somebody else has signed is refused', { timeout: 170_000, skip }, async t => {
-  const [name] = readdirSync(updates).filter(one => one.endsWith('.mar'))
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 4096 })
-  const { seen, history, folder } = await update(t, sign(unsigned(readFileSync(path.join(updates, name))), privateKey.export({ type: 'pkcs8', format: 'pem' })))
-  assert.equal(mark(folder).toString(), 'old', `it went in: ${seen.join(' > ')} ${JSON.stringify(history)}`)
+  const { seen, history, copy } = await update(t, sign(unsigned(readFileSync(path.join(updates, NAME))), privateKey.export({ type: 'pkcs8', format: 'pem' })))
+  assert.equal(mark(copy).toString(), 'old', `it went in: ${seen.join(' > ')} ${JSON.stringify(history)}`)
+  assert.notEqual(history[0]?.state, 'succeeded')
+})
+
+// Everybody gets the same note, so also somebody who has this version, or tries a newer one.
+test('the same version again is no update, and an older one neither', { timeout: 170_000, skip }, async t => {
+  const [, build] = /^BuildID=(\d{14})/m.exec(readFileSync(inside(whole, 'application.ini'), 'utf8'))
+  for (const one of [build, String(Number(build) - 1)]) {
+    const { seen, history, copy, asked } = await update(t, Buffer.from('nobody fetches this'), one)
+    assert.deepEqual([seen.at(-1), history.length, mark(copy).toString()], ['NO_UPDATES_FOUND', 0, 'old'])
+    assert.ok(!asked.some(address => address.includes('new.mar')), asked.join('\n'))
+  }
+})
+
+// Whoever gets into the place where the updates lie can write any note, and older files of ours are signed too. Only the computer with the key can try it.
+const key = skip ? '' : path.join(path.dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).trim()), 'secrets', 'update-primary.key')
+test('an older one of ours is refused, whatever the note says', { timeout: 170_000, skip: skip || (!existsSync(key) && 'the key is not here') }, async t => {
+  const file = readFileSync(path.join(updates, NAME))
+  const version = Buffer.from(`.${brand.version}\0`)
+  const at = file.indexOf(version)
+  assert.ok(at > 0 && file.indexOf(version, at + 1) === -1, 'its version does not stand there once')
+  Buffer.from(`.${brand.version.replace(/\d/g, '0')}\0`).copy(file, at)
+  const { seen, history, copy } = await update(t, sign(unsigned(file), readFileSync(key)))
+  assert.equal(mark(copy).toString(), 'old', `it went in: ${seen.join(' > ')} ${JSON.stringify(history)}`)
   assert.notEqual(history[0]?.state, 'succeeded')
 })

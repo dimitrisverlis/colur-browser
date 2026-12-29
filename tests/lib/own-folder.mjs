@@ -27,7 +27,8 @@ export function ownFolder({ program = process.env.PROGRAM ?? programPath(process
   // It has to lie beside the parts of the program.
   const about = path.join(path.dirname(program), 'browser', `ColurTest-${number}.ini`)
   const own = readFileSync(path.join(path.dirname(program), 'application.ini'), 'utf8')
-  writeFileSync(about, windows.write(own.replace(/^Profile=.*$/m, `Profile=${name}`)))
+  // Nor does it look for new versions of itself where everybody gets them.
+  writeFileSync(about, windows.write(own.replace(/^Profile=.*$/m, `Profile=${name}`).replace(/^URL=.*$/m, 'URL=https://updates.invalid/update.xml')))
   return {
     env: { XUL_APP_FILE: about },
     roaming,

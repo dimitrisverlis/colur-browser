@@ -95,7 +95,7 @@ overlay/browser/branding/      our name and icons
 overlay/browser/components/custom/   the whole interface: window, glass windows, guide, home, Easy mode
 configs/                       build settings
 scripts/                       fetch, patch, build, package, sign
-server/                        crash and report receiver, update files
+server/                        crash and report receiver
 tests/   docs/STATUS.md   docs/firefox-updates.md   CLAUDE.md
 ```
 

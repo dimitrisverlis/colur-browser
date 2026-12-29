@@ -1,12 +1,11 @@
 // Packs what `build.mjs release` made into the program that people get: one folder without anything of
 // the build in it, and the installer. Both languages are inside, and nothing about the computer on which it was built.
 // Usage: node scripts/package.mjs
-import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { apply } from './apply.mjs'
 import { brand } from './lib/brand.mjs'
+import { notePacked } from './lib/packed.mjs'
 import { namedIn, namedInFolder, takeNameOut } from './lib/unnamed.mjs'
 import { runtimeFiles } from './lib/windows-tools.mjs'
 import { moz, root } from './moz.mjs'
@@ -52,13 +51,7 @@ else {
   const installer = windows ? packInstaller(folder) : null
   const named = [...namedInFolder(folder), ...(installer ? namedIn([installer]) : [])]
   if (named.length) throw new Error(`These still say whose computer it was: ${named.join(', ')}`)
-  if (installer) {
-    // What it was made of, so that nothing else is ever given out under this version (release.mjs).
-    const git = (...words) => execFileSync('git', words, { cwd: root, encoding: 'utf8' }).trim()
-    // Somebody can be writing a page of documents or a test meanwhile.
-    const isWhole = git('status', '--porcelain', '--untracked-files=no', '--', '.', ':!docs', ':!tests', ':!*.md', ':!scripts/release.mjs') === ''
-    writeFileSync(path.join(dist, 'packed.json'), `${JSON.stringify({ version: brand.version, commit: git('rev-parse', 'HEAD'), isWhole, sha256: createHash('sha256').update(readFileSync(installer)).digest('hex') }, null, 2)}\n`)
-  }
+  if (installer) notePacked([installer])
 }
 console.log(`${status === 0 ? 'Packed' : 'FAILED'}: ${((Date.now() - started) / 60_000).toFixed(1)} minutes. Log: ${log}`)
 if (status === 0) for (const name of readdirSync(dist).filter(name => name.endsWith('.exe'))) console.log(path.join(dist, name))

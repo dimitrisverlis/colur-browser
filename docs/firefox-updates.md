@@ -10,7 +10,17 @@ Mozilla publishes a new Firefox about every two weeks, nearly always with securi
 4. **Raise our own number,** `version` in `brand.json`: the middle part for a new Firefox or something new of ours, the last part for a repair in between. Every version that people get needs one of its own, or a crash report could not say which it was.
 5. **Commit, build and pack:** `node scripts/build.mjs release`, then `node scripts/package.mjs`. What was packed with something uncommitted is not released.
 6. **Test the packed program:** all files in `tests/`, with `PROGRAM=…/obj-release/dist/<exe>/<exe>.exe BUILD=release`. Then use it for a few minutes by hand: sign in somewhere, play a film, print a page, open a PDF.
-7. **Release** it: say in `CHANGELOG.md` what is new, in both languages, bring everything to `main`, and run `node scripts/release.mjs --look`, then without `--look`. The owner has given a standing yes for this (`CLAUDE.md`). Nobody gets a new version by themselves yet: they have to come to the page (`downloadPage` in `brand.json`).
+7. **Make the update** for installed browsers: `node scripts/make-update.mjs`. It needs the key, which lies in `secrets/` on the computer of the owner and nowhere else. Then try it: `tests/update.test.mjs`, with the same `PROGRAM`.
+8. **Release** it: say in `CHANGELOG.md` what is new, in both languages, bring everything to `main`, and run `node scripts/release.mjs --look`, then without `--look`. The owner has given a standing yes for this (`CLAUDE.md`). At its end it looks as a stranger whether browsers find the update.
+
+## How a new version comes to people
+
+- Once a day each browser asks for `update-<system>.xml` in the newest release of the repository (`patches/update-address.patch`, `scripts/lib/systems.mjs`). GitHub hears the address of the computer and which browser this is, and nothing else.
+- That note leads to the large file (`.mar`), which lies in the release of its own version. So **never delete a release**: the note for another system can still lead there, when that got nothing new the last time.
+- Everybody gets the same note. The browser itself sees that an older version, or the one that it has, is none for it (`patches/updates.patch`).
+- The updater puts in only what was signed with our key, for the same system, and with a version that is not older than its own. All three stand in the signed part, so whoever gets into the account at GitHub can neither send anybody a program of theirs nor an older one of ours. They could give a false installer to whoever downloads the browser for the first time.
+- Whoever has 0.10.0 or an earlier version has to fetch the next one by hand. These ask nobody.
+- **To take a bad version back,** release the version before it again under a higher number. Deleting the release only keeps those from it who do not have it yet.
 
 ## Which files deserve a look each time
 
