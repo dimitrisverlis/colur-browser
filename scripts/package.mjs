@@ -6,6 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSyn
 import path from 'node:path'
 import { apply } from './apply.mjs'
 import { brand } from './lib/brand.mjs'
+import { buildIn } from './lib/build-number.mjs'
 import { notePacked } from './lib/packed.mjs'
 import { namedIn, namedInFolder, takeNameOut } from './lib/unnamed.mjs'
 import { runtimeFiles } from './lib/windows-tools.mjs'
@@ -64,6 +65,7 @@ let made = []
 if (status !== 0) console.error(readFileSync(log, 'utf8').split('\n').slice(-60).join('\n'))
 else {
   const folder = path.join(dist, brand.exe)
+  buildIn(path.join(folder, platform === 'darwin' ? `${brand.fullName}.app` : ''))
   console.log(`Places that named this computer, and do not any more: ${takeNameOut(folder)}`)
   // The engine has packed its archives before that.
   clean()

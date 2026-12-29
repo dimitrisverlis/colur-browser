@@ -2,14 +2,16 @@ diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/upda
 index 0000000000..0000000000 100644
 --- a/toolkit/mozapps/update/UpdateService.sys.mjs
 +++ b/toolkit/mozapps/update/UpdateService.sys.mjs
-@@ -1960,7 +1960,9 @@ function updateIsAtLeastAsOldAs(update, version, buildID) {
+@@ -1960,7 +1960,11 @@ function updateIsAtLeastAsOldAs(update, version, buildID) {
    let versionComparison = Services.vc.compare(update.appVersion, version);
    return (
      versionComparison < 0 ||
 -    (versionComparison == 0 && update.buildID == buildID)
 +    // Everybody gets the same note, and no server looks first who asks (scripts/release.mjs). With the same engine an older version of ours is no
 +    // update either. The numbers are times.
-+    (versionComparison == 0 && update.buildID <= buildID)
++    (versionComparison == 0 && update.buildID <= buildID) ||
++    // And whatever the numbers say, nobody gets the version once more that they have. In 0.13.1 they were wrong (scripts/lib/build-number.mjs).
++    Services.vc.compare(update.displayVersion, "{{version}}") <= 0
    );
  }
  
