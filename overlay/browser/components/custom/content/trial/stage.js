@@ -1,7 +1,8 @@
 /* The part of a trial that is a website like any other: it plays the films, scrolls, and makes a call with itself. trial.mjs asks for it through
  * TrialChild. Everything goes there and back as JSON. */
 
-const stage = document.body
+const [stage, sign] = [document.createElement('main'), document.createElement('footer')]
+document.body.append(stage, sign)
 const LINES = 80
 
 /* ---- Films */
@@ -67,9 +68,9 @@ function circle() {
 
 let line = null
 
-async function call({ form, rate, moves }) {
+async function call({ source = 'screen', form = 'VP8', rate, moves }) {
   const [here, there] = [new RTCPeerConnection(), new RTCPeerConnection()]
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { mediaSource: 'screen', frameRate: { ideal: rate, max: rate } } })
+  const stream = await navigator.mediaDevices.getUserMedia({ video: { mediaSource: source, frameRate: { ideal: rate, max: rate } } })
   const way = here.addTransceiver(stream.getVideoTracks()[0], { direction: 'sendonly', streams: [stream] })
   line = { here, there, stream, sender: way.sender }
   const wanted = RTCRtpSender.getCapabilities('video').codecs.filter(({ mimeType }) => mimeType === `video/${form}`)
@@ -92,8 +93,10 @@ async function sent() {
 
 /* ---- */
 
+const rest = () => void (isMoving = false)
+
 function clear() {
-  isMoving = false
+  rest()
   film?.pause()
   film?.removeAttribute('src')
   film?.load()
@@ -105,7 +108,10 @@ function clear() {
   stage.replaceChildren()
 }
 
-const WAYS = { play, counted, scroll, drawn: () => drawn, call, sent, clear }
+/** For whoever sits in front of it. */
+const say = words => void (sign.textContent = words)
+
+const WAYS = { play, counted, scroll, drawn: () => drawn, call, sent, circle, rest, clear, say }
 window.answer = async (name, words) => {
   try {
     return JSON.stringify({ value: await WAYS[name](...JSON.parse(words)) })

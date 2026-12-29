@@ -44,16 +44,22 @@ jobs:
         with:
           node-version: 24
       - run: bash .github/prepare.sh release
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         with:
           path: ~/compiled
-          key: compiled-${{ matrix.name }}-${{ github.sha }}
+          key: compiled-${{ matrix.name }}-${{ github.run_id }}
           restore-keys: compiled-${{ matrix.name }}-
       - run: npm ci --no-audit --no-fund
       - run: node scripts/fetch-engine.mjs
       - name: What we have changed in the engine, first of all
         run: node scripts/build.mjs release dom/media/systemservices dom/media/mediasource third_party/libwebrtc/modules/desktop_capture/desktop_capture_gn ${{ runner.os == 'macOS' && 'third_party/libwebrtc/modules/desktop_capture/desktop_capture_objc_gn widget/cocoa' || '' }}
       - run: node scripts/build.mjs release
+      # Also when something went wrong: the next try begins with everything that was compiled in this one.
+      - uses: actions/cache/save@v6
+        if: always()
+        with:
+          path: ~/compiled
+          key: compiled-${{ matrix.name }}-${{ github.run_id }}
       - run: node scripts/package.mjs
       - uses: actions/upload-artifact@v7
         with:
@@ -63,6 +69,12 @@ jobs:
             obj-release/dist/*.dmg
           compression-level: 0
           retention-days: 14
+      # The Mac for Intel could only be tried on this computer through Rosetta, which says little about a real one.
+      - name: Tests with what people get
+        if: matrix.name != 'mac-x64'
+        run: |
+          PROGRAM="$(ls -d "$PWD"/obj-release/dist/colur/*.app/Contents/MacOS/colur "$PWD"/obj-release/dist/colur/colur 2>/dev/null | head -1)" \
+          node --test --test-concurrency=2 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt "tests/*.test.mjs"
       - name: What the computer was asked before the build
         if: failure()
         run: mkdir -p logs && cp obj-release/config.log logs/config.log || true

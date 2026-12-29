@@ -21,13 +21,13 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   const page = 'chrome://custom/content/trial/trial.html'
   const settings = { 'custom.guide.done': true, 'browser.startup.homepage': page, 'browser.startup.page': 1, 'custom.trial.films': films, 'custom.trial.pace': 8, 'custom.trial.folder': films }
   let browser = await people.start({ settings })
-  const inside = `const page = () => gBrowser.selectedBrowser.contentDocument, state = () => JSON.parse(Services.prefs.getStringPref('custom.trial.state', 'null'));`
+  const inside = `const page = () => gBrowser.selectedBrowser.contentDocument, state = () => IOUtils.readJSON(PathUtils.join(PathUtils.profileDir, 'trial.json')).catch(() => null);`
   await browser.run(`${inside} (await until(() => page()?.getElementById('begin'))).click(); await until(() => state())`)
   for (const at of [1, 2]) {
     browser = await people.reach(undefined, 90_000)
-    assert.equal(await browser.run(`${inside} return (await until(() => state()))?.at`), at)
+    assert.equal(await browser.run(`${inside} return (await until(async () => (await state())?.at === args[0] && state(), 30000))?.at`, at), at)
   }
-  const { name, text } = await browser.run(`${inside} return until(() => state()?.text && state(), 60000)`)
+  const { name, text } = await browser.run(`${inside} return until(async () => (await state())?.text && state(), 60000)`)
   t.diagnostic(text)
   assert.deepEqual(readdirSync(films).filter(one => one.endsWith('.txt')), [name])
   assert.equal(readFileSync(path.join(films, name), 'utf8'), `${text}\n`)

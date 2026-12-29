@@ -1,11 +1,12 @@
 /* What a trial counts: how much of the processor and of the graphics card something takes. */
 
 const lazy = {}
-ChromeUtils.defineESModuleGetters(lazy, { Subprocess: 'resource://gre/modules/Subprocess.sys.mjs' })
+ChromeUtils.defineESModuleGetters(lazy, { setTimeout: 'resource://gre/modules/Timer.sys.mjs', Subprocess: 'resource://gre/modules/Subprocess.sys.mjs' })
 
 /** A test does not wait as long, and its numbers mean nothing. */
 const pace = Services.prefs.getIntPref('custom.trial.pace', 100) / 100
-export const wait = ms => new Promise(resolve => setTimeout(resolve, ms * pace))
+/** That of a page that nobody sees would go slower. */
+export const wait = ms => new Promise(resolve => lazy.setTimeout(resolve, ms * pace))
 
 /** What a small program of the system says. Nothing when it is not there. */
 export async function ask(command, ...words) {

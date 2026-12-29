@@ -25,9 +25,10 @@ export const stagePage = `<!doctype html>
 <meta charset="utf-8" />
 <title>Stage</title>
 <style>
-  body { margin: 0; background: #fff; color: #111827 }
-  video, canvas { display: block; width: 100%; height: 100vh; background: #000 }
-  p { margin: 0 0 18px; padding: 6px 18px; font: 18px/1.5 system-ui }
+  body { margin: 0; background: #fff; color: #111827; font: 18px/1.5 system-ui }
+  video, canvas { display: block; width: 100%; height: calc(100vh - 44px); background: #000 }
+  p { margin: 0 0 18px; padding: 6px 18px }
+  footer { position: fixed; inset: auto 0 0; height: 44px; padding: 0 18px; background: #0057f5; color: #fff; line-height: 44px }
 </style>
 <body><script src="chrome://custom/content/trial/stage.js"></script></body>
 `

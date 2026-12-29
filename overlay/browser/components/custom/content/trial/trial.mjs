@@ -13,8 +13,7 @@ import { language, words } from './words.mjs'
 
 const { FileUtils } = ChromeUtils.importESModule('resource://gre/modules/FileUtils.sys.mjs')
 const { dirsvc, prefs, startup } = Services
-/** How far it is, so that it can go on after the browser has opened again: { about, hasCalls, at, isOnWay, found }, and in the end { name, text }. */
-const STATE = 'custom.trial.state'
+const browserWindow = window.browsingContext.topChromeWindow
 
 /** The ways in which the engine can draw. Each one counts from the next start on. */
 const WAYS = [
@@ -24,66 +23,11 @@ const WAYS = [
 ]
 const SETTINGS = [...new Set(WAYS.flatMap(({ settings }) => Object.keys(settings)))]
 
-const $ = selector => document.querySelector(selector)
-const [title, hint, bar, place, found] = ['h1', 'header p', 'progress', '#stage', '#found'].map($)
-const panel = make('div', { className: 'panel' })
-$('#below').append(panel)
+/* ---- How far it is, so that it can go on after the browser has opened again: { about, hasCalls, at, isOnWay, found }, and in the end { name, text } */
 
-document.documentElement.lang = language
-document.title = words.name
-
-const screenLeave = Cc['@mozilla.org/ospermissionrequest;1'].getService(Ci.nsIOSPermissionRequest)
-function maySeeScreen() {
-  const state = {}
-  screenLeave.getScreenCapturePermissionState(state)
-  return state.value === Ci.nsIOSPermissionRequest.PERMISSION_STATE_AUTHORIZED
-}
-
-function read() {
-  try {
-    return JSON.parse(prefs.getStringPref(STATE, 'null'))
-  } catch {
-    return null
-  }
-}
-
-function keep(state) {
-  if (state) prefs.setStringPref(STATE, JSON.stringify(state))
-  else prefs.clearUserPref(STATE)
-  prefs.savePrefFile(null)
-}
-
-/* ---- What it says */
-
-function intro() {
-  title.textContent = words.title
-  hint.textContent = words.hint
-  place.hidden = bar.hidden = found.hidden = true
-  const begin = hasCalls => async () => {
-    panel.replaceChildren(row(tile('hourglass'), words.title, words.leave))
-    goOn({ about: await describe(), hasCalls, at: 0, found: [] })
-  }
-  panel.replaceChildren(
-    ...(maySeeScreen()
-      ? [row(tile('gauge'), words.ready, words.readyHint, button(words.begin, begin(true), { id: 'begin', className: 'primary' }))]
-      : [row(tile('monitor', 'amber'), words.screen, words.screenHint, button(words.without, begin(false)), button(words.ask, () => screenLeave.maybeRequestScreenCapturePermission(), { className: 'primary' }))]),
-  )
-  focusMain()
-}
-
-function result({ name, text }) {
-  title.textContent = name ? words.done : words.notKept
-  hint.textContent = name ? words.doneHint(name) : words.notKeptHint
-  place.hidden = bar.hidden = true
-  found.hidden = false
-  found.textContent = text
-  const copied = button(words.copy, () => {
-    copy(text)
-    copied.textContent = words.copied
-  }, { id: 'copy' })
-  const file = name && fileOf(name)
-  panel.replaceChildren(row(tile('circle-check', 'green'), words.name, '', button(words.anew, () => (keep(null), intro())), copied, name ? button(words.show, () => file.reveal(), { className: 'primary' }) : null))
-}
+const NOTES = PathUtils.join(PathUtils.profileDir, 'trial.json')
+const read = () => IOUtils.readJSON(NOTES).catch(() => null)
+const keep = state => (state ? IOUtils.writeJSON(NOTES, state, { tmpPath: `${NOTES}.tmp` }) : IOUtils.remove(NOTES, { ignoreAbsent: true }))
 
 /** On the desktop, except in a test. */
 function fileOf(name) {
@@ -93,82 +37,133 @@ function fileOf(name) {
   return file
 }
 
-/* ---- What it does */
+/* ---- What it says */
 
-/** Each step of one way: what it is called, and what it finds out. */
-const stepsOf = ({ at, hasCalls }) => [
-  ...FILMS.map(one => ['films', stage => playFilm(stage, one), one]),
-  ...DRAWINGS.map(one => ['drawing', stage => draw(stage, one), one]),
-  // How the window is drawn changes little about a call.
-  ...(at || !hasCalls ? [] : CALLS.map(one => ['calls', stage => call(stage, one), one])),
-]
+const $ = selector => document.querySelector(selector)
+const [title, hint, found] = ['h1', 'header p', '#found'].map($)
+const panel = make('div', { className: 'panel' })
+$('#below').append(panel)
+document.documentElement.lang = language
+document.title = words.name
 
-async function goOn(state) {
+const mayUse = Cc['@mozilla.org/ospermissionrequest;1'].getService(Ci.nsIOSPermissionRequest)
+function maySeeScreen() {
+  const state = {}
+  mayUse.getScreenCapturePermissionState(state)
+  return state.value === Ci.nsIOSPermissionRequest.PERMISSION_STATE_AUTHORIZED
+}
+
+function intro() {
+  title.textContent = words.title
+  hint.textContent = words.hint
+  found.hidden = true
+  const begin = hasCalls => async () => {
+    work(words.leave)
+    goOn({ about: await describe(), hasCalls, at: 0, found: [] })
+  }
+  panel.replaceChildren(
+    maySeeScreen()
+      ? row(tile('gauge'), words.ready, words.readyHint, button(words.begin, begin(true), { id: 'begin', className: 'primary' }))
+      : row(tile('monitor', 'amber'), words.screen, words.screenHint, button(words.without, begin(false)), button(words.ask, () => mayUse.maybeRequestScreenCapturePermission(), { className: 'primary' })),
+  )
+  focusMain()
+}
+
+function work(now) {
   title.textContent = words.title
   hint.textContent = words.leave
   found.hidden = true
+  panel.replaceChildren(row(tile('gauge'), now, words.leave))
+}
+
+function result({ name, text }) {
+  title.textContent = name ? words.done : words.notKept
+  hint.textContent = name ? words.doneHint(name) : words.notKeptHint
+  found.hidden = false
+  found.textContent = text
+  const again = button(words.anew, async () => {
+    await keep(null)
+    intro()
+  })
+  const copied = button(words.copy, () => {
+    copy(text)
+    copied.textContent = words.copied
+  })
+  panel.replaceChildren(row(tile('circle-check', 'green'), name || words.name, null, again, copied, name ? button(words.show, () => fileOf(name).reveal(), { className: 'primary' }) : null))
+}
+
+/* ---- What it does */
+
+/** Each step of one way: what it is called, what it does, and what it needs for that. */
+const stepsOf = ({ at, hasCalls }) => [
+  ...FILMS.map(one => ['films', playFilm, one]),
+  ...DRAWINGS.map(one => ['drawing', draw, one]),
+  // How the window is drawn changes little about a call.
+  ...(at || !hasCalls ? [] : CALLS.map(one => ['calls', call, one])),
+]
+
+async function goThrough(state) {
   const way = { name: WAYS[state.at].name, painter: painter(), steps: [] }
   // The browser has stopped on the way, so this way of drawing is nothing for this computer.
-  if (state.isOnWay) way.error = 'The browser did not get to the end'
-  else {
-    state.isOnWay = true
-    keep(state)
-    place.hidden = bar.hidden = false
-    const steps = stepsOf(state)
-    bar.max = steps.length
-    navigator.wakeLock?.request('screen').catch(() => {})
-    const stage = await openStage(place)
-    for (const [at, [kind, run, one]] of steps.entries()) {
-      bar.value = at
-      panel.replaceChildren(row(tile('gauge'), words[kind], words.part(state.at + 1, WAYS.length)))
-      const name = one.name ?? `${one.form} ${one.size}`
-      way.steps.push(await run(stage).catch(error => ({ name, error: error.message })))
-      await stage.clear().catch(() => {})
-    }
+  if (state.isOnWay) return { ...way, error: 'The browser did not get to the end' }
+  await keep({ ...state, isOnWay: true })
+  browserWindow.maximize()
+  const stage = await openStage(browserWindow)
+  const steps = stepsOf(state)
+  for (const [at, [kind, run, one]] of steps.entries()) {
+    await stage.say(`${words.part(state.at + 1, WAYS.length)}, ${at + 1}/${steps.length}: ${words[kind]}. ${words.leave}`)
+    way.steps.push(await run(stage, one).catch(error => ({ name: one.name, error: error.message })))
+    await stage.clear().catch(() => {})
   }
-  state.found.push(way)
-  state.isOnWay = false
-  state.at++
-  for (const name of SETTINGS) prefs.clearUserPref(name)
-  if (state.at === WAYS.length) return finish(state)
+  stage.leave()
+  return way
+}
 
-  for (const [name, value] of Object.entries(WAYS[state.at].settings)) prefs.setBoolPref(name, value)
-  keep(state)
-  place.hidden = bar.hidden = true
-  panel.replaceChildren(row(tile('refresh-cw'), words.again, words.leave))
+async function goOn(state) {
+  work(words.leave)
+  navigator.wakeLock?.request('screen').catch(() => {})
+  state.found.push(await goThrough(state))
+  for (const name of SETTINGS) prefs.clearUserPref(name)
+  const at = state.at + 1
+  if (at === WAYS.length) return finish(state)
+
+  for (const [name, value] of Object.entries(WAYS[at].settings)) prefs.setBoolPref(name, value)
+  prefs.savePrefFile(null)
+  await keep({ ...state, at, isOnWay: false })
+  work(words.again)
   await wait(1500)
   startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart)
 }
 
-const line = ({ name, error, perSecond, lost, all, parts, card, isHelped, by, size, each, bits }) =>
-  `   ${name}: ${
-    error ??
-    [
-      `${perSecond} a second`,
-      lost === undefined ? null : `${lost} % lost`,
-      `processor ${all} % (${Object.entries(parts).map(([part, one]) => `${part} ${one}`).join(', ')})`,
-      card === null ? null : `card ${card} %`,
-      by === undefined ? null : `${isHelped ? 'decoded by the card' : 'decoded by the processor'}, ${by}`,
-      size === undefined ? null : `${size}, ${each} ms each, ${bits} kbit/s`,
-    ]
-      .filter(Boolean)
-      .join(', ')
-  }`
+/** One line of the file. */
+function lineOf({ name, error, perSecond, lost, all, parts, card, isHelped, by, size, each, bits }) {
+  const facts = error
+    ? [error]
+    : [
+        `${perSecond} a second`,
+        lost !== undefined && `${lost} % lost`,
+        `processor ${all} % (${Object.entries(parts).map(([part, one]) => `${part} ${one}`).join(', ')})`,
+        card !== null && `card ${card} %`,
+        by && `decoded by the ${isHelped ? 'card' : 'processor'} (${by})`,
+        size && `${size}, ${each} ms for each, ${bits} kbit/s`,
+      ]
+  return `   ${name}: ${facts.filter(Boolean).join(', ')}`
+}
 
 async function finish({ about, found: ways }) {
-  const text = [...about, ...ways.flatMap(({ name, painter: by, steps, error }) => ['', `Drawn ${name} (${by})`, ...(error ? [`   ${error}`] : steps.map(line))])].join('\n')
+  prefs.savePrefFile(null)
+  const text = [...about, ...ways.flatMap(({ name, painter: by, steps, error }) => ['', `Drawn ${name} (${by})`, ...(error ? [`   ${error}`] : steps.map(lineOf))])].join('\n')
   let name = `${Services.appinfo.name.toLowerCase()}-trial-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}.txt`
   await IOUtils.writeUTF8(fileOf(name).path, `${text}\n`).catch(() => (name = ''))
-  keep({ name, text })
+  await keep({ name, text })
   result({ name, text })
 }
 
-const state = read()
+const state = await read()
 if (!state) intro()
 else if (state.text) result(state)
 else {
-  title.textContent = words.title
-  hint.textContent = words.leave
+  work(words.leave)
   // A browser that has only just opened still has other things to do.
   await wait(5000)
   goOn(state)
