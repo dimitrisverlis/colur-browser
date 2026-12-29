@@ -11,8 +11,9 @@ const FIELDS = '.glass-window :is(input, textarea)'
 const SOON = 300
 const LATER = 1500
 const LEADS = ['Tab', 'Enter', 'Escape']
-/** Keys that only do something in the field itself, also together with Ctrl. */
+/** Keys that only do something in the field itself, also together with Ctrl. With Greek letters on them only their place says which ones they are. */
 const EDITS = /^(Control|Alt|AltGraph|Meta|Shift|[acvxyz]|Arrow\w+|Home|End|Insert|Delete|Backspace)$/i
+const isEdit = ({ key, code }) => EDITS.test(key) || (/^[^ -~]$/.test(key) && /^Key[ACVXYZ]$/.test(code))
 
 let last = -Infinity
 const isByHand = within => ChromeUtils.now() - last < within
@@ -24,8 +25,8 @@ let since = 0
 /** A page, or a message of one. */
 const isPage = part => part?.localName === 'browser'
 const isSecret = part => part.type === 'password'
-/** Something can cover a field for a moment. One for a secret counts as long as it is there at all. */
-const isHere = part => Boolean(part?.isConnected && part.matches?.(FIELDS)) && (isSecret(part) || part.checkVisibility())
+/** Something can cover a field for a moment. One for a secret counts as long as it is there at all, and nobody has put its window away. */
+const isHere = part => Boolean(part?.isConnected && part.matches?.(FIELDS)) && (isSecret(part) ? !part.closest('[away]') : part.checkVisibility())
 
 /** Where somebody types in this window. */
 const current = () => [document.activeElement, field].find(isHere)
@@ -41,7 +42,7 @@ function leadsAway(event) {
   const at = current()
   const isAtSecret = Boolean(at) && isSecret(at)
   if (event.type === 'pointerdown') return !(isAtSecret && event.target.closest?.('.glass-window') === at.closest('.glass-window'))
-  if (/^F\d/.test(event.key) || (isShortcut(event) && !EDITS.test(event.key))) return true
+  if (/^F\d/.test(event.key) || (isShortcut(event) && !isEdit(event))) return true
   return !isAtSecret && (LEADS.includes(event.key) || isShortcut(event))
 }
 
@@ -83,7 +84,8 @@ export function buildTyping() {
     'pointerdown',
     event => {
       noteHand(window)
-      note(event)
+      // Whoever presses elsewhere while the field has lost the keyboard does not want it back there.
+      if (note(event) && isStolen()) field = null
     },
     how,
   )
@@ -95,7 +97,8 @@ export function buildTyping() {
         return swallow(event)
       }
       note(event)
-      if (!isStolen() || isShortcut(event)) return undefined
+      // Also what somebody pastes must not go anywhere else.
+      if (!isStolen() || (isShortcut(event) && !isEdit(event))) return undefined
       take(event)
       field.focus()
       return swallow(event)
