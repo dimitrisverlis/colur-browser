@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { brand } from './lib/brand.mjs'
+import { buildIn } from './lib/build-number.mjs'
 import { isSignedBy, sign } from './lib/mar.mjs'
 import { noteOf, systemHere } from './lib/systems.mjs'
 import { moz, root } from './moz.mjs'
@@ -30,7 +31,8 @@ function make() {
   const isMac = process.platform === 'darwin'
   const program = path.join(dist, brand.exe, isMac ? `${brand.fullName}.app` : '')
   const said = need(path.join(program, isMac ? 'Contents/Resources' : '', 'application.ini'))
-  const { DisplayVersion: version, Version: engine, BuildID: build } = Object.fromEntries([...readFileSync(said, 'utf8').matchAll(/^(\w+)=(.*)$/gm)].map(([, name, value]) => [name, value.trim()]))
+  const { DisplayVersion: version, Version: engine } = Object.fromEntries([...readFileSync(said, 'utf8').matchAll(/^(\w+)=(.*)$/gm)].map(([, name, value]) => [name, value.trim()]))
+  const build = buildIn(program)
   // The last word about it counts: that of the system (configs/mozconfig.*).
   const [, channel] = [...readFileSync(path.join(root, 'generated', 'mozconfig.release'), 'utf8').matchAll(/^export MAR_CHANNEL_ID=(\S+)/gm)].at(-1)
   const file = path.join(folder, `${brand.exe}-${version}-${systemHere}-${build}.mar`)
