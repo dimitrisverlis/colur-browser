@@ -95,12 +95,14 @@ const TARGET = process.env.BUILD_TARGET || { win32: 'x86_64-pc-windows-msvc', da
 
 const MACS = ['aarch64-apple-darwin', 'x86_64-apple-darwin']
 
-/** Where the program and its texts belong. On a Mac the browser is a folder of its own, in which only programs may lie beside programs. */
+/** Where the program and its texts belong. On a Mac the browser is a folder of its own, in which only programs may lie beside programs. That one is for whoever
+ * tries the build: when the engine packs, it makes the folder anew out of what lies in the usual one (patches/mac.patch says what is a program there). */
 function placesIn(bin) {
   const name = `${brand.exe}-keys`
+  const place = (programs, rest) => ({ program: path.join(programs, isWindows ? `${name}.exe` : name), texts: path.join(rest, `${name}-licences.txt`) })
   const app = isMac && readdirSync(path.dirname(bin)).find(one => one.endsWith('.app'))
-  const [programs, rest] = app ? ['MacOS', 'Resources'].map(one => path.join(path.dirname(bin), app, 'Contents', one)) : [bin, bin]
-  return { program: path.join(programs, isWindows ? `${name}.exe` : name), texts: path.join(rest, `${name}-licences.txt`) }
+  const own = ['MacOS', 'Resources'].map(one => path.join(path.dirname(bin), String(app), 'Contents', one))
+  return [place(bin, bin), ...(app ? [place(...own)] : [])]
 }
 
 /** Gives back the way to the program. Without a compiler for it there is none, and the browser does without. */
@@ -127,14 +129,16 @@ export async function compileKeys(bin) {
   // Only where it is not what Rust makes by itself, or the place of what comes out would be a different one.
   const other = process.env.BUILD_TARGET || isLinux ? ['--target', TARGET] : []
   execFileSync(compiler.CARGO, ['rustc', '--quiet', '--release', '--locked', ...other, '--bin', 'keys', '--', ...more], { cwd: path.join(root, 'keys'), env, stdio: 'inherit' })
-  const { program, texts } = placesIn(bin)
   const from = path.join(target, ...(other.length ? [TARGET] : []), 'release', isWindows ? 'keys.exe' : 'keys')
-  // One that is still running cannot be written over, and mostly it is the same.
-  if (!existsSync(program) || !readFileSync(program).equals(readFileSync(from))) copyFileSync(from, program)
-  if (!isWindows) chmodSync(program, 0o755)
   // Of the two halves of the program for Macs each has a few packages that the other one has not. They are put into one, and that wants the same text in both.
-  writeFileSync(texts, licences(env, isMac ? MACS : [TARGET]))
-  return program
+  const words = licences(env, isMac ? MACS : [TARGET])
+  for (const { program, texts } of placesIn(bin)) {
+    // One that is still running cannot be written over, and mostly it is the same.
+    if (!existsSync(program) || !readFileSync(program).equals(readFileSync(from))) copyFileSync(from, program)
+    if (!isWindows) chmodSync(program, 0o755)
+    writeFileSync(texts, words)
+  }
+  return placesIn(bin).at(-1).program
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
