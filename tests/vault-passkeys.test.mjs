@@ -157,7 +157,7 @@ test('somebody with several names chooses one, and none comes twice', { skip, ti
 
 // Our question has taken the keyboard from the page, and it does not have it back yet. The engine gives a passkey only to a page that is in use.
 test('a page may go on right after a yes, but not later while somebody is busy elsewhere', { skip, timeout: 120_000 }, async t => {
-  const { run, seen, sound, want } = await start(t)
+  const { page, run, seen, sound, want } = await start(t)
   const YES = `await on('make'); await asked(); await press(question().querySelector('.popup-notification-primary-button'))`
   await want({ user: 'maria', number: 1, again: 0 })
   const says = await run(`${YES}; await until(() => question()?.querySelector('.popup-notification-description').textContent.startsWith('Sign in')); return (await asked())?.says`)
@@ -166,10 +166,20 @@ test('a page may go on right after a yes, but not later while somebody is busy e
   const used = await seen()
   assert.ok(used.signature, JSON.stringify(used))
 
+  // The second question can stand in the very place of the first one at once. Whoever presses there again and again in a hurry has not said yes to it.
+  await want({ user: 'anna', number: 3, again: 0 })
+  const hurry = await run(`await on('make'); await asked(); const at = middle(question().querySelector('.popup-notification-primary-button')), begun = performance.now(); let presses = 0
+    for (; performance.now() - begun < 450; presses++) { for (const type of ['mousemove', 'mousedown', 'mouseup']) mouse(type, at); await new Promise(resolve => setTimeout(resolve, 60)) }
+    await wait(900); return [presses > 2, question()?.querySelector('.popup-notification-description').textContent]`)
+  assert.deepEqual(hurry, [true, 'Sign in to localhost'])
+  assert.equal(await page('return document.body.dataset.seen ?? null'), null)
+  await run(`await answer('no')`)
+  assert.deepEqual(await seen(), { error: 'NotAllowedError' })
+
   await want({ user: 'nikos', number: 2, again: 1500 })
   assert.equal(await run(`${YES}; await until(() => !question()); gURLBar.focus(); await wait(2500); return question()`), null)
   assert.deepEqual(await seen(), { error: 'NotAllowedError' })
-  assert.equal((await run(`return passkeys()`)).length, 2)
+  assert.equal((await run(`return passkeys()`)).length, 3)
   await sound()
 })
 

@@ -30,8 +30,17 @@ export function packImage(app, folder, kind = '') {
     run('ditto', app, path.join(stage, path.basename(app)))
     symlinkSync('/Applications', path.join(stage, 'Applications'))
     if (existsSync(image)) rmSync(image)
-    // Every macOS that can run it can open this form, and none is smaller.
-    run('hdiutil', 'create', '-quiet', '-volname', brand.name, '-srcfolder', stage, '-fs', 'HFS+', '-format', 'ULMO', image)
+    // Every macOS that can run it can open this form, and none is smaller. Now and then the system still looks at the new files itself, and nobody gets an image of
+    // them until it is done.
+    for (let tries = 1; ; tries++) {
+      try {
+        run('hdiutil', 'create', '-ov', '-volname', brand.name, '-srcfolder', stage, '-fs', 'HFS+', '-format', 'ULMO', image)
+        break
+      } catch (error) {
+        if (tries === 6) throw error
+        run('sleep', '20')
+      }
+    }
   } finally {
     rmSync(stage, { recursive: true, force: true })
   }
