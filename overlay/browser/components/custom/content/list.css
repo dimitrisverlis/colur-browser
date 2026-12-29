@@ -20,6 +20,18 @@ tooltip {
   --button-background-color-ghost-active: var(--look-chosen);
 }
 
+/* A Mac gives every small window a shadow, in the shape of what stands in it. So nothing may lie around that. */
+@media (-moz-platform: macos) {
+  menupopup,
+  panel,
+  tooltip {
+    background-color: transparent;
+
+    --panel-box-shadow-margin: 0px;
+    --panel-box-shadow: none;
+  }
+}
+
 @media (-moz-windows-mica-popups) {
   /* A web page may have colours of its own for what drops down from its fields. */
   :root:not([solid]) :is(menupopup:not([customoptionstyling="true"]), panel:not(.autoscroller), tooltip) {

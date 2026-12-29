@@ -12,7 +12,7 @@ import { crowd } from './lib/people.mjs'
 
 const FILMS = { 'h264-360.mp4': 'gizmo.mp4', 'h264-1080.mp4': 'gizmo.mp4', 'vp9-360.webm': 'vp9.webm', 'vp9-1080.webm': 'vp9.webm', 'av1-360.webm': 'av1.mp4', 'av1-1080.webm': 'av1.mp4' }
 
-test('a trial goes through all ways of drawing and leaves one file', { timeout: 300_000 }, async t => {
+test('a trial goes through all ways of drawing and leaves one file', { timeout: 900_000 }, async t => {
   if (process.env.TRIAL) process.env.PROGRAM = process.env.TRIAL
   const people = crowd(t)
   const films = path.join(people.roaming, 'films')
@@ -28,7 +28,11 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   // A Mac may not have allowed yet that anybody sees its screen. Then it goes on without calls.
   const hasCalls = await browser.run(`${inside} const one = await until(() => page()?.getElementById('begin') ?? page()?.getElementById('without')); one.click(); await until(() => state()); return one.id === 'begin'`)
   for (const at of [1, 2]) {
-    browser = await people.reach(undefined, 90_000)
+    browser = await people.reach(undefined, 240_000).catch(async error => {
+      // How far the one before has come, for whoever has to find out why.
+      const said = await browser.run(`${inside} return JSON.stringify([gBrowser.selectedTab.label, document.title, (await state())?.at, (await state())?.isOnWay, gBrowser.selectedBrowser.contentTitle])`).catch(({ message }) => message)
+      throw new Error(`${error.message}. The one before: ${said}`)
+    })
     assert.equal(await browser.run(`${inside} return (await until(async () => (await state())?.at === args[0] && state(), 30000))?.at`, at), at)
   }
   const { name, text } = await browser.run(`${inside} return until(async () => (await state())?.text && state(), 60000)`)

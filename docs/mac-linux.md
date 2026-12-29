@@ -85,5 +85,6 @@ It plays H.264, VP9 and AV1 in two sizes, scrolls a page with and without glass 
 ## Keys, lists and the menu
 
 - On Linux the engine has other keys for a few things. `patches/keys.patch` gives it Chrome's: Ctrl 1 to 9 for pages, Ctrl J for downloads, Ctrl E for the search. Ctrl Q alone closes nothing.
+- On a Mac the keys are those of Chrome for a Mac: ⌥⌘L for downloads, ⌘Y for the history, ⌥⌘B for all favourites, ⇧⌘H for home, ⌃Return for a whole address. Our own four are ⌃⌥N, ⌃⌥T, ⌃⌥A and ⌃⌥I, because the option key alone writes signs there. `tests/keys.test.mjs` knows both.
 - A Mac draws lists by itself and leaves out what we put into them. `firefox-branding.js` turns that off.
 - The menu at the top of a Mac's screen is ours (`mac-menu.mjs`). The system takes a few lines out of Firefox's own by their names, so these stay there, hidden.

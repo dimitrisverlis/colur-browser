@@ -30,6 +30,15 @@ else
   sw_vers
   # Dates and paper as in Greece, and words in English, as on the computers on which the tests are written.
   defaults write -g AppleLocale -string el_GR
+  # GitHub has turned some of a Mac's look off, and its screen is smaller than a window of ours. Whatever of this does not work is no loss.
+  defaults write com.apple.universalaccess reduceTransparency -bool false || true
+  if [ "$kind" = quick ]; then
+    HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet displayplacer > /dev/null 2>&1 || true
+    displayplacer list | grep -E "^  mode|Persistent screen id" | head -40 || true
+    screen=$(displayplacer list | sed -n 's/^Persistent screen id: //p' | head -1)
+    for shape in 1920x1200 1920x1080 1680x1050 1600x1200 1440x900; do displayplacer "id:$screen res:$shape" 2>/dev/null && break; done || true
+    system_profiler SPDisplaysDataType | grep -i resolution || true
+  fi
   # Apple's own files for programmers stay on Apple's computers, so the build takes those that are here and does not fetch any.
   echo "MACOS_SDK_DIR=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
   xcrun --sdk macosx --show-sdk-version

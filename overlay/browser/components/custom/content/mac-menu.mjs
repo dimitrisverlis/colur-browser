@@ -137,12 +137,13 @@ const MENUS = {
   'history-menu': {
     name: 'history',
     // The pages themselves come behind them each time somebody opens it.
-    stays: { menu_showAllHistory: 'allHistory', sanitizeItem: 'clear', historyRestoreLastSession: 'before', historyUndoMenu: 'closedPages', historyUndoWindowMenu: 'closedWindows', hiddenUndoCloseWindow: null, startHistorySeparator: null },
+    stays: { sanitizeItem: 'clear', historyRestoreLastSession: 'before', historyUndoMenu: 'closedPages', historyUndoWindowMenu: 'closedWindows', hiddenUndoCloseWindow: null, startHistorySeparator: null },
     ours: [
       ['back', 'Browser:Back', 'goBackKb'],
       ['forward', 'Browser:Forward', 'goForwardKb'],
       ['home', () => window.BrowserCommands.home(), 'goHome'],
       null,
+      ['allHistory', 'Browser:ShowAllHistory', 'key_gotoHistory'],
     ],
   },
   bookmarksMenu: {

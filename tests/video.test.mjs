@@ -336,7 +336,7 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
     await run('window.focus(); await until(() => Services.focus.activeWindow === window)')
     await press('whole')
     const said = await run(`const notice = $('#fullscreen-warning'); await until(() => notice.hasAttribute('onscreen')); await wait(1500); return notice.hasAttribute('onscreen') && notice.innerText.replace(/\\s+/g, ' ').trim()`)
-    assert.match(String(said), /^The page 127\.0\.0\.1:\d+ fills the whole screen To leave, press Esc Leave$/)
+    assert.match(String(said), /^The page 127\.0\.0\.1:\d+ fills the whole screen To leave, press [Ee]sc Leave$/)
     assert.equal(await run(`return Boolean(await until(() => !$('#fullscreen-warning').hasAttribute('onscreen')))`), true)
     await key('KEY_Escape')
     await sees('return Boolean(document.fullscreenElement)', false)

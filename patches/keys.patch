@@ -1,8 +1,8 @@
 diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
-index 7543a67..81a3958 100644
+index 7543a67..253d9da 100644
 --- a/browser/base/content/browser-sets.inc.xhtml
 +++ b/browser/base/content/browser-sets.inc.xhtml
-@@ -167,19 +167,14 @@
+@@ -167,19 +167,19 @@
           data-l10n-id="find-shortcut"
           modifiers="accel,alt"
  #else
@@ -15,16 +15,28 @@ index 7543a67..81a3958 100644
 -         data-l10n-id="downloads-shortcut"
 -#ifdef XP_GNOME
 -         modifiers="accel,shift"
--#else
++#ifdef XP_MACOSX
++         key="L"
++         modifiers="accel,alt"
+ #else
 +         key="J"
           modifiers="accel"
--#endif
+ #endif
           command="Tools:Downloads"/>
 -    <key id="key_openAddons" data-l10n-id="addons-shortcut" command="Tools:Addons" modifiers="accel,shift"/>
      <key id="openFileKb" data-l10n-id="file-open-shortcut" command="Browser:OpenFile"  modifiers="accel"/>
      <key id="key_savePage" data-l10n-id="save-page-shortcut" command="Browser:SavePage" modifiers="accel"/>
      <key id="printKb" data-l10n-id="print-shortcut" command="cmd_print"  modifiers="accel"/>
-@@ -232,6 +227,7 @@
+@@ -227,15 +227,19 @@
+     <key id="goBackKb2" data-l10n-id="nav-back-shortcut-alt" command="Browser:Back" modifiers="accel"/>
+     <key id="goForwardKb2" data-l10n-id="nav-fwd-shortcut-alt" command="Browser:Forward" modifiers="accel"/>
+ #endif
++#ifdef XP_MACOSX
++    <key id="goHome" key="H" modifiers="accel,shift"/>
++#else
+     <key id="goHome" keycode="VK_HOME" modifiers="alt"/>
++#endif
+     <key id="key_reload2" keycode="VK_F5" command="Browser:Reload"/>
  #ifndef XP_MACOSX
      <key id="showAllHistoryKb" data-l10n-id="history-show-all-shortcut" command="Browser:ShowAllHistory" modifiers="accel,shift"/>
      <key id="key_reload_skip_cache2" keycode="VK_F5" command="Browser:ReloadSkipCache" modifiers="accel"/>
@@ -32,7 +44,11 @@ index 7543a67..81a3958 100644
      <key id="key_enterFullScreen" keycode="VK_F11" command="View:FullScreen"/>
      <key id="key_exitFullScreen" keycode="VK_F11" command="View:FullScreen" reserved="true" disabled="true"/>
  #else
-@@ -245,7 +241,7 @@
+-    <key id="showAllHistoryKb" data-l10n-id="history-show-all-shortcut-mac" command="Browser:ShowAllHistory" modifiers="accel"/>
+     <key id="key_enterFullScreen" data-l10n-id="full-screen-shortcut" command="View:FullScreen" modifiers="accel,control"/>
+     <key id="key_enterFullScreen_old" data-l10n-id="full-screen-shortcut" command="View:FullScreen" modifiers="accel,shift"/>
+     <key id="key_enterFullScreen_compat" keycode="VK_F11" command="View:FullScreen"/>
+@@ -245,7 +249,7 @@
  #endif
      <key id="key_toggleReaderMode"
           command="View:ReaderView"
@@ -41,7 +57,33 @@ index 7543a67..81a3958 100644
           data-l10n-id="reader-mode-toggle-shortcut-windows"
  #else
           data-l10n-id="reader-mode-toggle-shortcut-other"
-@@ -342,7 +338,7 @@
+@@ -282,7 +286,11 @@
+     <key id="bookmarkAllTabsKb"
+          data-l10n-id="bookmark-this-page-shortcut"
+          modifiers="accel,shift"/>
++#ifdef XP_MACOSX
++    <key id="manBookmarkKb" key="B" command="Browser:ShowAllBookmarks" modifiers="accel,alt"/>
++#else
+     <key id="manBookmarkKb" data-l10n-id="bookmark-show-library-shortcut" command="Browser:ShowAllBookmarks" modifiers="accel,shift"/>
++#endif
+     <key id="viewBookmarksSidebarKb"
+          data-l10n-id="bookmark-show-sidebar-shortcut"
+          modifiers="accel"/>
+@@ -321,10 +329,11 @@
+ #endif
+         />
+     <key id="key_gotoHistory"
+-         data-l10n-id="history-sidebar-shortcut"
+ #ifdef XP_MACOSX
+-         modifiers="accel,shift"
++         key="Y"
++         modifiers="accel"
+ #else
++         data-l10n-id="history-sidebar-shortcut"
+          modifiers="accel"
+ #endif
+         />
+@@ -342,7 +351,7 @@
  
      <key id="key_switchTextDirection" data-l10n-id="bidi-switch-direction-shortcut" command="cmd_switchTextDirection" modifiers="accel,shift" />
  
@@ -50,7 +92,7 @@ index 7543a67..81a3958 100644
           modifiers="accel,shift" reserved="true"/>
      <key id="key_screenshot" data-l10n-id="screenshot-shortcut" command="Browser:Screenshot" modifiers="accel,shift"/>
      <key id="key_sanitize" command="Tools:Sanitize" keycode="VK_DELETE" modifiers="accel,shift"/>
-@@ -350,7 +346,7 @@
+@@ -350,7 +359,7 @@
      <key id="key_sanitize_mac" command="Tools:Sanitize" keycode="VK_BACK" modifiers="accel,shift"/>
  #endif
      <key id="key_quitApplication" data-l10n-id="quit-app-shortcut"
@@ -59,7 +101,7 @@ index 7543a67..81a3958 100644
           modifiers="accel,shift"
  #else
           modifiers="accel"
-@@ -366,17 +362,12 @@
+@@ -366,17 +375,12 @@
           reserved="true"/>
  
      <key id="key_restoreLastClosedTabOrWindowOrSession" command="History:RestoreLastClosedTabOrWindowOrSession" data-l10n-id="tab-new-shortcut" modifiers="accel,shift"/>
@@ -77,7 +119,7 @@ index 7543a67..81a3958 100644
  
  #expand    <key id="key_selectTab1" key="1" modifiers="__NUM_SELECT_TAB_MODIFIER__"/>
  #expand    <key id="key_selectTab2" key="2" modifiers="__NUM_SELECT_TAB_MODIFIER__"/>
-@@ -432,3 +423,19 @@
+@@ -432,3 +436,28 @@
           internal="true"/>
  #endif
    </keyset>
@@ -85,18 +127,52 @@ index 7543a67..81a3958 100644
 +# The keys that Chrome has and Firefox has not. What they do stands in
 +# custom/content/keys.mjs.
 +  <keyset id="chromeKeyset">
++#ifdef XP_MACOSX
++# On a Mac the option key writes signs together with a letter, and the menu
++# stands at the top of the screen.
++#define OURS_MODIFIERS control,alt
++#define SYSTEM_PRINT_MODIFIERS accel,alt
++#else
++#define OURS_MODIFIERS alt,shift
++#define SYSTEM_PRINT_MODIFIERS accel,shift
 +    <key id="key_menu" key="F" modifiers="alt"/>
 +    <key id="key_menu2" key="E" modifiers="alt"/>
++#endif
 +    <key id="key_help" keycode="VK_F1"/>
 +    <key id="key_people" key="M" modifiers="accel,shift"/>
 +    <key id="key_openPages" key="A" modifiers="accel,shift"/>
-+    <key id="key_printBySystem" key="P" modifiers="accel,shift"/>
-+    <key id="key_beside" key="N" modifiers="alt,shift"/>
-+    <key id="key_bar" key="T" modifiers="alt,shift"/>
-+    <key id="key_waiting" key="A" modifiers="alt,shift"/>
-+    <key id="key_report" key="I" modifiers="alt,shift"/>
++#expand    <key id="key_printBySystem" key="P" modifiers="__SYSTEM_PRINT_MODIFIERS__"/>
++#expand    <key id="key_beside" key="N" modifiers="__OURS_MODIFIERS__"/>
++#expand    <key id="key_bar" key="T" modifiers="__OURS_MODIFIERS__"/>
++#expand    <key id="key_waiting" key="A" modifiers="__OURS_MODIFIERS__"/>
++#expand    <key id="key_report" key="I" modifiers="__OURS_MODIFIERS__"/>
 +    <key id="key_page" keycode="VK_F6" modifiers="accel"/>
 +  </keyset>
+diff --git a/browser/components/urlbar/content/UrlbarInput.mjs b/browser/components/urlbar/content/UrlbarInput.mjs
+index 3320042..4ef8c2b 100644
+--- a/browser/components/urlbar/content/UrlbarInput.mjs
++++ b/browser/components/urlbar/content/UrlbarInput.mjs
+@@ -4061,7 +4061,7 @@ ${
+     return (
+       KeyboardEvent.isInstance(event) &&
+       event.keyCode == KeyEvent.DOM_VK_RETURN &&
+-      (AppConstants.platform == "macosx" ? event.metaKey : event.ctrlKey) &&
++      event.ctrlKey &&
+       !event._disableCanonization &&
+       lazy.UrlbarPrefs.get("ctrlCanonizesURLs")
+     );
+@@ -5883,10 +5883,7 @@ ${
+           this._keyDownEnterDeferred.reject();
+         }
+         this._keyDownEnterDeferred = Promise.withResolvers();
+-        event._disableCanonization =
+-          AppConstants.platform == "macosx"
+-            ? this._isKeyDownWithMeta
+-            : this._isKeyDownWithCtrl;
++        event._disableCanonization = this._isKeyDownWithCtrl;
+       }
+ 
+       // Now set the keydown trackers for the current event, anything that wants
 diff --git a/devtools/startup/DevToolsStartup.sys.mjs b/devtools/startup/DevToolsStartup.sys.mjs
 index ab008a1..a082367 100644
 --- a/devtools/startup/DevToolsStartup.sys.mjs
