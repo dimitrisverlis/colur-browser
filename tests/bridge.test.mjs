@@ -267,7 +267,7 @@ test('one of the two comes back from an older copy, and nothing counts as delete
   })
   await change(`await until(() => Bridge.isOn()); await bookmarks.update({ guid: await find('Fresh bread'), title: 'Dark bread' })`)
   // It is written before anything has come from there.
-  assert.ok(await run(`return until(() => IOUtils.exists(args[0]))`, path.win32.join(box(), 'out.json')))
+  assert.ok(await run(`return until(() => IOUtils.exists(args[0]))`, path.join(box(), 'out.json')))
   await settle()
   await settle()
   await isAll('a')
@@ -353,7 +353,7 @@ test('a letter that could not be written is written a little later', { timeout: 
   await change(`await add('bar', { title: 'Kept', address: 'https://kept.test/' }); await wait(3000)`)
   assert.ok(!existsSync(path.join(box(), 'out.json')))
   rmSync(held, { recursive: true })
-  await run(`await until(() => IOUtils.exists(args[0]))`, path.win32.join(box(), 'out.json'))
+  await run(`await until(() => IOUtils.exists(args[0]))`, path.join(box(), 'out.json'))
   await settle()
   assert.ok(other.lines().includes('bar/Kept <https://kept.test/>'))
 })

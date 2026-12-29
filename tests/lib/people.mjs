@@ -13,6 +13,8 @@ import { ownFolder } from './own-folder.mjs'
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 /** Where the browser keeps the folders of all people. Linux has no folder more for that. */
 export const peopleIn = roaming => (process.platform === 'linux' ? roaming : path.join(roaming, 'Profiles'))
+/** How the list of the engine names one of them. */
+export const inList = folder => (process.platform === 'linux' ? folder : `Profiles/${folder}`)
 
 const HELP = `
   const People = ChromeUtils.importESModule('resource://custom/people.sys.mjs')
@@ -149,7 +151,7 @@ export async function two(t, { kind = 'For me, separately', name = 'Work', befor
     name,
   )
   const second = await people.reach()
-  await second.run(`await until(() => People.me())`)
+  await second.run(`await until(() => People.me()); await People.everybody()`)
   // Whoever says something last also counts as the one who was there last. The other one hears of it a moment later, and until then would
   // write down that it still asks.
   if (!asks) {

@@ -6,7 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { ago } from './lib/moving.mjs'
 import { oldBrowser, oldFirefox, placeOf } from './lib/old-browser.mjs'
-import { crowd, KINDS, peopleIn, two, WINDOW } from './lib/people.mjs'
+import { crowd, inList, KINDS, peopleIn, two, WINDOW } from './lib/people.mjs'
 import { site } from './lib/site.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -143,10 +143,10 @@ test('whoever closes their browser leaves the links to the one that is still ope
   const { people, first, second } = await two(t)
   const [mine, theirs] = [await first.run(`return PathUtils.filename(PathUtils.profileDir)`), await second.run(`return PathUtils.filename(PathUtils.profileDir)`)]
   await wait(1200)
-  assert.equal(people.list().usual, `Profiles/${theirs}`)
+  assert.equal(people.list().usual, inList(theirs))
   second.quit()
   await wait(4000)
-  assert.equal(people.list().usual, `Profiles/${mine}`)
+  assert.equal(people.list().usual, inList(mine))
   await people.start({ address: 'https://one.test/', isExpected: false })
   await wait(3500)
   assert.equal(await first.run(`return pages().includes('https://one.test/')`), true)
@@ -191,7 +191,7 @@ test('everybody is found again by the program in another folder, and its icon op
   await maria.run(`await until(() => People.others().length === 2); const eleni = People.others().find(({ name }) => name === 'Eleni'); await until(() => !People.isOpen(eleni)); await People.remove(eleni)`)
   await maria.quit()
   await wait(3500)
-  assert.equal(people.list().usual, `Profiles/${folder}`)
+  assert.equal(people.list().usual, inList(folder))
   const last = await people.start()
   assert.deepEqual(await last.run(`return [(await until(() => People.me()))?.name, (await until(() => People.others().length && People.others())).map(({ name }) => name)]`), ['Maria', ['Work']])
 })

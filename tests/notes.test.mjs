@@ -44,7 +44,7 @@ test('notes about a page', { timeout: 90_000 }, async t => {
     assert.deepEqual(seen, { words: 'This page is stuck', names: ['Stop it', 'Wait'], left: 0 })
   })
 
-  await t.test('when the file window of Windows does not open, in words of ours', async () => {
+  await t.test('when the file window of Windows does not open, in words of ours', { skip: process.platform !== 'win32' }, async () => {
     const seen = await browser.hands(`${NOTES}
       const tell = async more => {
         const bag = Cc['@mozilla.org/hash-property-bag;1'].createInstance(Ci.nsIWritablePropertyBag2)

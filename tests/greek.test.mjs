@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import { launch } from './lib/browser.mjs'
 import { site } from './lib/site.mjs'
 
-test('a Greek voice reads text aloud', async t => {
+// The voices are those of the system. Linux has none by itself.
+test('a Greek voice reads text aloud', { skip: process.platform === 'linux' }, async t => {
   const web = await site({ '/': '<!doctype html><html lang="el"><title>φωνή</title><p>Καλημέρα' })
   const browser = await launch()
   t.after(async () => {

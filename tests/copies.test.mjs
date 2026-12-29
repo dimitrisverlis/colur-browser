@@ -98,7 +98,7 @@ test('everything goes into a locked file, and comes back beside this browser', {
   const { folder, first, people, run } = await begin(t, {
     settings: { 'xpinstall.signatures.required': false },
     code: `${UNSIGNED}; ${LOOK}
-      const install = await AddonManager.getInstallForFile(await IOUtils.getFile(PathUtils.join(Services.dirsvc.get('AppData', Ci.nsIFile).path, 'notes.xpi'))); await install.install(); await until(() => written('notes@test.invalid')?.includes('"rules":1'))
+      const install = await AddonManager.getInstallForFile(await IOUtils.getFile(PathUtils.join(Services.prefs.getStringPref('custom.elsewhere.test'), 'notes.xpi'))); await install.install(); await until(() => written('notes@test.invalid')?.includes('"rules":1'))
       const welcome = await until(() => gBrowser.tabs.find(one => one.linkedBrowser.currentURI.spec.endsWith('welcome.html'))); if (welcome) gBrowser.removeTab(welcome); ${FILLED}`,
   })
   const file = path.join(folder, 'mine.html')

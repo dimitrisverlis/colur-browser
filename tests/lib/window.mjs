@@ -46,8 +46,9 @@ const HANDS = `
     list().activateItem(line)
     await wait(300)
   }
-  // On the desktop that nobody sees Windows does not always bring the next window to the front when one has closed.
-  if (!Services.focus.activeWindow) { window.focus(); await wait(50) }
+  // On the desktop that nobody sees Windows does not always bring the next window to the front when one has closed. One that was put away on
+  // purpose would come back by this on Linux and on a Mac.
+  if (!Services.focus.activeWindow && window.windowState !== window.STATE_MINIMIZED) { window.focus(); await wait(50) }
 `
 
 const page = name => `<!doctype html><title>Page ${name}</title><h1>Hello</h1><p>Some words to find on this page ${name}.</p>`

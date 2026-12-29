@@ -117,8 +117,10 @@ export class CustomDrivenChild extends JSWindowActorChild {
         Cu.reportError(error)
       }
     }
-    const { contentWindow: view } = this
-    // It can have gone before the actor.
-    if (view && !Cu.isDeadWrapper(view)) view.removeEventListener('unload', this.#stayAwake, { mozSystemGroup: true })
+    try {
+      this.contentWindow?.removeEventListener('unload', this.#stayAwake, { mozSystemGroup: true })
+    } catch {
+      // The document has gone before the actor, and what listened there with it.
+    }
   }
 }

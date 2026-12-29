@@ -8,7 +8,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { ago, beside, DAY, moduleComplaints } from './lib/moving.mjs'
-import { oldBrowser, oldFirefox, writtenFile } from './lib/old-browser.mjs'
+import { oldBrowser, oldFirefox, placeOf, writtenFile } from './lib/old-browser.mjs'
 import { complaints } from './lib/window.mjs'
 
 const MARIA = { name: 'Person 1', gaia_name: 'Maria P.', user_name: 'maria@mail.test', gaia_id: '111', active_time: Date.now() / 1000 }
@@ -173,7 +173,7 @@ test('favourites', { timeout: 100_000 }, async t => {
     // From then on a change there counts again.
     edge.favourites({ other: [folder('From Chrome', 'C', page('Milk', 2), { ...page('Cake'), title: 'Best cake' })] })
     assert.deepEqual(await run(`${fromEdge}; await fromEdge(); return (await kept()).bar`), [['Recipes', 'Bread', 'Best cake']])
-    rmSync(path.join(data, 'Microsoft'), { recursive: true })
+    rmSync(placeOf(data, 'Edge'), { recursive: true })
   })
 
   await t.test('before it is taken back somebody can know how much will go', async () => {

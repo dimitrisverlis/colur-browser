@@ -211,7 +211,9 @@ test('the mouse and the keyboard of an extension', { skip, timeout: 170_000 }, a
       await all(which, click(...GO, { times: 3 }))
       assert.deepEqual(await heard(which, ofMouse), [...again, ...once(1), ...once(2), 'dblclick go 0/0/2/', ...once(3)])
       await all(which, click(...GO, { button: 'right' }))
-      const right = ['pointerdown go 2/2/0/', 'mousedown go 2/2/1/', 'pointerup go 2/0/0/', 'mouseup go 2/0/1/', 'auxclick go 2/0/1/', 'contextmenu go 2/0/0/']
+      // Windows opens the list when the right button is let go, the other systems when it is pressed, and Chrome does the same there.
+      const isLate = process.platform === 'win32'
+      const right = ['pointerdown go 2/2/0/', 'mousedown go 2/2/1/', ...(isLate ? [] : ['contextmenu go 2/2/0/']), 'pointerup go 2/0/0/', 'mouseup go 2/0/1/', 'auxclick go 2/0/1/', ...(isLate ? ['contextmenu go 2/0/0/'] : [])]
       assert.deepEqual(await heard(which, ofMouse), [...again, ...right])
       await all(which, click(...GO, { modifiers: CTRL | SHIFT }))
       assert.deepEqual(await heard(which, /^click/), ['click go 0/0/1/ctrl+shift'])
@@ -794,7 +796,7 @@ test('what an extension copies does not touch the clipboard of the person', { sk
     assert.equal(await run(kept), OWN)
     assert.equal(await inside(0, 'return text.value'), 'one two')
     await all(0, [edit('moveToBeginningOfDocument', 'moveWordForwardAndModifySelection'), edit('Cut'), edit('moveToEndOfDocument', 'insertNewline'), edit('paste')])
-    assert.equal(await inside(0, 'const { value } = text; text.value = ""; return value.trimEnd()'), 'two\none')
+    assert.equal(await inside(0, 'const { value } = text; text.value = ""; return value.trimEnd()'), process.platform === 'win32' ? 'two\none' : ' two\none')
     assert.equal(await run(kept), OWN)
   })
 

@@ -17,7 +17,7 @@ test('a second browser of the same person has their extensions, and everything t
       for (const [id, name, script] of all) writeFileSync(path.join(data, `${id}.xpi`), extension(id, name, script))
     },
     before: `${UNSIGNED}; ${LOOK}
-      const folder = Services.dirsvc.get('AppData', Ci.nsIFile).path
+      const folder = Services.prefs.getStringPref('custom.elsewhere.test')
       for (const id of ['notes', 'asleep', 'vault', 'gone']) {
         const install = await AddonManager.getInstallForFile(await IOUtils.getFile(PathUtils.join(folder, id + '@test.invalid.xpi')))
         await install.install(); await until(() => written(id + '@test.invalid')?.includes('"rules":1'))
@@ -58,7 +58,7 @@ test('a second browser of the same person has their extensions, and everything t
 
 test('whoever does not want them, and somebody else, begins without any', { skip, timeout: 100_000 }, async t => {
   const make = data => writeFileSync(path.join(data, 'notes.xpi'), extension('notes@test.invalid', 'Notes', NOTES))
-  const install = `${UNSIGNED}; ${LOOK}; const install = await AddonManager.getInstallForFile(await IOUtils.getFile(PathUtils.join(Services.dirsvc.get('AppData', Ci.nsIFile).path, 'notes.xpi'))); await install.install()`
+  const install = `${UNSIGNED}; ${LOOK}; const install = await AddonManager.getInstallForFile(await IOUtils.getFile(PathUtils.join(Services.prefs.getStringPref('custom.elsewhere.test'), 'notes.xpi'))); await install.install()`
   const settings = { 'xpinstall.signatures.required': false }
   const count = browser => browser.run(`${LOOK}; await wait(500); return (await ownExtensions()).length`)
   const seen = await Promise.all([
@@ -74,7 +74,7 @@ test('somebody else here has one that they would like too, and only that comes',
     name: 'Nikos',
     settings: { 'xpinstall.signatures.required': false },
     make: data => writeFileSync(path.join(data, 'notes.xpi'), extension('notes@test.invalid', 'Notes', NOTES)),
-    before: `${UNSIGNED}; ${LOOK}; const install = await AddonManager.getInstallForFile(await IOUtils.getFile(PathUtils.join(Services.dirsvc.get('AppData', Ci.nsIFile).path, 'notes.xpi'))); await install.install(); await until(() => written('notes@test.invalid')?.includes('"rules":1')); await (await store('notes@test.invalid')).set({ word: 'hers' }); await wait(1800)`,
+    before: `${UNSIGNED}; ${LOOK}; const install = await AddonManager.getInstallForFile(await IOUtils.getFile(PathUtils.join(Services.prefs.getStringPref('custom.elsewhere.test'), 'notes.xpi'))); await install.install(); await until(() => written('notes@test.invalid')?.includes('"rules":1')); await (await store('notes@test.invalid')).set({ word: 'hers' }); await wait(1800)`,
   })
   const seen = await second.run(`${LOOK}
     await until(() => $('#guide .guide-page')); $('#guide .glass-close').click(); await wait(300)

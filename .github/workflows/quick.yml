@@ -1,5 +1,5 @@
 # Our screens on the engine that Mozilla has compiled, on Linux and on both kinds of Macs, and the tests with them. Minutes, not hours.
-# What came out lies on the branch results-quick.
+# What came out lies on the branch «results» (tell.mjs).
 name: Quick
 on:
   push:
@@ -27,6 +27,8 @@ jobs:
           - { name: mac-x64, os: macos-26-intel }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,27 +40,14 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: node scripts/fetch-engine.mjs
       - run: node scripts/build.mjs quick
+      - name: Pictures of our screens
+        if: matrix.part == 1
+        continue-on-error: true
+        run: mkdir -p logs && node --test .github/look.mjs
       - name: Tests
         run: mkdir -p logs && node --test --test-concurrency=2 --test-shard=${{ matrix.part }}/3 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt "tests/*.test.mjs"
-      - uses: actions/upload-artifact@v7
+      - name: What it had to say
         if: always()
-        with:
-          name: logs-${{ matrix.name }}-${{ matrix.part }}
-          path: logs
-          retention-days: 5
-  tell:
-    needs: quick
-    if: always()
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          path: results
-      - run: node .github/tell.mjs results-quick results
+        run: node .github/tell.mjs quick-${{ matrix.name }}-${{ matrix.part }} logs
         env:
           GITHUB_TOKEN: ${{ github.token }}

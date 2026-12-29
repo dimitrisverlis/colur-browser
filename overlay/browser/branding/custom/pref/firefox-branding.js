@@ -204,6 +204,9 @@ pref("print.print_edge_bottom", 17);
 // old window of Windows.
 pref("dom.forms.datetime.timepicker", true);
 pref("dom.forms.html_color_picker.enabled", true);
+// A list to choose from has the colours that the page gave it, on every system. On Linux and on a Mac the engine leaves that out, because it
+// shows the list of the system there. Ours is the same everywhere.
+pref("dom.forms.select.customstyling", true);
 // What the browser filled in has our blue behind it, in light and in dark pages.
 pref("ui.-moz-autofill-background", "#e1eaff");
 pref("ui.-moz-autofill-background.dark", "#1b3159");

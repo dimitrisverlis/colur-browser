@@ -27,7 +27,7 @@ const HELP = `
   const suggestions = $('#PopupAutoComplete')
   const lines = () => suggestions.richlistbox.itemChildren
   // A computer that builds at the same time can be very slow.
-  const until = async (is, what) => { const end = Date.now() + 15_000; while (!is()) { if (Date.now() > end) throw new Error('It did not happen: ' + what); await wait(50) } }
+  const until = async (is, what) => { const end = Date.now() + 15_000; while (!(await is())) { if (Date.now() > end) throw new Error('It did not happen: ' + what); await wait(50) } }
   const opened = popup => until(() => popup()?.state === 'open', 'a list opens')
   const gone = popup => until(() => popup()?.state === 'closed', 'a list closes')
   const dropDown = () => $('#ContentSelectDropdownPopup')
@@ -81,7 +81,7 @@ test('what opens at the fields of a page', { timeout: 110_000 }, async t => {
       await type('the'); await opened(() => suggestions)
       const row = () => lines().find(line => line.textContent === 'Thebes')
       const before = [suggestions.querySelector('.field-heading').textContent, row().querySelector('b').textContent, lines().length]
-      row().querySelector('button').click(); await until(() => !row(), 'the line goes')
+      row().querySelector('button').click(); await until(() => !row(), 'the line goes'); await until(async () => (await memory()).length < 3, 'it is forgotten')
       const forgotten = await memory()
       $('#toast .glass-button').click(); await wait(300)
       return [before, suggestions.state, forgotten, await memory()]`)

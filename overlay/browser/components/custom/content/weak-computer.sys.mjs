@@ -4,7 +4,7 @@
 
 import { AppConstants } from 'resource://gre/modules/AppConstants.sys.mjs'
 
-const { prefs, sysinfo } = Services
+const { obs, prefs, sysinfo } = Services
 const usual = prefs.getDefaultBranch('')
 
 /** 'auto', 'light' or 'all'. */
@@ -20,15 +20,21 @@ const LESS_GLASS = 'ui.prefersReducedTransparency'
 const isTest = !AppConstants.MOZ_REQUIRE_SIGNING || Services.env.exists('MOZ_MARIONETTE')
 const said = () => (isTest ? prefs.getStringPref('custom.computer.test', '') : '')
 
-/** Whether the processor does the work of a graphics card. The engine knows it as soon as the first window is there. */
-const isSlow = () => (said() ? said().includes('slow') : /software/.test(Cc['@mozilla.org/gfx/info;1'].getService(Ci.nsIGfxInfo).getFeatures().compositor))
+/** What draws the windows, in the words of the engine: 'none' as long as nothing has been drawn. */
+const painter = () => Cc['@mozilla.org/gfx/info;1'].getService(Ci.nsIGfxInfo).getFeatures().compositor
+const KNOWS_PAINTER = 'compositor:created'
+/** Whether the processor does the work of a graphics card. */
+const isSlow = () => (said() ? said().includes('slow') : /software/.test(painter()))
+
+/** How many cores the processor has. The engine has to look for that, so it is not known at the very start. */
+let cores = Infinity
 
 /** Intel's processors since 2013 and those of AMD since 2015 can do more at once (AVX2), which decoding and drawing for calls lives on. One with two
  * cores or fewer has nothing left for the rest of the computer. All of Apple's own are strong enough. */
 function isOld() {
   if (said()) return said().includes('old')
   if (!Services.appinfo.XPCOMABI.startsWith('x86')) return false
-  return !sysinfo.getProperty('hasAVX2') || sysinfo.getProperty('cpucores') <= 2
+  return !sysinfo.getProperty('hasAVX2') || cores <= 2
 }
 
 const choice = name => prefs.getStringPref(name, 'auto')
@@ -75,15 +81,31 @@ export function sparePower() {
   for (const name of [FILMS, CALLS, LOST]) prefs.addObserver(name, settle)
 }
 
+/** Once the first window has had its time. */
+export async function countCores() {
+  const { cores: count } = await sysinfo.processInfo
+  if (count > 0) cores = count
+  settle()
+}
+
 /** A film has lost many pictures. From now on they come in the form that costs least. */
 export const spareFilms = () => prefs.setBoolPref(LOST, true)
 
 let isAsked = false
 
-/** Each window asks once the engine is there. Whoever wants glass all the same gets it. */
+/** Each window asks. When the first one does, the engine does not know yet who will draw it. Whoever wants glass all the same gets it. */
 export function spareGlass() {
   if (isAsked) return
   isAsked = true
+  if (said() || painter() !== 'none') return withoutGlass()
+  const hear = () => {
+    obs.removeObserver(hear, KNOWS_PAINTER)
+    withoutGlass()
+  }
+  obs.addObserver(hear, KNOWS_PAINTER)
+}
+
+function withoutGlass() {
   if (!isSlow()) return
   usual.setBoolPref(GLASS, false)
   const less = () => (prefs.prefHasUserValue(GLASS) ? prefs.deleteBranch(LESS_GLASS) : usual.setIntPref(LESS_GLASS, 1))

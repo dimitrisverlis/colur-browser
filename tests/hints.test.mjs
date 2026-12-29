@@ -29,7 +29,7 @@ const HELP = `
 
 for (const place of ['side', 'top']) {
   test(`hints, with the pages at the ${place}`, { timeout: 90_000 }, async t => {
-    const browser = await trial(t, { pages: { '/news': PAGE }, settings: { 'sidebar.verticalTabs': place === 'side', 'network.proxy.allow_hijacking_localhost': true } })
+    const browser = await trial(t, { pages: { '/news': PAGE }, settings: { 'sidebar.verticalTabs': place === 'side', 'network.proxy.allow_hijacking_localhost': true, 'general.autoScroll': true, 'middlemouse.paste': false } })
     await browser.goto(`${browser.web.url}news`)
     const spotOf = async (selector, x) =>
       JSON.parse(await browser.page(`const r = document.querySelector('${selector}').getBoundingClientRect(); return JSON.stringify([${x ? `r.left + ${x}` : 'r.left + r.width / 2'}, r.top + r.height / 2])`))

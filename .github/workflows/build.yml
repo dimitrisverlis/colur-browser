@@ -1,5 +1,5 @@
 # The whole browser, compiled for Linux and for both kinds of Macs, and packed as people get it. Hours, not minutes, so it only runs when somebody pushes to
-# the branch «ports-build». What the compilers said lies on the branch results-build, and the packed programs lie beside the run for whoever is signed in.
+# the branch «ports-build». What the compilers said lies on the branch «results», and the packed programs lie beside the run for whoever is signed in.
 name: Build
 on:
   push:
@@ -30,6 +30,8 @@ jobs:
           - { name: mac-x64, os: macos-26, jobs: 3, target: x86_64-apple-darwin }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
+    permissions:
+      contents: write
     env:
       BUILD_TARGET: ${{ matrix.target }}
       BUILD_JOBS: ${{ matrix.jobs }}
@@ -60,26 +62,8 @@ jobs:
             obj-release/dist/*.dmg
           compression-level: 0
           retention-days: 14
-      - uses: actions/upload-artifact@v7
+      - name: What it had to say
         if: always()
-        with:
-          name: logs-${{ matrix.name }}
-          path: logs
-          retention-days: 5
-  tell:
-    needs: build
-    if: always()
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v8
-        with:
-          path: results
-          pattern: logs-*
-      - run: node .github/tell.mjs results-build results
+        run: node .github/tell.mjs build-${{ matrix.name }} logs
         env:
           GITHUB_TOKEN: ${{ github.token }}

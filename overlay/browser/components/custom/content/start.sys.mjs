@@ -4,7 +4,7 @@ import { answerCookieQuestions } from './cookie-answers.sys.mjs'
 import { handleCrashes } from './crashes.sys.mjs'
 import { askAboutFiles } from './file-question.sys.mjs'
 import { startThemes } from './themes.sys.mjs'
-import { sparePower } from './weak-computer.sys.mjs'
+import { countCores, sparePower } from './weak-computer.sys.mjs'
 import { WebstorePackage } from './webstore-package.sys.mjs'
 import { WebstoreWebsites } from './webstore-websites.sys.mjs'
 
@@ -147,6 +147,7 @@ export const Start = {
   later() {
     askAboutMail()
     tidyAfterMoving()
+    countCores().catch(console.error)
     lazy.startFollowing()
     lazy.startLink()
     if (Services.prefs.getBoolPref('custom.vault.on', false)) lazy.startSync().catch(console.error)

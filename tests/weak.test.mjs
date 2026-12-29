@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { engine } from '../scripts/moz.mjs'
-import { trial } from './lib/window.mjs'
+import { complaints, trial } from './lib/window.mjs'
 
 const on = computer => ({ settings: { 'custom.computer.test': computer } })
 
@@ -56,6 +56,17 @@ test('an old one gets lighter films and calls, as long as nobody wants it otherw
     await choose('custom.films', 'light')
     sameForms(await page(FORMS), { ...ALL, av1: false, vp9: false })
   })
+})
+
+test('what this computer really is, is found out without anything going wrong', { timeout: 60_000 }, async t => {
+  const browser = await trial(t, on(''))
+  const seen = await browser.hands(`
+    const { cores } = await Services.sysinfo.processInfo, isIntel = Services.appinfo.XPCOMABI.startsWith('x86')
+    await wait(4000)
+    return { isOld: isIntel && (!Services.sysinfo.getProperty('hasAVX2') || cores <= 2), isSlow: /software/.test(Cc['@mozilla.org/gfx/info;1'].getService(Ci.nsIGfxInfo).getFeatures().compositor), av1: Services.prefs.getBoolPref('media.av1.enabled'), solid: document.documentElement.hasAttribute('solid') }`)
+  assert.equal(seen.av1, !seen.isOld)
+  assert.equal(seen.solid, seen.isSlow)
+  assert.deepEqual(await complaints(browser), [])
 })
 
 test('a strong one can be spared too', { timeout: 60_000 }, async t => {
