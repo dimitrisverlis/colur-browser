@@ -11,6 +11,7 @@ import { keepOwn, OWN } from './setting-arrange.mjs'
 import { prefs } from './setting-kinds.mjs'
 import { SETTINGS } from './setting-list.mjs'
 import { language, text } from './texts.mjs'
+import { THEMES } from './theme-colours.mjs'
 import { say } from './toast.mjs'
 
 const lazy = {}
@@ -47,7 +48,7 @@ const LARGEST = 64 * 1024
 
 /** The settings that go along, each with its own list of what it can be. */
 const SHAPE = ['density', 'corners', 'pageGap', 'glassCover']
-const THEME = /^(own \d{1,3} \d{1,3}( \d{1,3} \d{1,3})?|[a-z]{2,20})$/
+const isTheme = said => typeof said === 'string' && (/^own \d{1,3} \d{1,3}( \d{1,3} \d{1,3})?$/.test(said) || Object.hasOwn(THEMES, said))
 
 /** Of what somebody has put there themselves only the kind of thing it is would help others, and some would tell about them. */
 const isForAll = id => !/^(page|addon):/.test(id) && !(id.startsWith('kept:') && !['kept:tiles', 'kept:pins'].includes(id))
@@ -76,7 +77,7 @@ export function understand(said) {
   const shape = Object.fromEntries(SHAPE.map(id => [id, SETTINGS[id].options.includes(found.shape?.[id]) ? found.shape[id] : 'usual']))
   const home = readHome(JSON.stringify(found.home ?? null))
   const column = Number.isInteger(found.column) && found.column >= 200 && found.column <= 420 ? found.column : 0
-  return { layout: forOthers(layout), home: home && forAll(home), shape, column, theme: THEME.test(found.theme ?? '') ? found.theme : null }
+  return { layout: forOthers(layout), home: home && forAll(home), shape, column, theme: isTheme(found.theme) ? found.theme : null }
 }
 
 async function pick(mode, title) {

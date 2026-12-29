@@ -6,7 +6,7 @@
 import { BAR, dragKept, dropKept, hintOf, mayDrop, nameOf, openKept, openListFor, pictureOf, renewPictures, whereOf, words as kept } from './favourites.mjs'
 import { ARRANGED, edgeOf, layoutNow, refill } from './edges.mjs'
 import { isHome } from './home.mjs'
-import { isColumn, put, roomFor } from './layout.mjs'
+import { isColumn, put, roomFor, whereIs } from './layout.mjs'
 import { deeper, entry, openList, part, xul } from './list.mjs'
 import { icon, make, pictureButton } from './make.mjs'
 import { addPart } from './parts.mjs'
@@ -28,7 +28,14 @@ const words = WORDS[language]
 
 const { prefs } = Services
 
-export const toggleBar = () => prefs.setBoolPref(BAR, !prefs.getBoolPref(BAR, false))
+/** Somebody can have taken them out of the window (arrange.mjs), or chosen an arrangement without them. Whoever asks for them wants them back. */
+const areNowhere = () => !whereIs(layoutNow(), 'favourites')
+const giveThemAPlace = () => keepOwn(put(layoutNow(), 'favourites', roomFor(layoutNow(), 'favourites')))
+export function toggleBar() {
+  const isOn = prefs.getBoolPref(BAR, false)
+  if (isOn && areNowhere()) giveThemAPlace()
+  else prefs.setBoolPref(BAR, !isOn)
+}
 
 /** Whether the home page shows them (setting-start.mjs). */
 const AT_HOME = 'custom.home.favourites'
@@ -204,8 +211,6 @@ export function buildFavouritesBar({ openAll }) {
   /** Reads them when somebody can see them, now or on the next new page. */
   async function look() {
     if (!toolbar.visible || (!isOn() && !prefs.getBoolPref(AT_HOME, true))) return place()
-    // Somebody can have taken them out of the window (arrange.mjs), and wants them back now.
-    if (isOn() && !edgeOf('favourites')) keepOwn(put(layoutNow(), 'favourites', roomFor(layoutNow(), 'favourites')))
     if (isOld) {
       isOld = false
       all = await lazy.everythingKept()
@@ -213,6 +218,12 @@ export function buildFavouritesBar({ openAll }) {
       show()
     }
     return place()
+  }
+
+  /** Only the press that turns them on finds them a place. An arrangement without them stays as somebody has made it. */
+  function turned() {
+    if (isOn() && toolbar.visible && areNowhere()) giveThemAPlace()
+    return look()
   }
 
   bar.addEventListener('keydown', event => {
@@ -290,7 +301,8 @@ export function buildFavouritesBar({ openAll }) {
       look()
       lazy.followKept(renew, gone.signal, window)
       renewPictures(items, gone.signal)
-      for (const name of [BAR, AT_HOME]) prefs.addObserver(name, look)
+      prefs.addObserver(BAR, turned)
+      prefs.addObserver(AT_HOME, look)
       // Its own size says nothing, because it is as wide as what stands in it. Easy mode, words everywhere, and an extension that uses the page
       // change what fits.
       const again = () => isShown() && fit()
@@ -310,6 +322,7 @@ export function buildFavouritesBar({ openAll }) {
   window.addEventListener('unload', () => Services.obs.removeObserver(arranged, ARRANGED))
   window.addEventListener('unload', () => {
     gone.abort()
-    for (const name of [BAR, AT_HOME]) prefs.removeObserver(name, look)
+    prefs.removeObserver(BAR, turned)
+    prefs.removeObserver(AT_HOME, look)
   })
 }

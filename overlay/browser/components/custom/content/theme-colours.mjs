@@ -205,5 +205,5 @@ export function ownTheme(words) {
 /** What stands in the setting. Nothing comes back for the usual look, and for a name that nobody knows. */
 export function themeOf(chosen) {
   const [name, ...own] = chosen.split(' ')
-  return name === 'own' ? ownTheme(own.join(' ')) : THEMES[name]
+  return name === 'own' ? ownTheme(own.join(' ')) : Object.hasOwn(THEMES, name) ? THEMES[name] : undefined
 }

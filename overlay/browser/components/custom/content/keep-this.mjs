@@ -3,6 +3,7 @@
 import { inTheMiddle } from './geometry.mjs'
 import { iconTile, make, wordButton } from './make.mjs'
 import { language } from './texts.mjs'
+import { say } from './toast.mjs'
 import { closeWindow, openWindow } from './windows.mjs'
 
 const lazy = {}
@@ -14,12 +15,14 @@ const WORDS = {
     back: left => (left === 1 ? 'Γυρίζει όπως ήταν σε 1 δευτερόλεπτο.' : `Γυρίζει όπως ήταν σε ${left} δευτερόλεπτα.`),
     yes: 'Ναι, να μείνει έτσι',
     no: 'Όχι, όπως ήταν',
+    first: 'Πείτε πρώτα αν θα μείνει αυτό που δοκιμάζετε τώρα.',
   },
   en: {
     title: 'Will you keep it?',
     back: left => (left === 1 ? 'It goes back in 1 second.' : `It goes back in ${left} seconds.`),
     yes: 'Yes, leave it like this',
     no: 'No, as it was',
+    first: 'First say whether what you are trying now may stay.',
   },
 }
 export const words = WORDS[language]
@@ -50,7 +53,11 @@ const ID = 'keep-this'
 
 /** Does something with the settings of these names, and asks whether it may stay. */
 export function tryOut(names, work) {
-  lazy.beginTrial(names)
+  const who = {}
+  if (!lazy.beginTrial(who, names)) {
+    say(words.first, { picture: 'info' })
+    return
+  }
   work()
   openWindow({
     id: ID,
@@ -70,7 +77,7 @@ export function tryOut(names, work) {
       )
       win.closed.signal.addEventListener('abort', () => {
         stop()
-        lazy.endTrial({ isKept })
+        lazy.endTrial(who, { isKept })
       })
       again()
     },

@@ -171,6 +171,30 @@
       animation: none;
     }
   }
+
+  /* It uses the camera, the microphone or the screen, or an extension uses the page. Nothing else is worth more than that. */
+  .kept-item:is([data-uses="camera"], [data-uses="microphone"], [data-uses="screen"], [driven]) > & {
+    display: block;
+    width: 15px;
+    height: 15px;
+    border: 0;
+    border-radius: 0;
+    background: var(--tone-amber);
+    mask: url("icons/mouse-pointer-click.svg") center / contain no-repeat;
+    animation: none;
+  }
+  .kept-item[data-uses="camera"] > &,
+  .kept-item[data-uses="microphone"] > &,
+  .kept-item[data-uses="screen"] > & {
+    background: #e11d48;
+    mask-image: url("icons/video.svg");
+  }
+  .kept-item[data-uses="microphone"] > & {
+    mask-image: url("icons/mic.svg");
+  }
+  .kept-item[data-uses="screen"] > & {
+    mask-image: url("icons/monitor.svg");
+  }
 }
 
 /* ---- In a line of the window: beside each other */

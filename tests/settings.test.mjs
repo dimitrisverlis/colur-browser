@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { complaints, trial } from './lib/window.mjs'
 
 /** These need the internet, another program or a restart, depend on this computer, or only open something. */
-const ELSEWHERE = ['homePicture', 'adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'siteData', 'engine', 'certificates', 'ownLook', 'basics', 'startOver', 'copies', 'usualBrowser', 'withWindows', 'alwaysTranslate', 'neverTranslate', 'voice', 'vaultBegin', 'vaultLock', 'vaultHello', 'vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh', 'vaultGit', 'vaultCloud', 'vaultBring', 'vaultPassword', 'vaultSheet', 'vaultFile', 'vaultEnd']
+const ELSEWHERE = ['homePicture', 'adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'siteData', 'engine', 'certificates', 'ownLook', 'basics', 'homeArrange', 'startOver', 'copies', 'usualBrowser', 'withWindows', 'alwaysTranslate', 'neverTranslate', 'voice', 'vaultBegin', 'vaultLock', 'vaultHello', 'vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh', 'vaultGit', 'vaultCloud', 'vaultBring', 'vaultPassword', 'vaultSheet', 'vaultFile', 'vaultEnd']
 /** What somebody writes into the fields. */
 const WRITTEN = { startPage: 'www.start.test/page', dnsOwn: 'https://dns.test/query', proxyServer: 'proxy.test:8080', proxySocks: 'socks.test:1080', proxyFile: 'http://proxy.test/proxy.pac', proxyNot: 'localhost, .home.test' }
 

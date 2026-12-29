@@ -5,10 +5,10 @@
 import { ask } from './at-field.mjs'
 import { openBox } from './box.mjs'
 import { EDGES_MOVED } from './edge-hide.mjs'
-import { ARRANGED } from './edges.mjs'
+import { ARRANGED, ONLY } from './edges.mjs'
 import { icon, make, stay } from './make.mjs'
 import { safety, USES, whose, whoseParts } from './page-bar.mjs'
-import { isInSight } from './parts.mjs'
+import { isInSight, seenOf } from './parts.mjs'
 import { text } from './texts.mjs'
 
 /** So long somebody can read it when they come to a new site, and after the last letter of a password. */
@@ -24,8 +24,22 @@ export function signFor() {
   return sign
 }
 
-/** Its name alone does not say whose it is, and neither does the lock in a folded column. */
-export const isAddressInSight = () => isInSight(document.querySelector('#page-name > .page-site'))
+/** With less of it than this in sight nobody can tell whose the page is. */
+const LEAST = 56
+const root = document.documentElement
+
+/** Whether somebody can read it. Its name alone does not say whose it is, and neither does the lock in a folded column. The usual window makes room for
+ * it by itself (bar.css), and on the whole screen (F11) nothing was ever there. But whoever has arranged the window can have left it too little. */
+export function isAddressInSight() {
+  const site = document.querySelector('#page-name > .page-site')
+  if (!isInSight(site)) return false
+  if (root.getAttribute('arranged') !== 'own' && !Services.prefs.getBoolPref(ONLY, false)) return true
+  if (root.hasAttribute('inFullscreen') && root.hasAttribute('alone')) return false
+  // What belongs to somebody stands at the end of the address.
+  const owned = site.querySelector('b') ?? site
+  const { width, height, wide, high } = seenOf(owned)
+  return wide > 0 && wide >= Math.min(LEAST, owned.scrollWidth || width) - 1 && high > height * 0.7
+}
 
 let until = 0
 let timer
@@ -85,6 +99,9 @@ export function buildWhose() {
 
   // It can also give way to other things in its line.
   new ResizeObserver(() => show()).observe(document.querySelector('#page-name > .page-site'))
+  // Its column can be made narrower or moved up, and on the whole screen all of it goes.
+  document.addEventListener('scroll', ({ target }) => target.matches?.('[data-edge]') && show(), true)
+  new MutationObserver(() => show()).observe(root, { attributeFilter: ['inFullscreen', 'alone'] })
   window.addEventListener(EDGES_MOVED, () => show())
   const arranged = where => where === window && show()
   Services.obs.addObserver(arranged, ARRANGED)

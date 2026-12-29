@@ -86,6 +86,37 @@ test('without the address in sight', { timeout: 150_000 }, async t => {
     assert.deepEqual(seen, ['bar', null, 'left', null, 'bottom', null, 'right', null, 'shop.testNot safe'])
   })
 
+  await t.test('where nobody can read it the sign is there all the same: in a very narrow column, in one that was moved up, and on the whole screen', async () => {
+    const seen = await run(`
+      const said = {}, unsafe = 'shop.testNot safe'
+      await lay({ right: ['address'], left: 'pages' }, { sizes: { right: 44 } }); said.narrow = sign() === unsafe
+      await lay({ right: ['address'], left: 'pages' }, { sizes: { right: 240 } }); said.wide = sign()
+      // A description out of a file can say less than that.
+      await lay({ right: ['address'], left: 'pages' }, { sizes: { right: 1 } }); said.tiny = [box($('#edge-right')).width > 100, sign()]
+      await lay({ left: ['address', ...'menu search downloads history bookmarks new star here shape addons back forward reload clock'.split(' '), 'pages', 'settings'] }); window.resizeTo(1320, 480); await wait(400); said.top = sign()
+      const column = $('#sidebar-container'); column.scrollTop = column.scrollHeight; await wait(300); said.moved = [column.scrollTop > 60, sign() === unsafe]; column.scrollTop = 0; await wait(300); said.back = sign(); window.resizeTo(1320, 860)
+      await lay('page'); window.fullScreen = true; await until(() => document.documentElement.hasAttribute('alone')); await wait(400); said.whole = sign() === unsafe
+      window.fullScreen = false; await until(() => !document.documentElement.hasAttribute('inFullscreen')); await wait(500)
+      // Whoever has changed nothing never saw it there.
+      await lay(null); window.fullScreen = true; await until(() => document.documentElement.hasAttribute('alone')); await wait(400); said.usual = sign()
+      window.fullScreen = false; await until(() => !document.documentElement.hasAttribute('inFullscreen')); await wait(500); return said`)
+    assert.deepEqual(seen, { narrow: true, wide: null, tiny: [true, null], top: null, moved: [true, true], back: null, whole: true, usual: null })
+  })
+
+  await t.test('the favourites find a place when somebody turns them on, and no arrangement of theirs is written over', async () => {
+    const seen = await run(`
+      const { bookmarks } = PlacesUtils, mine = JSON.stringify({ edges: { bar: [['back', 'address', 'controls']], left: [['menu'], ['pages']] } }), said = {}
+      await bookmarks.insert({ parentGuid: bookmarks.toolbarGuid, url: 'https://bread.test/', title: 'Bread' }); prefs.setStringPref('custom.layout.own', mine)
+      prefs.setBoolPref('sidebar.verticalTabs', false); await lay('line'); await wait(500); prefs.setBoolPref('custom.favourites.bar', true); await wait(600); said.line = [at('favourites'), isSeen($('#favourites-bar .bar-item'))]
+      await bookmarks.insert({ parentGuid: bookmarks.toolbarGuid, url: 'https://milk.test/', title: 'Milk' }); await wait(400); const next = OpenBrowserWindow(); await until(() => next.gBrowserInit?.delayedStartupFinished, 15000); await wait(600); next.close(); await wait(300); window.focus()
+      said.same = [prefs.getStringPref('custom.layout'), prefs.getStringPref('custom.layout.own') === mine]
+      prefs.setBoolPref('sidebar.verticalTabs', true); await wait(500)
+      // One of their own without them stays without them, until somebody asks for them.
+      prefs.setStringPref('custom.layout', mine); await wait(400); said.without = at('favourites') ?? null; document.getElementById('viewBookmarksToolbarKb').doCommand(); await wait(500); said.asked = [at('favourites'), prefs.getBoolPref('custom.favourites.bar'), $('#nav-bar .line, #nav-bar-customization-target').lastElementChild.dataset.part]
+      prefs.clearUserPref('custom.favourites.bar'); prefs.clearUserPref('custom.layout.own'); await bookmarks.eraseEverything(); await lay(null); return said`)
+    assert.deepEqual(seen, { line: ['top', true], same: ['line', true], without: null, asked: ['bar', true, 'controls'] })
+  })
+
   await t.test('the buttons of the window come out of their corner, and Windows does not look for them where they were', async () => {
     const seen = await run(`
       const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs')

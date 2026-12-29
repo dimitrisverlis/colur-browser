@@ -5,6 +5,7 @@
  * everybody, whoever wants them: their folders are made when the first page comes in. Any other folder can stand in the window too. */
 
 import { DRAGGED, dragKept, dropKept, hintOf, isPulled, keepPulled, mayDrop, nameOf, openKept, openListFor, pictureOf, pulledIn, whereOf, words as kept } from './favourites.mjs'
+import { stopFor } from './driven.mjs'
 import { ARRANGED, edgeOf, layoutNow } from './edges.mjs'
 import { followKeptPages, keptPageOf, letGo, openKeptPage, settleKeptPages, takePage } from './kept-pages.mjs'
 import { allParts, isColumn } from './layout.mjs'
@@ -208,6 +209,9 @@ function makePart(name) {
 
   /* ---- What a press does */
 
+  /** A small script of somebody's own works on the page in front, and is no page itself. */
+  const staysHere = ({ address }) => wayOf(name).stays && !address.startsWith('javascript:')
+
   function goHome(tab, { address }) {
     const { linkedBrowser: browser } = tab
     if (browser.currentURI.spec === address) return
@@ -224,7 +228,7 @@ function makePart(name) {
       else turn(one.guid)
       return
     }
-    if (!wayOf(name).stays || one.address.startsWith('javascript:')) {
+    if (!staysHere(one)) {
       openKept(one, whereOf(event))
       return
     }
@@ -250,14 +254,16 @@ function makePart(name) {
     } else {
       line.style.setProperty('--menuitem-icon', `url("${CSS.escape(pictureOf(one.address))}")`)
       line.dataset.tone = 'page'
-      line.addEventListener('command', event => (wayOf(name).stays && whereOf(event) === 'current' ? openKeptPage(one) : openKept(one, whereOf(event))))
+      line.addEventListener('command', event => (staysHere(one) && whereOf(event) === 'current' ? openKeptPage(one) : openKept(one, whereOf(event))))
     }
     return line
   }
 
   function openLines(event, one) {
     const tab = keptPageOf(one.guid)
+    const stops = tab && stopFor(tab)
     const more = one.isFolder || !tab ? [] : [
+      ...(stops ? [{ icon: 'square', ...stops }] : []),
       { icon: 'x', words: words.close, press: () => close(tab) },
       { icon: 'undo-2', words: words.home, can: () => tab.linkedBrowser.currentURI.spec !== one.address, press: () => ((gBrowser.selectedTab = tab), goHome(tab, one)) },
     ]
@@ -321,6 +327,11 @@ function makePart(name) {
       one.toggleAttribute('busy', Boolean(tab?.hasAttribute('busy')))
       one.toggleAttribute('news', Boolean(tab) && !tab.selected && (tab.hasAttribute('titlechanged') || tab.hasAttribute('attention')))
       one.dataset.sound = tab?.hasAttribute('muted') ? 'muted' : tab?.hasAttribute('soundplaying') ? 'on' : ''
+      // The list does not show this page, so everything that somebody has to know about it stands here (strip.css, driven.css).
+      const uses = tab?.getAttribute('sharing') ?? ''
+      one.dataset.uses = uses
+      one.toggleAttribute('driven', Boolean(tab?.hasAttribute('driven')))
+      one.ariaDescription = [text.uses[uses], tab && stopFor(tab)?.words].filter(Boolean).join('. ')
       // Tab goes to the first one, and from there the arrows lead on.
       one.tabIndex = isFirst && !one.hidden ? 0 : -1
       if (!one.hidden) isFirst = false
@@ -485,6 +496,7 @@ export function buildKeptParts(orderKeys) {
   for (const type of ['TabSelect', 'TabAttrModified', 'TabBrowserDiscarded']) gBrowser.tabContainer.addEventListener(type, lookAll)
   // A page out of the last session can belong to a favourite that has gone meanwhile.
   gBrowser.tabContainer.addEventListener('SSTabRestored', () => (settle(), lookAll()))
+  window.addEventListener('SSWindowRestored', () => queueMicrotask(() => (settle(), lookAll())))
 
   // While somebody pulls a page out of the list an empty part shows where it is.
   gBrowser.tabContainer.addEventListener('dragstart', ({ target }) => target.closest?.('.tabbrowser-tab') && root.toggleAttribute('pulls', true))

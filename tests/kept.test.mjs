@@ -133,6 +133,36 @@ test('pages with a place of their own', { timeout: 200_000 }, async t => {
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 })
 
+test('after the next start each of them has its page again, also those that sleep', { timeout: 120_000 }, async t => {
+  const last = { 'browser.startup.page': 3 }
+  const first = await begin(t, last)
+  const before = await first.run(`
+    for (const name of ['Page two', 'Page three']) await toPart(name, 'layout-grid')
+    gBrowser.selectedTab = tabs().find(tab => tab.label === 'Page one'); await wait(400); return { tiles: tiles('tiles'), listed: listed() }`)
+  assert.deepEqual(before, { tiles: ['Page two open', 'Page three open'], listed: ['Page one'] })
+  const { profile, web } = first
+  await first.quit()
+  await first.exited
+
+  const again = await trial(t, { profile, web, settings: { 'sidebar.verticalTabs': true, 'custom.layout': 'side', ...last } })
+  const seen = await again.hands(HELP + `
+    await until(() => items('tiles')[1]?.title && listed().includes('Page one')); await wait(1500)
+    const count = tabs().length, lost = tabs().filter(tab => tab.hidden && !tab.hasAttribute('kept')).length, asleep = tabs().filter(tab => tab.hasAttribute('pending')).length
+    tile('Page three').click(); await until(() => used() === 'Page three'); await wait(300)
+    return { lost, asleep, tiles: tiles('tiles'), same: tabs().length === count, listed: listed() }`)
+  assert.deepEqual(seen, { lost: 0, asleep: 2, tiles: ['Page two', 'Page three open front'], same: true, listed: ['Page one'] })
+  assert.deepEqual(await complaints(again), [])
+  await again.quit()
+  await again.exited
+
+  // In a window without their part they are pages of the list, and none is lost.
+  const third = await trial(t, { profile, web, settings: { 'sidebar.verticalTabs': true, 'custom.layout': '', ...last } })
+  const after = await third.hands(HELP + `await until(() => listed().length === 3); await wait(500); return { listed: listed().toSorted(), lost: tabs().filter(tab => tab.hidden).length }`)
+  assert.deepEqual(after, { listed: ['Page one', 'Page three', 'Page two'], lost: 0 })
+  await third.quit()
+  await third.exited
+})
+
 test('pulling them about, folders, and other windows', { timeout: 200_000 }, async t => {
   const browser = await begin(t)
   const { run, web } = browser
@@ -205,6 +235,28 @@ test('pulling them about, folders, and other windows', { timeout: 200_000 }, asy
       return { before, mine, after, count, held, shown }`, web.url)
     const [one, two] = seen.before
     assert.deepEqual(seen, { before: [one, two], mine: seen.mine, after: [`${one} open`, two], count: 2, held: 1, shown: 2 })
+  })
+
+  await t.test('a tile says that its page uses the camera, or that an extension uses the page', async () => {
+    const seen = await run(`
+      const other = gBrowser.addTrustedTab(args[0] + 'news', { skipAnimation: true }); await until(() => other.label === 'Page news')
+      const mine = () => items('tiles')[0]; gBrowser.selectedTab = other; await wait(200); mine().click(); await until(() => mine().hasAttribute('front')); const tab = gBrowser.selectedTab
+      const say = async (name, value) => { if (value === null) tab.removeAttribute(name); else tab.setAttribute(name, value); gBrowser._tabAttrModified(tab, [name]); await wait(150) }
+      gBrowser.selectedTab = other; await wait(200); const told = [mine().dataset.uses, mine().hasAttribute('driven')]
+      await say('sharing', 'camera'); const sign = getComputedStyle(mine().querySelector('.kept-sign')); told.push(mine().dataset.uses, sign.display, sign.maskImage.includes('video.svg'), mine().ariaDescription)
+      await say('sharing', null); await say('driven', ''); told.push(mine().dataset.uses, mine().hasAttribute('driven'), getComputedStyle(mine().querySelector('.kept-sign')).display); await say('driven', null); told.push(mine().hasAttribute('driven')); return told`, web.url)
+    assert.deepEqual(seen, ['', false, 'camera', 'block', true, 'The camera is on', '', true, 'block', false])
+  })
+
+  await t.test('a page of theirs stays under a window that opens over it, and a small script of somebody’s works on it', async () => {
+    const seen = await run(`
+      items('tiles')[0].click(); await until(() => gBrowser.selectedTab.hasAttribute('kept')); const kept = gBrowser.selectedTab, count = tabs().length
+      const other = tabs().find(tab => tab.label === 'Page news'); other.querySelector('.tab-window').click(); await wait(500); const under = $('.page-behind') === panel(kept), told = [under, tabs().length === count]
+      gBrowser.selectedTab = other; other.querySelector('.tab-window').click(); await wait(400)
+      const folder = prefs.getStringPref('custom.kept.folder.tiles'), { guid } = await bookmarks.insert({ parentGuid: folder, type: bookmarks.TYPE_FOLDER, title: 'Scripts' }); await bookmarks.insert({ parentGuid: guid, url: 'javascript:void(document.title = "Changed by hand")', title: 'Rename' }); await wait(500)
+      kept.selected || (gBrowser.selectedTab = kept); await wait(200); await press(tile('Scripts')); await until(list); list().activateItem([...list().children].find(one => one.label === 'Rename')); await until(() => gBrowser.selectedTab.label === 'Changed by hand')
+      told.push(gBrowser.selectedTab === kept, kept.label, tabs().length === count); await bookmarks.remove(guid); gBrowser.removeTab(other); await wait(400); return told`)
+    assert.deepEqual(seen, [true, true, true, 'Changed by hand', true])
   })
 
   await t.test('without their part in the window their pages are in the list, and as lines or in the bar they work too', async () => {

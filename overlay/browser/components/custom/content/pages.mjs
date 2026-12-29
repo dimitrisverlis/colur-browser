@@ -9,6 +9,7 @@
 import { has } from './features.mjs'
 import { area, beside, control, edges, Floating, prepare, showActive, showLanding, topmost } from './floating.mjs'
 import { firstPlace, fit, pageSize, snapRect, snapZone } from './geometry.mjs'
+import { isKeptPage } from './kept-pages.mjs'
 import { make, pictureButton, stay } from './make.mjs'
 import { text } from './texts.mjs'
 
@@ -171,9 +172,9 @@ function buildRest() {
   document.addEventListener('focusout', () => setTimeout(rest.showActive))
 }
 
-/** The page used last among those that are no windows. */
+/** The page used last among those that are no windows. One with a place of its own (kept-pages.mjs) is not in the list, but somebody can see it. */
 const lastPage = (...not) =>
-  gBrowser.visibleTabs.filter(tab => !pages.has(tab) && !tab.closing && !not.includes(tab)).sort((a, b) => b.lastAccessed - a.lastAccessed)[0]
+  [...gBrowser.visibleTabs, ...gBrowser.tabs.filter(isKeptPage)].filter(tab => !pages.has(tab) && !tab.closing && !not.includes(tab)).sort((a, b) => b.lastAccessed - a.lastAccessed)[0]
 
 /* ---- Firefox lets every page rest except the one in use. These are all those that can be seen. */
 

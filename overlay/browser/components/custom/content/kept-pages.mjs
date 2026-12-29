@@ -65,7 +65,10 @@ export function letGo(tab) {
 
 /** Opens the page of a favourite, or turns to it when it is open. */
 export function openKeptPage(one, { isBehind = false } = {}) {
-  let tab = pages.get(one.guid)
+  // One that sleeps since the last start may not have been heard of yet.
+  const sleeping = () => gBrowser.tabs.find(tab => !tab.closing && lazy.SessionStore.getCustomTabValue(tab, VALUE) === one.guid)
+  let tab = pages.get(one.guid) ?? sleeping()
+  if (tab && !isKeptPage(tab)) takePage(tab, one)
   if (!tab) {
     tab = gBrowser.addTrustedTab(one.address, { skipAnimation: true, inBackground: true, relatedToCurrent: false })
     takePage(tab, one)
@@ -120,8 +123,8 @@ export function buildKeptPages() {
     if (pages.get(tab.getAttribute(MARK)) === tab) pages.delete(tab.getAttribute(MARK))
     tell()
   })
-  // After a restart, or when somebody opens it again that had been closed. Two can say the same: then the one that is there already stays.
-  tabContainer.addEventListener('SSTabRestoring', ({ target: tab }) => {
+  /** What the session knows about a page. Two can say the same: then the one that is there already stays. */
+  const remember = tab => {
     const guid = lazy.SessionStore.getCustomTabValue(tab, VALUE)
     if (guid && pages.get(guid) !== tab) {
       if (pages.has(guid)) {
@@ -129,7 +132,11 @@ export function buildKeptPages() {
         show.call(gBrowser, tab)
       } else takePage(tab, { guid })
     } else if (!guid && isKeptPage(tab)) letGo(tab)
-  })
+  }
+  // When somebody opens one again that had been closed.
+  tabContainer.addEventListener('SSTabRestoring', ({ target: tab }) => remember(tab))
+  // After a restart most pages sleep, and the engine only tells of the window. Hidden they are already, because the session says so.
+  window.addEventListener('SSWindowRestored', () => [...gBrowser.tabs].forEach(remember))
   // One that slept has no page of its own until somebody turns to it.
   tabContainer.addEventListener('TabBrowserInserted', ({ target: tab }) => isKeptPage(tab) && stayThere(tab, true))
 

@@ -48,5 +48,18 @@ export function move(part, place, before = null) {
   return true
 }
 
+/** How much of it lies inside its edge and inside the window: { wide, high }, and how large it is. A column can be too narrow for it, or somebody has
+ * moved it up. */
+export function seenOf(part) {
+  const one = part.getBoundingClientRect()
+  const edge = part.closest('[data-edge]').getBoundingClientRect()
+  return {
+    width: one.width,
+    height: one.height,
+    wide: Math.max(0, Math.min(one.right, edge.right, innerWidth) - Math.max(one.left, edge.left, 0)),
+    high: Math.max(0, Math.min(one.bottom, edge.bottom, innerHeight) - Math.max(one.top, edge.top, 0)),
+  }
+}
+
 /** Whether somebody can see it now. Behind an edge that has slid away nobody can. */
 export const isInSight = part => Boolean(part?.checkVisibility({ visibilityProperty: true })) && !part.closest('[data-edge][gone]')

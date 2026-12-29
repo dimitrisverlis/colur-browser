@@ -4,7 +4,7 @@
 import { EDGES_MOVED } from './edge-hide.mjs'
 import { ARRANGED } from './edges.mjs'
 import { icon, make, stay } from './make.mjs'
-import { isInSight } from './parts.mjs'
+import { isInSight, seenOf } from './parts.mjs'
 import { language } from './texts.mjs'
 import { say } from './toast.mjs'
 
@@ -65,8 +65,8 @@ export const stopOf = id => (all.some(one => one.id === id) ? { words: words.sto
 /** Whether somebody can press this button at the edge where it stands. In a folded column, or in a line that is too full, there is no room for it. */
 function canPress(button) {
   if (!isInSight(button)) return false
-  const [{ left, right }, edge] = [button, button.closest('[data-edge]')].map(one => one.getBoundingClientRect())
-  return right - left > 20 && left >= edge.left - 1 && right <= edge.right + 1
+  const { wide, high, width, height } = seenOf(button)
+  return width > 20 && wide >= width - 2 && high >= height - 2
 }
 
 /** The bars are away: a page fills the whole screen, or somebody has pressed F11 and the mouse is not at the upper edge. Or they have arranged the
@@ -141,6 +141,8 @@ export function buildDriven() {
   new MutationObserver(place).observe(root, { attributeFilter: ['inDOMFullscreen', 'inFullscreen', 'alone', 'narrow'] })
   // What stands around it can take its room, or give it back.
   new ResizeObserver(place).observe(document.getElementById('page-bar'))
+  // In a low window somebody can move a column up and down.
+  document.addEventListener('scroll', ({ target }) => all.length && target.matches?.('[data-edge]') && place(), true)
   const arranged = where => where === window && place()
   Services.obs.addObserver(arranged, ARRANGED)
   window.addEventListener('unload', () => Services.obs.removeObserver(arranged, ARRANGED))
@@ -171,6 +173,8 @@ export function buildDriven() {
       tab.toggleAttribute('driven', Boolean(name))
       document.getElementById(tab.linkedPanel)?.toggleAttribute('driven', Boolean(name))
       if (name) (tab.querySelector('.tab-driven') ?? buttonOn(tab)).title = `${plain(sentence(words.here, name))}. ${words.stop}`
+      // Its entry can stand elsewhere too (kept-part.mjs).
+      gBrowser._tabAttrModified(tab, ['driven'])
     }
 
     const [first, ...others] = all

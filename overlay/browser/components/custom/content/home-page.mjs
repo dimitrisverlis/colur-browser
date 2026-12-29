@@ -253,14 +253,15 @@ function kept({ title, items }, id) {
     names.push(next.name)
     now = next.items
   }
+  const here = way.slice(0, names.length - 1)
   const go = (...to) => {
     inside.set(id, to)
     whole.delete(id)
-    show(id)
+    show(id, '.back, .places > li > :first-child')
   }
   const folder = ({ name }, at) => {
     const element = make('li', { className: 'place' })
-    element.append(make('button', { type: 'button', title: name, on: { click: () => go(...way, at) } }, make('span', { className: 'badge' }, icon('folder')), make('span', { className: 'name' }, name)))
+    element.append(make('button', { type: 'button', title: name, on: { click: () => go(...here, at) } }, make('span', { className: 'badge' }, icon('folder')), make('span', { className: 'name' }, name)))
     return element
   }
   const { many } = shape.ways[id]
@@ -269,11 +270,11 @@ function kept({ title, items }, id) {
     now.length > many
       ? wordButton(isWhole ? 'chevron-up' : 'chevron-down', isWhole ? text.fewer : text.whole(now.length), () => {
           whole[isWhole ? 'delete' : 'add'](id)
-          show(id)
+          show(id, '.restore')
         })
       : null
   const head = heading(names.at(-1), more)
-  if (names.length > 1) head.prepend(make('button', { type: 'button', className: 'back', title: text.back, 'aria-label': text.back, on: { click: () => go(...way.slice(0, -1)) } }, icon('arrow-left')))
+  if (names.length > 1) head.prepend(make('button', { type: 'button', className: 'back', title: text.back, 'aria-label': text.back, on: { click: () => go(...here.slice(0, -1)) } }, icon('arrow-left')))
   return make('section', {}, head, now.length ? tiles((isWhole ? now : now.slice(0, many)).map((one, at) => (one.items ? folder(one, at) : tile(one))), id) : make('p', { className: 'nothing' }, text.waits))
 }
 
@@ -465,13 +466,18 @@ function draw() {
   tellBoxes()
 }
 
-/** One of the parts has something else to show. */
-function show(id) {
+/** Somebody wants to see something else in one of the parts. What they have pressed is gone then, so the keyboard goes to `next` in it. */
+function show(id, next) {
   sections.delete(id)
   draw()
+  sections.get(id)?.querySelector(next)?.focus()
 }
 
+let said = ''
 document.addEventListener('home:shape', ({ detail }) => {
+  // Whoever comes back to the page mostly finds it as it was.
+  if (detail === said) return
+  said = detail
   shape = JSON.parse(detail)
   main.dataset.wide = shape.wide
   root.dataset.stands = shape.stands

@@ -25,6 +25,7 @@ const WORDS = {
     remove: 'Διαγραφή',
     examples: 'Ξεκινήστε από ένα παράδειγμα',
     draft: 'Δεν το έχετε κρατήσει ακόμη.',
+    again: 'Δοκιμή ξανά',
     works: 'Φαίνεται τώρα στο παράθυρο.',
     off: 'Είναι κλειστό.',
     wrong: {
@@ -45,6 +46,7 @@ const WORDS = {
     remove: 'Delete',
     examples: 'Begin with an example',
     draft: 'You have not kept this yet.',
+    again: 'Try it again',
     works: 'It shows in the window now.',
     off: 'It is off.',
     wrong: {
@@ -70,8 +72,11 @@ const PAUSE = 450
 
 function fill(win) {
   const { signal } = win.closed
+  /** As they are kept. What somebody has written into one of them and not kept is its `draft`, so nothing that they have written gets lost. */
   let pieces = piecesNow()
   let at = pieces.length ? 0 : -1
+  /** What the window shows for a moment in the place of some of them, by their number: { css, isOn }. */
+  const tried = new Map()
   let waiting
 
   const list = make('div', { className: 'look-list', role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': words.pieces })
@@ -81,65 +86,96 @@ function fill(win) {
   const count = make('span', { role: 'timer' })
   const { element: onOff, show: showOn } = switchRow(make('strong', {}, words.works), value => change({ isOn: value }))
   const foot = make('footer', { hidden: true }, count, wordButton(asking.no, back), wordButton(asking.yes, keep, { className: 'glass-button primary' }))
-  const editor = make('div', { className: 'look-editor' }, make('div', { className: 'look-head' }, make('label', { className: 'glass-search' }, icon('pencil'), name), pictureButton('trash-2', words.remove, remove)), field, told, make('div', { className: 'set-panel' }, onOff), foot)
+  const again = make('footer', { hidden: true }, wordButton(words.again, () => change({ isOn: true })))
+  const editor = make('div', { className: 'look-editor' }, make('div', { className: 'look-head' }, make('label', { className: 'glass-search' }, icon('pencil'), name), pictureButton('trash-2', words.remove, remove)), field, told, make('div', { className: 'set-panel' }, onOff), foot, again)
   const empty = make(
     'div',
     { className: 'look-editor' },
     make('h4', {}, words.examples),
-    make('div', { className: 'look-samples' }, ...Object.entries(SAMPLES).map(([sample, css]) => wordButton(words.samples[sample], () => add({ name: words.samples[sample], css, isOn: true })))),
+    make('div', { className: 'look-samples' }, ...Object.entries(SAMPLES).map(([sample, css]) => wordButton(words.samples[sample], () => add(words.samples[sample], css)))),
   )
 
   const timer = countDown(left => (count.textContent = asking.back(left)), back)
 
   /* ---- Trying out, keeping, and going back */
 
+  const isTrying = () => lazy.isTrial(win)
+  /** What is kept, unless something is tried just now. That one says itself how it ends. */
+  const save = () => isTrying() || keepWritten()
+  /** What we write ourselves is no news for us. */
+  let isOurs = false
+  function ourselves(work) {
+    isOurs = true
+    work()
+    isOurs = false
+  }
+  const keepWritten = () => ourselves(() => write(pieces))
+
   function attempt() {
-    lazy.beginTrial([PIECES])
-    write(pieces.map(({ draft: _draft, ...one }) => one))
+    // A draft that is written down now is still there when the browser ends in the middle of this.
+    save()
+    if (!lazy.beginTrial(win, [PIECES])) {
+      told.textContent = asking.first
+      again.hidden = false
+      return
+    }
+    write(pieces.map(({ draft: _draft, ...one }, index) => ({ ...one, ...tried.get(index) })))
     foot.hidden = false
+    again.hidden = true
     timer.again()
   }
-  function keep() {
-    timer.stop()
-    foot.hidden = true
-    lazy.endTrial({ isKept: true })
-    pieces = piecesNow()
-    show()
-  }
-  /** The window looks as before. What was written stays here, and can be mended. */
-  function back() {
-    timer.stop()
-    foot.hidden = true
-    const written = pieces
-    lazy.endTrial()
-    const kept = piecesNow()
-    pieces = written.map((one, index) => (kept[index]?.css === one.css && kept[index]?.isOn === one.isOn ? one : { ...one, css: kept[index]?.css ?? '', isOn: kept[index]?.isOn ?? false, draft: one.css }))
-    write(pieces)
-    show()
-  }
-
-  function change(what) {
-    pieces = pieces.map((one, index) => (index === at ? { ...one, ...what, draft: undefined } : one))
+  function end(isKept) {
     clearTimeout(waiting)
-    const problem = whatIsWrong(pieces[at].css)
-    tell(problem)
-    if (problem) return
-    waiting = setTimeout(attempt, PAUSE)
+    timer.stop()
+    foot.hidden = true
+    // Somebody can have gone on writing meanwhile, and then that is a draft.
+    const kept = (one, now) => ({ name: one.name, ...now, ...(one.draft !== undefined && one.draft !== now.css && { draft: one.draft }) })
+    if (isKept) pieces = pieces.map((one, index) => (tried.has(index) ? kept(one, tried.get(index)) : one))
+    tried.clear()
+    ourselves(() => lazy.endTrial(win, { isKept }))
+    keepWritten()
+    show()
+  }
+  function keep() {
+    end(true)
+  }
+  /** The window looks as before. What was written stays here, and can be mended and tried again. */
+  function back() {
+    end(false)
   }
 
-  function add(piece) {
-    pieces = [...pieces, piece]
+  /** Somebody has written something into the piece in front, or turned it on or off. */
+  function change({ css = field.value, isOn }) {
+    const one = pieces[at]
+    const isSame = css === one.css
+    pieces = pieces.with(at, { name: one.name, css: one.css, isOn: one.isOn, ...(!isSame && { draft: css }) })
+    clearTimeout(waiting)
+    const problem = whatIsWrong(css)
+    tell(problem)
+    again.hidden = true
+    if (problem) {
+      save()
+      return
+    }
+    if (isSame && isOn === one.isOn) tried.delete(at)
+    else tried.set(at, { css, isOn })
+    if (tried.size || isTrying()) waiting = setTimeout(attempt, PAUSE)
+    else save()
+  }
+
+  function add(called, css) {
+    pieces = [...pieces, { name: called, css: '', isOn: false, ...(css && { draft: css }) }]
     at = pieces.length - 1
     show()
-    if (piece.css) change({})
-    else write(pieces)
-    ;(piece.css ? field : name).focus()
+    if (css) change({ css, isOn: true })
+    else save()
+    ;(css ? field : name).focus()
   }
   function remove() {
-    if (lazy.isTrial()) keep()
+    if (isTrying()) back()
     pieces = pieces.filter((_one, index) => index !== at)
     at = Math.min(at, pieces.length - 1)
-    write(pieces)
+    keepWritten()
     show()
   }
 
@@ -149,6 +185,7 @@ function fill(win) {
     const { isOn, draft } = pieces[at] ?? {}
     told.toggleAttribute('wrong', Boolean(problem))
     told.textContent = problem ? words.wrong[problem.kind](problem.what) : draft === undefined ? (isOn ? words.works : words.off) : words.draft
+    again.hidden = Boolean(problem) || draft === undefined || isTrying()
   }
 
   function show() {
@@ -156,7 +193,7 @@ function fill(win) {
       ...pieces.map((one, index) =>
         make('button', { type: 'button', role: 'tab', 'aria-selected': String(index === at), on: { click: () => ((at = index), show()) } }, icon(one.isOn ? 'check' : 'minus'), make('span', {}, one.name || words.fresh)),
       ),
-      wordButton(words.add, () => add({ name: '', css: '', isOn: true })),
+      wordButton(words.add, () => add('', '')),
     )
     editor.hidden = at < 0
     empty.hidden = at >= 0
@@ -164,14 +201,14 @@ function fill(win) {
     const { name: called, css, draft, isOn } = pieces[at]
     if (document.activeElement !== name) name.value = called
     if (field.value !== (draft ?? css)) field.value = draft ?? css
-    showOn(isOn)
+    showOn(tried.get(at)?.isOn ?? isOn)
     tell(css || draft ? whatIsWrong(draft ?? css) : null)
   }
 
   field.addEventListener('input', () => change({ css: field.value, isOn: true }))
   name.addEventListener('change', () => {
-    pieces = pieces.map((one, index) => (index === at ? { ...one, name: name.value.trim() } : one))
-    if (!lazy.isTrial()) write(pieces)
+    pieces = pieces.with(at, { ...pieces[at], name: name.value.trim() })
+    save()
     show()
   })
   // Tab writes room at the beginning of a line, as in every editor. Escape first leaves the field.
@@ -189,10 +226,21 @@ function fill(win) {
 
   win.body.classList.add('look-body')
   win.body.append(make('p', { className: 'set-hint' }, words.about), make('div', { className: 'look-parts' }, list, editor, empty))
+  // The same window can be open in another window of the browser.
+  const heard = () => {
+    if (isOurs || lazy.isTrial()) return
+    pieces = piecesNow()
+    at = Math.min(at < 0 ? 0 : at, pieces.length - 1)
+    show()
+  }
+  prefs.addObserver(PIECES, heard)
   signal.addEventListener('abort', () => {
+    prefs.removeObserver(PIECES, heard)
     clearTimeout(waiting)
-    if (lazy.isTrial()) back()
     timer.stop()
+    lazy.endTrial(win)
+    // Also what somebody has written in the very last moment.
+    if (!lazy.isTrial()) write(pieces)
   })
   show()
 }

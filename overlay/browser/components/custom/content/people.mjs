@@ -208,9 +208,10 @@ export async function pictureOf({ name, look }) {
 /** What the engine does not keep under a name. It is put in place when the new browser opens for the first time (beginNew). */
 const LATER = ['textSize', 'searchEngine', 'adverts']
 
-/** What goes with the settings although no switch of ours names it: how wide the list at the side is, and which exceptions the engine makes
- * for sites that strict protection would break. */
-const ALSO = ['custom.rail.narrow', 'custom.rail.width', ...['baseline.enabled', 'convenience.enabled', 'hasMigratedCategoryPrefs'].map(name => `privacy.trackingprotection.allow_list.${name}`)]
+/** What goes with the settings although no switch of ours names it: how wide the list at the side is, what the menus show, somebody's own styles, how
+ * the engine was before a part of the browser was switched off (setting-has.mjs), and which exceptions it makes for sites that strict protection would
+ * break. */
+const ALSO = ['custom.rail.narrow', 'custom.rail.width', 'custom.lists', 'custom.look.pieces', 'custom.has.noted.passwords', 'custom.has.noted.translation', ...['baseline.enabled', 'convenience.enabled', 'hasMigratedCategoryPrefs'].map(name => `privacy.trackingprotection.allow_list.${name}`)]
 
 /** Everything that this person has changed about their browser, for one more of their own. */
 async function mySettings() {

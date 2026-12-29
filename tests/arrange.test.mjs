@@ -186,6 +186,14 @@ test('with the mouse', { timeout: 200_000 }, async t => {
     assert.deepEqual(seen, ['', 'bar', 'left', 240, 'own', 'right', true, true])
   })
 
+  await t.test('somebody’s own page keeps its whole address, and one that is much too long is not offered', async () => {
+    const seen = await run(`
+      const visit = async words => { const to = gBrowser.currentURI.prePath + '/two?' + words; gBrowser.selectedBrowser.fixupAndLoadURIString(to, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }); await until(() => gBrowser.currentURI.spec === to && !gBrowser.selectedTab.hasAttribute('busy')); await wait(300); return to }
+      const long = await visit('word='.repeat(150)); await arrange(); chip('page').click(); await wait(400); await press($('.arrange-body .primary')); const { address } = Object.values(layout().ways).find(one => one.address)
+      await visit('word='.repeat(500)); await arrange(); const isOffered = Boolean(chip('page')); await press($('.arrange-body .primary')); prefs.clearUserPref('custom.layout'); await wait(300); return [address === long, isOffered]`)
+    assert.deepEqual(seen, [true, false])
+  })
+
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 })
 

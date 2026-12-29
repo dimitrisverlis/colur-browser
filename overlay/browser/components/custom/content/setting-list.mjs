@@ -73,15 +73,17 @@ export function recentChanges() {
 
 const keep = changes => prefs.set(LOG, JSON.stringify(changes.slice(0, KEPT)))
 
-/** Changes a setting and remembers how it was. */
+/** Changes a setting and remembers how it was. Gives back UNCHANGED when somebody has thought better of it on the way. */
 export async function change(setting, value) {
   const before = await setting.read()
-  if ((await setting.write(value)) === UNCHANGED || before === value) return
+  const said = await setting.write(value)
+  if (said === UNCHANGED || before === value) return said
   const others = recentChanges().filter(({ id }) => id !== setting.id)
   const first = recentChanges().find(({ id }) => id === setting.id)
   // Back to where it started: there is nothing left to take back.
   if (first?.before === value) keep(others)
   else keep([{ id: setting.id, before: first ? first.before : before, after: value, when: Date.now() }, ...others])
+  return said
 }
 
 export async function takeBack(id) {

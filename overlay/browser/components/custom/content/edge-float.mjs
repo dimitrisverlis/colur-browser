@@ -15,7 +15,12 @@ const APART = 12
 /** In the middle above, until somebody says otherwise. */
 const FIRST = { across: 0.5, down: 0 }
 
-const spotOf = ({ ways }) => ({ ...FIRST, ...ways?.[FLOAT] })
+/** Whatever stands there, it is somewhere on the page. */
+function spotOf({ ways }) {
+  const { across, down } = { ...FIRST, ...ways?.[FLOAT] }
+  const part = (value, usual) => (Number.isFinite(value) ? between(value, 0, 1) : usual)
+  return { across: part(across, FIRST.across), down: part(down, FIRST.down) }
+}
 
 export function buildFloat() {
   const float = document.getElementById('edge-float')

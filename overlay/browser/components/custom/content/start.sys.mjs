@@ -75,21 +75,34 @@ function tidyAfterMoving() {
   IOUtils.remove(lazy.COPIES, { recursive: true, ignoreAbsent: true }).catch(console.error)
 }
 
+/** One of them that fails, for example because of a setting that makes no sense, does not take the others with it. */
+function each(...all) {
+  for (const begin of all) {
+    try {
+      begin()
+    } catch (error) {
+      console.error(error)
+    }
+  }
+}
+
 export const Start = {
   beforeWindows() {
-    chooseLanguage()
-    spellBoth()
-    // The browser has ended while somebody was only trying something out.
-    endTrial()
-    startThemes()
-    startShape()
-    answerCookieQuestions()
-    handleCrashes()
-    askAboutFiles()
-    noteEverythingBeforeLeaving()
-    lazy.prepareAccount()
-    // Before the engine looks for the first password in its own store (vault.sys.mjs).
-    if (Services.prefs.getBoolPref('custom.vault.on', false)) lazy.useVault(true)
+    each(
+      chooseLanguage,
+      spellBoth,
+      // The browser has ended while somebody was only trying something out.
+      () => endTrial(),
+      startThemes,
+      startShape,
+      answerCookieQuestions,
+      handleCrashes,
+      askAboutFiles,
+      noteEverythingBeforeLeaving,
+      () => lazy.prepareAccount(),
+      // Before the engine looks for the first password in its own store (vault.sys.mjs).
+      () => Services.prefs.getBoolPref('custom.vault.on', false) && lazy.useVault(true),
+    )
 
     ChromeUtils.registerWindowActor('CustomPage', {
       child: { esModuleURI: 'resource://custom/actors/PageChild.sys.mjs' },

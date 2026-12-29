@@ -247,6 +247,16 @@ test('themes', { timeout: 110_000 }, async t => {
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 })
 
+test('a setting that makes no sense does not keep the rest of the browser from beginning', { timeout: 60_000 }, async t => {
+  // Every object has something of that name.
+  const browser = await trial(t, { settings: { 'custom.theme': 'constructor', 'custom.shape.corners': 'toString', 'custom.layout': 'valueOf' } })
+  await browser.goto('about:home')
+  // The page gets its places only from a part of the browser that begins after the themes.
+  assert.equal(await browser.page(`for (let n = 0; n < 80 && !document.querySelector('.places'); n++) await new Promise(resolve => setTimeout(resolve, 50)); return Boolean(document.querySelector('.places'))`), true)
+  assert.equal(await browser.hands("return $('#page-name').checkVisibility()"), true)
+  assert.deepEqual(await complaints(browser), [])
+})
+
 test('the guide asks for the theme and for the picture, and shows both at once behind itself', { timeout: 60_000 }, async t => {
   const browser = await launch({ visible: 'hidden', settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': false, 'ui.prefersReducedMotion': 1, 'ui.systemUsesDarkTheme': 0 } })
   t.after(() => browser.close())

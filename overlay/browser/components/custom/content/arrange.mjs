@@ -18,7 +18,7 @@ import { putHome, roomOnHome, sayHome, takeOutHome } from './home-layout.mjs'
 import { HOME_PREFS, homeNow, keepHome } from './home-parts.mjs'
 import { folders, foldersForHome, wayOf as wayOfKept, words as keptWords } from './kept-part.mjs'
 import { besideFrom, beyond, landing, stepFrom } from './landing.mjs'
-import { allParts, canRepeat, HOME, isColumn, nextOf, PAGES, pagesAt, partsAt, put, roomFor, takeOut, whereIs } from './layout.mjs'
+import { allParts, canRepeat, HOME, isColumn, LONGEST, nextOf, PAGES, pagesAt, partsAt, put, roomFor, takeOut, whereIs } from './layout.mjs'
 import { icon, make, pictureButton, wordButton } from './make.mjs'
 import { allChoices, choiceOf } from './part-list.mjs'
 import { partOf } from './parts.mjs'
@@ -182,7 +182,7 @@ function fill(win, first) {
       // No other one has ever had this name, also none that somebody takes back later.
       to = `page:${Date.now().toString(36)}`
       const { selectedBrowser: browser, selectedTab: tab } = gBrowser
-      next = { ...layout, ways: { ...layout.ways, [to]: { address: uriOf(browser).spec.slice(0, 200), name: tab.label.slice(0, 60) } } }
+      next = { ...layout, ways: { ...layout.ways, [to]: { address: uriOf(browser).spec, name: tab.label.slice(0, 60) } } }
     } else if (canRepeat(`${id}:`)) to = nextOf(layout, id)
     change(() => {
       if (to === 'favourites') prefs.set(BAR, true)
@@ -609,7 +609,7 @@ function fill(win, first) {
     const isPossible = ({ id }) => canRepeat(`${id}:`) || id === PAGES || /^(do|kept):/.test(id) || Boolean(partOf(id))
     const all = [
       ...allChoices().filter(one => !there.has(one.id) && isPossible(one)),
-      ...(/^(https?|file)$/.test(uriOf(gBrowser.selectedBrowser).scheme) ? [pageInFront()] : []),
+      ...(/^(https?|file)$/.test(uriOf(gBrowser.selectedBrowser).scheme) && uriOf(gBrowser.selectedBrowser).spec.length <= LONGEST ? [pageInFront()] : []),
       ...extensions().map(({ id }) => `addon:${id}`).filter(id => !there.has(id)).map(id => choiceOf(id)),
     ].filter(({ title }) => matches(search.value, title))
     const groups = Object.entries(words.groups).map(([group, title]) => [title, all.filter(one => one.group === group)])

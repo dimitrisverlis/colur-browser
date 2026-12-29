@@ -64,7 +64,7 @@ const SIDE = isEasy => ({
 })
 
 /** One line for everything, and the pages in it. */
-const LINE = isEasy => ({ top: [words(`menu back forward reload address reading star ${isEasy ? 'here leave' : 'here'} ${PAGES} windows downloads settings forget addons controls`)] })
+const LINE = isEasy => ({ top: [words(`menu back forward reload address reading star ${isEasy ? 'here leave' : 'here'} favourites ${PAGES} windows downloads settings forget addons controls`)] })
 
 /** The names of those that are not the usual one. */
 export const READY = {
@@ -144,10 +144,12 @@ export function takeOut(layout, id, tidyUp = tidy) {
 /** Where something goes of which nobody has said it: into the bar, behind everything that belongs to the page. Without a bar it goes to the pages,
  * favourites above them and everything else below. A folder of favourites always goes there when the pages stand in a column. */
 export function roomFor(layout, id) {
+  /** The extensions and the buttons of the window keep the end of a line. */
+  const behind = line => [line.indexOf('addons'), line.indexOf('controls'), line.length].find(at => at >= 0)
   const bar = partsAt(layout, 'bar')
   const { edge, row } = whereIs(layout, PAGES)
-  if (bar.length && !(id.startsWith('kept:') && isColumn(edge))) return { edge: 'bar', row: 0, at: [bar.indexOf('addons'), bar.indexOf('controls'), bar.length].find(at => at >= 0), isNew: false }
-  if (!isColumn(edge)) return { edge, row: 0, at: partsAt(layout, edge).length, isNew: false }
+  if (bar.length && !(id.startsWith('kept:') && isColumn(edge))) return { edge: 'bar', row: 0, at: behind(bar), isNew: false }
+  if (!isColumn(edge)) return { edge, row: 0, at: behind(partsAt(layout, edge)), isNew: false }
   return { edge, row: isBlock(id) ? row : layout.edges[edge].length, at: 0, isNew: true }
 }
 
@@ -207,8 +209,13 @@ export function withPagesAt(layout, place) {
 /** Longer names, and more of them, come from nobody. */
 const MOST_LETTERS = 200
 const MOST_PARTS = 200
+/** Somebody's own page can have a long address (arrange.mjs). */
+export const LONGEST = 2000
+/** Lower or narrower than this an edge says nothing to anybody, and larger than that it leaves nothing for the page. */
+const SIZES = { left: [44, 420], right: [44, 420], top: [38, 140], bar: [40, 140], bottom: [38, 140] }
+const isSize = ([edge, size]) => Object.hasOwn(SIZES, edge) && Number.isFinite(size) && size >= SIZES[edge][0] && size <= SIZES[edge][1]
 const isName = id => typeof id === 'string' && id.length <= MOST_LETTERS && /^[a-z]+(:.+)?$/i.test(id)
-const isPlain = value => ['string', 'number', 'boolean'].includes(typeof value) && String(value).length <= MOST_LETTERS
+const isPlain = value => ['string', 'number', 'boolean'].includes(typeof value) && String(value).length <= LONGEST
 const plainOnly = object => Object.fromEntries(Object.entries(Object(object)).filter(([name, value]) => /^[a-z]+$/i.test(name) && isPlain(value)))
 
 /** What somebody has said about each part, without whatever makes no sense. */
@@ -233,7 +240,7 @@ export function read(text) {
   const lines = edge => (Array.isArray(found.edges[edge]) ? found.edges[edge] : []).filter(Array.isArray).map(line => line.filter(isName))
   const edges = Object.fromEntries(EDGES.map(edge => [edge, lines(edge)]))
   if (Object.values(edges).flat(2).length > MOST_PARTS) return null
-  const sizes = Object.fromEntries(Object.entries(Object(found.sizes)).filter(([edge, size]) => EDGES.includes(edge) && Number.isFinite(size) && size > 0 && size < 2000))
+  const sizes = Object.fromEntries(Object.entries(Object(found.sizes)).filter(isSize))
   const hides = (Array.isArray(found.hides) ? found.hides : []).filter(edge => EDGES.includes(edge))
   const ways = readWays(found.ways)
   const some = object => Object.keys(object).length > 0

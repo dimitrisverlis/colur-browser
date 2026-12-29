@@ -41,7 +41,7 @@ const WORDS = {
     home: {
       about: 'Σύρετε κάθε κομμάτι της αρχικής όπου θέλετε, και δίπλα σε άλλα. Πατήστε το για περισσότερα.',
       wide: { title: 'Πλάτος', options: { narrow: 'Στενό', usual: 'Κανονικό', wide: 'Φαρδύ', full: 'Όλη η σελίδα' } },
-      stands: { title: 'Ύψος', options: { top: 'Από πάνω', middle: 'Στη μέση' } },
+      stands: { title: 'Θέση', options: { top: 'Επάνω', middle: 'Στη μέση' } },
       at: { title: 'Πού στέκεται', options: { start: 'Αριστερά', middle: 'Στη μέση', end: 'Δεξιά' } },
       size: { title: 'Μέγεθος', options: { usual: 'Κανονικό', large: 'Μεγάλο' } },
       as: { title: 'Πώς φαίνονται', options: { tiles: 'Πλακάκια', rows: 'Γραμμές με όνομα' } },
@@ -106,7 +106,7 @@ const WORDS = {
     home: {
       about: 'Drag each part of the home page to where you want it, also beside others. Press it for more.',
       wide: { title: 'Width', options: { narrow: 'Narrow', usual: 'Usual', wide: 'Wide', full: 'The whole page' } },
-      stands: { title: 'Height', options: { top: 'From the top', middle: 'In the middle' } },
+      stands: { title: 'Place', options: { top: 'At the top', middle: 'In the middle' } },
       at: { title: 'Where it stands', options: { start: 'Left', middle: 'In the middle', end: 'Right' } },
       size: { title: 'Size', options: { usual: 'Usual', large: 'Large' } },
       as: { title: 'How they look', options: { tiles: 'Tiles', rows: 'Lines with names' } },

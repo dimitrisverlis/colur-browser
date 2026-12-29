@@ -5,6 +5,7 @@ import { arrangeRow } from './arrange-row.mjs'
 import { backdropRow } from './backdrop.mjs'
 import { openUnder, part } from './list.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
+import { UNCHANGED } from './setting-kinds.mjs'
 import { change, isHere, SETTINGS, settingWords as words } from './setting-list.mjs'
 import { text } from './texts.mjs'
 import { themeRow } from './theme-row.mjs'
@@ -353,8 +354,10 @@ const changing = (setting, row) => async value => {
 
 const KINDS = {
   switch(setting) {
-    // Somebody can have thought better of it on the way, and then the switch goes back.
-    const row = switchRow(aboutSetting(setting), changing(setting, () => row), { slow: setting.slow, failed: failedOf(setting) })
+    // Somebody can have thought better of it on the way, and then the switch goes back. Otherwise it stays as they have pressed it: some programs take a
+    // moment before they say the same.
+    const set = async value => (await change(setting, value)) === UNCHANGED && row.show(!value)
+    const row = switchRow(aboutSetting(setting), set, { slow: setting.slow, failed: failedOf(setting) })
     return row
   },
 
