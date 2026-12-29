@@ -1,7 +1,7 @@
 // What the tests about several people share (people.sys.mjs). Such a test cannot begin with a folder of its own for one person, as all
 // others do: it is about the list of people itself. So the program gets another name for the folder in which it keeps everything, and
 // that folder is deleted afterwards. Nobody's own browser is touched.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { engine, root } from '../../scripts/moz.mjs'
@@ -42,6 +42,8 @@ export function crowd(t, make = () => null, { letters = '' } = {}) {
     // One that has started again by itself does not belong to whoever started it first.
     await Promise.race([Promise.all(open.map(one => one.quit().catch(() => {}))), wait(5000)])
     running.forEach(end)
+    // On a Mac the system opens a browser again, so that one belongs to nobody here. It would stay in front of whatever the next test opens.
+    if (process.platform === 'darwin') spawnSync('pkill', ['-KILL', '-f', path.resolve(program, '../..')])
     await wait(600)
     rmSync(data, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 })
     own.forget()
