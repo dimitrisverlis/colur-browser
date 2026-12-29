@@ -116,7 +116,7 @@ async function update(t, file) {
 test('our own update goes in', { timeout: 170_000, skip }, async t => {
   const [name] = readdirSync(updates).filter(one => one.endsWith('.mar'))
   const { seen, history, copy } = await update(t, readFileSync(path.join(updates, name)))
-  assert.equal(seen.at(-1), 'READY_FOR_RESTART', seen.join(' > '))
+  assert.equal(seen.at(-1), 'READY_FOR_RESTART', `${seen.join(' > ')} ${JSON.stringify(history)}`)
   assert.equal(history[0]?.state, 'succeeded', JSON.stringify(history))
   assert.deepEqual(mark(copy), mark(whole))
 })
