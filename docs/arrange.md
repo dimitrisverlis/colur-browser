@@ -77,4 +77,6 @@ Each list that opens has a name too (`list` in `part()` of `list.mjs`), and its 
 
 A tile or a line belongs to a favourite in a folder. Its page is a page of the window like all others, but hidden from the list, as the engine does it for extensions and for a page of its own (`FirefoxViewHandler`). `kept-pages.mjs` stands in the place of four functions of `gBrowser` for that: one shows each page that comes to the front, one counts what is left when a page closes, one says who comes next, and one belongs to Ctrl and a number. The session keeps to which favourite a page belongs (`custom-kept`). A page whose favourite has gone, or whose folder does not stand in the window any more, goes to the list.
 
+`LAYOUT=side node --test tests/…` runs any test in another arrangement. Not each of them means that one: what looks for something in the bar will not find it there.
+
 `tests/edges.test.mjs`, `edges-work`, `edge-hide`, `arrange`, `home-arrange`, `kept`, `features`, `shape` and `own-look` say whether all of this still holds.

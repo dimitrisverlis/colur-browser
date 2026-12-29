@@ -16,7 +16,7 @@ import { between } from './geometry.mjs'
 import { homeBoxes, scrollHome } from './home.mjs'
 import { putHome, roomOnHome, sayHome, takeOutHome } from './home-layout.mjs'
 import { HOME_PREFS, homeNow, keepHome } from './home-parts.mjs'
-import { foldersForHome, wayOf as wayOfKept, words as keptWords } from './kept-part.mjs'
+import { folders, foldersForHome, wayOf as wayOfKept, words as keptWords } from './kept-part.mjs'
 import { besideFrom, beyond, landing, stepFrom } from './landing.mjs'
 import { allParts, canRepeat, HOME, isColumn, nextOf, PAGES, pagesAt, partsAt, put, roomFor, takeOut, whereIs } from './layout.mjs'
 import { icon, make, pictureButton, wordButton } from './make.mjs'
@@ -624,6 +624,7 @@ function fill(win, first) {
   const homeParts = make('div', { className: 'arrange-choices' })
   const homeLook = make('div', { className: 'set-panel' })
   function drawHome() {
+    if (!isAtHome) return
     const some = choicesFor(home, foldersForHome())
     drawChanged(homeParts, some.map(({ id, title }) => [id, title]), () => (some.length ? [make('section', {}, make('div', {}, ...some.map(chip)))] : []))
     drawChanged(homeLook, [home.wide, home.stands], () => homePageRows(home, { pickRow }, what => change(() => keepHome(sayHome(home, what)))))
@@ -804,7 +805,11 @@ function fill(win, first) {
   gBrowser.tabContainer.addEventListener('TabSelect', again, { signal })
   turnTo(first)
 
+  // A folder can come from another device meanwhile.
+  const leaveFolders = folders.follow(again)
+
   signal.addEventListener('abort', () => {
+    leaveFolders()
     Services.obs.removeObserver(arranged, ARRANGED)
     sizes.disconnect()
     comings.disconnect()

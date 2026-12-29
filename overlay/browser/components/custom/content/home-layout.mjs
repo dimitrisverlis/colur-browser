@@ -86,7 +86,10 @@ export function roomOnHome(layout, id) {
 }
 
 /** Without the favourites, which belong to somebody (arrange-file.mjs). */
-export const forAll = layout => partsOf(layout).filter(id => id.startsWith(KEPT)).reduce(takeOutHome, layout)
+export function forAll({ edges, ways, ...others }) {
+  const isTheirs = id => id.startsWith(KEPT)
+  return tidy({ ...others, edges: { [HOME]: edges[HOME].map(line => line.filter(id => !isTheirs(id))) }, ways: Object.fromEntries(Object.entries(ways ?? {}).filter(([id]) => !isTheirs(id))) })
+}
 
 /** What somebody has written down, or null when it is no description of a home page. */
 export function readHome(text) {

@@ -1,7 +1,7 @@
 // Where a part lands that somebody pulls over the window, without a window: between the two parts that they see, in a new line, or nowhere.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { beyond, landing, stepFrom } from '../overlay/browser/components/custom/content/landing.mjs'
+import { besideFrom, beyond, landing, stepFrom } from '../overlay/browser/components/custom/content/landing.mjs'
 import { layoutFor, put, whereIs } from '../overlay/browser/components/custom/content/layout.mjs'
 
 const rect = (left, top, right, bottom) => ({ left, top, right, bottom })
@@ -25,6 +25,15 @@ test('in a bar it lands between the two parts that somebody sees', () => {
   // A little below it is still meant.
   assert.equal(at('star', 300, 58).edge, 'bar')
   assert.deepEqual(at('star', 300, 90), {})
+})
+
+test('with Shift the arrows put a part beside those above or below it', () => {
+  const layout = { edges: { left: [['a', 'b'], ['c'], ['unseen'], ['d'], ['pages'], ['e']] } }
+  const beside = (id, key) => besideFrom(layout, id, whereIs(layout, id), key, one => one !== 'unseen')
+  assert.deepEqual(beside('c', 'ArrowUp'), { edge: 'left', row: 0, at: 2, isNew: false })
+  assert.deepEqual(beside('c', 'ArrowDown'), { edge: 'left', row: 3, at: 1, isNew: false })
+  // The list of pages shares its line with nothing, and beside the first and the last one there is nobody.
+  for (const [id, key] of [['d', 'ArrowDown'], ['pages', 'ArrowUp'], ['a', 'ArrowUp'], ['e', 'ArrowDown'], ['c', 'ArrowLeft']]) assert.equal(beside(id, key), null, `${id} ${key}`)
 })
 
 test('in a column it lands in a line, or between two of them', () => {

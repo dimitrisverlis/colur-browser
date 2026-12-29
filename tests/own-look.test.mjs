@@ -88,19 +88,20 @@ test('somebody writes styles of their own', { timeout: 150_000 }, async t => {
     const seen = await run(`
       const path = PathUtils.join(PathUtils.profileDir, 'arrangement.json')
       prefs.setStringPref('custom.layout', JSON.stringify({ edges: { left: [['menu'], ['kept:AAAAAAAAAAAA'], ['kept:tiles'], ['pages']], bar: [['back', 'page:abc', 'address', 'addon:somebody@addon', 'addons', 'controls']] }, sizes: { bar: 60 }, ways: { 'page:abc': { address: 'https://bank.test/', name: 'My bank' }, address: { shows: 'site' } } }))
+      prefs.setStringPref('custom.home.layout', JSON.stringify({ edges: { home: [['home:clock'], ['home:kept:AAAAAAAAAAAA', 'home:places'], ['home:field']] }, ways: { 'home:places': { across: 3 }, 'home:kept:AAAAAAAAAAAA': { as: 'rows' } }, wide: 'narrow' }))
       prefs.setStringPref('custom.shape.corners', 'round'); await wait(300)
       let end = choose_(path)
       await press([box($('#nav-bar')).left + 3, box($('#nav-bar')).top + 4], { button: 2 }); await choose('layout-grid'); await until(() => $('#arranging')); $('.arrange-tabs [data-side="ready"]').click(); await wait(100)
       const [, save, load] = all('.arrange-name > .glass-button'); save.click(); await until(() => IOUtils.exists(path)); await wait(200)
       const written = await IOUtils.readUTF8(path), file = JSON.parse(written)
-      const said = { clean: !/bank|somebody|AAAA/.test(written), parts: Object.values(file.layout.edges).flat(2).join(' '), corners: file.shape.corners, shows: file.layout.ways.address.shows }
-      prefs.clearUserPref('custom.layout'); prefs.clearUserPref('custom.shape.corners'); await wait(400)
+      const said = { clean: !/bank|somebody|AAAA/.test(written), parts: Object.values(file.layout.edges).flat(2).join(' '), corners: file.shape.corners, shows: file.layout.ways.address.shows, home: JSON.stringify(file.home) }
+      for (const name of ['custom.layout', 'custom.home.layout']) prefs.clearUserPref(name); prefs.clearUserPref('custom.shape.corners'); await wait(400)
       load.click(); await until(() => $('#keep-this')); await wait(300); said.tried = [prefs.getStringPref('custom.shape.corners'), $('.line > [data-part="kept:tiles"]') !== null]
-      const [yes, no] = $('#keep-this').querySelectorAll('.note-buttons button'); no.click(); await wait(400); said.back = [prefs.getStringPref('custom.shape.corners'), prefs.prefHasUserValue('custom.layout')]
-      load.click(); await until(() => $('#keep-this')); await wait(300); $('#keep-this').querySelector('.primary').click(); await wait(300); said.kept = [prefs.getStringPref('custom.shape.corners'), JSON.parse(prefs.getStringPref('custom.layout')).sizes.bar]
+      const [yes, no] = $('#keep-this').querySelectorAll('.note-buttons button'); no.click(); await wait(400); said.back = [prefs.getStringPref('custom.shape.corners'), prefs.prefHasUserValue('custom.layout'), prefs.prefHasUserValue('custom.home.layout')]
+      load.click(); await until(() => $('#keep-this')); await wait(300); $('#keep-this').querySelector('.primary').click(); await wait(300); said.kept = [prefs.getStringPref('custom.shape.corners'), JSON.parse(prefs.getStringPref('custom.layout')).sizes.bar, prefs.getStringPref('custom.home.layout') === said.home]
       await IOUtils.writeUTF8(path, '{ "kind": "something else" }'); load.click(); await until(() => $('#toast:not([hidden])')?.textContent.includes('There is no')); said.broken = $('#toast').textContent.includes('There is no arrangement') && !$('#keep-this')
       end(); return said`)
-    assert.deepEqual(seen, { clean: true, parts: 'back address addons controls menu kept:tiles pages', corners: 'round', shows: 'site', tried: ['round', true], back: ['usual', false], kept: ['round', 60], broken: true })
+    assert.deepEqual(seen, { clean: true, parts: 'back address addons controls menu kept:tiles pages', corners: 'round', shows: 'site', home: '{"edges":{"home":[["home:clock"],["home:places"],["home:field"]]},"ways":{"home:places":{"across":3}},"wide":"narrow"}', tried: ['round', true], back: ['usual', false, false], kept: ['round', 60, true], broken: true })
   })
 
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))

@@ -61,7 +61,7 @@ test('what makes no sense in a description is left out, and a broken one is none
   const layout = { ...usualHome(), ways: { 'home:places': { across: 5, many: 999, as: 'balloons' } } }
   assert.deepEqual(wayOf(layout, 'home:places'), { as: 'tiles', across: 5, many: 8, said: ['across'] })
   for (const id of PARTS) assert.ok(CAN_BE[kindOf(id)], id)
-  const mine = putHome(usualHome(), 'home:kept:abcdefghijkl', { row: 0, isNew: true })
+  const mine = sayHome(putHome(usualHome(), 'home:kept:abcdefghijkl', { row: 0, isNew: true }), { ways: { 'home:kept:abcdefghijkl': { as: 'rows' } } })
   assert.deepEqual(forAll(mine), usualHome(), 'favourites belong to somebody, and go into no file')
 })
 

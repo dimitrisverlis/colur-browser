@@ -126,14 +126,18 @@ async function renew() {
   for (const hear of hearing) hear()
 }
 
-/** The same folders for the home page (home.mjs): one of them with everything in it, or nothing when it is not there any more. */
+/** The same folders for the home page (home.mjs): one of them with everything in it, or nothing when it is not there any more. `follow` gives back what
+ * ends it. */
 export const folders = {
   async find(name) {
     if (!all) await renew()
     const folder = all.get(folderOf(name))
     return folder && { name: titleOf(name), children: folder.children }
   },
-  follow: hear => hearing.add(hear),
+  follow(hear) {
+    hearing.add(hear)
+    return () => hearing.delete(hear)
+  },
 }
 
 /** The folder of a part. One of the two that are there for everybody is made now if it is not there yet. */
