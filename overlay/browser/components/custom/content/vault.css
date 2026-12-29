@@ -253,6 +253,11 @@
   font-weight: 600;
 }
 
+.own .vault-renewed {
+  margin: 0;
+  padding-inline: 10px;
+}
+
 .own .vault-lost {
   &[hidden] {
     display: none;

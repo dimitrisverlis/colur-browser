@@ -86,7 +86,8 @@ async function withPasswords(lines) {
 
 const secret = value => ({ value, isSecret: true })
 const plain = value => ({ value, isSecret: false })
-export const siteName = origin => Services.io.newURI(origin).displayHost.replace(/^www\./, '')
+/** For people, in the letters in which they write it. */
+export const siteName = origin => Services.io.newURI(originOf(origin)).displayHost.replace(/^www\./, '')
 
 const about = login => ({
   form: login.formActionOrigin ?? '',
@@ -121,27 +122,21 @@ function whoAsks() {
   return asking.shift()?.tell
 }
 
-/** `work` gets a place for what else there is to say. */
+/** `work` gets a place for what else there is to say. There also stands whether it `isAgain`: the file can have been opened since the first time, but what
+ * the engine wanted then it has decided without seeing anything. */
 async function noted(work) {
   const tell = whoAsks()
-  const attempt = async () => {
-    const said = {}
-    return { result: await work(said), said }
-  }
+  const attempt = async (said = {}) => ({ result: await work(said), said })
   try {
     const { result, said } = await attempt()
     if (tell) tell({ isKept: true, ...said })
     else keptAlone = Date.now()
     return result
   } catch (error) {
-    tell?.({ isKept: false, again: () => attempt().then(({ said }) => said) })
+    tell?.({ isKept: false, again: () => attempt({ isAgain: true }).then(({ said }) => said) })
     throw error
   }
 }
-
-/** The engine keeps a password that it has just made up as soon as it stands in the field, before anybody has sent the form. Nobody knows then whether the
- * site takes it, and for whom. */
-const isMadeUp = ({ username, password }) => !username && [...lazy.LoginManagerParent.getGeneratedPasswordsByPrincipalOrigin().values()].some(({ value }) => value === password)
 
 export class VaultStorage {
   /** `old` is the engine's own store. */
@@ -177,14 +172,14 @@ export class VaultStorage {
     return noted(said => this.#add(logins, continueOnDuplicates, said))
   }
 
-  /** A page on which somebody changes their password often does not ask for their name. While the file was locked nobody could see whose it is, so it is
-   * kept on its own. With only one name for this site it can be that one's, and only the person knows: `said.whose` is { name, take }, and `take()`
-   * puts it there. */
+  /** A page on which somebody changes their password often does not ask for their name, and a password that the engine has made up for a field is kept before
+   * the site has taken it. While the file was locked nobody could see what is there, so such a one is always kept on its own and takes nobody's place. With
+   * only one name for this site it can be that one's, and only the person knows: `said.whose` is { name, take }, and `take()` puts it there. */
   async #add(logins, continueOnDuplicates, said) {
     const [theirs, ours] = [logins.filter(staysThere), logins.filter(one => !staysThere(one))]
     const done = theirs.length ? await this.old.addLoginsAsync(theirs, continueOnDuplicates) : []
     if (!ours.length) return done
-    const wasOpen = isOpen()
+    const wasOpen = isOpen() && !said.isAgain
     if (!(await open())) throw new Error('The passwords are locked')
     const new_ = []
     for (const login of ours) {
@@ -196,7 +191,7 @@ export class VaultStorage {
         if (wasOpen) throw lazy.LoginHelper.createLoginAlreadyExistsError(known.guid)
         // While it was locked nobody could know that it is there already.
         done.push(known)
-      } else if (known && !isMadeUp(login)) done.push(await this.change(same.item, known, login))
+      } else if (known && (wasOpen || login.username)) done.push(await this.change(same.item, known, login))
       else new_.push({ login, named: there.filter(({ item }) => item.user) })
     }
     if (!new_.length) return done

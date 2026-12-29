@@ -235,14 +235,30 @@ fn a_finger_says_who_may_choose_another_main_password() {
     assert!(held["wrong"] != "unknown" && held["wrong"] != "locked", "{held}");
     assert_eq!(renew(&mut room), true);
     assert_eq!(renew(&mut room)["wrong"], "locked", "one finger, one password");
-    // Whoever looks at their passwords in the next weeks hears of it.
-    assert!(renewed(&mut room).as_i64().is_some_and(|when| when > 1_700_000_000));
+    // Whoever looks at their passwords in the next weeks hears of it, also before they are open. The copy from before opens with the one that they had.
+    let when = renewed(&mut room);
+    assert!(when.as_i64().is_some_and(|when| when > 1_700_000_000));
+    let before = |room: &mut Room| room.ask(json!({ "do": "copyBefore" })).as_str().map(PathBuf::from);
+    let opens_with = |path: &PathBuf, password: &str| keys::vault::Vault::open(&std::fs::read(path).unwrap(), &keys::kdbx::Composite::from_password(password)).is_ok();
+    let copy = before(&mut room).unwrap();
+    assert!(opens_with(&copy, "one two three"));
     room.ask(json!({ "do": "lock" }));
     assert_eq!(room.ask(json!({ "do": "unlock", "password": "one two three" }))["wrong"], "password");
     assert_eq!(room.ask(json!({ "do": "unlock", "password": "four five six" })), true);
     assert_eq!(room.ask(json!({ "do": "items" }))[0]["title"], "Bank");
     // What the finger could open was the old one.
     assert_eq!(room.ask(json!({ "do": "state" }))["hello"]["on"], false);
+    // However much somebody changes on that day, the copy stays. And whoever leaves the file and takes it again cannot bury it that way.
+    let id = room.ask(json!({ "do": "items" }))[0]["id"].clone();
+    for turn in 0..14 {
+        room.ask(json!({ "do": "change", "all": [[id, { "fields": { "Notes": { "value": format!("{turn}") } } }]] }));
+    }
+    assert_eq!(before(&mut room), Some(copy.clone()));
+    assert!(room.ask(json!({ "do": "copies" })).as_array().unwrap().len() <= 12);
+    room.ask(json!({ "do": "forget" }));
+    assert_eq!(renewed(&mut room), Value::Null);
+    assert_eq!(room.ask(json!({ "do": "take", "file": file, "password": "four five six" })), true);
+    assert_eq!((renewed(&mut room), before(&mut room)), (when, Some(copy)));
     // Whoever does not get in, because they do not remember it, opens it for that with one finger.
     room.ask(json!({ "do": "helloOn", "password": "four five six" }));
     room.ask(json!({ "do": "lock" }));

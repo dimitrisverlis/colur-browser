@@ -95,9 +95,17 @@ pub struct Settings {
     /// The key of the file, locked with what only Windows Hello can say (windows/hello.rs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hello: Option<Hello>,
-    /// When the main password was changed the last time without anybody knowing the old one (desk.rs).
+    /// When somebody has chosen another main password the last time without knowing the old one. It stands in the file, too, but that is locked, and whoever
+    /// opens it shall hear of it before.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub renewed: Option<i64>,
+    pub renewed: Option<Renewed>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Renewed {
+    pub when: i64,
+    /// The name of the older copy from right before that.
+    pub copy: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -238,6 +246,8 @@ const FEW: usize = 5;
 const LAST: usize = 10;
 const DAYS: i64 = 30;
 const DAY: i64 = 86_400;
+/// So many days everybody who opens their passwords hears that the main one was changed without the old one, and the copy from before stays.
+const RENEWED: i64 = 30;
 
 /// How long to wait for a program that holds the file, step by step. One for a cloud does that only for a moment. When it goes on nobody waits for it
 /// each time.
@@ -440,10 +450,28 @@ impl Keeper {
     }
 
     fn begin(&mut self, open: Open) {
+        // It can have happened on another device, or before somebody has taken this file anew.
+        let known = self.settings.renewed.as_ref().map(|one| one.when);
+        if let Some(when) = retired::renewed(&open.vault).filter(|when| known.is_none_or(|known| known < *when)) {
+            self.settings.renewed = Some(Renewed { when, copy: None });
+            let _ = self.keep_settings();
+        }
         self.open = Some(open);
         self.opening = crate::vault::fresh_id();
         (self.strange, self.is_mended) = (None, false);
         self.prove(true);
+    }
+
+    /// When the main password was changed without the old one, as long as that has to be said. It can have been somebody who only knows the PIN.
+    pub fn renewed(&self) -> Option<i64> {
+        self.settings.renewed.as_ref().map(|one| one.when).filter(|when| (-1..RENEWED).contains(&((time::now() - when) / DAY)))
+    }
+
+    /// The older copy from right before that. It opens with the main password that somebody had until then.
+    pub fn copy_before(&self) -> Option<PathBuf> {
+        self.renewed()?;
+        let Renewed { when, copy } = self.settings.renewed.clone()?;
+        self.copies().into_iter().rev().find(|(name, _)| copy.map_or(*name <= when, |copy| *name == copy)).map(|(_, path)| path)
     }
 
     /// Another word after each opening.
@@ -1031,9 +1059,10 @@ impl Keeper {
         patiently(self.waits(), || std::fs::copy(path, &copy))?;
         let all = self.copies();
         let first = when / DAY - DAYS;
+        let before = self.copy_before();
         for (at, (time, copy)) in all.iter().enumerate() {
             let is_last_of_day = all.get(at + 1).is_none_or(|(next, _)| next / DAY != time / DAY);
-            if at + LAST < all.len() && !(is_last_of_day && time / DAY > first) {
+            if at + LAST < all.len() && !(is_last_of_day && time / DAY > first) && before.as_ref() != Some(copy) {
                 std::fs::remove_file(copy)?;
             }
         }
@@ -1068,11 +1097,19 @@ impl Keeper {
 
     /// Another password. The old one has to be right, although the file is open: somebody else could be sitting there.
     pub fn change_password(&mut self, old: &str, new: &str) -> Result<()> {
-        self.change_key(&Composite::from_password(old), new)
+        self.change_key(&Composite::from_password(old), new, |_| {})
     }
 
-    /// The same for whoever does not remember the old one: `old` is the key that Windows Hello has just given back.
-    pub fn change_key(&mut self, old: &Composite, new: &str) -> Result<()> {
+    /// The same for whoever does not remember the old one: `old` is the key that Windows Hello has just given back. Everybody who opens the file in the next
+    /// weeks hears of it, and can still get at what was there before.
+    pub fn renew(&mut self, old: &Composite, new: &str) -> Result<()> {
+        self.change_key(old, new, retired::note_renewal)?;
+        let copy = self.copies().last().map(|(name, _)| *name);
+        self.settings.renewed = Some(Renewed { when: time::now(), copy });
+        self.keep_settings()
+    }
+
+    fn change_key(&mut self, old: &Composite, new: &str, note: impl FnOnce(&mut Vault)) -> Result<()> {
         self.with_open(|keeper, path, open| {
             if !open.key.is(old) {
                 return Err(Trouble::Password);
@@ -1081,6 +1118,7 @@ impl Keeper {
             if !next.is(&open.key) {
                 retired::retire(&mut open.vault, &open.key);
             }
+            note(&mut open.vault);
             keeper.keep_with(path, open, Some(next))
         })?;
         // It opens with the new one only after somebody has asked for that again.

@@ -52,25 +52,30 @@ function sayKept(sentence, whose) {
   return say(words.whose(whose.name), { picture: 'key-round', stays: true, isUnasked: true, button: [words.isTheirs(whose.name), take] })
 }
 
-/** Several can have waited for the same main password. One press tries all of them. */
+/** Several can have waited for the same main password. One press tries all of them, and one that cannot be kept does not hold up the others. */
 function sayUnkept() {
+  const { isMissing, isOpen } = lazy.vault
   const all = [...unkept]
   const keepAll = async () => {
+    unkept.clear()
     let last = null
-    for (const one of all) {
+    for (const [at, one] of all.entries()) {
       try {
         const { whose } = await one.again()
-        unkept.delete(one)
         last = [one.sentence, whose]
       } catch (error) {
         console.error(error)
-        for (const other of all.slice(all.indexOf(one))) unkept.add(other)
-        return sayUnkept()
+        unkept.add(one)
+        // They have closed the window for the main password again, and are not asked once more for each of the others.
+        if (isOpen()) continue
+        for (const other of all.slice(at + 1)) unkept.add(other)
+        break
       }
     }
-    return sayKept(...last)
+    return unkept.size ? sayUnkept() : sayKept(...last)
   }
-  say(lazy.vault.isMissing() ? words.missing.title : words.notKept(all.length), { picture: 'triangle-alert', stays: true, button: [words.keepAgain, keepAll], gone: () => unkept.clear() })
+  const sentence = isMissing() ? words.missing.title : isOpen() ? words.notWritten(all.length) : words.notKept(all.length)
+  say(sentence, { picture: 'triangle-alert', stays: true, button: [words.keepAgain, keepAll], gone: () => unkept.clear() })
   // This message has taken the place of the one before.
   for (const one of all) unkept.add(one)
 }

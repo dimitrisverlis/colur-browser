@@ -148,22 +148,28 @@ export function fillEdit(place, item, { signal, done, draft }) {
     const hasOtherSites = fields.has('URL') && (isNew || isOther(fields.get('URL')))
     if (!isNew && !wanted.length && !more.length && !hasOtherSites) return over(item.id)
     go.disabled = true
-    const change = {
-      fields: Object.fromEntries([
-        ...wanted.map(([name, { field, isSecret }]) => [name, { value: field.localName === 'textarea' || isSecret ? field.value : field.value.trim(), isSecret }]),
+    const written = some =>
+      Object.fromEntries([
+        ...some.map(([name, { field, isSecret }]) => [name, { value: field.localName === 'textarea' || isSecret ? field.value : field.value.trim(), isSecret }]),
         ...more.map(({ name, value: words_, isSecret }) => [name, { value: words_, isSecret }]),
-      ]),
-      ...(hasOtherSites && { sites }),
-      ...(isNew && { ours: { kind } }),
-    }
+      ])
+    const change = { fields: written(wanted), ...(hasOtherSites && { sites }), ...(isNew && { ours: { kind } }) }
+    /** Everything that stands here, as if it were new. */
+    const whole = () => ({ fields: written([...fields].filter(([name, one]) => name !== 'URL' && one.field.value)), sites, ours: { kind } })
     try {
       if (item.ours?.login && 'Password' in change.fields) {
         // As it stands there now: meanwhile somebody can have taken a program its permission.
         const { ours } = (await lazy.vault.items()).find(({ id }) => id === item.id) ?? item
         change.ours = { ...ours, login: { ...ours.login, changed: Date.now() } }
       }
-      const id = isNew ? (await ask('add', { all: [change] }))[0] : item.id
-      if (!isNew) await ask('change', { all: [[id, change]] })
+      let { id } = item
+      if (isNew) [id] = await ask('add', { all: [change] })
+      else if (!(await ask('change', { all: [[id, change]] }))) {
+        // Another device has deleted it for good while somebody was writing here. Theirs is the later word about it.
+        ;[id] = await ask('add', { all: [whole()] })
+        say(words.keptAnew, { picture: 'info' })
+        // And this one lies in the bin since.
+      } else if ((await lazy.vault.items()).find(one => one.id === id)?.isGone) await ask('bringBack', { ids: [id] })
       // Only the program knows whether it can make codes out of this.
       if (value('otp') && !(await ask('code', { id }).catch(() => null))) say(words.otpWrong, { picture: 'triangle-alert' })
       return over(id)

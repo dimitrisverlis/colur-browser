@@ -98,7 +98,7 @@ async function inFile() {
 }
 
 /** Without what stands before it: `http://www.shop.test` and `https://shop.test` are one place for whoever has an account there. */
-const placeOf = origin => origin && new URL(origin).host.replace(/^www\./, '')
+const placeOf = origin => URL.parse(originOf(origin))?.host.replace(/^www\./, '')
 
 /** Puts whatever lies in the engine's store into the file, and reads it there again. Gives back the numbers of all that are there now. */
 async function copyOver() {
@@ -116,7 +116,7 @@ async function copyOver() {
   const [more, alone] = [new Map(), []]
   for (const login of left) {
     const { origin, username, password, httpRealm } = login
-    const same = there.find(one => one.user === username && one.password === password && one.realm === httpRealm && placeOf(originOf(one.site)) === placeOf(origin))
+    const same = there.find(one => one.user === username && one.password === password && one.realm === httpRealm && placeOf(one.site) === placeOf(origin))
     if (same) more.set(same.item.id, [...(more.get(same.item.id) ?? same.item.sites), origin])
     else alone.push(login)
   }
@@ -142,7 +142,7 @@ async function emptyStore(gone) {
 /** Brings all of them into the file, which is open, and lets the engine look for them there from now on. */
 export async function moveIn() {
   if (isOn()) return
-  const arrived = await copyOver()
+  await copyOver()
   // An account at Mozilla would take this for a wish to delete them everywhere. From now on it does not carry passwords for this computer. Whoever has just
   // left another file behind (leaveFile) had wanted that before.
   prefs.setBoolPref(CARRIED, lazy.isWanted('passwords') || prefs.getBoolPref(CARRIED, false))
@@ -150,11 +150,12 @@ export async function moveIn() {
   prefs.setBoolPref(FILLED, prefs.getBoolPref(FILLS))
   prefs.setBoolPref(FILLS, false)
   prefs.setBoolPref(ON, true)
-  // It has to stand on the disk before they go. Otherwise a computer that stops at this moment would know neither of them nor of the file.
-  prefs.savePrefFile(null)
+  // It has to stand on the disk before they go. Otherwise a computer that stops at this moment would know neither of them nor of the file. Only when the
+  // engine is given the name of the file it waits until it is written.
+  prefs.savePrefFile(Services.dirsvc.get('PrefF', Ci.nsIFile))
   useVault(true)
-  await emptyStore(arrived)
-  // A page or another window can have saved one while they were on their way. Should that not work, it is tried again at the next opening.
+  // Only from now on nobody saves anything there any more. So all of them are read once more: somebody can have changed one while they were on their way.
+  // Should that not work, it is tried again at the next opening.
   await finishMoving().catch(console.error)
 }
 
@@ -209,10 +210,11 @@ async function carryAgain() {
 
 /** The engine fills in passwords again as before all of this, and the program looks into no file any more. */
 async function withoutFile() {
+  // First, because a window with a form in it remembers then what somebody was writing, and forgets that only when the file goes (vault.mjs).
+  await ask('lock')
   prefs.setBoolPref(FILLS, prefs.getBoolPref(FILLED, true))
   prefs.clearUserPref(FILLED)
   prefs.clearUserPref(ON)
-  await ask('lock')
   await ask('forget')
 }
 

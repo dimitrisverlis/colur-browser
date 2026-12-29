@@ -2,6 +2,8 @@
 
 import { brand, language } from './texts.mjs'
 
+const day = new Intl.DateTimeFormat(language, { dateStyle: 'long' })
+
 export const WORDS = {
   el: {
     title: 'Κωδικοί',
@@ -125,6 +127,13 @@ export const WORDS = {
     },
     missing: { title: 'Λείπει το πρόγραμμα που ανοίγει τους κωδικούς σας', hint: 'Ίσως το αφαίρεσε ένα πρόγραμμα για ιούς. Οι κωδικοί σας δεν χάθηκαν, είναι στο κλειδωμένο αρχείο τους. Εγκαταστήστε ξανά τον browser, και θα τους βρείτε όλους.' },
     notKept: count => (count === 1 ? 'Ο κωδικός δεν αποθηκεύτηκε, γιατί οι κωδικοί σας είναι κλειδωμένοι' : `Δεν αποθηκεύτηκαν ${count} κωδικοί, γιατί οι κωδικοί σας είναι κλειδωμένοι`),
+    notWritten: count => (count === 1 ? 'Ο κωδικός δεν αποθηκεύτηκε. Δοκιμάστε ξανά' : `Δεν αποθηκεύτηκαν ${count} κωδικοί. Δοκιμάστε ξανά`),
+    keptAnew: 'Στο μεταξύ το είχε διαγράψει άλλη συσκευή. Το κρατήσαμε ως καινούριο',
+    renewed: {
+      title: when => `Ο κύριος κωδικός άλλαξε στις ${day.format(when * 1000)} με το δάχτυλο ή το PIN, χωρίς τον παλιό`,
+      hint: 'Αν δεν ήσασταν εσείς, κάποιος ξέρει το PIN των Windows σας: αλλάξτε πρώτα αυτό, και μετά τον κύριο κωδικό. Το αντίγραφο από πριν ανοίγει με τον κωδικό που είχατε.',
+      copy: 'Αντίγραφο από πριν',
+    },
     whose: name => `Ο κωδικός αποθηκεύτηκε, αλλά η σελίδα δεν είπε για ποιο όνομα. Είναι ο καινούριος για το «${name}»;`,
     isTheirs: name => `Ναι, για το ${name}`,
     fingerOff: { hint: 'Από εδώ και πέρα θα τους ανοίγει μόνο ο κύριος κωδικός. Γράψτε τον μία φορά, για να είμαστε σίγουροι ότι τον ξέρετε.', go: 'Να μην ανοίγουν έτσι' },
@@ -290,6 +299,13 @@ export const WORDS = {
     },
     missing: { title: 'The program that opens your passwords is missing', hint: 'Perhaps a program against viruses has taken it away. Your passwords are not lost, they are in their locked file. Install the browser again, and you will find all of them.' },
     notKept: count => (count === 1 ? 'The password was not saved, because your passwords are locked' : `${count} passwords were not saved, because your passwords are locked`),
+    notWritten: count => (count === 1 ? 'The password was not saved. Please try again' : `${count} passwords were not saved. Please try again`),
+    keptAnew: 'Another device had deleted it meanwhile. We have kept it as a new one',
+    renewed: {
+      title: when => `The main password was changed on ${day.format(when * 1000)} with a finger or the PIN, without the old one`,
+      hint: 'If it was not you, somebody knows the PIN of your Windows: change that first, and then the main password. The copy from before opens with the password that you had.',
+      copy: 'The copy from before',
+    },
     whose: name => `The password was saved, but the page did not say for which name. Is it the new one for “${name}”?`,
     isTheirs: name => `Yes, for ${name}`,
     fingerOff: { hint: 'From now on only the main password opens them. Type it once, so that we can be sure that you know it.', go: 'Turn it off' },

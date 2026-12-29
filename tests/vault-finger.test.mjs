@@ -33,7 +33,7 @@ async function start(t) {
     PASSWORD,
     folder,
   )
-  return { ...browser, run, away }
+  return { ...browser, run, away, folder }
 }
 
 test('a finger is turned on with the main password, and off only with it', { skip, timeout: 90_000 }, async t => {
@@ -64,7 +64,7 @@ test('a finger is turned on with the main password, and off only with it', { ski
 })
 
 test('whoever knows only their finger chooses another main password, and everybody who opens them hears of it', { skip, timeout: 110_000 }, async t => {
-  const { run, away, sound } = await start(t)
+  const { run, away, folder, sound } = await start(t)
   await run(`await vault.ask('add', { all: [{ fields: { Title: { value: 'Bank' } } }] }); await vault.ask('helloOn', { password: args[0] }); await until(() => vault.state().hello.on); return true`, PASSWORD)
 
   // Somebody else sits at an open file. Windows is asked before there is any field.
@@ -83,18 +83,19 @@ test('whoever knows only their finger chooses another main password, and everybo
   away(false)
   const changed = await run(
     `await push('With a finger, a face or a PIN', $('#vault-forgotten')); const card = await asked(); const fields = card.querySelectorAll('input').length; await until(() => !$('#vault-forgotten')); write([args[0], 'another one here'], card); await push('Change', card); const differs = await wrongIn(card); write(args[0], card); await push('Change', card); const told = await until(() => /changed/.test(said()) && said())
-     const back = await until(() => vault.state().hello.on); await until(() => $('#vault')); return { fields, differs, told, back, strip: /^The main password was changed on .+, without the one before$/.test(await until(strip)) }`,
+     const back = await until(() => vault.state().hello.on); await until(() => $('#vault')); return { fields, differs, told, back, strip: /^The main password was changed on .+ with a finger or the PIN, without the old one$/.test(await until(strip)) }`,
     NEW,
   )
   assert.deepEqual(changed, { fields: 2, differs: 'It is not the same.', told: 'The main password was changed', back: true, strip: true })
 
   // The next opening says it, also to whoever never looks into that window.
   const next = await run(
-    `$('#vault .glass-close').click(); message().querySelector('.glass-control:last-child').click(); await lock(); const old = await vault.ask('unlock', { password: args[1] }).catch(({ wrong }) => wrong); await vault.ask('hello'); const told = await until(() => /without the one before/.test(said()) && said()); await wait(900); await push('See why', message()); await until(() => $('#vault')); return { old, told: Boolean(told), strip: Boolean(await until(strip)), new_: await vault.ask('check', { password: args[0] }) }`,
+    `$('#vault .glass-close').click(); message().querySelector('.glass-control:last-child').click(); await lock(); const old = await vault.ask('unlock', { password: args[1] }).catch(({ wrong }) => wrong); await IOUtils.writeUTF8(PathUtils.join(args[2], 'away'), ''); window.openTrustedLinkIn('about:logins', 'tab'); const before = /without the old one/.test((await until(() => $('#vault-lock .vault-renewed')))?.textContent); $('#vault-lock .glass-close').click(); await IOUtils.remove(PathUtils.join(args[2], 'away')); await vault.ask('hello'); const told = await until(() => /without the old one/.test(said()) && said()); await wait(900); await push('See why', message()); await until(() => $('#vault')); return { old, before, told: Boolean(told), strip: Boolean(await until(strip)), new_: await vault.ask('check', { password: args[0] }) }`,
     NEW,
     PASSWORD,
+    folder,
   )
-  assert.deepEqual(next, { old: 'password', told: true, strip: true, new_: true })
+  assert.deepEqual(next, { old: 'password', before: true, told: true, strip: true, new_: true })
   await sound()
 })
 

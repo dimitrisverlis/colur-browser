@@ -70,8 +70,6 @@ pub struct Desk {
 
 /// So long somebody has to think of another main password.
 const RENEWAL: Duration = Duration::from_secs(5 * 60);
-/// And so long everybody who opens their passwords hears that it was changed without the old one.
-const RENEWED: i64 = 30 * 24 * 60 * 60;
 
 type Answer = Result<Value, Trouble>;
 
@@ -114,7 +112,7 @@ impl Desk {
             "lockAfter": settings.lock_after,
             "hello": { "can": self.machine.can_hello(), "on": settings.hello.is_some() },
             // When somebody has chosen another main password with nothing but a finger or a PIN. It can have been somebody else who knows the PIN.
-            "renewed": settings.renewed.filter(|when| time::now().saturating_sub(*when) < RENEWED),
+            "renewed": self.keeper.renewed(),
             "keys": { "on": settings.has_keys, "areTaken": self.machine.are_keys_taken(), "areHere": self.machine.has_keys() },
             "begins": settings.begins,
             "beside": settings.has_beside,
@@ -146,7 +144,7 @@ impl Desk {
         let what = ask.get("do").and_then(Value::as_str).unwrap_or_default().to_string();
         let result = self.work(&what, &ask);
         let is_new = result.is_ok()
-            && !["state", "sum", "check", "judge", "renewBegin", "isProved", "prove", "unprove", "lookOver", "passkeys", "passkeyPlace", "passkeySign", "passkeysBefore", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
+            && !["state", "sum", "check", "judge", "renewBegin", "isProved", "prove", "unprove", "lookOver", "passkeys", "passkeyPlace", "passkeySign", "passkeysBefore", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copyBefore", "copy"].contains(&what.as_str())
             && !(what == "look" && result == Ok(json!(false)))
             && !(what == "meet" && result.as_ref().is_ok_and(|looked| looked["isNew"] == false));
         if is_new {
@@ -302,12 +300,12 @@ impl Desk {
                 let new = words(ask, "new")?;
                 let (old, _) = self.renewal.as_ref().filter(|(_, when)| when.elapsed() < RENEWAL).ok_or(Trouble::Locked)?;
                 // When it cannot be written now, they can try once more.
-                keeper.change_key(old, &new)?;
+                keeper.renew(old, &new)?;
                 self.renewal = None;
-                keeper.settings.renewed = Some(time::now());
-                keeper.keep_settings()?;
                 Ok(json!(true))
             }
+            // What somebody wants to see who has not done that.
+            "copyBefore" => Ok(json!(keeper.copy_before())),
             // Whether somebody could guess what shall be the main password.
             "judge" => Ok(json!(is_weak(&words(ask, "password")?, "", &[], ""))),
             // What it does without the browser. The picture beside the clock hears of it and sees to it (windows/tray.rs).
