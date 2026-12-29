@@ -73,12 +73,16 @@ pub enum Event {
     Left,
 }
 
-/// How somebody has taken a row: with Enter, with Shift and Enter, or with Ctrl and C.
+/// How somebody has taken a row: with Enter, with Shift and Enter, with Ctrl and Enter, or with Ctrl and C.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum How {
     First,
     Second,
+    /// The digits that change every half a minute.
+    Code,
     Copy,
+    /// The same digits, where nothing can be typed.
+    CopyCode,
 }
 
 /// What comes next. Parts that are the same as before keep the keyboard and what was typed.
@@ -568,6 +572,7 @@ impl Panel<'_> {
             // Enter, wherever the keyboard is.
             1 if self.is_early() => {}
             1 => match self.control(LIST).and(self.chosen()) {
+                Some(_) if is_down(VK_CONTROL) => self.take(How::Code),
                 Some(_) => self.take(if is_down(VK_SHIFT) { How::Second } else { How::First }),
                 None => self.press_main(),
             },

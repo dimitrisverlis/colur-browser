@@ -205,7 +205,7 @@ fn serve(pipe: File, room: &Arc<Room>, is_strict: bool) -> io::Result<()> {
                 let (rows, at): (Vec<[String; 2]>, [i32; 4]) = serde_json::from_value(ask["is"].clone()).unwrap_or_default();
                 let rows = rows.into_iter().map(|[title, note]| beside::Row { title, note }).collect();
                 let field = RECT { left: at[0], top: at[1], right: at[2], bottom: at[3] };
-                let taken = beside::try_it(rows, "Another password…", field, Duration::from_secs(8));
+                let taken = beside::try_it(rows, "Another password…", field, Duration::from_secs(30));
                 say(&mut to, &serde_json::json!({ "n": ask["n"], "is": taken }).to_string())?;
             }
             // The window for other programs, as if somebody had pressed the keys for it.
@@ -286,9 +286,22 @@ fn reach_or_start(way: &Way) -> io::Result<File> {
     reach(&name)
 }
 
+/// For a test that has one on a desktop of its own. Another one would open its windows on the desktop that somebody looks at.
+fn wait_for(way: &Way) -> io::Result<File> {
+    let name = way.pipe();
+    for _ in 0..1200 {
+        if let Ok(pipe) = reach(&name) {
+            return Ok(pipe);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    reach(&name)
+}
+
 fn talk(way: &Way) -> io::Result<()> {
     let out = Arc::new(Mutex::new(io::stdout()));
-    let mut ask = reach_or_start(way)?;
+    let is_patient = way.person.is_none() && std::env::args().any(|word| word == "--wait");
+    let mut ask = if is_patient { wait_for(way)? } else { reach_or_start(way)? };
     let mut hear = reach(&way.pipe())?;
     say(&mut hear, "{\"do\":\"listen\"}")?;
     let news = out.clone();

@@ -29,6 +29,8 @@ const FOLDER: &str = match option_env!("KEYS_FOLDER") {
 const LONGEST: u64 = 192 << 20;
 /// So often it looks whether the file was changed by somebody else.
 const EVERY: Duration = Duration::from_secs(5);
+/// After so many turns it looks for second files beside ours. That is about a minute.
+const TURNS: u32 = 12;
 /// A drive can stop answering, for example one of another computer. Whoever locks relies on it all the same. So long this program may stand still then, without
 /// doing anything itself.
 const TO_LOCK: Duration = Duration::from_secs(15);
@@ -203,7 +205,7 @@ fn refuse(home: &std::path::Path, error: &io::Error) -> io::Result<()> {
 /// Whether the file was changed by somebody else, for example by a cloud. When it is time to lock says the browser: it knows when somebody was there last.
 fn look_now_and_then(room: &Room) {
     let mut seen: Option<(PathBuf, SystemTime, u64)> = None;
-    loop {
+    for turn in 1_u32.. {
         sleep(EVERY);
         let (file, is_waiting) = {
             let desk = room.desk();
@@ -217,6 +219,9 @@ fn look_now_and_then(room: &Room) {
         if is_waiting || seen != now {
             seen = now;
             room.look();
+        } else if turn % TURNS == 0 {
+            // A cloud can have kept a second one beside it.
+            room.look_beside();
         }
     }
 }

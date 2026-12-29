@@ -7,9 +7,11 @@ use super::front::Front;
 use super::look::Look;
 use super::panel::{self, About, Button, Event, How, Next, Part, Row};
 use super::typing::{self, Stopped};
+use crate::otp::Codes;
 use crate::programs::{self, tidy, Program, Shows};
 use crate::room::Room;
-use crate::vault::{Change, Item, Kind, PASSWORD, USER};
+use crate::time;
+use crate::vault::{Change, Item, Kind, CODES, PASSWORD, USER};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -21,6 +23,8 @@ pub struct Words {
     nothing: &'static str,
     into: fn(&str) -> String,
     how: &'static str,
+    /// As long as one of those that were found has them.
+    code: &'static str,
     unnamed: &'static str,
     pub locked: [&'static str; 2],
     pub field: &'static str,
@@ -59,6 +63,7 @@ const GREEK: Words = Words {
     nothing: "Δεν βρέθηκε τίποτα",
     into: |name| format!("Θα γραφτεί στο «{name}»."),
     how: "Enter: όνομα και κωδικός.  Shift Enter: μόνο ο κωδικός.  Ctrl C: αντιγραφή.",
+    code: "  Ctrl Enter: κωδικός μίας χρήσης.",
     unnamed: "Χωρίς όνομα",
     locked: ["Οι κωδικοί σας είναι κλειδωμένοι", "Γράψτε τον κύριο κωδικό σας."],
     field: "Κύριος κωδικός",
@@ -97,6 +102,7 @@ const ENGLISH: Words = Words {
     nothing: "Nothing was found",
     into: |name| format!("It will be typed into “{name}”."),
     how: "Enter: name and password.  Shift Enter: only the password.  Ctrl C: copy.",
+    code: "  Ctrl Enter: one-time code.",
     unnamed: "Without a name",
     locked: ["Your passwords are locked", "Type your main password."],
     field: "Main password",
@@ -324,7 +330,7 @@ fn choose(room: &Room, front: Option<&Front>, page: &Page, again: Option<(Item, 
     let words = words(room);
     let is_open = || room.desk().keeper.is_open();
     let first = || State::List { words: String::new(), chosen: 0 };
-    let why_of = |item: &Item, how: How| front.filter(|_| how != How::Copy).and_then(|front| Why::of(item, front, page, is_odd(room, item)));
+    let why_of = |item: &Item, how: How| front.filter(|_| !is_copied(how)).and_then(|front| Why::of(item, front, page, is_odd(room, item)));
     let of = |item: Item, how: How, is_new: bool| Task { item, how, is_new, page: page.clone(), field: None };
     let mut state = match again.map(|(item, how)| (why_of(&item, how), item, how)) {
         Some((None, item, how)) => return Some(of(item, how, false)),
@@ -344,10 +350,12 @@ fn choose(room: &Room, front: Option<&Front>, page: &Page, again: Option<(Item, 
                 title: [item.title.as_str(), item.sites.first().map_or("", String::as_str), words.unnamed].into_iter().find(|name| !name.is_empty()).unwrap_or_default().into(),
                 note: item.user.clone(),
             };
-            let into = front.map_or(String::new(), |front| (words.into)(&front.program.name) + &whose(room) + "\n") + words.how;
+            let these = found(all, typed);
+            let code = if these.iter().any(has_code) { words.code } else { "" };
+            let into = front.map_or(String::new(), |front| (words.into)(&front.program.name) + &whose(room) + "\n") + words.how + code;
             vec![
                 Part::Field { hint: words.search.into(), words: typed.clone(), is_secret: false },
-                Part::List { rows: found(all, typed).iter().map(row).collect(), chosen: *chosen, none: words.nothing.into() },
+                Part::List { rows: these.iter().map(row).collect(), chosen: *chosen, none: words.nothing.into() },
                 Part::Note { words: into, is_wrong: false },
             ]
         }
@@ -408,15 +416,15 @@ fn choose(room: &Room, front: Option<&Front>, page: &Page, again: Option<(Item, 
                 *chosen = 0;
             }
             (State::List { words, .. }, Event::Taken(at, how)) => {
-                let Some(item) = found(&all, words).into_iter().nth(at) else { return Next::Stay };
+                let Some(item) = found(&all, words).into_iter().nth(at).filter(|item| how != How::Code || has_code(item)) else { return Next::Stay };
                 let Some(why) = why_of(&item, how) else {
-                    task = Some(of(item, if front.is_none() { How::Copy } else { how }, false));
+                    task = Some(of(item, if front.is_none() { copied(how) } else { how }, false));
                     return Next::End;
                 };
                 state = State::Sure { item: Box::new(item), how, why };
             }
             (State::Sure { item, how, why }, Event::Pressed(YES)) => {
-                task = Some(of((**item).clone(), if why.is_typed() { *how } else { How::Copy }, why.is_kept()));
+                task = Some(of((**item).clone(), if why.is_typed() { *how } else { copied(*how) }, why.is_kept()));
                 return Next::End;
             }
             _ => return Next::Stay,
@@ -425,6 +433,23 @@ fn choose(room: &Room, front: Option<&Front>, page: &Page, again: Option<(Item, 
     });
     result.inspect_err(|error| eprintln!("The window for choosing: {error}")).ok()?;
     task
+}
+
+fn is_copied(how: How) -> bool {
+    matches!(how, How::Copy | How::CopyCode)
+}
+
+/// The same thing for the clipboard, where nothing can be typed.
+fn copied(how: How) -> How {
+    if matches!(how, How::Code | How::CopyCode) {
+        How::CopyCode
+    } else {
+        How::Copy
+    }
+}
+
+fn has_code(item: &Item) -> bool {
+    item.has.iter().any(|name| name == CODES)
 }
 
 /// The field for a card, and for everything else.
@@ -454,8 +479,8 @@ pub fn type_known(room: &Room, front: &Front, item: Item, field: Field) {
 fn carry_out(room: &Room, front: Option<&Front>, task: Task) -> Option<(Item, How, Page)> {
     let Task { item, how, is_new, page, field: beside } = task;
     let secret = secret_of(&item);
-    let Some(front) = front.filter(|_| how != How::Copy) else {
-        let _ = ask(room, &json!({ "do": "copy", "id": item.id, "field": secret }));
+    let Some(front) = front.filter(|_| !is_copied(how)) else {
+        let _ = ask(room, &json!({ "do": "copy", "id": item.id, "field": if copied(how) == How::CopyCode { CODES } else { secret } }));
         return None;
     };
     if is_new {
@@ -463,7 +488,11 @@ fn carry_out(room: &Room, front: Option<&Front>, task: Task) -> Option<(Item, Ho
     }
     let fields = room.desk().keeper.vault().ok().and_then(|vault| vault.fields(&item.id))?;
     let value = |name: &str| Zeroizing::new(fields.get(name).map_or(String::new(), |field| field.value.clone()));
-    let (user, password) = (value(USER), value(secret));
+    let (user, password) = match how {
+        // What stands there in this very second.
+        How::Code => (Zeroizing::default(), Zeroizing::new(Codes::read(&value(CODES))?.at(time::now()).0)),
+        _ => (value(USER), value(secret)),
+    };
     let mut now_typing = Typing::into(front);
     if let Err(why) = typing::go_to(front) {
         eprintln!("Nothing was typed: {why:?}");

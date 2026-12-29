@@ -2,6 +2,7 @@
 //! KeePass and its relatives write it, so they show it too.
 
 use crate::kdbx::{sha256, Binary, Cipher, Composite, Element, File, Kdf, Part};
+use crate::programs::plainly;
 use crate::time;
 use base64::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -23,7 +24,12 @@ const USUAL: [&str; 5] = [TITLE, USER, PASSWORD, SITE, NOTES];
 /// What only this program knows of a thing stands here.
 const OURS: &str = "keys.item";
 
-const NUMBER: &str = "Number";
+/// What a card has beside its name (`USER`) and its notes.
+pub const NUMBER: &str = "Number";
+pub const EXPIRY: &str = "Expiry";
+pub const CVV: &str = "CVV";
+/// What an address has beside the name of a person (`USER`) and its notes. The street can have several lines, and the country is a word of two letters.
+pub const PLACE: [&str; 9] = ["Organization", "Street", "District", "City", "State", "PostalCode", "Country", "Phone", "Email"];
 
 /// The number of a thing, as letters that can stand in an address.
 pub type Id = String;
@@ -36,6 +42,8 @@ pub enum Kind {
     Card,
     Note,
     Ssh,
+    /// Where somebody lives, for the forms of pages.
+    Address,
 }
 
 /// What the browser wants to find again about a password that it has saved (vault-logins.sys.mjs), and with which programs a thing goes.
@@ -47,12 +55,18 @@ pub struct Ours {
     pub login: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub programs: Vec<serde_json::Value>,
+    /// Somebody wants it at the top of every list.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_star: bool,
     /// Somebody does not want to hear any more that this password wants a look (watch.rs). It counts only for the password that stood there then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quiet: Option<String>,
     /// Passkeys of which no site has ever heard, because the page had gone (passkey.rs). They stand only in the history, and nobody is shown them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub unheard: Vec<String>,
+    /// The number under which it stood here before it was deleted for good and came back out of an older copy (past.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub was: Option<Id>,
 }
 
 /// One of the things, for a list. Nothing in it is secret.
@@ -171,7 +185,7 @@ pub(crate) fn uuid_words(id: &str) -> String {
     BASE64_STANDARD.encode(bytes)
 }
 
-fn new_id() -> [u8; 16] {
+pub(crate) fn new_id() -> [u8; 16] {
     let mut bytes = [0; 16];
     getrandom::fill(&mut bytes).expect("Windows gives no random numbers");
     // A random one, as the rule for these numbers says.
@@ -186,7 +200,7 @@ pub(crate) fn fresh_id() -> Id {
 
 const NOBODY: [u8; 16] = [0; 16];
 
-fn strings(entry: &Element) -> impl Iterator<Item = (String, &Element)> {
+pub(crate) fn strings(entry: &Element) -> impl Iterator<Item = (String, &Element)> {
     entry.all("String").filter_map(|one| Some((one.words("Key"), one.child("Value")?)))
 }
 
@@ -195,7 +209,7 @@ pub fn field(entry: &Element, name: &str) -> Option<String> {
 }
 
 /// Before the first part with one of these names, or at the end.
-fn put_before(names: &[&str], around: &mut Element, one: Element) {
+pub(crate) fn put_before(names: &[&str], around: &mut Element, one: Element) {
     let at = around.parts.iter().position(|part| matches!(part, Part::Element(one) if names.contains(&one.name.as_str())));
     around.parts.insert(at.unwrap_or(around.parts.len()), Part::Element(one));
 }
@@ -228,7 +242,7 @@ pub(crate) fn ours_of(entry: &Element) -> Option<Ours> {
     serde_json::from_str(&data).ok()
 }
 
-fn set_ours(entry: &mut Element, ours: &Ours) {
+pub(crate) fn set_ours(entry: &mut Element, ours: &Ours) {
     let words = serde_json::to_string(ours).expect("it is only words");
     let data = entry.child_mut("CustomData");
     data.take(|one| one.name == "Item" && one.words("Key") == OURS);
@@ -245,11 +259,11 @@ pub(crate) fn only_kind(entry: &mut Element) {
     }
 }
 
-fn time_of(element: &Element, name: &str) -> i64 {
+pub(crate) fn time_of(element: &Element, name: &str) -> i64 {
     element.child("Times").and_then(|times| time::from_file(&times.words(name))).unwrap_or(0)
 }
 
-fn set_time(element: &mut Element, name: &str, when: i64) {
+pub(crate) fn set_time(element: &mut Element, name: &str, when: i64) {
     element.child_mut("Times").set(name, &time::to_file(when));
 }
 
@@ -284,8 +298,12 @@ fn is_true(words: &str) -> bool {
 }
 
 /// Several tags stand in one line. Programs put one of two signs between them.
-fn tags(entry: &Element) -> Vec<String> {
-    entry.words("Tags").split([';', ',']).map(str::trim).filter(|tag| !tag.is_empty()).map(String::from).collect()
+pub(crate) fn tags(entry: &Element) -> Vec<String> {
+    tags_in(&entry.words("Tags"))
+}
+
+pub(crate) fn tags_in(words: &str) -> Vec<String> {
+    words.split([';', ',']).map(str::trim).filter(|tag| !tag.is_empty()).map(String::from).collect()
 }
 
 /// The first site, and then all others.
@@ -295,13 +313,15 @@ fn sites(entry: &Element) -> Vec<String> {
 }
 
 /// Without a word of ours it is what its fields say.
-fn kind_of(entry: &Element, ours: Option<&Ours>) -> Kind {
+pub(crate) fn kind_of(entry: &Element, ours: Option<&Ours>) -> Kind {
     if let Some(ours) = ours {
         return ours.kind;
     }
     let has = |name| field(entry, name).is_some();
     if entry.all("Binary").any(|one| one.words("Key") == "KeeAgent.settings") {
         Kind::Ssh
+    } else if has(NUMBER) && (has(CVV) || has(EXPIRY)) && !has(SITE) {
+        Kind::Card
     } else if has(NOTES) && !has(USER) && !has(PASSWORD) && !has(SITE) && !has(CODES) {
         Kind::Note
     } else {
@@ -311,10 +331,11 @@ fn kind_of(entry: &Element, ours: Option<&Ours>) -> Kind {
 
 fn item(entry: &Element, folder: &[String], is_gone: bool) -> Item {
     let ours = ours_of(entry);
+    let kind = kind_of(entry, ours.as_ref());
     let has = strings(entry).filter(|(_, value)| value.is_protected() && !value.text().is_empty()).map(|(key, _)| key).collect();
     Item {
         id: id_of(entry),
-        kind: kind_of(entry, ours.as_ref()),
+        kind,
         title: field(entry, TITLE).unwrap_or_default(),
         user: field(entry, USER).unwrap_or_default(),
         sites: sites(entry),
@@ -322,8 +343,9 @@ fn item(entry: &Element, folder: &[String], is_gone: bool) -> Item {
         folder: folder.to_vec(),
         has,
         files: entry.all("Binary").map(|one| one.words("Key")).collect(),
-        // Nobody outside needs these two. What does not come back from there stays as it is (`apply`).
-        ours: Ours { quiet: None, unheard: vec![], ..ours.unwrap_or_default() },
+        // Nobody outside needs these three. What does not come back from there stays as it is (`apply`). And whoever writes something of ours into a thing from another
+        // program writes down with it what kind it is, as its fields say it now.
+        ours: Ours { kind, quiet: None, unheard: vec![], was: None, ..ours.unwrap_or_default() },
         created: time_of(entry, "CreationTime"),
         changed: time_of(entry, "LastModificationTime"),
         is_gone,
@@ -386,7 +408,7 @@ impl Vault {
         self.file.tree.child("Root")?.child("Group")
     }
 
-    fn root_mut(&mut self) -> &mut Element {
+    pub(crate) fn root_mut(&mut self) -> &mut Element {
         self.file.tree.child_mut("Root").child_mut("Group")
     }
 
@@ -434,7 +456,7 @@ impl Vault {
         go(self.root()?, &uuid_words(id))
     }
 
-    fn entry_mut(&mut self, id: &str) -> Option<&mut Element> {
+    pub(crate) fn entry_mut(&mut self, id: &str) -> Option<&mut Element> {
         fn go<'a>(group: &'a mut Element, words: &str) -> Option<&'a mut Element> {
             // Looked for twice, because otherwise it would count as taken for the whole way.
             if group.all("Entry").any(|entry| has_id(entry, words)) {
@@ -475,6 +497,22 @@ impl Vault {
         work(entry);
         note_change(entry, before, most);
         true
+    }
+
+    /// Everything in which each of these words stands somewhere, also in its notes and in fields of somebody's own. Whatever is secret is not looked at:
+    /// otherwise a window that shows no password could be asked for one, letter by letter.
+    pub fn search(&self, words: &str) -> Vec<Id> {
+        let wanted = plainly(words);
+        let wanted: Vec<_> = wanted.split_whitespace().collect();
+        let mut found = vec![];
+        self.each(|item, entry| {
+            let open = strings(entry).filter(|(_, value)| !value.is_protected()).flat_map(|(key, value)| [if USUAL.contains(&key.as_str()) { String::new() } else { key }, value.text().into()]);
+            let place = plainly(&open.chain(item.tags).chain(item.folder).chain(item.files).collect::<Vec<_>>().join(" "));
+            if wanted.iter().all(|word| place.contains(word)) {
+                found.push(item.id);
+            }
+        });
+        found
     }
 
     /// How something was before, the newest first: when, and with which fields.
@@ -643,36 +681,36 @@ impl Vault {
     }
 
     /// How many older states of a thing stay.
-    fn most(&self) -> i64 {
+    pub(crate) fn most(&self) -> i64 {
         self.file.tree.child("Meta").and_then(|meta| meta.words("HistoryMaxItems").parse().ok()).unwrap_or(10)
-    }
-
-    fn face_of(&self, id: &str) -> Option<[u8; 32]> {
-        self.entry(id).map(|entry| face_of(entry, &self.file.binaries))
     }
 
     /// Everything came out of another file of this kind (merge.rs), and `before` was here. What the browser has saved for the same name on the same
     /// site is not needed beside it any more. Gives back how many these were.
     pub fn fold(&mut self, before: &HashSet<Id>) -> usize {
-        let (old, new): (Vec<_>, Vec<_>) =
-            self.items().into_iter().filter(|item| !item.is_gone && item.kind == Kind::Login).partition(|item| before.contains(&item.id));
-        let mut faces: HashMap<[u8; 32], Vec<&Item>> = HashMap::new();
-        for item in &new {
-            if let Some(face) = self.face_of(&item.id) {
-                faces.entry(face).or_default().push(item);
+        // Once through all of them: to look each one up by its number would take minutes with many thousands.
+        let (mut old, mut new) = (vec![], HashMap::<[u8; 32], Vec<Item>>::new());
+        self.each(|item, entry| {
+            if item.is_gone || item.kind != Kind::Login {
+                return;
             }
-        }
+            let face = face_of(entry, &self.file.binaries);
+            if !before.contains(&item.id) {
+                new.entry(face).or_default().push(item);
+            } else if is_plain(entry) {
+                old.push((item, face));
+            }
+        });
         let mut count = 0;
-        for item in old {
-            let Some(same) = self.face_of(&item.id).and_then(|face| faces.get(&face)).into_iter().flatten().find(|one| shares_site(&one.sites, &item.sites))
-            else {
-                continue;
-            };
-            if !self.entry(&item.id).is_some_and(is_plain) {
-                continue;
-            }
+        for (item, face) in old {
+            let Some(same) = new.get_mut(&face).into_iter().flatten().find(|one| shares_site(&one.sites, &item.sites)) else { continue };
             let ours = (same.ours == Ours::default()).then(|| item.ours.clone());
-            self.change(&same.id, &Change { sites: Some(all_sites(&same.sites, &item.sites)), ours, ..Default::default() });
+            // Several of ours can go into the same new one.
+            same.sites = all_sites(&same.sites, &item.sites);
+            same.ours = ours.clone().unwrap_or_else(|| same.ours.clone());
+            let change = Change { sites: Some(same.sites.clone()), ours, ..Default::default() };
+            let id = same.id.clone();
+            self.change(&id, &change);
             self.erase(&item.id);
             count += 1;
         }
@@ -762,6 +800,7 @@ fn face<'a>(kind: Kind, value: impl Fn(&str) -> &'a str, files: impl Iterator<It
     let words = match kind {
         Kind::Login => vec!["login", value(USER), value(PASSWORD)],
         Kind::Card if !digits.is_empty() => vec!["card", &digits],
+        Kind::Address => std::iter::once("address").chain(std::iter::once(value(USER))).chain(PLACE.map(&value)).collect(),
         Kind::Ssh => vec!["ssh"],
         _ => vec!["note", value(TITLE), value(NOTES), &digits],
     };
@@ -875,6 +914,7 @@ fn apply(entry: &mut Element, change: &Change) {
         if let Some(known) = &known {
             ours.quiet = ours.quiet.or_else(|| known.quiet.clone());
             ours.unheard = if ours.unheard.is_empty() { known.unheard.clone() } else { ours.unheard };
+            ours.was = ours.was.or_else(|| known.was.clone());
         }
         if known.as_ref() != Some(&ours) {
             set_ours(entry, &ours);
@@ -924,12 +964,12 @@ fn exchange(group: &mut Element, new: &mut HashMap<Id, Element>, most: i64) {
 }
 
 /// Puts a file among the others and gives back its place.
-fn lay(binaries: &mut Vec<Binary>, bytes: &[u8]) -> usize {
+pub(crate) fn lay(binaries: &mut Vec<Binary>, bytes: &[u8]) -> usize {
     binaries.push(Binary { is_secret: true, bytes: Zeroizing::new(bytes.to_vec()) });
     binaries.len() - 1
 }
 
-fn note_change(entry: &mut Element, before: Element, most: i64) {
+pub(crate) fn note_change(entry: &mut Element, before: Element, most: i64) {
     if *entry != before {
         // Two changes in the same second also come one after the other.
         set_time(entry, "LastModificationTime", time::now().max(time_of(&before, "LastModificationTime") + 1));

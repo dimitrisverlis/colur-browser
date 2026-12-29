@@ -371,7 +371,7 @@ pub fn answer(vault: &Vault, site: &str, credential: &Letters, sum: &[u8], more:
     })
 }
 
-fn is_of_passkey(name: &str) -> bool {
+pub(crate) fn is_of_passkey(name: &str) -> bool {
     name.starts_with("KPEX_PASSKEY_") || name == EARLIER[1].1
 }
 

@@ -558,3 +558,114 @@ fn nonsense_gets_an_answer_and_nothing_else() {
         assert_eq!(room.desk.answer(line).0["wrong"], "unknown", "{line}");
     }
 }
+
+fn thing(title: &str, password: &str) -> Value {
+    json!({ "fields": { "Title": { "value": title }, "UserName": { "value": "maria" }, "Password": { "value": password, "isSecret": true }, "Notes": { "value": format!("About {title}, κοντά στον σταθμό") } }, "sites": [format!("https://{}.test", title.to_lowercase())] })
+}
+
+#[test]
+fn what_leaves_the_file_wants_the_main_password() {
+    let mut room = Room::new("export");
+    room.create();
+    let ids = room.ask(json!({ "do": "add", "all": [thing("Shop", "s-3cret"), thing("Bank", "b-3cret")] }));
+    let file = |name: &str| room.folder.join(name);
+    let (table, list, locked, small) = (file("all.csv"), file("all.json"), file("all.kdbx"), file("small.kdbx"));
+    let own = file("a.kdbx");
+    for (form, path) in [(json!("table"), &table), (json!("list"), &list), (Value::Null, &locked)] {
+        assert_eq!(room.ask(json!({ "do": "export", "form": form, "file": path, "password": "wrong" }))["wrong"], "password");
+        assert!(!path.exists());
+        assert_eq!(room.ask(json!({ "do": "export", "form": form, "file": path, "password": "one two three" }))["things"], 2, "{form}");
+    }
+    assert!(std::fs::read_to_string(&table).unwrap().contains("Shop,https://shop.test,maria,s-3cret,"));
+    assert!(std::fs::read_to_string(&list).unwrap().contains("b-3cret"));
+    let open = |path: &PathBuf, password: &str| keys::vault::Vault::open(&std::fs::read(path).unwrap(), &keys::kdbx::Composite::from_password(password));
+    assert_eq!(open(&locked, "one two three").unwrap().items().len(), 2);
+    // Nobody writes over the file itself, nor over what lies beside the settings.
+    let before = std::fs::read(&own).unwrap();
+    assert_eq!(room.ask(json!({ "do": "export", "form": "table", "file": own, "password": "one two three" }))["wrong"], "exists");
+    let settings = room.folder.join("home").join("settings.json");
+    assert_eq!(room.ask(json!({ "do": "export", "form": "table", "file": settings, "password": "one two three" }))["wrong"], "exists");
+    assert_eq!(std::fs::read(&own).unwrap(), before);
+
+    // One of them for somebody else.
+    let given = room.ask(json!({ "do": "share", "ids": [ids[0]], "file": small, "password": "green apple", "name": "For Nikos" }));
+    assert_eq!(given["things"], 1);
+    let theirs = open(&small, "green apple").unwrap();
+    assert_eq!(theirs.items().iter().map(|item| item.title.as_str()).collect::<Vec<_>>(), ["Shop"]);
+    assert!(open(&small, "one two three").is_err());
+    let many: Vec<_> = (0..21).map(|_| ids[0].clone()).collect();
+    assert_eq!(room.ask(json!({ "do": "share", "ids": many, "file": small, "password": "green apple", "name": "All" }))["wrong"], "unknown");
+    room.ask(json!({ "do": "lock" }));
+    assert_eq!(room.ask(json!({ "do": "export", "form": "table", "file": table, "password": "one two three" }))["wrong"], "locked");
+}
+
+#[test]
+fn words_in_notes_are_found_and_secrets_are_not() {
+    let mut room = Room::new("search");
+    room.create();
+    let ids = room.ask(json!({ "do": "add", "all": [thing("Shop", "s-3cret"), thing("Bank", "b-3cret")] }));
+    let mut find = |words: &str| room.ask(json!({ "do": "search", "words": words }));
+    assert_eq!(find("ΣΤΑΘΜΌ shop"), json!([ids[0]]));
+    assert_eq!(find("κοντα").as_array().unwrap().len(), 2);
+    assert_eq!(find("3cret"), json!([]));
+}
+
+#[test]
+fn an_older_copy_gives_back_what_has_gone_since() {
+    let mut room = Room::new("past");
+    room.create();
+    let ids = room.ask(json!({ "do": "add", "all": [thing("Shop", "old"), thing("Bank", "bank")] }));
+    // The next change lays this state aside.
+    room.ask(json!({ "do": "change", "all": [[ids[0], { "fields": { "Password": { "value": "new", "isSecret": true } } }]] }));
+    room.ask(json!({ "do": "erase", "ids": [ids[1]] }));
+    let copies = room.ask(json!({ "do": "copies" }));
+    let looked: Vec<Value> = copies.as_array().unwrap().iter().map(|copy| room.ask(json!({ "do": "copyLook", "when": copy["when"] }))).collect();
+    let at = looked.iter().position(|one| one["then"].as_array().is_some_and(|all| all.len() == 2)).unwrap();
+    let then = looked[at]["then"].as_array().unwrap();
+    let of = |title: &str| then.iter().find(|one| one["title"] == title).unwrap();
+    assert_eq!((&of("Bank")["isGone"], &of("Shop")["others"]), (&json!(true), &json!(["Password"])));
+    assert!(!looked[at].to_string().contains("old"), "nothing secret");
+    let when = copies[at]["when"].clone();
+    assert_eq!(room.ask(json!({ "do": "copyBring", "when": when, "ids": ids })), 2);
+    assert_eq!(room.ask(json!({ "do": "fields", "id": ids[0] }))["Password"]["value"], "old");
+    assert_eq!(room.ask(json!({ "do": "items" })).as_array().unwrap().len(), 2);
+    assert_eq!(room.ask(json!({ "do": "copyLook", "when": 5 }))["wrong"], "noFile");
+}
+
+#[test]
+fn somebody_can_choose_other_keys() {
+    let mut room = Room::new("keys");
+    room.create();
+    let usual = json!({ "ctrl": true, "shift": true, "alt": false, "win": false, "code": 32 });
+    let which = |room: &mut Room| room.ask(json!({ "do": "state" }))["keys"]["which"].clone();
+    assert_eq!(which(&mut room), usual);
+    let mine = json!({ "ctrl": true, "shift": true, "alt": false, "win": false, "code": 80 });
+    assert_eq!(room.ask(json!({ "do": "alone", "which": mine })), true);
+    assert_eq!(which(&mut room), mine);
+    // Ctrl C, a letter alone, Shift and a letter, only the keys at the side, and what is no key.
+    for (ctrl, shift, code) in [(true, false, 67), (false, false, 80), (false, true, 80), (true, true, 17), (true, true, 0)] {
+        assert_eq!(room.ask(json!({ "do": "alone", "which": { "ctrl": ctrl, "shift": shift, "code": code } }))["wrong"], "unknown");
+    }
+    assert_eq!(room.ask(json!({ "do": "alone", "keys": false })), true);
+    assert_eq!(which(&mut room), mine, "another switch leaves them as they are");
+    assert_eq!(room.ask(json!({ "do": "alone", "which": { "ctrl": true, "code": 112 } })), true);
+    assert_eq!(room.ask(json!({ "do": "alone", "which": usual })), true);
+    let settings = std::fs::read_to_string(room.folder.join("home").join("settings.json")).unwrap();
+    assert!(!settings.contains("whichKeys"), "{settings}");
+}
+
+#[test]
+fn a_form_hears_little_of_a_card_and_all_of_an_address() {
+    let mut room = Room::new("forms");
+    room.create();
+    let card = json!({ "fields": { "Title": { "value": "Visa" }, "UserName": { "value": "Maria P." }, "Number": { "value": "4111 1111 1111 1111", "isSecret": true }, "CVV": { "value": "123", "isSecret": true }, "Expiry": { "value": "12/29" } }, "ours": { "kind": "card" } });
+    let home = json!({ "fields": { "Title": { "value": "Home" }, "UserName": { "value": "Maria P." }, "Street": { "value": "Ermou 1" }, "Door": { "value": "1234", "isSecret": true } }, "ours": { "kind": "address" } });
+    let ids = room.ask(json!({ "do": "add", "all": [card, home] }));
+    let cards = room.ask(json!({ "do": "cards" }));
+    assert_eq!((&cards[0]["id"], &cards[0]["last"], &cards[0]["kind"], &cards[0]["hasCode"]), (&ids[0], &json!("1111"), &json!("visa"), &json!(true)));
+    assert!(!cards.to_string().contains("4111") && !cards.to_string().contains("123\""));
+    let homes = room.ask(json!({ "do": "addresses" }));
+    assert_eq!((&homes[0]["id"], &homes[0]["fields"]["Street"]), (&ids[1], &json!("Ermou 1")));
+    assert_eq!(homes[0]["fields"]["Door"], Value::Null);
+    assert_eq!(room.ask(json!({ "do": "count" })), json!({ "card": 1, "address": 1 }));
+}

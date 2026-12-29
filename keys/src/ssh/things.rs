@@ -1,7 +1,8 @@
 //! How a key lies in the locked file: as a file beside the thing, where KeePassXC and KeeAgent look for it too, and with the part that anybody may
 //! see among its fields.
 
-use super::key::{file_name, fingerprint, for_others, public, public_in, read, written, FOR_OTHERS};
+pub use super::key::FOR_OTHERS;
+use super::key::{file_name, fingerprint, for_others, public, public_in, read, written};
 use crate::programs::tidy;
 use crate::vault::{field, Bytes, Change, Coming, Field, Id, Item, Kind, Ours, Vault, PASSWORD, TITLE};
 use serde::{Deserialize, Serialize};
