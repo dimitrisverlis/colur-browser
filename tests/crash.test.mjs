@@ -66,9 +66,15 @@ async function fall(t, { agrees, since }) {
   return { receiver, port, browser }
 }
 
-/** The browser that came back by itself. */
+/** The browser that came back by itself. On a Mac the one that fell over still takes calls for a while, until all about it is written down. */
 async function comeBack(port) {
-  const browser = await connect({ port })
+  let browser
+  for (let left = 20; !browser; left--) {
+    browser = await connect({ port }).catch(async error => {
+      if (!left) throw error
+      await new Promise(resolve => setTimeout(resolve, 500))
+    })
+  }
   await browser.chrome(`for (let n = 0; n < 100 && gBrowser.tabs.length < 2; n++) await new Promise(resolve => setTimeout(resolve, 100)); await new Promise(resolve => setTimeout(resolve, 1200))`)
   return browser
 }
