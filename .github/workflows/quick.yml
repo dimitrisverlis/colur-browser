@@ -71,6 +71,10 @@ jobs:
           echo "PATIENCE=3" >> "$GITHUB_ENV"
       - name: Tests
         run: mkdir -p logs && node --test --test-concurrency=${{ matrix.at-once || 2 }} --test-shard=${{ matrix.of == 1 && 1 || matrix.part }}/${{ matrix.of }} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt ${{ matrix.only || 'tests/*.test.mjs' }}
+      # Whatever falls over leaves a window in front of all tests after it, and the reason in here.
+      - name: What the system wrote down about programs that fell over
+        if: ${{ always() && runner.os == 'macOS' }}
+        run: mkdir -p logs/falls && find ~/Library/Logs/DiagnosticReports -name '*.ips' -newer package.json | head -5 | while read -r one; do cp "$one" logs/falls/; done
       - name: What it had to say
         if: always()
         run: node .github/tell.mjs quick-${{ matrix.name }}-${{ matrix.part }} logs
