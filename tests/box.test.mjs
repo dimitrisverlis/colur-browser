@@ -58,10 +58,35 @@ test('the box', { timeout: 120_000 }, async t => {
     await until(() => seen.length); Object.assign(gURLBar.controller, { receiveResults }); gURLBar._loadURL = _loadURL; await wait(1600); await key('KEY_Escape'); await key('KEY_Escape'); return seen`, ['large grey seals'])
   await step('a setting changes in it with Enter, and it stays open', `await ask('light'); await down(/^Light or dark/); await key('KEY_Enter'); await wait(500); const seen = [Services.prefs.getIntPref('ui.systemUsesDarkTheme', -1), state()]; await key('KEY_Escape'); Services.prefs.clearUserPref('ui.systemUsesDarkTheme'); return seen`, [0, 'here'])
   await step('a window opens by its name', `await ask('downloa'); await down(/^Downloads/); await key('KEY_Enter'); await wait(400); const seen = [Boolean($('#downloads')), state()]; $('#downloads .glass-close').click(); return seen`, [true, null])
-  await step('it can calculate', `await ask('12*12+6'); const found = rows().some(row => /= 150/.test(row)); await key('KEY_Escape'); return found`, true)
   await step('Greek letters typed by mistake', `await ask('φαψεβο'); await wait(500); const found = rows().some(row => /facebook\\.com/.test(row)); await key('KEY_Escape'); return found`, true)
   await step('a name written by ear', `await ask('σκρουτ'); await wait(500); const found = rows().some(row => /skroutz\\.gr/.test(row)); await key('KEY_Escape'); return found`, true)
   await step('a press on the picture of an open page', `await press('#rail-search'); await wait(300); const name = $('.box-card .card-name').textContent; await press($('.box-card')); await wait(300); return [name === used(), state()]`, [true, null])
   await step('a page is closed from its picture, and the box stays', `const count = tabs().length; await press('#rail-search'); await wait(300); $('.box-card .box-remove').click(); await wait(300); const seen = state(); await key('KEY_Escape'); return [tabs().length - count, seen]`, [-1, 'here'])
+  await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
+})
+
+// A search engine often suggests the same number, and that would look right too. So only our own line counts here, and nobody is asked for suggestions.
+test('sums', { timeout: 60_000 }, async t => {
+  // It copies something, and windows on the desktop that nobody sees share the clipboard with whoever works here.
+  const browser = await trial(t, { visible: false, settings: { 'browser.search.suggest.enabled': false } })
+  const OURS = `const ours = () => rows().filter(row => row.startsWith('=')), leave = async () => { await key('KEY_Escape'); await key('KEY_Escape') };`
+  const step = (name, code, wanted) => t.test(name, async () => assert.deepEqual(await browser.hands(HELP + OURS + code), wanted))
+  const sum = number => `= ${number}Copy the result`
+
+  await step(
+    'the line says what comes out',
+    `const seen = []; for (const words of ['12*12+6', '12*7', '10/4', '2+3*4', '(2+3)*4']) { await ask(words); await until(() => ours().length); seen.push(...ours()); await leave() } return seen`,
+    [150, 84, 2.5, 14, 20].map(sum),
+  )
+  await step('it changes while somebody goes on typing', `await ask('12*1'); const seen = ours(); await type('2'); seen.push(...ours()); await leave(); return seen`, [12, 144].map(sum))
+  await step('what nobody can calculate has no line', `await ask('10/0'); await wait(300); const seen = ours(); await leave(); return seen`, [])
+  await step(
+    'Enter on it copies the number alone, and says so',
+    `await ask('12*12+6'); await down(/^= /); await key('KEY_Enter'); await wait(400)
+     const parcel = Cc['@mozilla.org/widget/transferable;1'].createInstance(Ci.nsITransferable), found = {}; parcel.init(null); parcel.addDataFlavor('text/plain')
+     Services.clipboard.getData(parcel, Ci.nsIClipboard.kGlobalClipboard, window.browsingContext.currentWindowContext); parcel.getTransferData('text/plain', found)
+     return [found.value.QueryInterface(Ci.nsISupportsString).data, $('#toast:not([hidden])')?.textContent.trim(), state()]`,
+    ['150', 'The result was copied', null],
+  )
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 })

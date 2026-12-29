@@ -85,13 +85,14 @@ function describe({ type, source, payload, heuristic }) {
         ...(heuristic && !known ? { icon: 'globe' } : { image: payload.icon ?? `page-icon:${url}` }),
       }
     }
+    // The engine has done the sum, and written it as this language does. What nobody can calculate, such as 1/0, it calls "undefined".
     case TYPE.DYNAMIC:
-      return payload.dynamicType === 'calculator' ? { group: 'sums', title: `= ${payload.output}`, note: text.copyResult, icon: 'copy' } : null
+      return payload.dynamicType === 'calculator' && payload.value !== 'undefined' ? { group: 'sums', title: `= ${payload.value}`, note: text.copyResult, icon: 'copy' } : null
   }
   return null
 }
 
-const keyOf = ({ type, payload, heuristic }) => [type, heuristic, payload.url ?? payload.suggestion ?? payload.query ?? payload.output].join(' ')
+const keyOf = ({ type, payload, heuristic }) => [type, heuristic, payload.url ?? payload.suggestion ?? payload.query ?? payload.value].join(' ')
 
 /* ---- */
 
@@ -236,7 +237,7 @@ export function buildList({ commands, close }) {
     const { group, ...look } = describe(result) ?? {}
     if (!group) return null
     const found = item(keyOf(result), () => {
-      const { url, output } = result.payload
+      const { url, value } = result.payload
       const canForget = !result.heuristic && result.type === TYPE.URL && result.source === SOURCE.HISTORY
       const made = {
         group,
@@ -254,7 +255,7 @@ export function buildList({ commands, close }) {
         run(event) {
           if (group !== 'sums') return gURLBar.pickResult(made.result, event)
           close()
-          copy(output)
+          copy(value)
           return say(text.sumCopied)
         },
       }
