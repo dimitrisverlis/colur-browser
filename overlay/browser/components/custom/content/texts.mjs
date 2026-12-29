@@ -1088,7 +1088,7 @@ export const TEXTS = {
     pagesNotYet: (count, all) => (count > 1 ? `${count} were left out, because they have not opened yet` : all > 1 ? 'One was left out, because it has not opened yet' : 'This page has not opened yet. Try again in a moment.'),
 
     settings: 'Settings',
-    searchSettings: 'What would you like to change?',
+    searchSettings: 'Search the settings',
     smaller: 'Smaller',
     bigger: 'Bigger',
     choose: 'Change',

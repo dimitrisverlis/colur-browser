@@ -275,6 +275,7 @@
     background: none;
     color: var(--look-ink);
     font: inherit;
+    text-overflow: ellipsis;
 
     &::placeholder {
       color: var(--look-ink-soft);

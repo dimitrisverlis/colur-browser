@@ -21,12 +21,10 @@ test('the menu at the top of the screen of a Mac', { timeout: 90_000 }, async t 
 
   await t.test('it says what we call things, and nothing twice', async () => {
     const seen = await hands(`
-      const isShown = one => one.getAttribute('hidden') !== 'true' && !one.hidden
+      // Only a Mac has these two: for the whole screen, and back.
+      const isShown = one => one.getAttribute('hidden') !== 'true' && !one.hidden && !['enterFullScreenItem', 'exitFullScreenItem'].includes(one.id)
       return [...document.querySelectorAll('#main-menubar > menu')].filter(isShown).map(menu => [menu.getAttribute('label') ?? menu.label, [...menu.querySelector('menupopup').children].filter(isShown).map(one => one.localName === 'menuseparator' ? '' : one.getAttribute('label') ?? '?')])`)
-    const ours = seen.filter(([name]) => MENUS.some(([known]) => known === name))
-    // On the whole screen and back is a line of the system, which only a Mac has.
-    const known = ours.map(([name, lines]) => [name, lines.filter(line => line !== '?')])
-    assert.deepEqual(known, MENUS)
+    assert.deepEqual(seen.filter(([name]) => MENUS.some(([known]) => known === name)), MENUS)
   })
 
   await t.test('every line of ours does something that is there', async () => {
