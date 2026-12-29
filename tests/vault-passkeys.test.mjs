@@ -11,6 +11,8 @@ import { skip as withoutProgram } from './lib/keys.mjs'
 import { begin, MADE, PASSWORD } from './lib/vault.mjs'
 
 /** Only an engine that was compiled here asks us at all (patches/passkeys.patch). */
+/** Where a passkey can lie otherwise. Only Windows has a place of its own for them. */
+const ELSEWHERE = `${process.platform === 'win32' ? 'Windows, ' : ''}a phone or a USB key`
 const skip = withoutProgram || (process.env.BUILD === 'quick' && 'the engine of this build does not ask us')
 
 const PAGE = `<!doctype html><title>Page with keys</title><body style="margin:0"><button id="make" style="position:absolute;left:0;top:0;width:200px;height:60px">Make</button><button id="use" style="position:absolute;left:0;top:80px;width:200px;height:60px">Use</button>
@@ -78,14 +80,14 @@ function knows({ key }, { client, data, signature }, origin, about = IS_THEM) {
 test('a site makes one, and knows its person again', { skip, timeout: 120_000 }, async t => {
   const { origin, run, seen, sound, want } = await start(t)
   await want({ user: 'maria', number: 5, prf: 'a word' })
-  assert.deepEqual(await run(`await on('make'); return asked()`), { says: 'Keep a passkey for localhost?', hint: 'For the name maria. With it you sign in without a password. It stays locked together with your passwords.', names: [], other: 'Somewhere else: Windows, a phone or a USB key' })
+  assert.deepEqual(await run(`await on('make'); return asked()`), { says: 'Keep a passkey for localhost?', hint: 'For the name maria. With it you sign in without a password. It stays locked together with your passwords.', names: [], other: `Somewhere else: ${ELSEWHERE}` })
   await run(`await answer('yes')`)
   const made = await seen()
   assert.deepEqual([made.type, made.authenticatorAttachment, made.kind, made.transports, made.more.credProps, made.more.prf.enabled], ['public-key', 'platform', -7, ['internal', 'hybrid'], { rk: true }, true])
   assert.equal(bytes(made.data)[32], 0x5d)
   assert.deepEqual(await run(`return [said(), await passkeys()]`), ['The passkey for localhost is among your passwords', [['maria', 'A shop']]])
 
-  assert.deepEqual(await run(`await on('use'); return asked()`), { says: 'Sign in to localhost', hint: 'With the passkey for the name maria.', names: [], other: 'Another way: Windows, a phone or a USB key' })
+  assert.deepEqual(await run(`await on('use'); return asked()`), { says: 'Sign in to localhost', hint: 'With the passkey for the name maria.', names: [], other: `Another way: ${ELSEWHERE}` })
   await want({ prf: 'a word' })
   await run(`await answer('no')`)
   assert.deepEqual(await seen(), { error: 'NotAllowedError' })
@@ -97,7 +99,7 @@ test('a site makes one, and knows its person again', { skip, timeout: 120_000 },
   assert.ok(made.more.prf.first && made.more.prf.first === used.more.prf.first, 'the same key for the locks of the site')
 
   // Locked, somebody opens it on the way. The one yes is enough.
-  assert.deepEqual(await run(`await vault.ask('lock'); await until(() => !vault.isOpen()); await on('use'); return asked()`), { says: 'Sign in to localhost', hint: 'If your passkey is among your passwords, unlock them.', names: [], other: 'Another way: Windows, a phone or a USB key' })
+  assert.deepEqual(await run(`await vault.ask('lock'); await until(() => !vault.isOpen()); await on('use'); return asked()`), { says: 'Sign in to localhost', hint: 'If your passkey is among your passwords, unlock them.', names: [], other: `Another way: ${ELSEWHERE}` })
   await run(`await answer('yes'); await unlock(args[0])`, PASSWORD)
   assert.ok(knows(made, await seen(), origin))
   await sound()
@@ -231,7 +233,7 @@ test('nobody loses the one that they sign in with', { skip, timeout: 120_000 }, 
     return [asked, await seen()]
   }
   const [, first] = await make('maria', 1)
-  const REPLACES = { says: 'A new passkey for localhost?', hint: 'You already have one for the name maria, and the new one takes its place. If you have not asked for this, press “Cancel”.', names: [], other: 'Somewhere else: Windows, a phone or a USB key' }
+  const REPLACES = { says: 'A new passkey for localhost?', hint: 'You already have one for the name maria, and the new one takes its place. If you have not asked for this, press “Cancel”.', names: [], other: `Somewhere else: ${ELSEWHERE}` }
   assert.deepEqual(await make('maria', 1, 'no'), [REPLACES, { error: 'NotAllowedError' }])
 
   // The page gives up right after the yes, before or while it is made. So the site never hears of it, and here everything is as it was.
