@@ -11,12 +11,11 @@
 
 <p align="center">
   <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe"><img src="docs/pictures/el/get-windows.webp" height="48" alt="Λήψη για Windows"></a>
-  <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-mac.dmg"><img src="docs/pictures/el/get-mac.webp" height="48" alt="Λήψη για Mac"></a>
   <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.deb"><img src="docs/pictures/el/get-linux.webp" height="48" alt="Λήψη για Linux"></a>
 </p>
 
 <p align="center">
-  Windows 10 και 11 · macOS 11 και νεότερα · Ubuntu, Mint, Debian, και <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.tar.xz">κάθε άλλο Linux</a><br>
+  Windows 10 και 11 · macOS τις επόμενες ώρες · Ubuntu, Mint, Debian, και <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.tar.xz">κάθε άλλο Linux</a><br>
   <a href="#πώς-το-παίρνετε">Την πρώτη φορά που τον ανοίγετε</a> · <a href="CHANGELOG.md">Τι νέο υπάρχει</a> · <a href="README.md">English</a>
 </p>
 
@@ -116,7 +115,7 @@
 | Ο υπολογιστής σας | Το αρχείο | Την πρώτη φορά |
 |---|---|---|
 | **Windows** 10 ή 11, 64 bit | [colur-setup.exe](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe) | Δεν έχει ακόμη υπογραφή, γι' αυτό τα Windows ρωτούν πρώτα: **Περισσότερες πληροφορίες** και μετά **Εκτέλεση**. Εγκαθίσταται μόνο για εσάς και δεν χρειάζεται διαχειριστή. |
-| **Mac** με macOS 11 ή νεότερο, με επεξεργαστή Apple ή Intel | [colur-mac.dmg](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-mac.dmg) | Το ανοίγετε και σέρνετε τον browser στις **Εφαρμογές**. Δεν έχει υπογραφή της Apple, γι' αυτό στην αρχή το Mac αρνείται να τον ανοίξει. Πηγαίνετε τότε στις **Ρυθμίσεις συστήματος**, **Απόρρητο και ασφάλεια**, και πατάτε κάτω κάτω **Άνοιγμα ούτως ή άλλως**. |
+| **Mac** με macOS 11 ή νεότερο, με επεξεργαστή Apple ή Intel | Έρχεται τις επόμενες ώρες | Το ανοίγετε και σέρνετε τον browser στις **Εφαρμογές**. Δεν έχει υπογραφή της Apple, γι' αυτό στην αρχή το Mac αρνείται να τον ανοίξει. Πηγαίνετε τότε στις **Ρυθμίσεις συστήματος**, **Απόρρητο και ασφάλεια**, και πατάτε κάτω κάτω **Άνοιγμα ούτως ή άλλως**. |
 | **Ubuntu, Mint, Debian**, 64 bit | [colur-linux-x64.deb](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.deb) | Το ανοίγετε με το πρόγραμμα για το λογισμικό σας, ή με `sudo apt install ./colur-linux-x64.deb`. |
 | **Κάθε άλλο Linux**, 64 bit | [colur-linux-x64.tar.xz](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.tar.xz) | Το αποσυμπιέζετε και ανοίγετε το `colur` μέσα στον φάκελό του. |
 
