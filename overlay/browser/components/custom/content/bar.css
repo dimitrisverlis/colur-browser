@@ -460,6 +460,38 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
   }
 }
 
+/* In a folded column, and in a line that is too full (edge-fit.mjs), only the lock is left of it. A press opens the box with all of it, and whose
+ * page this is stands over the page when that matters (whose.mjs). */
+:root[narrow] #sidebar-container > .line > #page-bar#page-bar,
+[tight] #page-bar#page-bar {
+  flex: none;
+  align-self: stretch;
+  min-width: 0;
+
+  > #page-name {
+    justify-content: center;
+    align-self: center;
+    min-width: 36px;
+    padding: 0;
+
+    > .page-lock[data-safety=""] {
+      display: flex;
+
+      &::before {
+        content: "";
+        width: 16px;
+        height: 16px;
+        background: currentColor;
+        mask: url("icons/globe.svg") center / contain no-repeat;
+      }
+    }
+
+    > :is(.page-site, strong, img) {
+      display: none;
+    }
+  }
+}
+
 /* Whose page this is. When there is little room the title gives way first, then what stands before the name that
  * belongs to somebody, and that name itself last of all. */
 .page-site {

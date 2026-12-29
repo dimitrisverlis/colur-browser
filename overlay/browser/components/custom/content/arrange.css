@@ -38,6 +38,7 @@
   /* What is not there on this page shows its place all the same. */
   .line > .glass-control.glass-control.glass-control[hidden]:not(.line-rest) {
     display: grid;
+    place-items: center;
     opacity: 0.45;
   }
 

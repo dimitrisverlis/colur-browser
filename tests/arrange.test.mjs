@@ -247,7 +247,7 @@ test('with the keyboard alone, and in other windows', { timeout: 200_000 }, asyn
       const { gBrowser: { selectedBrowser: browser } } = window
       const before = $('#whose').hidden
       browser.loadURI(Services.io.newURI(browser.currentURI.spec.replace('127.0.0.1', 'localhost')), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })
-      const shown = await until(() => !$('#whose').hidden && $('#whose').textContent)
+      const shown = await until(() => !$('#whose').hidden && $('#whose').textContent === 'localhost' && 'localhost')
       return { shown }`)
     assert.deepEqual(seen, { shown: 'localhost' })
   })
@@ -267,7 +267,23 @@ test('with the keyboard alone, and in other windows', { timeout: 200_000 }, asyn
       said.push(all('#box-list [role="option"]').filter(one => /My work/.test(one.textContent)).length)
       await key('KEY_Escape'); await wait(200)
       return said`)
-    assert.deepEqual(seen, ['usual, side, top, right, kept:My work!', 'usual, side!, top, right, kept:My work', 'left', 'side', 'usual, side, top, right, kept:My work!', 'bar', 1])
+    assert.deepEqual(seen, ['usual, side, top, line, right, kept:My work!', 'usual, side!, top, line, right, kept:My work', 'left', 'side', 'usual, side, top, line, right, kept:My work!', 'bar', 1])
+  })
+
+  await t.test('each page in the list can be lower or higher, with two lines for its name, and with its button always there', async () => {
+    const seen = await run(`
+      await arrange()
+      const high = () => Math.round(box(tabs()[1].querySelector('.tab-background')).height), cross = () => tabs()[1].querySelector('.tab-close-button').checkVisibility()
+      const said = [high(), cross()]
+      await press(frame('pages')); await until(() => $('#arrange-ways'))
+      const [row, other] = all('#arrange-ways [role="radiogroup"]')
+      row.querySelector('[data-value="dense"]').click(); await wait(200); said.push(high())
+      other.querySelector('[data-value="always"]').click(); await wait(200); said.push(cross())
+      $('#arrange-ways [role="switch"]').click(); await wait(200); said.push(high())
+      await key('KEY_Escape'); await wait(100); const [undo] = all('.arrange-body > footer > .glass-control')
+      for (let n = 0; n < 3; n++) await press(undo)
+      said.push(high(), cross()); await press($('.arrange-body .primary')); return said`)
+    assert.deepEqual(seen, [36, false, 30, true, 44, 36, false])
   })
 
   await t.test('a second window follows at once, and a small one of a page stays as it is', async () => {

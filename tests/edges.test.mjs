@@ -26,6 +26,7 @@ const ALL = {
   'the usual one at the top': TOP,
   'all at the side': { ...SIDE, 'custom.layout': 'side' },
   'all at the right side': { ...RIGHT, 'custom.layout': 'side' },
+  'in one line': { ...TOP, 'custom.layout': 'line' },
   'every edge at once': { ...SIDE, 'custom.layout': EVERYWHERE },
   'the pages below': { ...TOP, 'custom.layout': BELOW },
 }
@@ -52,8 +53,8 @@ const HELP = `
       for (const [other, there] of all_.slice(index + 1)) if (crosses(at, there)) wrong.push(name + ' lies on ' + other)
       if (at.left < 0 || at.top < 0 || at.right > innerWidth || at.bottom > innerHeight) wrong.push(name + ' reaches out of the window')
     }
-    // In a folded column there is only room for the lock. The rest of it is one press away.
-    const isFolded = document.documentElement.hasAttribute('narrow') && $('#sidebar-container').contains($('#page-name'))
+    // In a folded column, and in a line that is very full, there is only room for the lock. The rest of it is one press away.
+    const isFolded = Boolean($('[tight] #page-name')) || (document.documentElement.hasAttribute('narrow') && $('#sidebar-container').contains($('#page-name')))
     // The page has all that is left, up to the line around the window.
     const line = getComputedStyle(document.body).borderTopWidth === '0px' ? 0 : 1
     const side = name => all_.find(([one]) => one === name)?.[1]

@@ -315,6 +315,19 @@
   }
 }
 
+/* Six of them stand beside each other in a column. One that only some pages have would push another one below, and everything under it would move
+ * from page to page. */
+:root[arranged="own"]:not([easy]) :is([data-edge="left"], [data-edge="right"]) > .line {
+  column-gap: 2px;
+
+  > .page-button.glass-control:not([named]),
+  > .toolbarbutton-1:not([named]),
+  > #stop-reload-button:not([named]) > .toolbarbutton-1 {
+    width: 34px;
+    min-width: 34px;
+  }
+}
+
 /* Outside of the bar the engine does not know that only the picture of a button should show. */
 [data-edge]:not([data-edge="bar"]) .line :not([named]) > .toolbarbutton-text {
   display: none;
@@ -391,6 +404,15 @@
 
   #TabsToolbar > .toolbar-items {
     min-width: 180px;
+  }
+
+  #TabsToolbar[tight] > .toolbar-items {
+    min-width: 100px;
+  }
+
+  /* Beside the pages the address takes its part of the line, and leaves the rest to them. */
+  #TabsToolbar > .line > #page-bar {
+    flex: 0 1 360px;
   }
 
   [data-edge]:not([data-edge="left"], [data-edge="right"]) .line > #window-entries {

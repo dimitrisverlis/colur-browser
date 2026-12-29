@@ -503,6 +503,8 @@
   > [data-mini] {
     display: flex;
     gap: 5px;
+    min-width: 0;
+    overflow: clip;
     padding: 5px;
     background: var(--side);
 

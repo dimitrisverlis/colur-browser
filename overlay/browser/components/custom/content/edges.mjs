@@ -171,6 +171,7 @@ function mark({ edges, sizes = {}, ways = {} }, place) {
   setLength('--look-bar-height', sizes.bar && Math.max(sizes.bar, prefs.getBoolPref(EASY, false) ? EASY_BAR : 0))
   for (const part of document.querySelectorAll('[data-part]')) part.toggleAttribute('named', Boolean(ways[part.dataset.part]?.named))
   byId('page-bar').dataset.shows = ways.address?.shows ?? ''
+  for (const name of ['high', 'close', 'lines']) gBrowser.tabContainer.dataset[name] = ways.pages?.[name] ?? ''
   // Under the bar runs a line while a page loads. Without a bar it runs above the page.
   const loading = byId('page-line')
   const over = edges.bar ? byId('nav-bar') : byId('tabbrowser-tabbox')

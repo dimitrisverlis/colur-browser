@@ -399,8 +399,8 @@ function fill(win) {
     row.show(now)
     return row.element
   }
-  function hasRow(id, name, [picture, ...said], now) {
-    const { element, show } = switchRow(about(picture, ...said), value => setWay(id, { [name]: value }))
+  function hasRow(id, name, [picture, ...said], now, valueOf = value => value) {
+    const { element, show } = switchRow(about(picture, ...said), value => setWay(id, { [name]: valueOf(value) }))
     show(now)
     return element
   }
@@ -416,6 +416,17 @@ function fill(win) {
     ].filter(Boolean)
   }
 
+  /** And about the list of pages. */
+  function pageRows() {
+    const { high = 'usual', close = 'hover', lines } = layout.ways?.[PAGES] ?? {}
+    const isInColumn = isColumn(pagesAt(layout))
+    return [
+      isInColumn && chooseRow(PAGES, 'high', words.pages.high, high),
+      chooseRow(PAGES, 'close', words.pages.close, close),
+      isInColumn && hasRow(PAGES, 'lines', ['text-align-start', words.pages.lines], Number(lines) === 2, isTwo => (isTwo ? 2 : 1)),
+    ].filter(Boolean)
+  }
+
   function openWays(button, id) {
     const way = layout.ways?.[id] ?? {}
     togglePopup(button, {
@@ -426,6 +437,7 @@ function fill(win) {
           ...(hasWords(id) ? [hasRow(id, 'named', ['scan-text', words.withName], way.named)] : []),
           ...(id === 'address' ? [chooseRow(id, 'shows', words.shows, way.shows ?? 'both')] : []),
           ...(id.startsWith('kept:') ? keptRows(id) : []),
+          ...(id === PAGES ? pageRows() : []),
         ]
         return [
           make('header', { className: 'popup-head' }, ...chipOf(choiceOf(id, way))),

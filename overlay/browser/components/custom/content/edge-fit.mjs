@@ -61,6 +61,7 @@ export function buildFit() {
     const lines = box.matches('.line') ? [box] : [...box.querySelectorAll(':scope > .line')]
     const all = lines.flatMap(line => [...line.children].filter(one => one.matches('[data-part], .unified-extensions-item')))
     for (const one of all) one.removeAttribute('squeezed')
+    box.removeAttribute('tight')
     if (rests.has(box)) rests.get(box).hidden = true
     const isTooMuch = () => box.scrollWidth > box.clientWidth + 1
     if (root.getAttribute('arranged') !== 'own' || !isTooMuch()) return
@@ -71,8 +72,10 @@ export function buildFit() {
     for (const one of inTurn) {
       one.setAttribute('squeezed', '')
       rest.hidden = isFiller(one)
-      if (!isTooMuch()) break
+      if (!isTooMuch()) return
     }
+    // Then the address gives way too, except for its lock (bar.css).
+    box.toggleAttribute('tight', true)
   }
 
   const boxes = () => ['#edge-top', '#TabsToolbar', '#nav-bar', '#edge-bottom'].map(id => document.querySelector(id)).filter(edge => edge.checkVisibility()).map(boxOf).filter(Boolean)

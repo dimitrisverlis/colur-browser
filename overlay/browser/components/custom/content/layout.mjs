@@ -61,8 +61,11 @@ const SIDE = isEasy => ({
   ],
 })
 
+/** One line for everything, and the pages in it. */
+const LINE = isEasy => ({ top: [words(`menu back forward reload address reading star ${isEasy ? 'here leave' : 'here'} ${PAGES} windows downloads settings forget addons controls`)] })
+
 /** The names of those that are not the usual one. */
-export const READY = { side: SIDE }
+export const READY = { side: SIDE, line: LINE }
 
 /* ---- Looking at one */
 
@@ -152,6 +155,17 @@ export function nextOf(layout, kind) {
 /** These say something only in a column. */
 const ONLY_IN_COLUMN = id => id === 'search' || id === 'fold' || canRepeat(id)
 
+/** Parts of a line as the lines of a column. Those with words or a field have one for themselves, and buttons share theirs. */
+function inRows(ids) {
+  const isWide = id => ['menu', 'search', 'address'].includes(id) || isBlock(id)
+  const rows = []
+  for (const id of ids) {
+    if (rows.length && !isWide(id) && !isWide(rows.at(-1)[0])) rows.at(-1).push(id)
+    else rows.push([id])
+  }
+  return rows
+}
+
 /** What stood around the pages goes with them. The way back is the description that was there before, so nothing gets lost on the way. */
 export function withPagesAt(layout, place) {
   const now = pagesAt(layout)
@@ -176,7 +190,7 @@ export function withPagesAt(layout, place) {
   const at = line.indexOf(PAGES)
   const hasButtons = line.at(-1) === 'controls'
   const after = line.slice(at + 1).filter(id => !hasButtons || id !== 'controls')
-  const column = [...line.slice(0, at).map(id => [id]), [PAGES], after]
+  const column = [...inRows(line.slice(0, at)), [PAGES], after]
   const bar = hasButtons ? { bar: [[...partsAt(layout, 'bar'), 'controls']] } : {}
   return tidy({ ...layout, edges: { ...edges, [now]: [], ...bar, [place]: [...column, ...(edges[place] ?? [])] } })
 }

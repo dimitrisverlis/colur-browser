@@ -82,6 +82,8 @@ export function buildWhose() {
     true,
   )
 
+  // It can also give way to other things in its line.
+  new ResizeObserver(() => show()).observe(document.querySelector('#page-name > .page-site'))
   const arranged = where => where === window && show()
   Services.obs.addObserver(arranged, ARRANGED)
   window.addEventListener('unload', () => Services.obs.removeObserver(arranged, ARRANGED))

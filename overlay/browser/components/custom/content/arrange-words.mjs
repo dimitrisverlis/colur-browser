@@ -29,6 +29,11 @@ const WORDS = {
     size: { column: 'Πλάτος', line: 'Ύψος' },
     usualSize: 'Όπως στην αρχή',
     shows: { title: 'Τι δείχνει', options: { both: 'Όνομα και διεύθυνση', site: 'Μόνο διεύθυνση', name: 'Μόνο όνομα' } },
+    pages: {
+      high: { title: 'Πόσο ψηλή είναι κάθε σελίδα', options: { dense: 'Χαμηλή', usual: 'Κανονική', roomy: 'Ψηλή' } },
+      close: { title: 'Το κουμπί που κλείνει μια σελίδα', options: { hover: 'Με το ποντίκι', always: 'Πάντα', never: 'Ποτέ' } },
+      lines: 'Μεγάλα ονόματα σε δύο γραμμές',
+    },
     keep: 'Κράτημα',
     keepAs: 'Όνομα για αυτό το στήσιμο',
     kept: name => `Κρατήθηκε: ${name}`,
@@ -73,6 +78,11 @@ const WORDS = {
     size: { column: 'Width', line: 'Height' },
     usualSize: 'As at first',
     shows: { title: 'What it shows', options: { both: 'Name and address', site: 'Only the address', name: 'Only the name' } },
+    pages: {
+      high: { title: 'How high each page is', options: { dense: 'Low', usual: 'Usual', roomy: 'High' } },
+      close: { title: 'The button that closes a page', options: { hover: 'With the mouse', always: 'Always', never: 'Never' } },
+      lines: 'Long names in two lines',
+    },
     keep: 'Keep',
     keepAs: 'A name for this arrangement',
     kept: name => `Kept: ${name}`,

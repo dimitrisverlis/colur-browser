@@ -49,7 +49,7 @@ const writeKept = all => prefs.set(KEPT, JSON.stringify(all))
 export const keepAs = (name, layout) => writeKept([...keptOnes().filter(one => one.name !== name), { name, layout }])
 export const forgetKept = name => writeKept(keptOnes().filter(one => one.name !== name))
 
-const WITH_PAGES_AT = { top: 'top', right: 'right' }
+const WITH_PAGES_AT = { top: 'top', line: 'top', right: 'right' }
 
 export const settings = {
   arrangement: {
@@ -62,7 +62,7 @@ export const settings = {
       const own = read(prefs.get(OWN, ''))
       const isKept = own && kept.some(({ layout }) => write(layout) === write(own))
       return [
-        ...['usual', 'side', 'top', 'right'].map(value => ({ value, layout: layoutFor({ chosen: value, place: WITH_PAGES_AT[value] }) })),
+        ...['usual', 'side', 'top', 'line', 'right'].map(value => ({ value, layout: layoutFor({ chosen: value, place: WITH_PAGES_AT[value] }) })),
         ...kept.map(({ name, layout }) => ({ value: NAMED + name, title: name, layout })),
         ...(own && !isKept ? [{ value: 'own', layout: own }] : []),
       ]
@@ -104,7 +104,7 @@ export const words = {
     arrangement: {
       title: 'Στήσιμο',
       hint: 'Πού στέκεται κάθε κομμάτι του browser. Όλα αλλάζουν θέση με σύρσιμο.',
-      options: { usual: 'Το συνηθισμένο', side: 'Όλα στο πλάι', top: 'Όλα επάνω', right: 'Από δεξιά', own: 'Δικό σας' },
+      options: { usual: 'Το συνηθισμένο', side: 'Όλα στο πλάι', top: 'Όλα επάνω', line: 'Μία γραμμή', right: 'Από δεξιά', own: 'Δικό σας' },
       byHand: 'Αλλαγή με το ποντίκι',
       words: 'διάταξη θέση κουμπιά μπάρα πλαϊνό διεύθυνση σύρσιμο layout toolbar sidebar customize drag',
     },
@@ -119,7 +119,7 @@ export const words = {
     arrangement: {
       title: 'Arrangement',
       hint: 'Where each part of the browser stands. All of them can be dragged elsewhere.',
-      options: { usual: 'The usual one', side: 'All at the side', top: 'All at the top', right: 'From the right', own: 'Your own' },
+      options: { usual: 'The usual one', side: 'All at the side', top: 'All at the top', line: 'One line', right: 'From the right', own: 'Your own' },
       byHand: 'Change it with the mouse',
       words: 'layout place buttons toolbar sidebar address customize drag move',
     },

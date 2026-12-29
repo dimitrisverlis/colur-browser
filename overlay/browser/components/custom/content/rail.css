@@ -304,8 +304,36 @@
 
   flex-direction: column;
 
+  /* As somebody wants it (arrange.mjs). */
+  &[data-high="dense"] {
+    --tab-height: 30px;
+  }
+  &[data-high="roomy"] {
+    --tab-height: 44px;
+  }
+
   :root[easy] & {
     --tab-height: 46px;
+  }
+
+  &[data-lines="2"] {
+    .tab-background {
+      min-height: calc(var(--tab-height) + 14px);
+    }
+
+    .tab-label-container {
+      mask-image: none !important;
+    }
+
+    .tab-label[fadein] {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      white-space: normal;
+      line-height: 1.3;
+    }
   }
 
   :is(#tabbrowser-arrowscrollbox, #pinned-tabs-container) {
@@ -454,33 +482,6 @@
 
       > .titlebar-buttonbox {
         flex-direction: column;
-      }
-    }
-
-    /* Only the lock is left of it. A press opens the box with all of it. */
-    > #page-bar {
-      flex: none;
-      align-self: stretch;
-
-      > #page-name {
-        justify-content: center;
-        padding: 0;
-
-        > .page-lock[data-safety=""] {
-          display: flex;
-
-          &::before {
-            content: "";
-            width: 16px;
-            height: 16px;
-            background: currentColor;
-            mask: url("icons/globe.svg") center / contain no-repeat;
-          }
-        }
-
-        > :is(.page-site, strong, img) {
-          display: none;
-        }
       }
     }
   }

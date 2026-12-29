@@ -289,6 +289,15 @@
   }
 }
 
+/* Somebody wants to see it always, or never. The middle button and the keys close a page too. */
+#tabbrowser-tabs[data-close="always"] .tab-close-button:not([pinned]) {
+  display: flex !important;
+}
+
+#tabbrowser-tabs[data-close="never"] .tab-close-button {
+  display: none !important;
+}
+
 /* A dot on the picture of a page where something changed while nobody looked. */
 .tab-content:is([attention], [titlechanged]):not([selected]) > .tab-icon-stack::after {
   content: "";
