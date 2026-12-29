@@ -34,7 +34,11 @@ const chosen = () => prefs.getStringPref(LAYOUT, '')
 /** One that a page has opened. */
 const isSmall = !toolbar.visible
 
-export const layoutNow = () => layoutFor({ chosen: chosen(), place: placeNow(), isEasy: prefs.getBoolPref(EASY, false), isSmall, isMac, isOnly: prefs.getBoolPref(ONLY, false) })
+/** The buttons of the window stand there on a Mac, and on Linux where the system has them. */
+const buttonsLeft = isMac || matchMedia('(-moz-gtk-csd-reversed-placement)').matches
+root.toggleAttribute('buttons-left', buttonsLeft)
+
+export const layoutNow = () => layoutFor({ chosen: chosen(), place: placeNow(), isEasy: prefs.getBoolPref(EASY, false), isSmall, buttonsLeft, isOnly: prefs.getBoolPref(ONLY, false) })
 
 /** Somebody arranges the window now (arrange.mjs). Then every edge shows itself, also one where nothing stands. */
 let isOpen = false
@@ -253,8 +257,8 @@ export const around = rects => ({ left: Math.min(...rects.map(({ left }) => left
 /** Where everything of this description lies in the window, for landing.mjs. What nobody can see is not among it. */
 export const isThere = ({ left, top, right, bottom }) => right > left && bottom > top
 
-/** A Mac keeps its own buttons where every window has them (layout.mjs), so nobody can take them in their hand. */
-const isFixed = id => isMac && id === 'controls'
+/** There they stay (inCorner in layout.mjs), so nobody can take them in their hand. */
+const isFixed = id => buttonsLeft && id === 'controls'
 
 export function measure(layout) {
   const place = pagesAt(layout)
@@ -309,7 +313,7 @@ function followCorner() {
     getMouseTargetRect() {
       if (corner.hidden) return { left: 1, right: 0, top: 1, bottom: 0 }
       const { width, height } = isShown ? SHOWN : CORNER
-      return { ...(isMac ? { left: 0, right: width } : { left: innerWidth - width, right: innerWidth }), top: -20, bottom: height }
+      return { ...(buttonsLeft ? { left: 0, right: width } : { left: innerWidth - width, right: innerWidth }), top: -20, bottom: height }
     },
     onMouseEnter: () => show(true),
     onMouseLeave: () => show(false),

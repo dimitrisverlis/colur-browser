@@ -244,6 +244,29 @@ split-view-footer {
   }
 }
 
+/* Linux says which of them its windows have, and in which order. */
+@media (-moz-platform: linux) {
+  .titlebar-min {
+    order: env(-moz-gtk-csd-minimize-button-position);
+
+    @media not (-moz-gtk-csd-minimize-button) {
+      display: none;
+    }
+  }
+
+  :is(.titlebar-max, .titlebar-restore) {
+    order: env(-moz-gtk-csd-maximize-button-position);
+
+    @media not (-moz-gtk-csd-maximize-button) {
+      display: none;
+    }
+  }
+
+  .titlebar-close {
+    order: env(-moz-gtk-csd-close-button-position);
+  }
+}
+
 /* ---- The room for the page, from edge to edge */
 #browser {
   position: relative;

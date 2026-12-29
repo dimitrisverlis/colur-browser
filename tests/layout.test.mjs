@@ -59,7 +59,7 @@ test('a small window that a page has opened says whose page it is, whatever some
 
 test('on a Mac the buttons of the window stand in its upper left corner, whatever somebody has made of it', () => {
   const at = (chosen, how) => {
-    const layout = layoutFor({ chosen: typeof chosen === 'string' ? chosen : JSON.stringify(chosen), isMac: true, ...how })
+    const layout = layoutFor({ chosen: typeof chosen === 'string' ? chosen : JSON.stringify(chosen), buttonsLeft: true, ...how })
     look(layout, `on a Mac: ${JSON.stringify(chosen)}`)
     return layout.edges
   }
@@ -79,9 +79,9 @@ test('on a Mac the buttons of the window stand in its upper left corner, whateve
   assert.deepEqual(at({ ...hidden, hides: ['left', 'bar'] }).left[0], ['controls', 'menu'])
   assert.deepEqual(at(hidden, { isOnly: true }).left[0], ['controls', 'menu'])
   // With nothing up there they come out of the corner by themselves.
-  assert.equal(whereIs(layoutFor({ chosen: '{"edges":{"right":[["pages"]],"bottom":[["address","controls"]]}}', place: 'right', isMac: true }), 'controls'), null)
+  assert.equal(whereIs(layoutFor({ chosen: '{"edges":{"right":[["pages"]],"bottom":[["address","controls"]]}}', place: 'right', buttonsLeft: true }), 'controls'), null)
   // Whatever somebody puts into that line goes behind them.
-  assert.equal(roomFor(layoutFor({ chosen: '{"edges":{"right":[["pages"]],"bar":[["controls","address"]]}}', place: 'right', isMac: true }), 'clock').at, 2)
+  assert.equal(roomFor(layoutFor({ chosen: '{"edges":{"right":[["pages"]],"bar":[["controls","address"]]}}', place: 'right', buttonsLeft: true }), 'clock').at, 2)
 })
 
 test('the engine only knows that the pages are in a line, and whether that is above or below stands in the description', () => {
