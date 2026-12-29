@@ -56,6 +56,9 @@ test('questions about cookies', { timeout: 60_000 }, async t => {
   /** Our message about it, which comes once the question is gone. */
   const message = () => browser.hands(`for (let n = 0; n < 15 && ($('#toast')?.hidden ?? true); n++) await wait(100); return $('#toast:not([hidden]) > span:not(.glass-icon)')?.textContent ?? null`)
 
+  // The engine reads its list of questions a moment after the start. On a slow computer the first page is there before that.
+  await browser.hands(`for (let n = 0; n < 300 && !Services.cookieBanners.rules.length; n++) await wait(50)`)
+
   await t.test('no, again and again until the page listens', async () => {
     await visit('slow')
     assert.equal(await heard(), 'no')
