@@ -114,7 +114,7 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: calc(7px * var(--look-round));
   background: color-mix(in oklab, var(--tone) 15%, transparent);
   color: var(--tone);
 
@@ -344,7 +344,7 @@
   > .icon-tile {
     width: 36px;
     height: 36px;
-    border-radius: 9px;
+    border-radius: calc(9px * var(--look-round));
 
     > .glass-icon {
       width: 19px;
@@ -363,7 +363,7 @@
     }
 
     &:not([data-kind="program"], [data-kind="disk"]) {
-      border-radius: 6px;
+      border-radius: calc(6px * var(--look-round));
     }
   }
 }
@@ -645,7 +645,7 @@
   width: min(760px, 100% - 40px);
   padding: 10px 10px 10px 12px;
   border: 1px solid var(--look-rule-strong);
-  border-radius: 14px;
+  border-radius: calc(14px * var(--look-round));
   background: var(--look-float);
   backdrop-filter: var(--look-float-blur);
   font: 400 16px/1.4 var(--look-font);

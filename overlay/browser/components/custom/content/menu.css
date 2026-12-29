@@ -24,7 +24,7 @@
   .icon-tile {
     width: 38px;
     height: 38px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--look-round));
 
     > .glass-icon {
       width: 20px;
@@ -55,7 +55,7 @@
   overflow: auto;
   scrollbar-width: thin;
   border: 1px solid var(--look-rule-strong);
-  border-radius: 14px;
+  border-radius: calc(14px * var(--look-round));
   outline: none;
   background: var(--look-float);
   backdrop-filter: var(--look-float-blur);

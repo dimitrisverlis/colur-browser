@@ -29,7 +29,7 @@ import { buildHints } from './hints.mjs'
 import { openBackdrop } from './backdrop.mjs'
 import { buildHome } from './home.mjs'
 import { buildKeptPages } from './kept-pages.mjs'
-import { buildKeptParts } from './kept-part.mjs'
+import { buildKeptParts, folders } from './kept-part.mjs'
 import { buildKnownLines } from './known-lines.mjs'
 import { leadToOurs } from './lead.mjs'
 import { buildLeftovers } from './leftovers.mjs'
@@ -143,7 +143,7 @@ function build() {
   const open = { windows: tools, openWindow, openSettings }
   const commands = () => commandsFor(open)
 
-  buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone, openLook: openBackdrop })
+  buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone, openLook: openBackdrop, folders })
   buildPhone()
   buildPeople().catch(console.error)
   buildCopies()

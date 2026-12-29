@@ -5,6 +5,7 @@
 
 import { buildList } from './box-list.mjs'
 import { homeField, isHome } from './home.mjs'
+import { isOwnHome } from './home-parts.mjs'
 import { text } from './texts.mjs'
 
 const root = document.documentElement
@@ -17,11 +18,16 @@ let fresh = null
 /** Longer than this nobody waits for the box. */
 const LATEST = 700
 
+/** Whoever has put the field far down on their home page still finds room below the box for what it shows. So far down it lies then at most, as a part of
+ * the height of the window. */
+const LOWEST = 0.4
+
 /** Over the field of the home page, or in the middle without one. */
 function lay(field) {
   const { style } = gURLBar
   if (field) {
-    const { left, top, width, zoom } = field
+    const { left, width, zoom } = field
+    const top = isOwnHome() && state() !== 'home' ? Math.min(field.top, innerHeight * LOWEST) : field.top
     // The line around the window takes a little room before everything in it.
     const edge = parseFloat(getComputedStyle(document.body).borderTopWidth)
     style.setProperty('--box-top', `${(top - edge) / zoom}px`)
@@ -38,8 +44,8 @@ export function openBox({ isNew = false, words = '' } = {}) {
   fresh = null
   // In the small windows that pages open, Firefox locks its address field.
   if (gURLBar.readOnly) gURLBar.readOnly = false
-  lay(homeField())
   root.setAttribute('box', isNew ? 'new' : 'here')
+  lay(homeField())
   gURLBar.focus()
   if (isNew || words) gURLBar.value = words
   // All of it, from its end to its beginning. The field shows where the selection ends, and of a long
@@ -69,8 +75,8 @@ export function restBox() {
     openBox({ isNew: true })
     return
   }
-  lay(field)
   if (!state()) root.setAttribute('box', 'home')
+  lay(field)
 }
 
 /** Whoever opens another page gets the box on it at once, whichever way they did it. The page of an extension that stands in the place of
@@ -143,8 +149,8 @@ export function buildBox({ commands }) {
   inputField.addEventListener('input', () => {
     if (state() === 'new' || state() === 'here') return
     fresh = null
-    lay(homeField())
     root.setAttribute('box', 'here')
+    lay(homeField())
   })
   inputField.addEventListener('focus', restBox)
   inputField.addEventListener('blur', () => {

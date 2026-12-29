@@ -1,5 +1,5 @@
-/* The home page: hello, one field, the places of this person, and where they stopped last time. All it
- * knows it hears from the window. Its field is only drawn, the window lays the real box over it. */
+/* The home page: hello, one field, the places of this person, and where they stopped last time, each where they want it. All it knows it hears from
+ * the window (home.mjs). Its field is only drawn, the window lays the real box over it. */
 
 const WORDS = {
   el: {
@@ -20,6 +20,10 @@ const WORDS = {
     noPhone: 'Δεν ήρθε τίποτα από εκεί ακόμη.',
     needs: 'Δείτε τι χρειάζεται',
     justNow: 'μόλις τώρα',
+    whole: count => `Όλα (${count})`,
+    fewer: 'Λιγότερα',
+    back: 'Πίσω',
+    waits: 'Θα φαίνονται εδώ μόλις υπάρξουν.',
     photo: { before: 'Προηγούμενη φωτογραφία', next: 'Επόμενη φωτογραφία', refuse: 'Να μη φαίνεται ξανά', change: 'Αλλαγή εικόνας' },
     privateTitle: 'Ιδιωτικό παράθυρο',
     privateGreeting: 'Εδώ δεν κρατάμε ιστορικό',
@@ -48,6 +52,10 @@ const WORDS = {
     noPhone: 'Nothing has come from there yet.',
     needs: 'See what is needed',
     justNow: 'just now',
+    whole: count => `All (${count})`,
+    fewer: 'Fewer',
+    back: 'Back',
+    waits: 'They will be here as soon as there are any.',
     photo: { before: 'The photograph before', next: 'Next photograph', refuse: 'Do not show this one again', change: 'Change the picture' },
     privateTitle: 'Private window',
     privateGreeting: 'No history is kept here',
@@ -59,11 +67,16 @@ const WORDS = {
   },
 }
 
-const PLACES = 8
+/** Whoever keeps fewer places than this reads how to keep one. */
+const FEW = 8
 const language = navigator.language.startsWith('el') ? 'el' : 'en'
 const text = WORDS[language]
 const root = document.documentElement
 const byId = id => document.getElementById(id)
+const main = document.querySelector('main')
+const header = main.querySelector('header')
+/** Somebody can take these out of the page, and then the document does not find them any more. */
+const [hello, greeting, today, clock, field] = ['hello', 'greeting', 'today', 'clock', 'field'].map(byId)
 
 const say = (name, data = null) => document.dispatchEvent(new CustomEvent('home:say', { detail: JSON.stringify({ name, data }), bubbles: true }))
 
@@ -97,21 +110,21 @@ root.toggleAttribute('private', isPrivate)
 function tick() {
   const now = new Date()
   const { greetings } = text
-  const [, hello] = greetings.findLast(([hour]) => now.getHours() >= hour) ?? greetings.at(-1)
+  const [, words] = greetings.findLast(([hour]) => now.getHours() >= hour) ?? greetings.at(-1)
   document.title = isPrivate ? text.privateTitle : text.title
-  byId('greeting').textContent = isPrivate ? text.privateGreeting : hello
-  byId('today').textContent = new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long' }).format(now)
-  byId('clock').textContent = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hour12: false }).format(now)
+  greeting.textContent = isPrivate ? text.privateGreeting : words
+  today.textContent = new Intl.DateTimeFormat(language, { weekday: 'long', day: 'numeric', month: 'long' }).format(now)
+  clock.textContent = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit', hour12: false }).format(now)
   setTimeout(tick, 60_000 - (now % 60_000))
 }
 tick()
 
 /* ---- The field */
 
-const field = byId('field')
 const tellField = () => {
   const { left, top, width } = field.getBoundingClientRect()
-  say('field', top >= 0 ? { left, top, width } : null)
+  // It can lie further up than somebody sees, or not be there at all.
+  say('field', width && top >= 0 ? { left, top, width } : null)
 }
 new ResizeObserver(tellField).observe(field)
 window.addEventListener('resize', tellField)
@@ -166,12 +179,19 @@ function badge({ icon: name, image, colour }, element) {
   return make('span', { className: 'badge' }, picture)
 }
 
-let dragged = null
-function place({ address, name, ...look }) {
+/** One of many, as a picture with its name below it. */
+function tile({ address, name, ...look }) {
   const element = make('li', { className: 'place' })
-  const link = make('a', { href: address, title: address }, badge(look, element), make('span', { className: 'name' }, name))
+  element.append(make('a', { href: address, title: address }, badge(look, element), make('span', { className: 'name' }, name)))
+  return element
+}
+
+let dragged = null
+function place(one) {
+  const { address, name } = one
+  const element = tile(one)
   const remove = make('button', { type: 'button', className: 'remove', title: text.remove, 'aria-label': `${text.remove}: ${name}`, on: { click: () => say('without', address) } }, icon('x'))
-  element.append(link, remove)
+  element.append(remove)
   element.dataset.address = address
   element.addEventListener('dragstart', () => {
     dragged = element
@@ -198,13 +218,64 @@ function place({ address, name, ...look }) {
 
 const heading = (words, more) => make('header', {}, make('h2', {}, words), more)
 
-const places = list =>
-  make(
-    'section',
-    {},
-    heading(text.places),
-    make('ul', { className: 'places' }, ...list.map(place), list.length < PLACES ? make('li', { className: 'hint' }, icon('star'), make('span', { className: 'name' }, text.more)) : null),
-  )
+/** A list of tiles, or of lines with names. An uneven last row is filled up, so that no line ends in nothing. */
+function tiles(items, id) {
+  const { as, across, said } = shape.ways[id]
+  // Beside something else there is less room.
+  const { length: beside } = shape.rows.find(line => line.includes(id))
+  const wide = as === 'rows' ? (beside > 1 ? 1 : 2) : said.includes('across') ? across : Math.max(2, Math.round(across / beside))
+  const list = make('ul', { className: 'places', 'data-as': as }, ...items)
+  const { length: count } = list.children
+  const fill = many => many - ((count - 1) % many)
+  for (const [name, value] of Object.entries({ across: wide, rest: fill(wide), 'rest-narrow': fill(as === 'rows' ? 1 : 2) })) list.style.setProperty(`--${name}`, value)
+  return list
+}
+
+const places = (list, id) => {
+  const hint = list.length < Math.min(FEW, shape.ways[id].many) ? make('li', { className: 'hint' }, icon('star'), make('span', { className: 'name' }, text.more)) : null
+  return make('section', {}, heading(text.places), tiles([...list.map(place), hint], id))
+}
+
+/* ---- A folder of favourites. The folders in it open in its place. */
+
+/** Where somebody is in each of them, as the numbers of the folders that they went through, and which ones show all they have. */
+const inside = new Map()
+const whole = new Set()
+
+function kept({ title, items }, id) {
+  const way = inside.get(id) ?? []
+  const names = [title]
+  let now = items
+  for (const at of way) {
+    const next = now[at]
+    // Meanwhile it can have changed.
+    if (!next?.items) break
+    names.push(next.name)
+    now = next.items
+  }
+  const go = (...to) => {
+    inside.set(id, to)
+    whole.delete(id)
+    show(id)
+  }
+  const folder = ({ name }, at) => {
+    const element = make('li', { className: 'place' })
+    element.append(make('button', { type: 'button', title: name, on: { click: () => go(...way, at) } }, make('span', { className: 'badge' }, icon('folder')), make('span', { className: 'name' }, name)))
+    return element
+  }
+  const { many } = shape.ways[id]
+  const isWhole = whole.has(id)
+  const more =
+    now.length > many
+      ? wordButton(isWhole ? 'chevron-up' : 'chevron-down', isWhole ? text.fewer : text.whole(now.length), () => {
+          whole[isWhole ? 'delete' : 'add'](id)
+          show(id)
+        })
+      : null
+  const head = heading(names.at(-1), more)
+  if (names.length > 1) head.prepend(make('button', { type: 'button', className: 'back', title: text.back, 'aria-label': text.back, on: { click: () => go(...way.slice(0, -1)) } }, icon('arrow-left')))
+  return make('section', {}, head, now.length ? tiles((isWhole ? now : now.slice(0, many)).map((one, at) => (one.items ? folder(one, at) : tile(one))), id) : make('p', { className: 'nothing' }, text.waits))
+}
 
 /* ---- Where this person stopped */
 
@@ -331,23 +402,126 @@ document.addEventListener('home:photo', ({ detail }) => {
   else if (told.id !== before?.id) say('picture', told.id)
 })
 
+/* ---- Where everything stands. Each part is one element, which stays the same one wherever it goes. */
+
+const fixed = { 'home:hello': hello, 'home:clock': clock, 'home:field': field }
+/** As this page is written (home.html), and as most people have it. */
+let shape = { rows: [['home:hello', 'home:clock'], ['home:field'], ['home:places'], ['home:last', 'home:phone']], ways: {}, wide: 'usual', stands: 'top' }
+/** What there is to show, once the window has said it. */
+let told = null
+/** Somebody moves the parts just now, so each of them has to be there. */
+const isArranged = () => root.hasAttribute('arranged')
+
+const MAKERS = {
+  places: id => told.places && places(told.places, id),
+  last: () => (told.last.length || told.canRestore ? last(told.last, told.canRestore) : null),
+  phone: () => (told.phone.length ? phone(told.phone) : told.lacksPhone ? noPhone() : null),
+  kept: id => told.folders[id.slice('home:kept:'.length)] && kept(told.folders[id.slice('home:kept:'.length)], id),
+}
+const waits = name => make('section', {}, heading(text[name] ?? ''), make('p', { className: 'nothing' }, text.waits))
+
+const sections = new Map()
+function partOf(id) {
+  if (!fixed[id] && !told) return null
+  const name = id.split(':')[1]
+  if (!fixed[id] && !sections.has(id)) sections.set(id, MAKERS[name](id) || null)
+  const element = fixed[id] ?? sections.get(id) ?? (isArranged() ? waits(name) : null)
+  if (element) element.dataset.part = id
+  return element
+}
+
+/** Puts these there in this order. Whatever stands at its place already is left alone, or it would lose the keyboard. */
+function lay(parent, children) {
+  const wanted = new Set(children)
+  for (const one of [...parent.children]) if (!wanted.has(one)) one.remove()
+  children.forEach((one, at) => parent.children[at] === one || parent.insertBefore(one, parent.children[at] ?? null))
+}
+
+const isWords = one => one === hello || one === clock
+const lines = new Map()
+/** The line with these in it, the same one each time. */
+function lineOf(kind, key) {
+  if (!lines.has(key)) lines.set(key, kind === 'header' ? make('header') : make('div', { className: 'two' }))
+  return lines.get(key)
+}
+
+function draw() {
+  let isUsed = false
+  const rows = shape.rows.flatMap(ids => {
+    const some = ids.map(partOf).filter(Boolean)
+    if (!some.length) return []
+    const isHeader = some.every(isWords)
+    if (some.length === 1 && !isHeader) return some
+    const line = isHeader && !isUsed ? header : lineOf(isHeader ? 'header' : 'div', ids.join())
+    if (isHeader) isUsed = true
+    else line.style.setProperty('--across', some.length)
+    lay(line, some)
+    return [line]
+  })
+  header.hidden = !isUsed
+  lay(main, isUsed ? rows : [header, ...rows])
+  main.toggleAttribute('bare', !rows.length)
+  tellField()
+  tellBoxes()
+}
+
+/** One of the parts has something else to show. */
+function show(id) {
+  sections.delete(id)
+  draw()
+}
+
+document.addEventListener('home:shape', ({ detail }) => {
+  shape = JSON.parse(detail)
+  main.dataset.wide = shape.wide
+  root.dataset.stands = shape.stands
+  for (const id of ['home:hello', 'home:clock']) fixed[id].dataset.at = shape.ways[id]?.said.includes('at') ? shape.ways[id].at : ''
+  today.hidden = shape.ways['home:hello']?.day === false
+  clock.dataset.size = shape.ways['home:clock']?.size ?? 'usual'
+  sections.clear()
+  draw()
+  root.setAttribute('laid', '')
+})
+
 document.addEventListener('home:hear', ({ detail }) => {
-  const told = JSON.parse(detail)
+  told = JSON.parse(detail)
   root.toggleAttribute('easy', told.easy)
   if (told.isPrivate) {
     isPrivate = true
     root.setAttribute('private', '')
     tick()
-    byId('below').replaceChildren(promises())
+    lay(main, [header, field, promises()])
+    tellField()
     return
   }
-  document.querySelector('main > header').hidden = !told.hasClock
-  const lists = []
-  if (told.last.length || told.canRestore) lists.push(last(told.last, told.canRestore))
-  if (told.phone.length) lists.push(phone(told.phone))
-  else if (told.lacksPhone) lists.push(noPhone())
-  byId('below').replaceChildren(...[told.places && places(told.places), ...(lists.length > 1 ? [make('div', { className: 'two' }, ...lists)] : lists)].filter(Boolean))
+  sections.clear()
+  draw()
 })
+
+/* ---- Somebody arranges the page (arrange-home.mjs). The window draws a frame around each part, and only has to know where they are. */
+
+function tellBoxes() {
+  if (!isArranged()) return
+  const boxOf = element => {
+    const { left, top, width, height } = element.getBoundingClientRect()
+    return { left, top, width, height }
+  }
+  const parts = [...main.querySelectorAll('[data-part]')].map(one => [one.dataset.part, boxOf(one)])
+  say('boxes', { all: boxOf(main), parts: Object.fromEntries(parts) })
+}
+// Something above the field can become higher later.
+new ResizeObserver(() => (tellField(), tellBoxes())).observe(main)
+window.addEventListener('resize', tellBoxes)
+document.addEventListener('scroll', tellBoxes, { passive: true })
+
+document.addEventListener('home:arrange', ({ detail }) => {
+  const { isOn, room } = JSON.parse(detail)
+  root.toggleAttribute('arranged', isOn)
+  root.style.setProperty('--room', `${room}px`)
+  draw()
+})
+document.addEventListener('home:scroll', ({ detail }) => window.scrollBy(0, JSON.parse(detail)))
+
 // Whoever comes back to it sees how things are now, but no other photograph just for that.
 document.addEventListener('visibilitychange', () => document.hidden || say('ready', Boolean(photo)))
 say('ready', false)

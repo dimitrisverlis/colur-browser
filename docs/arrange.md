@@ -26,6 +26,8 @@ It holds only sums and no window, so `tests/layout.test.mjs` tells thousands of 
 | `own-look*.mjs` | Somebody's own styles for the window |
 | `arrange-file.mjs` | An arrangement as a file for others |
 | `keep-this.mjs`, `trial.sys.mjs` | «Το κρατάτε;»: whatever has changed the whole look goes back by itself when nobody answers |
+| `home-layout.mjs`, `home-parts.mjs` | The same for the home page: what stands on it and where, and what the settings say about it |
+| `arrange-home.mjs` | The home page while somebody arranges it, and its side of the drawer |
 | `whose.mjs` | The sign that says whose page it is, whenever the address is not in sight |
 | `kept-part.mjs`, `kept-pages.mjs` | Favourites as tiles or lines, and the pages that open at their places |
 
@@ -59,8 +61,20 @@ The numbers that somebody can change have names: `--look-button`, `--look-tool`,
 
 Somebody's own styles are laid over ours in the window alone. `own-look-check.mjs` refuses whatever would ask for something on the internet, however it is written, because whoever answers there would hear each time when this browser opens. They can hide anything, also the address, so they are never part of a file for others, and a new one stays only after a yes. While something is only tried, `custom.trial` holds how it was before; the next start puts that back.
 
+## The home page
+
+It is one more edge (`HOME` in `layout.mjs`), a column whose lines hold parts beside each other, so dragging, the arrows, the marks and the steps back are the same as for the window. Its parts are called `home:…` and can stand nowhere else. Its description is one of its own (`custom.home.layout`), because an arrangement of the window says nothing about it. As long as that is empty, `custom.home.clock` and the other simple settings say what the usual page shows; afterwards the description says all of it, and the setting «Τι δείχνει η αρχική» takes parts out of it or puts them back.
+
+The page has no rights and decides nothing. It hears where everything stands before it hears what is in it, so nothing moves while it opens; until then it shows nothing, if somebody has arranged it (`-moz-pref` in `home.css`). While it is arranged it only tells where each part of it is (`boxes`), and the window draws the frames, which lie below the drawer as the page does. Each part is one element that stays the same one wherever it goes, or the field would lose the keyboard. The box of the window lies on the field, so the page says where that is with every change.
+
+## What the browser has
+
+`features.mjs` has a name for whatever somebody can do without: passwords, the phone, people, the account, and so on. Whatever belongs to one of them says so with `of`, as a line of a list, a command, a setting, a section or a part of the window, and is not there while that one is off. Where there is no such word to say, ask `has('…')`. Nothing is deleted then, and what the engine would still do by itself is quiet meanwhile and as before afterwards (`BY_ENGINE` in `setting-has.mjs`). A new thing that not everybody needs gets an `of`, or a name of its own there, with its value at first in `firefox-branding.js`.
+
+Each list that opens has a name too (`list` in `part()` of `list.mjs`), and its lines have ids, so somebody can put them in another order or away (`list-choice.mjs`, `setting-menus.mjs`). A new line needs an id, and a line in `LINES`.
+
 ## Pages with a place of their own
 
 A tile or a line belongs to a favourite in a folder. Its page is a page of the window like all others, but hidden from the list, as the engine does it for extensions and for a page of its own (`FirefoxViewHandler`). `kept-pages.mjs` stands in the place of four functions of `gBrowser` for that: one shows each page that comes to the front, one counts what is left when a page closes, one says who comes next, and one belongs to Ctrl and a number. The session keeps to which favourite a page belongs (`custom-kept`). A page whose favourite has gone, or whose folder does not stand in the window any more, goes to the list.
 
-`tests/edges.test.mjs`, `edges-work`, `edge-hide`, `arrange`, `kept`, `shape` and `own-look` say whether all of this still holds.
+`tests/edges.test.mjs`, `edges-work`, `edge-hide`, `arrange`, `home-arrange`, `kept`, `features`, `shape` and `own-look` say whether all of this still holds.

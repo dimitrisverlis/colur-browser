@@ -156,6 +156,8 @@ pref("custom.home.clock", true);
 pref("custom.home.places", true);
 pref("custom.home.last", true);
 pref("custom.home.phone", true);
+// Where each part of the home page stands (home-layout.mjs), for whoever has arranged it.
+pref("custom.home.layout", "");
 pref("custom.pages.sleep", 0);
 // What the browser can do besides showing pages, for whoever wants less of it (features.mjs).
 pref("custom.has.passwords", true);

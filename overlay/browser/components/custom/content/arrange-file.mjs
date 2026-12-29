@@ -2,6 +2,8 @@
  * about the person: no page, no name, and not which extensions they have. Whoever opens one tries it out first (keep-this.mjs). */
 
 import { AT_LEFT, AT_SIDE, LAYOUT, layoutNow } from './edges.mjs'
+import { forAll, readHome } from './home-layout.mjs'
+import { HOME_PREFS, homeNow, keepHome } from './home-parts.mjs'
 import { tryOut } from './keep-this.mjs'
 import { EDGES, read, tidy } from './layout.mjs'
 import { WIDTH } from './rail.mjs'
@@ -58,7 +60,7 @@ export function forOthers(layout) {
 
 function wordsNow() {
   const shape = Object.fromEntries(SHAPE.map(id => [id, SETTINGS[id].read()]))
-  return JSON.stringify({ kind: KIND, version: 1, layout: forOthers(layoutNow()), column: prefs.isSet(WIDTH) ? prefs.get(WIDTH) : 0, shape, theme: SETTINGS.theme.read() }, null, 1)
+  return JSON.stringify({ kind: KIND, version: 1, layout: forOthers(layoutNow()), home: forAll(homeNow()), column: prefs.isSet(WIDTH) ? prefs.get(WIDTH) : 0, shape, theme: SETTINGS.theme.read() }, null, 1)
 }
 
 /** What a file says, or null when it is none of ours. Whatever in it makes no sense is left out. */
@@ -72,8 +74,9 @@ export function understand(said) {
   const layout = found?.kind === KIND ? read(JSON.stringify(found.layout ?? null)) : null
   if (!layout) return null
   const shape = Object.fromEntries(SHAPE.map(id => [id, SETTINGS[id].options.includes(found.shape?.[id]) ? found.shape[id] : 'usual']))
+  const home = readHome(JSON.stringify(found.home ?? null))
   const column = Number.isInteger(found.column) && found.column >= 200 && found.column <= 420 ? found.column : 0
-  return { layout: forOthers(layout), shape, column, theme: THEME.test(found.theme ?? '') ? found.theme : null }
+  return { layout: forOthers(layout), home: home && forAll(home), shape, column, theme: THEME.test(found.theme ?? '') ? found.theme : null }
 }
 
 async function pick(mode, title) {
@@ -93,7 +96,7 @@ export async function saveArrangement() {
 }
 
 /** Everything that a file can change. */
-const touched = () => [LAYOUT, OWN, AT_SIDE, AT_LEFT, WIDTH, ...SETTINGS.theme.prefs, ...SHAPE.flatMap(id => SETTINGS[id].prefs)]
+const touched = () => [LAYOUT, OWN, AT_SIDE, AT_LEFT, WIDTH, ...HOME_PREFS, ...SETTINGS.theme.prefs, ...SHAPE.flatMap(id => SETTINGS[id].prefs)]
 
 export async function openArrangement() {
   const path = await pick(Ci.nsIFilePicker.modeOpen, words.openTitle)
@@ -110,5 +113,6 @@ export async function openArrangement() {
     if (found.column) prefs.set(WIDTH, found.column)
     else prefs.reset(WIDTH)
     keepOwn(found.layout)
+    if (found.home) keepHome(found.home)
   })
 }

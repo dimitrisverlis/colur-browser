@@ -1,24 +1,30 @@
 /* Somebody arranges their own window. Every part of it gets a frame, and can be dragged to wherever they want it, or moved with the arrows. Whatever
- * does not stand in the window waits in a drawer that lies over the page. Each change counts at once, in every window, and can be taken back.
+ * does not stand in the window waits in a drawer that lies over the page. Each change counts at once, in every window, and can be taken back. The home
+ * page is one more place for that, with parts of its own (arrange-home.mjs).
  *
  * Meanwhile the window itself takes no press: a cover lies over its edges, with a button in the place of each part. */
 
 import { hasButton, isPinned, setPinned } from './addons.mjs'
 import { words } from './arrange-words.mjs'
 import { openArrangement, saveArrangement, words as fileWords } from './arrange-file.mjs'
+import { beginHome, choicesFor, endHome, homeHint, homeRows, isOfHome, measureHome, pageRows as homePageRows } from './arrange-home.mjs'
 import { arrangeCard } from './arrange-row.mjs'
 import { ARRANGED, AT_LEFT, AT_SIDE, LAYOUT, layoutNow, measure, showAllEdges, withExtensions } from './edges.mjs'
 import { BAR } from './favourites.mjs'
+import { area } from './floating.mjs'
 import { between } from './geometry.mjs'
-import { beyond, landing, stepFrom } from './landing.mjs'
-import { allParts, canRepeat, isColumn, nextOf, PAGES, pagesAt, partsAt, put, roomFor, takeOut, whereIs } from './layout.mjs'
-import { wayOf as wayOfKept, words as keptWords } from './kept-part.mjs'
+import { homeBoxes, scrollHome } from './home.mjs'
+import { putHome, roomOnHome, sayHome, takeOutHome } from './home-layout.mjs'
+import { HOME_PREFS, homeNow, keepHome } from './home-parts.mjs'
+import { foldersForHome, wayOf as wayOfKept, words as keptWords } from './kept-part.mjs'
+import { besideFrom, beyond, landing, stepFrom } from './landing.mjs'
+import { allParts, canRepeat, HOME, isColumn, nextOf, PAGES, pagesAt, partsAt, put, roomFor, takeOut, whereIs } from './layout.mjs'
 import { icon, make, pictureButton, wordButton } from './make.mjs'
 import { allChoices, choiceOf } from './part-list.mjs'
 import { partOf } from './parts.mjs'
 import { closePopup, togglePopup } from './popup.mjs'
 import { WIDTH } from './rail.mjs'
-import { canArrange, forgetKept, keepAs, keepOwn, KEPT, NAMED, OWN } from './setting-arrange.mjs'
+import { canArrange, canArrangeHome, forgetKept, keepAs, keepOwn, KEPT, NAMED, OWN } from './setting-arrange.mjs'
 import { prefs } from './setting-kinds.mjs'
 import { SETTINGS, settingWords } from './setting-list.mjs'
 import { about, choiceRow, settingRow, stepsRow, switchRow, watch } from './setting-rows.mjs'
@@ -32,6 +38,10 @@ const byId = id => document.getElementById(id)
 
 /** A mouse that has moved less than this only wanted to press. */
 const STILL = 5
+/** How large the drawer is. */
+const SIZE = { width: 860, height: 440 }
+/** So high is the drawer over the home page, of which somebody wants to see as much as they can. */
+const LOW = 292
 /** The page in front, as something that can stand in the window. */
 const THIS_PAGE = 'page'
 /** So wide or so high an edge can be, in steps for the keyboard. In a column with the pages there has to be room for their names. */
@@ -50,7 +60,7 @@ const now = () => withExtensions(layoutNow())
 /** Settings that stand in the drawer too: how everything looks. */
 const SHAPE = ['theme', 'density', 'corners', 'pageGap', 'windowLetters', 'glass', 'glassCover']
 const SHAPED = SHAPE.flatMap(id => SETTINGS[id].prefs)
-const TOUCHED = [LAYOUT, OWN, KEPT, AT_SIDE, AT_LEFT, BAR, WIDTH, ...SHAPED]
+const TOUCHED = [LAYOUT, OWN, KEPT, AT_SIDE, AT_LEFT, BAR, WIDTH, ...SHAPED, ...HOME_PREFS]
 /** Those of somebody's own extensions that have a button in this window. */
 const extensions = () => WebExtensionPolicy.getActiveExtensions().filter(one => one.canAccessWindow(window) && !one.extension.rootURI.schemeIs('resource') && hasButton(one))
 
@@ -66,17 +76,26 @@ function putBack({ settings, pinned }) {
 
 /* ---- */
 
-function fill(win) {
+function fill(win, first) {
   const { signal } = win.closed
   const frames = make('div', { className: 'arrange-frames' })
   const mark = make('div', { id: 'arrange-mark', hidden: true })
   const cover = make('div', { id: 'arrange-cover', className: 'own', tooltip: 'aHTMLTooltip' }, frames, mark)
-  const veil = make('div', { id: 'arrange-veil' })
+  // Those of the home page lie below the drawer, as the page itself does.
+  const homeFrames = make('div', { className: 'arrange-frames' })
+  const veil = make('div', { id: 'arrange-veil', className: 'own', tooltip: 'aHTMLTooltip' }, homeFrames)
   const told = make('p', { className: 'arrange-told', role: 'status' })
   const [undone, done] = [[], []]
   const atFirst = note()
   let layout = now()
+  let home = homeNow()
   let edges = []
+  /** The home page is in front, with frames of its own. */
+  let isAtHome = false
+
+  /** The description in which a part stands, and how it is changed. */
+  const layoutOf = id => (isOfHome(id) ? home : layout)
+  const putPart = (id, place) => (isOfHome(id) ? keepHome(putHome(home, id, place)) : keepOwn(put(layout, id, place)))
   /** Somebody has something in their hand. Until they let go nothing here is drawn anew. */
   let isHeld = false
 
@@ -144,13 +163,19 @@ function fill(win) {
 
   /** Says where it is now, for whoever does not see it. */
   function tellPlace(id) {
-    const { edge } = whereIs(layout, id) ?? {}
-    const seen = edge ? partsAt(layout, edge).filter(isSeen) : []
+    const { edge } = whereIs(layoutOf(id), id) ?? {}
+    // The home page only says a moment later where everything is.
+    const seen = edge ? partsAt(layoutOf(id), edge).filter(one => isOfHome(one) || isSeen(one)) : []
     if (seen.includes(id)) tell(words.isAt(nameOf(id), words.edges[edge], seen.indexOf(id) + 1, seen.length))
   }
 
   /** Puts something there, wherever it was before. Gives back the name that it has there. */
   function putTo(id, place) {
+    if (isOfHome(id)) {
+      change(() => putPart(id, place))
+      tellPlace(id)
+      return id
+    }
     let to = id
     let next = layout
     if (id === THIS_PAGE) {
@@ -175,6 +200,11 @@ function fill(win) {
       return
     }
     const name = nameOf(id)
+    if (isOfHome(id)) {
+      change(() => keepHome(takeOutHome(home, id)))
+      tell(words.isOut(name))
+      return
+    }
     change(() => {
       if (id === 'favourites') prefs.set(BAR, false)
       const extension = extensions().find(one => `addon:${one.id}` === id)
@@ -185,7 +215,11 @@ function fill(win) {
     tell(id === 'menu' ? `${words.isOut(name)}. ${words.menuIsOut}` : words.isOut(name))
   }
 
-  const setWay = (id, way) => change(() => keepOwn({ ...layout, ways: { ...layout.ways, [id]: { ...layout.ways?.[id], ...way } } }))
+  function setWay(id, way) {
+    const { ways } = layoutOf(id)
+    const said = { ways: { ...ways, [id]: { ...ways?.[id], ...way } } }
+    change(() => (isOfHome(id) ? keepHome(sayHome(home, said)) : keepOwn({ ...layout, ...said })))
+  }
 
   /* ---- How wide and how high the edges are. The column with the pages has a setting of its own for that (rail.mjs). */
 
@@ -242,19 +276,20 @@ function fill(win) {
 
   const isSeen = id => edges.some(({ lines }) => lines.some(({ parts }) => parts.some(one => one.id === id)))
   /** The line around the window takes a little room before everything in it. */
-  let [offX, offY] = [0, 0]
-  const lay = ({ left, top, right, bottom }) => `left: ${left - offX}px; top: ${top - offY}px; width: ${right - left}px; height: ${bottom - top}px`
+  let origin = { left: 0, top: 0 }
+  const lay = ({ left, top, right, bottom }, from = origin) => `left: ${left - from.left}px; top: ${top - from.top}px; width: ${right - left}px; height: ${bottom - top}px`
 
   /** Those of which nobody can tell what they are by looking at them. */
   const needsName = id => id === PAGES || id === 'windows' || /^(space|gap):/.test(id)
 
-  function partFrame({ id, rect }, known) {
+  function partFrame({ id, rect }, known, from) {
     const { title, picture } = choiceOf(id, layout.ways?.[id])
     const frame =
       known ??
       make('button', {
         type: 'button',
         className: 'arrange-part',
+        'aria-description': words.byKeys,
         dataset: { arrange: id },
         on: {
           pointerdown: event => pull(event, id),
@@ -263,13 +298,15 @@ function fill(win) {
           contextmenu: event => (event.preventDefault(), openWays(event.currentTarget, id)),
         },
       })
-    frame.setAttribute('style', lay(rect))
+    // The words on the home page have nothing around them.
+    const more = isOfHome(id) ? 5 : 0
+    frame.setAttribute('style', lay({ left: rect.left - more, top: rect.top - more, right: rect.right + more, bottom: rect.bottom + more }, from))
     frame.title = frame.ariaLabel = title
     if (needsName(id)) frame.replaceChildren(make('span', {}, icon(picture), rect.right - rect.left > 90 ? title : null))
     return frame
   }
 
-  function edgeFrame({ edge, rect, lines }, known) {
+  function edgeFrame({ edge, rect, lines }, known, from) {
     const frame =
       known ??
       make('button', {
@@ -278,7 +315,7 @@ function fill(win) {
         dataset: { arrangeEdge: edge },
         on: { click: event => openEdge(event.currentTarget, edge), contextmenu: event => (event.preventDefault(), openEdge(event.currentTarget, edge)) },
       })
-    frame.setAttribute('style', lay(rect))
+    frame.setAttribute('style', lay(rect, from))
     frame.title = frame.ariaLabel = words.edges[edge]
     frame.toggleAttribute('empty', !lines.length)
     frame.replaceChildren(...(lines.length ? [] : [make('span', {}, words.edges[edge])]))
@@ -287,25 +324,60 @@ function fill(win) {
 
   const sizeHandle = one => make('div', { className: 'arrange-size', style: lay(handleRect(one)), dataset: { of: one.edge }, on: { pointerdown: event => stretch(event, one), dblclick: () => setSize(one.edge, null) } })
 
-  /** Those that are there already stay the same ones, so that whoever has the keyboard on one keeps it there. */
-  function drawFrames() {
-    const known = new Map([...frames.children].map(frame => [frame.dataset.arrange ?? frame.dataset.arrangeEdge, frame]))
-    ;({ left: offX, top: offY } = cover.getBoundingClientRect())
-    edges = measure(layout)
+  /** Puts a frame around these edges and everything in them. Those that are there already stay the same ones, so that whoever has the keyboard on one
+   * keeps it there. */
+  function drawInto(place, some) {
+    const known = new Map([...place.children].map(frame => [frame.dataset.arrange ?? frame.dataset.arrangeEdge, frame]))
+    const from = place.parentNode.getBoundingClientRect()
     const all = [
-      ...edges.map(one => edgeFrame(one, known.get(one.edge))),
-      ...edges.flatMap(({ lines }) => lines.flatMap(({ parts }) => parts.map(one => partFrame(one, known.get(one.id))))),
-      ...edges.filter(({ edge, lines }) => lines.length && edge !== 'float' && !isFolded(edge)).map(sizeHandle),
+      ...some.map(one => edgeFrame(one, known.get(one.edge), from)),
+      ...some.flatMap(({ lines }) => lines.flatMap(({ parts }) => parts.map(one => partFrame(one, known.get(one.id), from)))),
+      ...some.filter(({ edge, lines }) => lines.length && edge !== 'float' && edge !== HOME && !isFolded(edge)).map(sizeHandle),
     ]
-    const used = frames.contains(document.activeElement) ? document.activeElement : null
+    const used = place.contains(document.activeElement) ? document.activeElement : null
     const isHere = new Set(all)
-    for (const frame of [...frames.children]) if (!isHere.has(frame)) frame.remove()
+    for (const frame of [...place.children]) if (!isHere.has(frame)) frame.remove()
     let next = null
     for (const frame of all.toReversed()) {
-      if (frame.parentNode !== frames || frame.nextSibling !== next) frames.insertBefore(frame, next)
+      if (frame.parentNode !== place || frame.nextSibling !== next) place.insertBefore(frame, next)
       next = frame
     }
     if (used?.isConnected && used !== document.activeElement) used.focus()
+  }
+
+  function drawFrames() {
+    origin = cover.getBoundingClientRect()
+    const [ofWindow, ofHome] = [measure(layout), isAtHome ? measureHome(home) : []]
+    edges = [...ofWindow, ...ofHome]
+    drawInto(frames, ofWindow)
+    drawInto(homeFrames, ofHome)
+  }
+
+  /** The part of the home page that is to have the keyboard, as soon as the page has said where it is. */
+  let wanted = null
+  const want = id => (wanted = { id, until: performance.now() + 1000 })
+
+  /** The home page has said where everything on it is now. */
+  function hearHome() {
+    home = homeNow()
+    if (isHeld) {
+      edges = [...measure(layout), ...measureHome(home)]
+      return
+    }
+    drawFrames()
+    drawHome()
+    if (!wanted) return
+    if (performance.now() > wanted.until) {
+      wanted = null
+      return
+    }
+    const frame = frameOf(wanted.id)
+    const { top } = win.frame.getBoundingClientRect()
+    // Behind the drawer nobody sees it.
+    if (frame && frame.getBoundingClientRect().top < top - 24) {
+      frame.focus()
+      wanted = null
+    } else if (homeBoxes()?.parts[wanted.id]) scrollHome(homeBoxes().parts[wanted.id].top - 60)
   }
 
   /* ---- Dragging */
@@ -343,7 +415,7 @@ function fill(win) {
     const show = found => {
       mark.hidden = !found
       if (found) mark.setAttribute('style', lay(found.mark))
-      for (const frame of frames.querySelectorAll('.arrange-edge')) frame.toggleAttribute('target', frame.dataset.arrangeEdge === found?.edge)
+      for (const place of [frames, homeFrames]) for (const frame of place.querySelectorAll('.arrange-edge')) frame.toggleAttribute('target', frame.dataset.arrangeEdge === found?.edge)
     }
     const end = isDone => {
       listen.abort()
@@ -370,7 +442,7 @@ function fill(win) {
 
   /* ---- The same with the keyboard */
 
-  const frameOf = id => frames.querySelector(`[data-arrange="${CSS.escape(id ?? '')}"]`)
+  const frameOf = id => [frames, homeFrames].map(place => place.querySelector(`[data-arrange="${CSS.escape(id ?? '')}"]`)).find(Boolean)
 
   function press(event, id) {
     const { key } = event
@@ -379,17 +451,20 @@ function fill(win) {
     event.preventDefault()
     event.stopPropagation()
     if (!isArrow) {
-      const all = [...frames.querySelectorAll('.arrange-part')]
+      const all = [...event.currentTarget.parentNode.querySelectorAll('.arrange-part')]
       const { arrange: next } = (all[all.indexOf(event.currentTarget) + 1] ?? all.at(-2))?.dataset ?? {}
       away(id)
       ;(frameOf(id) ?? frameOf(next))?.focus()
       return
     }
-    const from = whereIs(layout, id)
-    const place = stepFrom(layout, from, key, isSeen) ?? beyond(layout, id, from, key)
+    const from = whereIs(layoutOf(id), id)
+    // The home page can be longer than what somebody sees of it.
+    const isAny = isOfHome(id) ? one => Boolean(homeBoxes()?.parts[one]?.height) : isSeen
+    const place = event.shiftKey ? besideFrom(layoutOf(id), id, from, key, isAny) : (stepFrom(layoutOf(id), from, key, isAny) ?? beyond(layoutOf(id), id, from, key))
     if (!place) return
     // One that stands there already keeps its name.
-    change(() => keepOwn(put(layout, id, place)))
+    change(() => putPart(id, place))
+    if (isOfHome(id)) want(id)
     tellPlace(id)
   }
 
@@ -397,25 +472,29 @@ function fill(win) {
 
   /** Those with words that wait for whoever wants them. In a column the menu and the search have theirs anyway. */
   function hasWords(id) {
+    if (isOfHome(id)) return false
     if (id === 'menu' || id === 'search') return !isColumn(whereIs(layout, id).edge)
     return !id.startsWith('addon:') && Boolean(partOf(id)?.querySelector('.page-word, .rail-word, .toolbarbutton-text'))
   }
 
-  /** One out of a few things that somebody can say about a part, and something that it can have or not. */
-  function chooseRow(id, name, { title, options }, now) {
+  /** One out of a few things that somebody can say, and something that can be there or not. */
+  function pickRow({ title, options }, now, set) {
     const row = choiceRow(null, Object.entries(options).map(([value, called]) => ({ value, title: called })), value => {
-      setWay(id, { [name]: value })
+      set(value)
       row.show(value)
     }, { label: title })
     row.element.prepend(make('strong', {}, title))
     row.show(now)
     return row.element
   }
-  function hasRow(id, name, [picture, ...said], now, valueOf = value => value) {
-    const { element, show } = switchRow(about(picture, ...said), value => setWay(id, { [name]: valueOf(value) }))
+  function turnRow([picture, ...said], now, set) {
+    const { element, show } = switchRow(about(picture, ...said), set)
     show(now)
     return element
   }
+  /** The same about a part. */
+  const chooseRow = (id, name, said, now) => pickRow(said, now, value => setWay(id, { [name]: value }))
+  const hasRow = (id, name, said, now, valueOf = value => value) => turnRow(said, now, value => setWay(id, { [name]: valueOf(value) }))
 
   /** What there is to say about favourites that stand in the window. */
   function keptRows(id) {
@@ -450,6 +529,7 @@ function fill(win) {
           ...(id === 'address' ? [chooseRow(id, 'shows', words.shows, way.shows ?? 'both')] : []),
           ...(id.startsWith('kept:') ? keptRows(id) : []),
           ...(id === PAGES ? pageRows() : []),
+          ...(isOfHome(id) ? homeRows(home, id, { pickRow, hasRow: turnRow }, (name, value) => setWay(id, { [name]: value })) : []),
         ]
         return [
           make('header', { className: 'popup-head' }, ...chipOf(choiceOf(id, way))),
@@ -460,7 +540,16 @@ function fill(win) {
     })
   }
 
+  function openHomePage(button) {
+    togglePopup(button, {
+      id: 'arrange-ways',
+      label: words.edges[HOME],
+      fill: () => [make('header', { className: 'popup-head' }, make('h2', {}, words.edges[HOME])), make('div', { className: 'set-panel' }, ...homePageRows(home, { pickRow }, what => change(() => keepHome(sayHome(home, what)))))],
+    })
+  }
+
   function openEdge(button, edge) {
+    if (edge === HOME) return openHomePage(button)
     // About an empty one there is nothing to say.
     if (!partsAt(layout, edge).length) return
     const { hides = [], sizes } = layout
@@ -478,14 +567,11 @@ function fill(win) {
           row.show(Math.round(isColumn(edge) ? rect.right - rect.left : rect.bottom - rect.top))
           rows.push(row.element)
         }
-        const { title, options } = words.hides
-        const when = choiceRow(null, Object.entries(options).map(([value, name]) => ({ value, title: name })), value => {
-          change(() => keepOwn({ ...layout, hides: [...(layout.hides ?? []).filter(one => one !== edge), ...(value === 'near' ? [edge] : [])] }))
-          when.show(value)
-        }, { label: title })
-        when.element.prepend(make('strong', {}, title))
-        when.show(hides.includes(edge) ? 'near' : 'always')
-        rows.push(when.element)
+        rows.push(
+          pickRow(words.hides, hides.includes(edge) ? 'near' : 'always', value =>
+            change(() => keepOwn({ ...layout, hides: [...(layout.hides ?? []).filter(one => one !== edge), ...(value === 'near' ? [edge] : [])] })),
+          ),
+        )
         const isResized = isColumn(edge) && hasPages(edge) ? prefs.isSet(WIDTH) : Boolean(sizes?.[edge])
         return [
           make('header', { className: 'popup-head' }, make('h2', {}, words.edges[edge])),
@@ -504,11 +590,13 @@ function fill(win) {
   function chip(choice) {
     const { id, title } = choice
     const press = ({ detail }) => {
-      const to = putTo(id, roomFor(layout, id))
+      const to = putTo(id, isOfHome(id) ? roomOnHome(home, id) : roomFor(layout, id))
       // Whoever has no mouse goes on moving it from there.
-      if (!detail) frameOf(to)?.focus()
+      if (detail) return
+      if (isOfHome(to)) want(to)
+      else frameOf(to)?.focus()
     }
-    const label = words.putIn(title)
+    const label = isOfHome(id) ? words.putHome(title) : words.putIn(title)
     return make('button', { type: 'button', className: 'arrange-chip', title: label, 'aria-label': label, dataset: { choice: id }, on: { pointerdown: event => pull(event, id, { isFromDrawer: true }), click: press } }, ...chipOf(choice))
   }
 
@@ -529,6 +617,30 @@ function fill(win) {
       ...groups.filter(([, some]) => some.length).map(([title, some]) => make('section', {}, make('h4', {}, title), make('div', {}, ...some.map(chip)))),
       ...(all.length ? [] : [make('p', { className: 'set-hint' }, words.nothing)]),
     ])
+  }
+
+  /* ---- The drawer: the home page */
+
+  const homeParts = make('div', { className: 'arrange-choices' })
+  const homeLook = make('div', { className: 'set-panel' })
+  function drawHome() {
+    const some = choicesFor(home, foldersForHome())
+    drawChanged(homeParts, some.map(({ id, title }) => [id, title]), () => (some.length ? [make('section', {}, make('div', {}, ...some.map(chip)))] : []))
+    drawChanged(homeLook, [home.wide, home.stands], () => homePageRows(home, { pickRow }, what => change(() => keepHome(sayHome(home, what)))))
+  }
+
+  /** While the home page is arranged the drawer is lower, nothing lies over the page, and it has all the room that it has otherwise too. */
+  function goHome(isOn) {
+    if (isOn === isAtHome) return
+    isAtHome = isOn
+    veil.toggleAttribute('clear', isOn)
+    showAllEdges(true, { isEmptyToo: !isOn })
+    win.place(atTheFoot(isOn ? { ...SIZE, height: LOW } : SIZE, area()))
+    if (!isOn) return endHome()
+    const { selectedTab: before } = gBrowser
+    beginHome(veil.clientHeight - win.rect.top, hearHome)
+    // The engine gives the keyboard to the address of a page that has just come to the front.
+    if (before !== gBrowser.selectedTab) gBrowser.addEventListener('TabSwitchDone', () => setTimeout(() => signal.aborted || win.frame.contains(document.activeElement) || tabs.querySelector('[aria-selected="true"]').focus()), { once: true, signal })
   }
 
   /* ---- The drawer: arrangements that are ready, and those that somebody has given a name */
@@ -573,6 +685,7 @@ function fill(win) {
 
   const sides = {
     parts: make('div', { className: 'arrange-side' }, make('p', { className: 'set-hint' }, words.about), choices),
+    home: make('div', { className: 'arrange-side', dataset: { look: 'home' } }, homeHint(), homeParts, homeLook),
     shape: make('div', { className: 'arrange-side' }, make('div', { className: 'set-panel' }, ...SHAPE.map(id => settingRow(SETTINGS[id], signal, { small: id === 'theme' })))),
     ready: make('div', { className: 'arrange-side', dataset: { look: 'arrangements' } }, ready, make('div', { className: 'arrange-name' }, make('label', { className: 'glass-search' }, icon('pencil'), name), wordButton(words.keep, keep), wordButton(fileWords.save, saveArrangement), wordButton(fileWords.open, openArrangement))),
   }
@@ -580,23 +693,26 @@ function fill(win) {
   const tabs = make(
     'div',
     { className: 'arrange-tabs', role: 'tablist', 'aria-label': words.title },
-    ...Object.entries(words.tabs).map(([side, title]) => make('button', { type: 'button', role: 'tab', dataset: { side }, on: { click: () => turnTo(side) } }, title)),
+    ...Object.entries(words.tabs).filter(([side]) => side !== 'home' || canArrangeHome()).map(([side, title]) => make('button', { type: 'button', role: 'tab', dataset: { side }, on: { click: () => turnTo(side) } }, title)),
   )
   function turnTo(side) {
     for (const [each, element] of Object.entries(sides)) element.hidden = each !== side
     for (const tab of tabs.children) tab.ariaSelected = String(tab.dataset.side === side)
     finder.hidden = side !== 'parts'
+    goHome(side === 'home')
+    refresh()
   }
+  win.turnTo = turnTo
 
   const undoButton = pictureButton('undo-2', words.undo, undo)
   const redoButton = pictureButton('redo-2', words.redo, redo)
   const beforeButton = wordButton(words.asBefore, () => change(() => putBack(atFirst)))
-  const firstButton = wordButton(words.asAtFirst, () => change(() => (prefs.reset(WIDTH), arrangement.write('usual'))))
+  const firstButton = wordButton(words.asAtFirst, () => change(() => (isAtHome ? HOME_PREFS.forEach(one => prefs.reset(one)) : (prefs.reset(WIDTH), arrangement.write('usual')))))
   function drawFoot() {
     undoButton.disabled = !done.length
     redoButton.disabled = !undone.length
     beforeButton.disabled = JSON.stringify(note()) === JSON.stringify(atFirst)
-    firstButton.disabled = arrangement.read() === 'usual' && !prefs.isSet(WIDTH)
+    firstButton.disabled = isAtHome ? !HOME_PREFS.some(one => prefs.isSet(one)) : arrangement.read() === 'usual' && !prefs.isSet(WIDTH)
   }
 
   win.body.classList.add('arrange-body')
@@ -605,7 +721,6 @@ function fill(win) {
     ...Object.values(sides),
     make('footer', {}, undoButton, redoButton, beforeButton, firstButton, told, wordButton(words.done, () => win.close(), { className: 'glass-button primary' })),
   )
-  turnTo('parts')
 
   /* ---- Beginning and end */
 
@@ -617,9 +732,11 @@ function fill(win) {
     for (const one of gliding) one.finish()
     gliding = []
     layout = now()
+    home = homeNow()
     drawFrames()
     drawReady()
     drawChoices()
+    drawHome()
     drawFoot()
     last = note()
   }
@@ -656,7 +773,7 @@ function fill(win) {
     const isEditing = isWriting && isCommand && ['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyY', 'KeyZ', 'Backspace', 'ArrowLeft', 'ArrowRight'].includes(code)
     const isAlone = ['Control', 'Alt', 'AltGraph', 'Meta', 'Shift'].includes(key)
     if (((isCommand || altKey) && !isEditing && !isAlone) || /^F\d+$/.test(key)) return stop()
-    if (key === 'Escape' && cover.contains(document.activeElement)) {
+    if (key === 'Escape' && [cover, veil].some(place => place.contains(document.activeElement))) {
       stop()
       win.close()
     }
@@ -668,6 +785,9 @@ function fill(win) {
     const { edge } = edges.find(({ rect }) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) ?? {}
     if (isColumn(edge)) document.querySelector(`#browser > [data-edge="${edge}"]:not([hidden])`)?.scrollBy(0, deltaY)
   })
+
+  // The same for the home page, which lies below its frames.
+  veil.addEventListener('wheel', ({ deltaY, deltaMode }) => isAtHome && scrollHome(deltaMode === WheelEvent.DOM_DELTA_PIXEL ? deltaY : deltaY * 20))
 
   document.body.append(cover)
   byId('glass-layer').prepend(veil)
@@ -682,13 +802,14 @@ function fill(win) {
   const comings = new MutationObserver(again)
   for (const place of document.querySelectorAll('[data-edge]')) comings.observe(place, { subtree: true, childList: true, attributeFilter: ['hidden', 'squeezed', 'unplaced'] })
   gBrowser.tabContainer.addEventListener('TabSelect', again, { signal })
-  refresh()
+  turnTo(first)
 
   signal.addEventListener('abort', () => {
     Services.obs.removeObserver(arranged, ARRANGED)
     sizes.disconnect()
     comings.disconnect()
     if (signal.reason === 'unload') return
+    if (isAtHome) endHome()
     closePopup()
     for (const one of [cover, veil]) one.remove()
     showAllEdges(false)
@@ -709,12 +830,16 @@ async function leaveWholeScreen() {
   await isLeft
 }
 
-export async function openArranging() {
+/** `side` is the side of the drawer that somebody wants to begin with. */
+export async function openArranging(side = 'parts') {
   if (!canArrange()) return
   closePopup()
   await leaveWholeScreen()
   showAllEdges(true)
-  openWindow({ id: ID, title: words.title, icon: 'layout-grid', size: { width: 860, height: 440 }, place: atTheFoot, isSimple: true, fill })
+  const first = side === 'home' && !canArrangeHome() ? 'parts' : side
+  const { turnTo } = openWindow({ id: ID, title: words.title, icon: 'layout-grid', size: SIZE, place: atTheFoot, isSimple: true, fill: win => fill(win, first) })
+  // It can have been open already, at another side.
+  turnTo(first)
 }
 
 export const closeArranging = () => closeWindow(ID)

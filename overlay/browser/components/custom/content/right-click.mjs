@@ -4,9 +4,11 @@
  * Firefox's own list stays, because it knows what can be done where. Most of our entries name the line of
  * Firefox that does the work. They are there only when that line is, press it, and take its place. */
 
+import { pageOf, toDevices } from './account.mjs'
+import { words as arranging } from './arrange-words.mjs'
 import { has } from './features.mjs'
 import { nameOf } from './hints.mjs'
-import { pageOf, toDevices } from './account.mjs'
+import { isHome } from './home.mjs'
 import { linesFor } from './kept-part.mjs'
 import { deeper, entry, head, lineOf, noteBeside, part, xul } from './list.mjs'
 import { copy, make, siteOf } from './make.mjs'
@@ -17,6 +19,7 @@ import { stopFor } from './driven.mjs'
 import { canSleep, setShape, shapeOf } from './pages.mjs'
 import { asOthers } from './people.mjs'
 import { readAloud } from './player.mjs'
+import { arrangeByHand, canArrangeHome } from './setting-arrange.mjs'
 import { SHAPES } from './shapes.mjs'
 import { keysOf } from './shown-keys.mjs'
 import { canShare, openShare } from './share.mjs'
@@ -221,6 +224,7 @@ function pagePart({ inTabBrowser, browser }, { openHere }) {
     ],
     lines: [
       ...['aloud', 'reading', 'whole', 'translate', 'find', 'print', 'picture', 'share'].map(work),
+      isHome(browser) && canArrangeHome() ? { id: 'home', icon: 'layout-grid', words: arranging.openHome, press: () => arrangeByHand('home') } : null,
       { id: 'here', icon: 'sliders-horizontal', words: `${text.here}…`, press: openHere },
     ],
   })

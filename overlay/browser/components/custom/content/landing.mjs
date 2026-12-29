@@ -69,6 +69,16 @@ export function stepFrom({ edges }, { edge, row, at }, key, isSeen) {
   return lines[to] ? { edge, row: upright > 0 ? to + 1 : to, at: 0, isNew: true } : null
 }
 
+/** The same with Shift: into the line above or below, behind everything that stands there. Null where nothing else can stand in it. */
+export function besideFrom({ edges }, id, { edge, row }, key, isSeen) {
+  const upright = { ArrowUp: -1, ArrowDown: 1 }[key]
+  if (!isColumn(edge) || !upright || isBlock(id)) return null
+  const lines = edges[edge]
+  let to = row + upright
+  while (lines[to] && !lines[to].some(isSeen)) to += upright
+  return lines[to] && !lines[to].some(isBlock) ? { edge, row: to, at: lines[to].length, isNew: false } : null
+}
+
 /** Which edges lie in the direction of an arrow, the nearest one first. */
 const BEYOND = {
   top: { ArrowDown: ['bar', 'bottom'] },

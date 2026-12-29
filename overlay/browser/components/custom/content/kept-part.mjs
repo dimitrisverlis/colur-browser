@@ -117,10 +117,23 @@ function settle() {
   settleKeptPages(guid => now.has(guid) || fresh.has(guid))
 }
 
+/** Those who want to know when something among them has changed. */
+const hearing = new Set()
 async function renew() {
   all = await lazy.everythingKept()
   for (const { draw } of parts.values()) draw()
   settle()
+  for (const hear of hearing) hear()
+}
+
+/** The same folders for the home page (home.mjs): one of them with everything in it, or nothing when it is not there any more. */
+export const folders = {
+  async find(name) {
+    if (!all) await renew()
+    const folder = all.get(folderOf(name))
+    return folder && { name: titleOf(name), children: folder.children }
+  },
+  follow: hear => hearing.add(hear),
 }
 
 /** The folder of a part. One of the two that are there for everybody is made now if it is not there yet. */
@@ -160,6 +173,12 @@ export function foldersToChoose() {
     .filter(one => one.isFolder && !taken.includes(one.guid))
     .map(one => ({ name: one.guid, title: nameOf(one) }))
 }
+
+/** Those that could stand on the home page: the two above as soon as something is in them, and all others: { name, title, picture }. */
+export const foldersForHome = () => [
+  ...Object.keys(PLACES).filter(name => all?.has(folderOf(name))).map(name => ({ name, title: titleOf(name), picture: PLACES[name].icon })),
+  ...foldersToChoose().map(one => ({ ...one, picture: 'folder' })),
+]
 
 /* ---- One part */
 

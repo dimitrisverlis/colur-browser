@@ -260,7 +260,8 @@ export const settings = {
   id: 'settings',
   title: text.settings,
   icon: 'settings',
-  size: { width: 960, height: 660 },
+  // So high that every section is in sight.
+  size: { width: 960, height: 698 },
   place: inTheMiddle,
   fill: fillSettings,
 }

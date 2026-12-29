@@ -1,6 +1,8 @@
 /* Settings: how the browser begins, and what happens when somebody types into the box. */
 
 import { has } from './features.mjs'
+import { HOME_LAYOUT, showOnHome, shownOnHome } from './home-parts.mjs'
+import { arrangeByHand, canArrangeHome } from './setting-arrange.mjs'
 import { cards, checks, list, onOff, prefs } from './setting-kinds.mjs'
 import { canOpenWithWindows, chooseBrowser, opensLinks, opensWithWindows, openWithWindows } from './system.mjs'
 
@@ -15,9 +17,7 @@ const engineNamed = async name => (await lazy.SearchService.getVisibleEngines())
 const byPerson = () => lazy.SearchService.CHANGE_REASON.USER
 const enginesHere = async () => Promise.all((await lazy.SearchService.getVisibleEngines()).map(async engine => ({ value: engine.name, title: engine.name, image: await engine.getIconURL(32) })))
 
-const HOME_SHOWS = { favourites: 'custom.home.favourites', clock: 'custom.home.clock', places: 'custom.home.places', last: 'custom.home.last', phone: 'custom.home.phone' }
-/** Without the phone (features.mjs) there is nothing to say about it. */
-const isHereToShow = one => one !== 'phone' || has('phone')
+const FAVOURITES = 'custom.home.favourites'
 
 /** Both have to be there, or the engine takes the usual one in private windows too. */
 const APART = ['browser.search.separatePrivateDefault', 'browser.search.separatePrivateDefault.ui.enabled']
@@ -76,15 +76,21 @@ export const settings = {
     /** The page in front, if it is one that can be opened again. */
     ready: () => (/^(https?|file):/.test(gBrowser.currentURI.spec) ? gBrowser.currentURI.spec : null),
   },
-  homeShows: checks(HOME_SHOWS, {
+  homeShows: {
     icon: 'layout-grid',
     isRare: true,
-    options: () => Object.keys(HOME_SHOWS).filter(isHereToShow).map(value => ({ value })),
+    kind: 'checks',
+    prefs: [HOME_LAYOUT, FAVOURITES, 'custom.home.clock', 'custom.home.places', 'custom.home.last', 'custom.home.phone'],
+    // Without the phone (features.mjs) there is nothing to say about it.
+    options: () => ['favourites', 'clock', 'places', 'last', ...(has('phone') ? ['phone'] : [])].map(value => ({ value })),
+    read: () => [...(prefs.get(FAVOURITES) ? ['favourites'] : []), ...shownOnHome()].join(' '),
     write(value) {
       const wanted = value.split(' ')
-      for (const [one, name] of Object.entries(HOME_SHOWS)) if (isHereToShow(one)) prefs.set(name, wanted.includes(one))
+      prefs.set(FAVOURITES, wanted.includes('favourites'))
+      showOnHome(wanted)
     },
-  }),
+  },
+  homeArrange: { icon: 'move', isRare: true, isHere: canArrangeHome, kind: 'actions', actions: { open: () => arrangeByHand('home') } },
   boxShows: checks(
     { history: 'browser.urlbar.suggest.history', favourites: 'browser.urlbar.suggest.bookmark', open: 'browser.urlbar.suggest.openpage', sums: 'browser.urlbar.suggest.calculator' },
     { icon: 'list', isRare: true },
@@ -141,6 +147,12 @@ export const words = {
       wrong: 'Αυτό δεν είναι διεύθυνση σελίδας',
       words: 'homepage εκκίνηση διεύθυνση',
     },
+    homeArrange: {
+      title: 'Στήσιμο της αρχικής σελίδας',
+      hint: 'Σύρετε κάθε κομμάτι της όπου θέλετε. Εκεί μπαίνουν και φάκελοι με αγαπημένα.',
+      actions: { open: 'Άνοιγμα' },
+      words: 'νέα σελίδα new tab διάταξη θέση ρολόι',
+    },
     homeShows: {
       title: 'Τι δείχνει η αρχική',
       options: { favourites: 'Γραμμή αγαπημένων', clock: 'Χαιρετισμός και ώρα', places: 'Τα μέρη σας', last: 'Εκεί που σταματήσατε', phone: 'Από το κινητό σας' },
@@ -195,6 +207,12 @@ export const words = {
       ready: 'The one I see',
       wrong: 'That is not the address of a page',
       words: 'homepage address',
+    },
+    homeArrange: {
+      title: 'Arrange the home page',
+      hint: 'Drag each part of it to where you want it. Folders of favourites can stand there too.',
+      actions: { open: 'Open' },
+      words: 'new tab layout place clock homepage',
     },
     homeShows: {
       title: 'What the home page shows',

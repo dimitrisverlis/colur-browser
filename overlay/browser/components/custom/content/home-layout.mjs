@@ -85,6 +85,9 @@ export function roomOnHome(layout, id) {
   return { row: row < 0 ? rows.length : row, at: 0, isNew: true }
 }
 
+/** Without the favourites, which belong to somebody (arrange-file.mjs). */
+export const forAll = layout => partsOf(layout).filter(id => id.startsWith(KEPT)).reduce(takeOutHome, layout)
+
 /** What somebody has written down, or null when it is no description of a home page. */
 export function readHome(text) {
   let found

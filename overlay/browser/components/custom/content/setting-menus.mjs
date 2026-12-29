@@ -21,7 +21,7 @@ const WORDS = {
     devices: 'Σε άλλη συσκευή σας',
     others: 'Σε άλλο άτομο',
     places: 'Στις απαραίτητες και στις καρφιτσωμένες',
-    reopen: 'Άνοιγμα ξανά όσης κλείσατε τελευταία',
+    reopen: 'Άνοιγμα ξανά της σελίδας που κλείσατε',
   },
   en: {
     title: 'What the menus show',
@@ -61,6 +61,7 @@ const LINES = {
     ['print', 'printer', work.print],
     ['picture', 'camera', work.picture],
     ['share', 'share-2', work.share],
+    ['home', 'layout-grid', arranging.openHome],
     ['here', 'sliders-horizontal', text.here],
   ],
   link: () => [

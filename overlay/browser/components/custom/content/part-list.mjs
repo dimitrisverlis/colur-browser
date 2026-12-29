@@ -4,6 +4,8 @@
 import { words } from './arrange-words.mjs'
 import { openKept, pictureOf, whereOf, words as kept } from './favourites.mjs'
 import { followFeatures, has } from './features.mjs'
+import { KEPT } from './home-layout.mjs'
+import { homeChoices } from './home-parts.mjs'
 import { foldersToChoose, PLACES, titleOf } from './kept-part.mjs'
 import { make, pictureButton, siteOf } from './make.mjs'
 import { addMaker, addPart } from './parts.mjs'
@@ -74,7 +76,9 @@ export function choiceOf(id, way = {}) {
     return { id, group: 'addons', picture: 'puzzle', title: policy?.name ?? id.slice(6), image: policy?.extension.getPreferredIcon(32) }
   }
   if (kind === 'page') return { id, group: 'page', picture: 'globe', title: way.name || siteOf(way.address ?? ''), image: pictureOf(way.address) }
-  if (kind === 'kept') return { id, group: 'kept', picture: PLACES[id.slice(5)]?.icon ?? 'folder', title: titleOf(id.slice(5)) }
+  const folder = kind === 'kept' ? id.slice(5) : id.startsWith(KEPT) ? id.slice(KEPT.length) : null
+  if (folder) return { id, group: 'kept', picture: PLACES[folder]?.icon ?? 'folder', title: titleOf(folder) }
+  if (kind === 'home') return homeChoices().find(one => one.id === id) ?? { id, group: 'home', picture: 'square', title: id }
   return allChoices().find(one => one.id === (Object.hasOwn(FILLERS, kind) ? kind : id)) ?? { id, group: 'browser', picture: 'square', title: id }
 }
 

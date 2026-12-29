@@ -5,6 +5,9 @@ import { AT_LEFT, AT_SIDE, LAYOUT, ONLY } from './edges.mjs'
 import { isColumn, layoutFor, pagesAt, read, READY, write } from './layout.mjs'
 import { cards, onOff, prefs, UNCHANGED } from './setting-kinds.mjs'
 
+const lazy = {}
+ChromeUtils.defineESModuleGetters(lazy, { PrivateBrowsingUtils: 'resource://gre/modules/PrivateBrowsingUtils.sys.mjs' })
+
 /** The one that somebody had made last. It is still there when they try another one. */
 export const OWN = 'custom.layout.own'
 /** Those that they have given a name: [{ name, layout }]. */
@@ -12,10 +15,12 @@ export const KEPT = 'custom.layout.kept'
 /** So stands one of them in the setting. */
 export const NAMED = 'kept:'
 
-/** Somebody does it by hand. What that needs is only loaded then. */
-export const arrangeByHand = async () => (await import('./arrange.mjs')).openArranging()
+/** Somebody does it by hand, and `side` is where they want to begin. What that needs is only loaded then. */
+export const arrangeByHand = async side => (await import('./arrange.mjs')).openArranging(typeof side === 'string' ? side : undefined)
 /** A small window of a page has nothing that could be arranged. */
 export const canArrange = () => toolbar.visible
+/** In a private window the home page only says what is kept and what is not. */
+export const canArrangeHome = () => canArrange() && !lazy.PrivateBrowsingUtils.isWindowPrivate(window)
 
 /** The engine moves the list of pages as soon as these change. */
 function movePages(place) {

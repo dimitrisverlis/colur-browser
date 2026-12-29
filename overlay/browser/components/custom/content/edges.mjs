@@ -37,6 +37,8 @@ export const layoutNow = () => layoutFor({ chosen: chosen(), place: placeNow(), 
 
 /** Somebody arranges the window now (arrange.mjs). Then every edge shows itself, also one where nothing stands. */
 let isOpen = false
+/** Also those edges show themselves then that have nothing in them. */
+let isWhole = false
 /** So wide a column without anything is meanwhile. */
 const EMPTY = 64
 
@@ -151,7 +153,7 @@ function layEdge(edge, all, hasPages) {
     host.toggleAttribute('empty', !all.length)
     lines.push({ line, ids: all[0] ?? [] })
   } else if (!hasPages) {
-    host.hidden = !all.length && !isOpen
+    host.hidden = !all.length && !isWhole
     for (const ids of all) addLine(ids, false, line => host.append(line))
   } else {
     // In a column the pages have a line for themselves. Everywhere else they stand in the middle of the only one.
@@ -170,13 +172,13 @@ function mark({ edges, sizes = {}, ways = {} }, place) {
   root.setAttribute('pages-at', place)
   root.setAttribute('arranged', isSmall || !chosen() ? 'usual' : 'own')
   root.toggleAttribute('arranging', isOpen)
-  root.toggleAttribute('columns', isOpen || Boolean(edges.left ?? edges.right))
-  root.toggleAttribute('no-bar', !edges.bar && !isOpen)
+  root.toggleAttribute('columns', isWhole || Boolean(edges.left ?? edges.right))
+  root.toggleAttribute('no-bar', !edges.bar && !isWhole)
   const hides = hidesNow()
   root.setAttribute('hides', hides.join(' '))
   for (const edge of ['left', 'right']) {
     const all = edges[edge]
-    const isOurs = edge !== place && (all || isOpen)
+    const isOurs = edge !== place && (all || isWhole)
     const isSlim = all?.every(line => line.length === 1 && !isBlock(line[0]) && !['address', 'search', 'menu', 'clock'].includes(line[0]) && !ways[line[0]]?.named)
     setLength(`--${edge}-own`, isOurs && (sizes[edge] ?? (!all ? EMPTY : isSlim ? SLIM : WIDE)))
   }
@@ -209,7 +211,7 @@ export const hostOf = edge => placeOf(edge, edge === pagesAt(shown)).host
 /** Puts the window together anew, but only when something in the description has changed. */
 function lay() {
   const layout = layoutNow()
-  const words = [chosen() ? 'own' : 'usual', isOpen, prefs.getBoolPref(ONLY, false), root.hasAttribute('inFullscreen'), write(layout)].join(' ')
+  const words = [chosen() ? 'own' : 'usual', isOpen, isWhole, prefs.getBoolPref(ONLY, false), root.hasAttribute('inFullscreen'), write(layout)].join(' ')
   if (words === now) return
   now = words
   shown = layout
@@ -227,9 +229,10 @@ function lay() {
 
 /* ---- For whoever arranges the window (arrange.mjs) */
 
-/** With `true` every edge shows itself, until somebody says `false`. */
-export function showAllEdges(value) {
+/** With `true` every edge shows itself, until somebody says `false`. Those with nothing in them can stay away meanwhile. */
+export function showAllEdges(value, { isEmptyToo = value } = {}) {
   isOpen = value
+  isWhole = isEmptyToo
   lay()
 }
 
@@ -240,14 +243,15 @@ export function withExtensions(layout) {
   return { ...layout, edges: Object.fromEntries(Object.entries(layout.edges).map(([edge, all]) => [edge, all.map(line => line.flatMap(id => (id === 'addons' ? [...others, id] : [id])))])) }
 }
 
-const within = (one, whole) => ({ left: Math.max(one.left, whole.left), top: Math.max(one.top, whole.top), right: Math.min(one.right, whole.right), bottom: Math.min(one.bottom, whole.bottom) })
-const around = rects => ({ left: Math.min(...rects.map(({ left }) => left)), top: Math.min(...rects.map(({ top }) => top)), right: Math.max(...rects.map(({ right }) => right)), bottom: Math.max(...rects.map(({ bottom }) => bottom)) })
+export const within = (one, whole) => ({ left: Math.max(one.left, whole.left), top: Math.max(one.top, whole.top), right: Math.min(one.right, whole.right), bottom: Math.min(one.bottom, whole.bottom) })
+export const around = rects => ({ left: Math.min(...rects.map(({ left }) => left)), top: Math.min(...rects.map(({ top }) => top)), right: Math.max(...rects.map(({ right }) => right)), bottom: Math.max(...rects.map(({ bottom }) => bottom)) })
 
 /** Where everything of this description lies in the window, for landing.mjs. What nobody can see is not among it. */
+export const isThere = ({ left, top, right, bottom }) => right > left && bottom > top
+
 export function measure(layout) {
   const place = pagesAt(layout)
   const extensions = extensionButtons()
-  const isThere = ({ left, top, right, bottom }) => right > left && bottom > top
   // The one that lies over the page comes first, because it lies over the others too.
   return ['float', 'top', 'bar', 'left', 'right', 'bottom'].flatMap(edge => {
     const { host, first, last } = placeOf(edge, edge === place)

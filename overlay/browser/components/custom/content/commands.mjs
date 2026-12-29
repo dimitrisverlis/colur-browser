@@ -13,7 +13,7 @@ import { setShape, shapeOf } from './pages.mjs'
 import { canPeople, openPeople, peopleWords } from './people.mjs'
 import { canPhone, openPhone, phoneWords } from './phone.mjs'
 import { canReport, openReport } from './report.mjs'
-import { arrangeByHand, canArrange, keptOnes, NAMED } from './setting-arrange.mjs'
+import { arrangeByHand, canArrange, canArrangeHome, keptOnes, NAMED } from './setting-arrange.mjs'
 import { change, SETTINGS } from './setting-list.mjs'
 import { SHAPES } from './shapes.mjs'
 import { text } from './texts.mjs'
@@ -59,6 +59,8 @@ export function everyCommand({ windows, openWindow, openSettings }) {
     })),
     ...windows.map(options => named(options.id, options.icon, options.title, () => openWindow(options))),
     { id: 'arrange', icon: 'layout-grid', title: arranging.title, words: arranging.words, can: canArrange, press: arrangeByHand },
+    // The drawer has it anyway, so it needs no name under which it could stand there.
+    { icon: 'layout-grid', title: arranging.openHome, words: arranging.words, can: canArrangeHome, press: () => arrangeByHand('home') },
     ...keptOnes().map(({ name }) => ({ icon: 'layout-grid', title: `${arranging.title}: ${name}`, can: canArrange, press: () => change(SETTINGS.arrangement, NAMED + name) })),
     named('home', 'house', text.home, goHome),
     named('passwords', 'key-round', text.passwords, () => (hasVault() ? openVault() : openSettings('passwords')), undefined, 'passwords'),

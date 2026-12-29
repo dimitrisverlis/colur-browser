@@ -160,7 +160,7 @@
   > .icon-tile {
     width: 32px;
     height: 32px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--look-round));
 
     > .glass-icon {
       width: 18px;
@@ -497,7 +497,7 @@
   height: 84px;
   overflow: clip;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--look-round));
   background: light-dark(#fff, #141c25);
 
   > [data-mini] {
@@ -770,7 +770,7 @@
     &::-moz-range-track {
       height: 12px;
       border: 1px solid var(--look-rule-strong);
-      border-radius: 6px;
+      border-radius: calc(6px * var(--look-round));
       background: var(--all);
     }
 
@@ -808,7 +808,7 @@
   display: block;
   height: 84px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--look-round));
   background:
     linear-gradient(var(--mark), var(--mark)) 6px 20px / 26px 7px,
     linear-gradient(var(--line), var(--line)) 6px 33px / 26px 5px,
