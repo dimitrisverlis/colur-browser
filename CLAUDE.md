@@ -46,9 +46,10 @@ node scripts/setup.mjs --pictures         # compiles only the installer and draw
 node scripts/patch.mjs <name> <file> …    # saves what was changed by hand in engine/ as patches/<name>.patch
 BUILD=quick node --test tests/<name>.test.mjs
 PROGRAM=<path>/colur.exe BUILD=release node --test tests/<name>.test.mjs    # the packed program, as people get it
+PROGRAM=<path>/colur.exe BUILD=release node scripts/pictures.mjs            # takes the pictures of the README anew, when what they show looks different
 ```
 
-The last two lines are for Git Bash. In PowerShell: `$env:BUILD="quick"; node --test tests/<name>.test.mjs`.
+The last three lines are for Git Bash. In PowerShell: `$env:BUILD="quick"; node --test tests/<name>.test.mjs`.
 
 - The files of both builds are links into `engine/`. A changed style or script works after `apply`; a **new** file needs a build. With Windows' developer mode off they are copies, and every change needs a build.
 - The last step of a full release build needs about 8 GB of memory for itself (`patches/build.patch`). With many test browsers open it can end with "out of memory".
