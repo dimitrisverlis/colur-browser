@@ -1,12 +1,28 @@
 /* What a trial counts: how much of the processor and of the graphics card something takes. */
 
 const lazy = {}
-ChromeUtils.defineESModuleGetters(lazy, { setTimeout: 'resource://gre/modules/Timer.sys.mjs', Subprocess: 'resource://gre/modules/Subprocess.sys.mjs' })
+ChromeUtils.defineESModuleGetters(lazy, {
+  clearTimeout: 'resource://gre/modules/Timer.sys.mjs',
+  setTimeout: 'resource://gre/modules/Timer.sys.mjs',
+  Subprocess: 'resource://gre/modules/Subprocess.sys.mjs',
+})
 
 /** A test does not wait as long, and its numbers mean nothing. */
 const pace = Services.prefs.getIntPref('custom.trial.pace', 100) / 100
 /** That of a page that nobody sees would go slower. */
 export const wait = ms => new Promise(resolve => lazy.setTimeout(resolve, ms * pace))
+
+/** So long something may take that can also stand still for ever, for example a film for which a card does not do what it says. */
+const LONGEST = 60_000
+export async function inTime(work) {
+  let bell
+  const late = new Promise((_, reject) => (bell = lazy.setTimeout(() => reject(new Error('It did not come to an end')), LONGEST)))
+  try {
+    return await Promise.race([work, late])
+  } finally {
+    lazy.clearTimeout(bell)
+  }
+}
 
 /** What a small program of the system says. Nothing when it is not there. */
 export async function ask(command, ...words) {

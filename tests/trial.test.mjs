@@ -30,7 +30,7 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   for (const at of [1, 2]) {
     browser = await people.reach(undefined, 240_000).catch(async error => {
       // How far the one before has come, for whoever has to find out why.
-      const said = await browser.run(`${inside} return JSON.stringify([gBrowser.selectedTab.label, document.title, (await state())?.at, (await state())?.isOnWay, gBrowser.selectedBrowser.contentTitle])`).catch(({ message }) => message)
+      const said = await browser.run(`${inside} const now = await state(); return JSON.stringify([gBrowser.selectedTab.label, now?.at, now?.step, now?.way?.steps])`).catch(({ message }) => message)
       throw new Error(`${error.message}. The one before: ${said}`)
     })
     assert.equal(await browser.run(`${inside} return (await until(async () => (await state())?.at === args[0] && state(), 30000))?.at`, at), at)

@@ -249,6 +249,10 @@ pref("extensions.formautofill.addresses.supported", "on");
 // Films with a lock play as far as somebody has given the key for them (the settings have a switch for it). On Linux the engine begins without.
 pref("media.eme.enabled", true);
 
+// Whoever presses one of our buttons can go on with the keyboard from there. The engine does it that way everywhere but on a Mac, where a button that waits for
+// new keys would hear nothing.
+pref("accessibility.mouse_focuses_formcontrol", 1);
+
 // Searching a page marks every place at once.
 pref("findbar.highlightAll", true);
 

@@ -7,7 +7,7 @@ import { CALLS, call } from './calls.mjs'
 import { describe, painter } from './computer.mjs'
 import { draw, DRAWINGS } from './drawing.mjs'
 import { FILMS, playFilm } from './films.mjs'
-import { wait } from './measure.mjs'
+import { inTime, wait } from './measure.mjs'
 import { openStage } from './stage.mjs'
 import { language, words } from './words.mjs'
 
@@ -23,7 +23,8 @@ const WAYS = [
 ]
 const SETTINGS = [...new Set(WAYS.flatMap(({ settings }) => Object.keys(settings)))]
 
-/* ---- How far it is, so that it can go on after the browser has opened again: { about, hasCalls, at, isOnWay, found }, and in the end { name, text } */
+/* ---- How far it is, so that it can go on after the browser has opened again: { about, hasCalls, at, found }, with { way, step } while it measures, and in the
+ * end { name, text } */
 
 const NOTES = PathUtils.join(PathUtils.profileDir, 'trial.json')
 const read = () => IOUtils.readJSON(NOTES).catch(() => null)
@@ -103,19 +104,31 @@ const stepsOf = ({ at, hasCalls }) => [
 ]
 
 async function goThrough(state) {
+  // The browser has stopped on the way, so the rest of this way of drawing is nothing for this computer.
+  if (state.way) return { ...state.way, error: `The browser did not get past: ${state.step}` }
   const way = { name: WAYS[state.at].name, painter: painter(), steps: [] }
-  // The browser has stopped on the way, so this way of drawing is nothing for this computer.
-  if (state.isOnWay) return { ...way, error: 'The browser did not get to the end' }
-  await keep({ ...state, isOnWay: true })
   browserWindow.maximize()
-  const stage = await openStage(browserWindow)
   const steps = stepsOf(state)
+  let stage = null
   for (const [at, [kind, run, one]] of steps.entries()) {
-    await stage.say(`${words.part(state.at + 1, WAYS.length)}, ${at + 1}/${steps.length}: ${words[kind]}. ${words.leave}`)
-    way.steps.push(await run(stage, one).catch(error => ({ name: one.name, error: error.message })))
-    await stage.clear().catch(() => {})
+    await keep({ ...state, way, step: one.name })
+    const work = async () => {
+      stage ??= await openStage(browserWindow)
+      await stage.say(`${words.part(state.at + 1, WAYS.length)}, ${at + 1}/${steps.length}: ${words[kind]}. ${words.leave}`)
+      const found = await run(stage, one)
+      await stage.clear()
+      return found
+    }
+    try {
+      way.steps.push(await inTime(work()))
+    } catch ({ message }) {
+      way.steps.push({ name: one.name, error: message })
+      // Whatever this step still wants of its page ends with it, and the next one gets a page of its own.
+      stage?.leave()
+      stage = null
+    }
   }
-  stage.leave()
+  stage?.leave()
   return way
 }
 
@@ -129,7 +142,7 @@ async function goOn(state) {
 
   for (const [name, value] of Object.entries(WAYS[at].settings)) prefs.setBoolPref(name, value)
   prefs.savePrefFile(null)
-  await keep({ ...state, at, isOnWay: false })
+  await keep({ ...state, at, way: null, step: null })
   work(words.again)
   await wait(1500)
   startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart)
@@ -152,7 +165,7 @@ function lineOf({ name, error, perSecond, lost, all, parts, card, isHelped, by, 
 
 async function finish({ about, found: ways }) {
   prefs.savePrefFile(null)
-  const text = [...about, ...ways.flatMap(({ name, painter: by, steps, error }) => ['', `Drawn ${name} (${by})`, ...(error ? [`   ${error}`] : steps.map(lineOf))])].join('\n')
+  const text = [...about, ...ways.flatMap(({ name, painter: by, steps, error }) => ['', `Drawn ${name} (${by})`, ...steps.map(lineOf), ...(error ? [`   ${error}`] : [])])].join('\n')
   let name = `${Services.appinfo.name.toLowerCase()}-trial-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}.txt`
   await IOUtils.writeUTF8(fileOf(name).path, `${text}\n`).catch(() => (name = ''))
   await keep({ name, text })

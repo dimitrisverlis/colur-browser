@@ -202,7 +202,12 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
 
   await t.test('subtitles, with the keyboard alone', async () => {
     await over(REST)
-    for (let n = 0; n < 9 && !(await inside(`return part('subtitles').matches(':focus')`)); n++) await key('KEY_Tab')
+    // A key arrives in the page a little later than it was pressed.
+    const reached = () => inside(`return film.openOrClosedShadowRoot.activeElement?.id ?? ''`)
+    for (let n = 0, now = await reached(); n < 12 && now !== 'subtitles'; n++) {
+      await key('KEY_Tab')
+      now = await soon(reached, now, (found, before) => found !== before)
+    }
     await key(' ')
     await sees(`return [...part('list').children].map(one => one.textContent)`, ['No subtitles', 'English', 'Greek'])
     // Everything else leaves the picture by now. The list waits for whoever reads slowly.
@@ -335,7 +340,7 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
     // A real press would bring this window to the front again, after the small one was there.
     await run('window.focus(); await until(() => Services.focus.activeWindow === window)')
     await press('whole')
-    const said = await run(`const notice = $('#fullscreen-warning'); await until(() => notice.hasAttribute('onscreen')); await wait(1500); return notice.hasAttribute('onscreen') && notice.innerText.replace(/\\s+/g, ' ').trim()`)
+    const said = await run(`const notice = $('#fullscreen-warning'); await until(() => notice.hasAttribute('onscreen')); await new Promise(resolve => setTimeout(resolve, 1500)); return notice.hasAttribute('onscreen') && notice.innerText.replace(/\\s+/g, ' ').trim()`)
     assert.match(String(said), /^The page 127\.0\.0\.1:\d+ fills the whole screen To leave, press [Ee]sc Leave$/)
     assert.equal(await run(`return Boolean(await until(() => !$('#fullscreen-warning').hasAttribute('onscreen')))`), true)
     await key('KEY_Escape')
