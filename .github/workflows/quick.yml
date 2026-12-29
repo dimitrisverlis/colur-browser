@@ -20,13 +20,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-x64, os: ubuntu-24.04, part: 1, of: 3 }
+          - { name: linux-x64, os: ubuntu-24.04, part: 1, of: 3, keys: true }
           - { name: linux-x64, os: ubuntu-24.04, part: 2, of: 3 }
           - { name: linux-x64, os: ubuntu-24.04, part: 3, of: 3 }
           # GitHub gives five Macs at once, the full builds need some of them, and without a graphics card they are slow. So they only look at what can
           # be different there: the window and its lists, keys, folders, films. All windows open on one screen, one after the other. Two versions of macOS.
-          - { name: mac-arm64, os: macos-15, part: 1, of: 1, at-once: 1, only: 'tests/{bar,box,keys,place,right-click,weak,page-windows,settings-work}.test.mjs' }
-          - { name: mac-arm64, os: macos-26, part: 2, of: 1, at-once: 1, only: 'tests/{video,trial,fields,downloads,picture,print,hints,people,moving-extensions,crash}.test.mjs' }
+          - { name: mac-arm64, os: macos-15, part: 1, of: 1, at-once: 1, keys: true, only: 'tests/{bar,box,keys,place,right-click,weak,page-windows,settings-work}.test.mjs' }
+          - { name: mac-arm64, os: macos-26, part: 2, of: 1, at-once: 1, only: 'tests/{keys-child,vault-child,vault,video,trial,fields,downloads,picture,print,hints,people,moving-extensions,crash}.test.mjs' }
           - { name: mac-x64, os: macos-15-intel, part: 1, of: 1, at-once: 1, only: 'tests/trial.test.mjs tests/{video,weak}.test.mjs' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
@@ -50,6 +50,9 @@ jobs:
       - run: node -e "import('./scripts/lib/translations.mjs').then(({ fetchTranslations }) => fetchTranslations())"
       # What Mozilla has compiled comes over the internet, and sometimes the line breaks in the middle.
       - run: for try in 1 2 3; do node scripts/build.mjs quick && exit 0; sleep 20; done; exit 1
+      - name: The program for passwords by itself
+        if: matrix.keys
+        run: cd keys && cargo "+$RUST" test --locked
       - name: Pictures of our screens
         if: matrix.part == 1
         continue-on-error: true

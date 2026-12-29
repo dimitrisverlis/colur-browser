@@ -14,7 +14,8 @@ const PROCESSOR = { x64: 'amd64', arm64: 'arm64' }[process.arch]
 
 /** Ubuntu and Debian have given some of these new names since 2024. */
 const NEEDS = [
-  'libc6 (>= 2.28)',
+  // The engine asks for 2.28, and our own program for passwords for this one.
+  'libc6 (>= 2.34)',
   'libstdc++6',
   'libgtk-3-0t64 | libgtk-3-0 (>= 3.14)',
   'libglib2.0-0t64 | libglib2.0-0 (>= 2.42)',
