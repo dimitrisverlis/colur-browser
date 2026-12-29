@@ -251,7 +251,7 @@ function useArrows(list, windows) {
     const pages = windows.flatMap(one => shown(one.pages))
     const at = pages.findIndex(({ element }) => element.contains(event.target))
     if (at < 0) return
-    if (event.key === 'Enter' && event.ctrlKey) pages[at].alone.click()
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) pages[at].alone.click()
     else if (Object.hasOwn(STEPS, event.key)) STEPS[event.key](pages, at)?.box.focus()
     else return
     event.preventDefault()

@@ -203,7 +203,7 @@ export function buildRail({ tools, openMenu, search, newPage, openSettings }) {
   window.addEventListener(
     'keydown',
     event => {
-      if (event.key !== 'F10' || event.shiftKey || event.ctrlKey || event.altKey) return
+      if (event.key !== 'F10' || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
       event.preventDefault()
       pressMenu()
     },

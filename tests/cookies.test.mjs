@@ -16,7 +16,7 @@ const SLOW = `<!doctype html><title>Page slow</title><output>nothing</output>
   setTimeout(() => {
     question.querySelector('.fc-cta-consent').onclick = heard('yes')
     question.querySelector('.fc-cta-do-not-consent').onclick = heard('no')
-  }, 1300)
+  }, 900)
 </script>`
 
 /** Its buttons stand in a tree of their own, where the page cannot reach them. */

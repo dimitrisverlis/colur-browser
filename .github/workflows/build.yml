@@ -178,8 +178,10 @@ jobs:
           pattern: colur-*mac
           path: from-build
           merge-multiple: true
-      # They have no graphics card. What takes a second elsewhere can take four there.
-      - run: sed -i '' -E 's/timeout([:]) ([0-9][0-9_]+)/timeout\1 4 * \2/' tests/*.test.mjs
+      # They have no graphics card. What takes a second elsewhere can take four there (tests/lib/window.mjs).
+      - run: |
+          sed -i '' -E 's/timeout: ([0-9][0-9_]+)/timeout: 4 * \1/' tests/*.test.mjs
+          echo "PATIENCE=3" >> "$GITHUB_ENV"
       - name: The version for trials, as somebody opens it
         run: |
           mkdir -p logs

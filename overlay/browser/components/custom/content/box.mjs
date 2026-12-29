@@ -175,7 +175,7 @@ export function buildBox({ commands }) {
   window.addEventListener(
     'keydown',
     event => {
-      if (event.key !== 'F6' || event.ctrlKey || event.altKey) return
+      if (event.key !== 'F6' || event.ctrlKey || event.altKey || event.metaKey) return
       event.preventDefault()
       goAround(event.shiftKey)
     },

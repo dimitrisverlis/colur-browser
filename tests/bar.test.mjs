@@ -1,7 +1,7 @@
 // The bar above the page: it always tells whose page this is, and the keyboard always goes where people can see it.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { complaints, trial } from './lib/window.mjs'
+import { complaints, patience, trial } from './lib/window.mjs'
 
 /** A page that dresses up as a bank, made by the site itself without an address of its own. */
 const MAKER = `<!doctype html><title>Page maker</title><script>
@@ -159,7 +159,7 @@ test('downloads that nobody asked to see', { timeout: 60_000 }, async t => {
 
   await t.test('the window that opens by itself waits before it can be pressed', async () => {
     const seen = await run(`
-      Services.prefs.setIntPref('security.dialog_enable_delay', 500)
+      Services.prefs.setIntPref('security.dialog_enable_delay', ${500 * patience})
       DownloadsPanel.showPanel(); await wait(100)
       const body = $('#downloads .glass-body'), first = body.inert
       await wait(250); await press(middle(body)); const early = body.inert

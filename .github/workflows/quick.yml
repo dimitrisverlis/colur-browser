@@ -53,11 +53,12 @@ jobs:
         if: matrix.part == 1
         continue-on-error: true
         run: mkdir -p logs && node --test .github/look.mjs
-      # They have no graphics card. What takes a second elsewhere can take four there.
+      # They have no graphics card. What takes a second elsewhere can take four there (tests/lib/window.mjs).
       - name: More time for each test
         if: runner.os == 'macOS'
         run: |
           sed -i '' -E 's/timeout: ([0-9][0-9_]+)/timeout: 4 * \1/' tests/*.test.mjs
+          echo "PATIENCE=3" >> "$GITHUB_ENV"
       - name: Tests
         run: mkdir -p logs && node --test --test-concurrency=${{ matrix.at-once || 2 }} --test-shard=${{ matrix.of == 1 && 1 || matrix.part }}/${{ matrix.of }} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt ${{ matrix.only || 'tests/*.test.mjs' }}
       - name: What it had to say

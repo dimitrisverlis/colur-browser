@@ -3,10 +3,13 @@
 import { launch } from './browser.mjs'
 import { site } from './site.mjs'
 
+/** How many times longer a test waits on a computer that is known to be slow (PATIENCE). */
+export const patience = Number(process.env.PATIENCE) || 1
+
 const HANDS = `
   const hands = { window, parent: window, _EU_Ci: Ci, _EU_Cc: Cc, KeyboardEvent: window.KeyboardEvent, navigator: window.navigator, setTimeout: (...how) => window.setTimeout(...how) }
   Services.scriptloader.loadSubScript('chrome://remote/content/external/EventUtils.js', hands)
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms * ${patience}))
   const $ = selector => document.querySelector(selector)
   const all = selector => [...document.querySelectorAll(selector)]
   const middle = element => { const r = element.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }

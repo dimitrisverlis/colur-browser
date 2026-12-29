@@ -9,6 +9,12 @@ import { test } from 'node:test'
 import { identity } from './lib/identity.mjs'
 import { complaints, trial } from './lib/window.mjs'
 
+const isMac = process.platform === 'darwin'
+/** The same keys as a Mac writes them. There Chrome has another one for downloads. */
+const ON_MAC = { 'Ctrl T': '⌘T', 'Ctrl Alt Y': '⌥⌘Y', 'Ctrl J': '⌥⌘L', 'Ctrl F': '⌘F' }
+const here = keys => (isMac ? ON_MAC[keys] : keys)
+const DOWNLOADS = isMac ? "'l', { accelKey: true, altKey: true }" : "'j', { accelKey: true }"
+
 const HELP = `
   const { SETTINGS, change, changedSettings } = await import('chrome://custom/content/setting-list.mjs')
   const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs')
@@ -24,7 +30,7 @@ const HELP = `
   const push = async (words, from) => { const one = await until(() => button(words, from)); if (!one) throw new Error('No button: ' + words); one.scrollIntoView({ block: 'center' }); await press(one) }
   const section = async id => { openPreferences(); const place = await until(() => $('.set-nav [data-section="' + id + '"]')); await press(place); const more = $('.set-pane > .set-rarer'); if (more?.ariaExpanded === 'false') { more.scrollIntoView({ block: 'center' }); await press(more) } }
   const shut = async () => { $('#settings .glass-close')?.click(); await wait(200) }
-  const search = async words => { await key('k', { ctrlKey: true }); gURLBar.value = ''; await type(words); await wait(400) }
+  const search = async words => { await key('k', { accelKey: true }); gURLBar.value = ''; await type(words); await wait(400) }
 `
 
 const begin = async (t, options) => {
@@ -90,7 +96,7 @@ test('how it begins, and what the box does', { timeout: 60_000 }, async t => {
     const seen = await run(
       `await section('start'); const row = $('[data-setting="startPage"]'), field = row.querySelector('input'); row.scrollIntoView({ block: 'center' }); await press(field); await type('only words'); await key('KEY_Enter'); await wait(200)
        const wrong = row.querySelector('.set-wrong').textContent; field.value = ''; await type(args[0].slice(7) + 'own'); await key('KEY_Enter'); await wait(300); await shut()
-       const { HomePage } = ChromeUtils.importESModule('resource:///modules/HomePage.sys.mjs'); gBrowser.selectedBrowser.focus(); await key('KEY_Home', { altKey: true }); await until(() => gBrowser.selectedTab.label === 'My own start')
+       const { HomePage } = ChromeUtils.importESModule('resource:///modules/HomePage.sys.mjs'); gBrowser.selectedBrowser.focus(); await key(${isMac ? "'H', { accelKey: true, shiftKey: true }" : "'KEY_Home', { altKey: true }"}); await until(() => gBrowser.selectedTab.label === 'My own start')
        const label = gBrowser.selectedTab.label; gBrowser.removeCurrentTab(); const start = HomePage.get(); await reset('startPage'); return { wrong, start, label, after: HomePage.get() }`,
       web.url,
     )
@@ -151,7 +157,7 @@ test('open pages', { timeout: 90_000 }, async t => {
   await t.test('a new one beside the one in front, or at the end', async () => {
     const seen = await run(
       `gBrowser.selectedTab = tabs()[0]
-       const at = async () => { const before = new Set(tabs()); await key('t', { ctrlKey: true }); gURLBar.value = ''; await type(args[0].slice(7) + 'two'); await key('KEY_Enter'); const made = await until(() => tabs().find(one => !before.has(one))); const place = tabs().indexOf(made); gBrowser.removeTab(made); gBrowser.selectedTab = tabs()[0]; await wait(150); return place }
+       const at = async () => { const before = new Set(tabs()); await key('t', { accelKey: true }); gURLBar.value = ''; await type(args[0].slice(7) + 'two'); await key('KEY_Enter'); const made = await until(() => tabs().find(one => !before.has(one))); const place = tabs().indexOf(made); gBrowser.removeTab(made); gBrowser.selectedTab = tabs()[0]; await wait(150); return place }
        const end = await at(); await set('newPlace', 'beside'); const beside = await at(); await reset('newPlace'); return [end, beside]`,
       web.url,
     )
@@ -161,7 +167,7 @@ test('open pages', { timeout: 90_000 }, async t => {
   await t.test('a link that opens behind, or in front', async () => {
     const seen = await run(
       `const mine = gBrowser.selectedTab; await load(args[0] + 'long')
-       const link = async () => { const before = new Set(tabs()); await press(onPage(60, 40), { ctrlKey: true }); const made = await until(() => tabs().find(one => !before.has(one))); await wait(300); const isFront = made.selected; gBrowser.selectedTab = mine; gBrowser.removeTab(made); return isFront }
+       const link = async () => { const before = new Set(tabs()); await press(onPage(60, 40), { accelKey: true }); const made = await until(() => tabs().find(one => !before.has(one))); await wait(300); const isFront = made.selected; gBrowser.selectedTab = mine; gBrowser.removeTab(made); return isFront }
        const behind = await link(); await set('goToNew', true); const front = await link(); await reset('goToNew'); return [behind, front]`,
       web.url,
     )
@@ -217,7 +223,7 @@ test('what is remembered, and what websites hear', { timeout: 90_000 }, async t 
        await history.insertMany([visit('now', 1000), visit('before', 3 * args[0]), visit('long-ago', 60 * 24 * args[0])]); await FormHistory.update({ op: 'add', fieldname: 'name', value: 'Maria' })
        const cookie = () => [...Services.cookies.cookies].some(({ name }) => name === 'signed'); Services.cookies.add('shop.test', '/', 'signed', 'in', true, false, false, Date.now() + 9e8, {}, Ci.nsICookie.SAMESITE_LAX, Ci.nsICookie.SCHEME_HTTPS)
        const left = async () => ({ pages: (await Promise.all(['now', 'before', 'long-ago'].map(async name => (await history.hasVisits('https://' + name + '.test/')) && name))).filter(Boolean), cookie: cookie(), forms: (await FormHistory.search(['value'], { fieldname: 'name' })).length })
-       const clear = async (time, ...parts) => { await key('KEY_Delete', { ctrlKey: true, shiftKey: true }); const card = await until(() => $('#clear')); const rows = [...card.querySelectorAll('[role="switch"]')], names = ['Pages that you saw', 'Sign-ins and cookies', 'Temporary files', 'What you wrote into fields', 'The list of downloads', 'What you have allowed pages']
+       const clear = async (time, ...parts) => { await key('${isMac ? 'KEY_Backspace' : 'KEY_Delete'}', { accelKey: true, shiftKey: true }); const card = await until(() => $('#clear')); const rows = [...card.querySelectorAll('[role="switch"]')], names = ['Pages that you saw', 'Sign-ins and cookies', 'Temporary files', 'What you wrote into fields', 'The list of downloads', 'What you have allowed pages']
          for (const [at, row] of rows.entries()) if ((row.ariaChecked === 'true') !== parts.includes(names[at])) { row.scrollIntoView({ block: 'center' }); await press(row) }
          await push(time, card); await push('Clear', card); await wait(700); await push('Yes, clear it', card); await until(() => card.textContent.includes('Done')); card.querySelector('.glass-close').click(); await until(() => !$('#clear')); return left() }
        return [await clear('Last hour', 'Pages that you saw'), await clear('7 days', 'Pages that you saw', 'What you wrote into fields'), await clear('Everything', 'Sign-ins and cookies'), await clear('Everything', 'Pages that you saw')]`,
@@ -316,25 +322,25 @@ test('other keys', { timeout: 60_000 }, async t => {
 
   await t.test('new keys work at once, in every window, and the old ones no more', async () => {
     const seen = await run(`${ROW}
-      await section('keys'); const before = field('key_newNavigatorTab').textContent; await give('key_newNavigatorTab', 'y', { ctrlKey: true, altKey: true }); const after = field('key_newNavigatorTab').textContent; await shut()
+      await section('keys'); const before = field('key_newNavigatorTab').textContent; await give('key_newNavigatorTab', 'y', { accelKey: true, altKey: true }); const after = field('key_newNavigatorTab').textContent; await shut()
       const next = OpenBrowserWindow(); await new Promise(resolve => next.addEventListener('load', resolve, { once: true })); await next.delayedStartupPromise; await wait(500); const { ShortcutUtils } = ChromeUtils.importESModule('resource://gre/modules/ShortcutUtils.sys.mjs'); const there = ShortcutUtils.prettifyShortcut(next.document.getElementById('key_newNavigatorTab')); next.close(); await wait(300); window.focus()
       gBrowser.selectedBrowser.focus(); const opens = async how => { await key(how.name, how); await wait(400); const is = document.documentElement.hasAttribute('box'); if (is) await key('KEY_Escape'); await wait(200); return is }
-      const works = await opens({ name: 'y', ctrlKey: true, altKey: true }), old = await opens({ name: 't', ctrlKey: true })
+      const works = await opens({ name: 'y', accelKey: true, altKey: true }), old = await opens({ name: 't', accelKey: true })
       all('.rail-brand').find(one => one.checkVisibility()).click(); const shown = (await until(() => $('#menu .tile'))).title; await key('KEY_Escape'); return { before, after, there, works, old, shown }`)
-    assert.deepEqual(seen, { before: 'Ctrl T', after: 'Ctrl Alt Y', there: 'Ctrl+Alt+Y', works: true, old: false, shown: 'Ctrl Alt Y' })
+    assert.deepEqual(seen, { before: here('Ctrl T'), after: here('Ctrl Alt Y'), there: isMac ? '⌥⌘Y' : 'Ctrl+Alt+Y', works: true, old: false, shown: here('Ctrl Alt Y') })
   })
 
   await t.test('keys that something else has are refused, and it says what', async () => {
     const seen = await run(`${ROW}
-      await section('keys'); await give('key_find', 'j', { ctrlKey: true }); const taken = note('key_find'); await give('key_find', 'q', {}); const alone = note('key_find'); await give('key_find', 'c', { ctrlKey: true }); const own = note('key_find'); return { taken, alone, own, still: field('key_find').textContent }`)
-    assert.deepEqual(seen, { taken: 'These keys already do this: Downloads. Take them away from there first.', alone: 'Press Ctrl or Alt together with a letter', own: 'These keys already do something else in the browser', still: 'Press the new keys…' })
+      await section('keys'); await give('key_find', ${DOWNLOADS}); const taken = note('key_find'); await give('key_find', 'q', {}); const alone = note('key_find'); await give('key_find', 'c', { accelKey: true }); const own = note('key_find'); return { taken, alone, own, still: field('key_find').textContent }`)
+    assert.deepEqual(seen, { taken: 'These keys already do this: Downloads. Take them away from there first.', alone: isMac ? 'Press ⌘ or ⌥ together with a letter' : 'Press Ctrl or Alt together with a letter', own: 'These keys already do something else in the browser', still: 'Press the new keys…' })
   })
 
   await t.test('they can be taken away, given to something else, and all go back', async () => {
     const seen = await run(`${ROW}
-      await section('keys'); const without = row('key_openDownloads').querySelector('[title^="Without"]'); without.scrollIntoView({ block: 'center' }); await press(without); const none = field('key_openDownloads').textContent; await give('key_find', 'j', { ctrlKey: true }); const given = field('key_find').textContent
+      await section('keys'); const without = row('key_openDownloads').querySelector('[title^="Without"]'); without.scrollIntoView({ block: 'center' }); await press(without); const none = field('key_openDownloads').textContent; await give('key_find', ${DOWNLOADS}); const given = field('key_find').textContent
       const back = row('key_find').querySelector('[title^="As at first"]'); const canGoBack = !back.hidden; await push('All keys as at first', $('.set-pane')); return { none, given, canGoBack, end: ['key_newNavigatorTab', 'key_openDownloads', 'key_find'].map(id => field(id).textContent) }`)
-    assert.deepEqual(seen, { none: 'None', given: 'Ctrl J', canGoBack: true, end: ['Ctrl T', 'Ctrl J', 'Ctrl F'] })
+    assert.deepEqual(seen, { none: 'None', given: here('Ctrl J'), canGoBack: true, end: ['Ctrl T', 'Ctrl J', 'Ctrl F'].map(here) })
   })
 
   await t.test('a word finds the keys for it', async () => {
