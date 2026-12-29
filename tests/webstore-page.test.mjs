@@ -246,7 +246,7 @@ test('the button in the store', { skip, timeout: 120_000 }, async t => {
     await pressIn(ADD)
     assert.deepEqual(await words(), [
       ...FROM,
-      'It can look at a page, press and type in your place. While it does, the bar at the top says so, and one press stops it.',
+      'It can look at a page, press and type in your place. While it does, a sign in the window says so, and one press stops it.',
       'A page can trick it. Be there when it does something important, such as paying or shopping.',
       'What it cannot do here',
       'Capture the sound or the picture of a page',

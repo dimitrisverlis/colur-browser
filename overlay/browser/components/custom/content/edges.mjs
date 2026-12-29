@@ -9,6 +9,9 @@ import { make } from './make.mjs'
 import { addPart, move, partOf, putAway } from './parts.mjs'
 import { text } from './texts.mjs'
 
+const lazy = {}
+ChromeUtils.defineESModuleGetters(lazy, { AIWindow: 'moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs' })
+
 const { prefs } = Services
 const root = document.documentElement
 const byId = id => document.getElementById(id)
@@ -302,6 +305,9 @@ export function buildEdges() {
 
   // The names of buttons (hints.mjs). All other edges lie in something that has this already.
   ours.bottom.setAttribute('tooltip', 'aHTMLTooltip')
+  // Whenever the pages go to the side or back, the engine puts two buttons of its own beside those of the window, wherever these stand. Nobody ever
+  // sees the two, and in a line of ours it could not find them again.
+  lazy.AIWindow._updateToolbarButtonPositions = () => {}
 
   lay()
   hearPresses()

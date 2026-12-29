@@ -47,7 +47,7 @@ test('the sign', { skip, timeout: 170_000 }, async t => {
         Services.prefs.setBoolPref('custom.easy', easy)
         window.resizeTo(width, 860)
         await wait(300)
-        const parts = [...$('#page-bar').children, ...$('#nav-bar-customization-target').children].filter(one => one.id !== 'urlbar-container' && one.checkVisibility() && box(one).width).sort((a, b) => box(a).left - box(b).left)
+        const parts = [...$('#page-bar').children, ...$('#nav-bar-customization-target').children].filter(one => !['urlbar-container', 'page-bar'].includes(one.id) && one.checkVisibility() && box(one).width).sort((a, b) => box(a).left - box(b).left)
         const stop = $('#driven-here .driven-stop')
         const here = width + (easy ? ' easy' : '')
         parts.forEach((one, at) => parts[at + 1] && box(one).right > box(parts[at + 1]).left + 0.5 && wrong.push(here + ': ' + one.id + ' over ' + parts[at + 1].id))

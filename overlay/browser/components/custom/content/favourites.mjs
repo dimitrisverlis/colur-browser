@@ -48,8 +48,8 @@ const WORDS = {
     named: name => `Νέο όνομα: ${name}`,
     made: name => `Νέος φάκελος: ${name}`,
     thereIsMore: 'Υπάρχουν κι άλλα. Γράψτε λίγα γράμματα ακόμη.',
-    showBar: 'Να φαίνεται πάντα δίπλα στη διεύθυνση',
-    hideBar: 'Να μη φαίνεται δίπλα στη διεύθυνση',
+    showBar: 'Να φαίνεται σε κάθε σελίδα',
+    hideBar: 'Να μη φαίνεται σε κάθε σελίδα',
     newName: 'Νέο όνομα',
   },
   en: {
@@ -76,8 +76,8 @@ const WORDS = {
     named: name => `New name: ${name}`,
     made: name => `New folder: ${name}`,
     thereIsMore: 'There are more. Write a few more letters.',
-    showBar: 'Always show it beside the address',
-    hideBar: 'Do not show it beside the address',
+    showBar: 'Show it on every page',
+    hideBar: 'Do not show it on every page',
     newName: 'New name',
   },
 }

@@ -166,7 +166,7 @@ export const words = {
     },
     favouritesBar: {
       title: 'Γραμμή αγαπημένων',
-      hint: 'Δίπλα στη διεύθυνση, σε κάθε σελίδα. Στην αρχική και σε κάθε νέα σελίδα φαίνεται έτσι κι αλλιώς.',
+      hint: 'Σε κάθε σελίδα, συνήθως δίπλα στη διεύθυνση. Στην αρχική και σε κάθε νέα σελίδα φαίνεται έτσι κι αλλιώς.',
       words: 'μπάρα σελιδοδείκτες bookmarks bar toolbar favorites',
     },
     glass: {
@@ -252,7 +252,7 @@ export const words = {
     },
     favouritesBar: {
       title: 'Favourites bar',
-      hint: 'Beside the address, on every page. The home page and each new page show it anyway.',
+      hint: 'On every page, usually beside the address. The home page and each new page show it anyway.',
       words: 'bookmarks bar toolbar favorites links',
     },
     glass: {

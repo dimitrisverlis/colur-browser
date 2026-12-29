@@ -53,7 +53,7 @@ test('favourites', { timeout: 100_000 }, async t => {
 
   await t.test('without any, the window says how to begin, and leads to the other browser', async () => {
     const seen = await run(`await press('#open-bookmarks'); await until(() => win()?.querySelector('.glass-empty')); const words = win().querySelector('.glass-empty').textContent; await press(win().querySelector('.glass-empty .glass-button')); const isOpen = Boolean(await until(() => $('#moving'))); $('#moving .glass-close').click(); return { words, isOpen }`)
-    assert.deepEqual(seen, { words: 'You have no favourites yetPress the star above a page to keep it here.From another browser', isOpen: true })
+    assert.deepEqual(seen, { words: 'You have no favourites yetPress the star while you are on a page to keep it here.From another browser', isOpen: true })
   })
 
   await run(

@@ -72,7 +72,7 @@ test('whose page this is', { timeout: 90_000 }, async t => {
         window.resizeTo(width, 860); await wait(400)
         if (!$('#unified-extensions-button').checkVisibility()) wrong.push(width + ': no extensions')
         if (kept && !$('.page-site b').checkVisibility()) wrong.push(width + ': whose page is it')
-        const parts = [...$('#page-bar').children, $('#favourites-bar'), ...$('#nav-bar-customization-target').children].filter(one => one.id !== 'urlbar-container' && one.checkVisibility() && box(one).width).sort((a, b) => box(a).left - box(b).left)
+        const parts = [...$('#page-bar').children, ...$('#nav-bar-customization-target').children].filter(one => !['urlbar-container', 'page-bar'].includes(one.id) && one.checkVisibility() && box(one).width).sort((a, b) => box(a).left - box(b).left)
         parts.forEach((one, at) => { const next = parts[at + 1]; if (next && box(one).right > box(next).left + 0.5) wrong.push(width + ': ' + one.id + ' over ' + next.id) })
         for (const one of $('#page-name').children) if (box(one).width && box(one).right > box($('#page-name')).right + 0.5) wrong.push(width + ': ' + one.className + ' reaches out of the name')
       }

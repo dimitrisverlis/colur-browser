@@ -198,6 +198,18 @@ export function buildAddonsButton({ openSettings }) {
     else await toggle()
   }
 
+  // The engine opens the small window of an extension below its button. From a column it goes beside it, and from the lower edge above it.
+  const BESIDE = { left: 'topright topleft', right: 'topleft topright', bottom: 'topright bottomright' }
+  document.addEventListener(
+    'popupshowing',
+    ({ target }) => {
+      if (target.id !== 'customizationui-widget-panel') return
+      const place = BESIDE[target.anchorNode?.closest('[data-edge]')?.dataset.edge]
+      if (place) target.moveToAnchor(target.anchorNode, place)
+    },
+    true,
+  )
+
   document.addEventListener('contextmenu', async event => {
     const id = event.target.closest?.('[data-edge] .unified-extensions-item')?.dataset.extensionid
     if (!id) return

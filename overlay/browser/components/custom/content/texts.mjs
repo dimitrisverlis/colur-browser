@@ -334,7 +334,7 @@ export const TEXTS = {
     bookmarks: 'Αγαπημένα',
     searchBookmarks: 'Αναζήτηση στα αγαπημένα',
     noBookmarks: 'Δεν έχετε αγαπημένα ακόμα',
-    noBookmarksHint: 'Πατήστε το αστέρι πάνω από μια σελίδα, για να την κρατήσετε εδώ.',
+    noBookmarksHint: 'Πατήστε το αστέρι όσο είστε σε μια σελίδα, για να την κρατήσετε εδώ.',
     keep: 'Προσθήκη',
     isKept: 'Αγαπημένη',
     keepPage: 'Προσθήκη στα αγαπημένα',
@@ -405,9 +405,9 @@ export const TEXTS = {
       allow: 'Να επιτρέπεται',
       always: 'Πάντα εδώ',
       onPress: 'Όταν το πατάω',
-      pin: 'Να φαίνεται στην μπάρα',
-      unpin: 'Να μη φαίνεται στην μπάρα',
-      onBar: 'Στην μπάρα',
+      pin: 'Να φαίνεται στο παράθυρο',
+      unpin: 'Να μη φαίνεται στο παράθυρο',
+      onBar: 'Στο παράθυρο',
       panel: 'Το πλαϊνό του παράθυρο',
       options: 'Οι ρυθμίσεις του',
       keys: {
@@ -505,7 +505,7 @@ export const TEXTS = {
       /** For those that can use a page in the place of the person (driving/). */
       control: {
         about: [
-          'Μπορεί να βλέπει μια σελίδα, να πατά και να γράφει στη θέση σας. Όσο το κάνει, το λέει η μπάρα επάνω, και ένα πάτημα το σταματά.',
+          'Μπορεί να βλέπει μια σελίδα, να πατά και να γράφει στη θέση σας. Όσο το κάνει, το λέει μια ταμπέλα στο παράθυρο, και ένα πάτημα το σταματά.',
           'Μια σελίδα μπορεί να το ξεγελάσει. Να είστε εκεί όταν κάνει κάτι σημαντικό, όπως πληρωμές ή αγορές.',
         ],
         ask: name => `Να χειρίζεται το ${name} σελίδες στη θέση σας;`,
@@ -1054,7 +1054,7 @@ export const TEXTS = {
     bookmarks: 'Favourites',
     searchBookmarks: 'Search your favourites',
     noBookmarks: 'You have no favourites yet',
-    noBookmarksHint: 'Press the star above a page to keep it here.',
+    noBookmarksHint: 'Press the star while you are on a page to keep it here.',
     keep: 'Add',
     isKept: 'Favourite',
     keepPage: 'Add to favourites',
@@ -1123,9 +1123,9 @@ export const TEXTS = {
       allow: 'Allow it',
       always: 'Always here',
       onPress: 'When I press it',
-      pin: 'Show it on the bar',
-      unpin: 'Do not show it on the bar',
-      onBar: 'On the bar',
+      pin: 'Show it in the window',
+      unpin: 'Do not show it in the window',
+      onBar: 'In the window',
       panel: 'Its side panel',
       options: 'Its settings',
       keys: {
@@ -1216,7 +1216,7 @@ export const TEXTS = {
       ],
       control: {
         about: [
-          'It can look at a page, press and type in your place. While it does, the bar at the top says so, and one press stops it.',
+          'It can look at a page, press and type in your place. While it does, a sign in the window says so, and one press stops it.',
           'A page can trick it. Be there when it does something important, such as paying or shopping.',
         ],
         ask: name => `May ${name} use pages in your place?`,

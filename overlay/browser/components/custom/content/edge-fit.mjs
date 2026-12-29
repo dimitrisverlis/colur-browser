@@ -10,8 +10,9 @@ import { choiceOf } from './part-list.mjs'
 
 const root = document.documentElement
 
-/** These are there whatever happens. The pages, the windows and the favourites make themselves smaller, and the address too, up to a point. */
-const STAY = ['address', 'pages', 'windows', 'favourites', 'menu', 'controls']
+/** These are there whatever happens. Extensions can do a lot, so nobody has to look for them. The pages, the windows and the favourites make themselves
+ * smaller, and the address too, up to a point. */
+const STAY = ['address', 'pages', 'windows', 'favourites', 'menu', 'addons', 'controls']
 /** They only keep things apart, so nobody misses them. */
 const isFiller = ({ dataset }) => /^(space|gap|line):|^clock$/.test(dataset.part)
 

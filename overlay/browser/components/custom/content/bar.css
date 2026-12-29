@@ -72,7 +72,7 @@
 }
 
 /* Firefox keeps a place on the bar for many more buttons than these. */
-#nav-bar-customization-target > :not([data-part], #urlbar-container, .unified-extensions-item),
+#nav-bar-customization-target > :not([data-part], #urlbar-container, .unified-extensions-item, .line-rest),
 #nav-bar .unified-extensions-item[unplaced],
 #nav-bar > :not(#nav-bar-customization-target, #page-line, #document-pip-return-to-opener-button, toolbartabstop) {
   display: none;

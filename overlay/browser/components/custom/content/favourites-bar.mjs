@@ -28,12 +28,7 @@ const words = WORDS[language]
 
 const { prefs } = Services
 
-export function toggleBar() {
-  const isOn = !prefs.getBoolPref(BAR, false)
-  prefs.setBoolPref(BAR, isOn)
-  // Somebody can have taken them out of the window (arrange.mjs).
-  if (isOn && !edgeOf('favourites')) keepOwn(put(layoutNow(), 'favourites', roomFor(layoutNow(), 'favourites')))
-}
+export const toggleBar = () => prefs.setBoolPref(BAR, !prefs.getBoolPref(BAR, false))
 
 /** Whether the home page shows them (setting-start.mjs). */
 const AT_HOME = 'custom.home.favourites'
@@ -209,6 +204,8 @@ export function buildFavouritesBar({ openAll }) {
   /** Reads them when somebody can see them, now or on the next new page. */
   async function look() {
     if (!toolbar.visible || (!isOn() && !prefs.getBoolPref(AT_HOME, true))) return place()
+    // Somebody can have taken them out of the window (arrange.mjs), and wants them back now.
+    if (isOn() && !edgeOf('favourites')) keepOwn(put(layoutNow(), 'favourites', roomFor(layoutNow(), 'favourites')))
     if (isOld) {
       isOld = false
       all = await lazy.everythingKept()
