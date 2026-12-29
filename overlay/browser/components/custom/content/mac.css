@@ -25,6 +25,8 @@
     min-width: var(--mac-buttons);
     margin: 0;
     padding: 0;
+    /* Around the three the window can be held. */
+    -moz-window-dragging: drag !important;
 
     /* There the system shows them itself, together with the menu above. */
     :root[inFullscreen] & {
