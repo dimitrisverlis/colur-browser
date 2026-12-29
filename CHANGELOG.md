@@ -1,6 +1,16 @@
 # What is new
 
-`scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it.
+`scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it. What is finished and not out yet stands first, as "The next version", until it gets its number.
+
+## The next version
+
+- When a site makes a passkey and signs you in with it right away, the browser asks you about both. Until now the site was refused the second one.
+- On the whole screen (F11) with "Hide the bars" off, the sides that hide until the mouse goes there now stay hidden. Until now all of them came into sight.
+
+### Στα ελληνικά
+
+- Όταν μια σελίδα φτιάχνει passkey και σας συνδέει αμέσως με αυτό, ο browser σας ρωτά και για τα δύο. Μέχρι τώρα αρνιόταν στη σελίδα το δεύτερο.
+- Στην πλήρη οθόνη (F11), με σβηστό το «Να κρύβονται οι μπάρες», όσες πλευρές κρύβονται ώσπου να πάει εκεί το ποντίκι μένουν πια κρυμμένες. Μέχρι τώρα φαίνονταν όλες.
 
 ## 0.13.3 (2026-12-29)
 
