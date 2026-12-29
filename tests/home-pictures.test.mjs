@@ -64,7 +64,8 @@ test('photographs behind the home page', { timeout: 110_000 }, async t => {
       const after = await IOUtils.stat(window.chosen[0]), theirs = await own.all(), image = new Image(); image.src = URL.createObjectURL(await File.createFromFileName(own.pathOf(theirs[0].id))); await image.decode()
       return { mode: window.mode === Ci.nsIFilePicker.modeOpenMultiple, said, names: theirs.map(({ name }) => name), same: after.size === size && after.lastModified === lastModified, wide: [image.naturalWidth, image.naturalHeight], folder: PathUtils.filename(own.folder), shown: $('#backdrop .look-album').childElementCount }`)
     assert.deepEqual(seen, { mode: true, said: 'This picture does not open: letter.jpg', names: ['red.png', 'green.png', 'blue.png'], same: true, wide: [2560, 1536], folder: 'home-pictures', shown: 3 })
-    const first = await waitsFor(({ colour }) => near(colour, [192, 32, 32]))
+    // The drawing of the usual home page goes when the first of them is there.
+    const first = await waitsFor(({ colour, drawing }) => drawing === 'none' && near(colour, [192, 32, 32]))
     assert.ok(near(first.colour, [192, 32, 32]), JSON.stringify(first))
     // Nothing is said about them, but they can be gone through.
     assert.deepEqual([first.drawing, first.buttons, first.words], ['none', 3, ''])
