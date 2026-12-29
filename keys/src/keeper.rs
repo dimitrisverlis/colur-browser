@@ -275,14 +275,37 @@ fn patiently<T>(waits: Waits, mut work: impl FnMut() -> io::Result<T>) -> io::Re
 /// the other end of it, such as the program of a cloud, would hear of nothing any more.
 #[cfg(unix)]
 fn itself(path: &Path) -> PathBuf {
-    let is_link = std::fs::symlink_metadata(path).is_ok_and(|about| about.is_symlink());
-    if is_link { std::fs::canonicalize(path).ok() } else { None }.unwrap_or_else(|| path.into())
+    let mut path = path.to_path_buf();
+    // One can lead to the next. At the end there can be nothing for the moment, for example while a disk is not there, and that is the place all the same.
+    for _ in 0..40 {
+        let Ok(to) = std::fs::read_link(&path) else { break };
+        path = path.parent().unwrap_or(Path::new("/")).join(to);
+    }
+    path
 }
 
 /// On Windows hardly anybody has such links, and nobody without the rights for it can make one.
 #[cfg(windows)]
 fn itself(path: &Path) -> PathBuf {
     path.into()
+}
+
+/// What was written is on the disk and not only on its way there. Some places, such as a folder of another computer, know no such order, and a Mac refuses the
+/// strongest one there. That is no reason for not writing at all: then the usual one has to do, or none.
+fn settle(file: &std::fs::File) -> io::Result<()> {
+    let done = file.sync_all();
+    #[cfg(unix)]
+    {
+        use std::os::fd::AsRawFd;
+        let knows_no_such = |error: &io::Error| error.raw_os_error().is_some_and(|code| [libc::ENOTSUP, libc::EOPNOTSUPP, libc::EINVAL, libc::ENOTTY].contains(&code));
+        if done.as_ref().is_err_and(knows_no_such) {
+            return match unsafe { libc::fsync(file.as_raw_fd()) } {
+                0 => Ok(()),
+                _ => Err(io::Error::last_os_error()).or_else(|error| if knows_no_such(&error) { Ok(()) } else { Err(error) }),
+            };
+        }
+    }
+    done
 }
 
 /// A step from one name to another is only written down for good together with the folder. Windows does that by itself.
@@ -301,7 +324,7 @@ fn put_if(path: &Path, bytes: &[u8], waits: Waits, mut may: impl FnMut() -> Resu
         let mut file = std::fs::File::create(&beside)?;
         file.write_all(bytes)?;
         // The step after this one must not come first when the light goes out.
-        file.sync_all()
+        settle(&file)
     };
     let mut work = || {
         patiently(waits, write)?;
@@ -1162,7 +1185,8 @@ impl Keeper {
             return Ok(());
         }
         let (when, copy) = self.new_in(COPIES)?;
-        patiently(self.waits(), || std::fs::copy(path, &copy))?;
+        // On a full disk half of one would stay there, count as the newest, and send an older one away.
+        put_if(&copy, &read(path, self.waits())?, self.waits(), || Ok(true))?;
         let all = self.copies();
         let first = when / DAY - DAYS;
         let before = self.copy_before();

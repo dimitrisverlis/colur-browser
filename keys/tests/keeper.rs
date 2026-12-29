@@ -820,6 +820,29 @@ fn a_link_to_the_file_stays_a_link() {
     assert_eq!(there(&real, "one"), ["Bank"]);
 }
 
+/// The disk to which the link leads is not there for a moment, and somebody wants everything back in its place. A file where the link was would be another one from
+/// then on, and nobody would notice.
+#[cfg(unix)]
+#[test]
+fn a_link_that_leads_nowhere_for_a_moment_stays_a_link() {
+    let folder = Folder::new("nowhere");
+    let mut keeper = begin(&folder);
+    keeper.change(|vault| vault.add(&word(TITLE, "Bank"))).unwrap();
+    keeper.lock();
+    let [cloud, away] = ["cloud", "away"].map(|name| folder.0.join(name));
+    let real = cloud.join("real.kdbx");
+    std::fs::create_dir(&cloud).unwrap();
+    std::fs::rename(folder.file(), &real).unwrap();
+    std::os::unix::fs::symlink(&real, folder.file()).unwrap();
+    std::fs::rename(&cloud, &away).unwrap();
+    assert!(keeper.restore(Some(key("one")), None).is_err());
+    assert!(std::fs::symlink_metadata(folder.file()).unwrap().is_symlink());
+    std::fs::rename(&away, &cloud).unwrap();
+    keeper.unlock(key("one"), None, None).unwrap();
+    keeper.change(|vault| vault.add(&word(TITLE, "Shop"))).unwrap();
+    assert_eq!(there(&real, "one"), ["Bank", "Shop"]);
+}
+
 /// Another program holds what we had last, for example one that makes copies of everything.
 #[cfg(windows)]
 #[test]
