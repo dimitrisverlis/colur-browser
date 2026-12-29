@@ -58,12 +58,13 @@ function signIt(file, where) {
   writeFileSync(file, signed)
   rmSync(factsOf(file))
 
-  // The engine compares its own versions, and the number of the build when those are the same (patches/updates.patch).
+  // The engine compares its own versions, and the number of the build when those are the same (patches/updates.patch). It asks as soon as the new version is
+  // there, and not a day later (promptWaitTime).
   writeFileSync(
     path.join(path.dirname(file), noteOf(system)),
     `<?xml version="1.0" encoding="UTF-8"?>
 <updates>
-  <update type="minor" displayVersion="${version}" appVersion="${engine}" platformVersion="${engine}" buildID="${build}" detailsURL="${brand.website}/releases/tag/v${version}">
+  <update type="minor" displayVersion="${version}" appVersion="${engine}" platformVersion="${engine}" buildID="${build}" promptWaitTime="0" detailsURL="${brand.website}/releases/tag/v${version}">
     <patch type="complete" URL="${where}${path.basename(file)}" hashFunction="SHA512" hashValue="${createHash('sha512').update(signed).digest('hex')}" size="${signed.length}"/>
   </update>
 </updates>
