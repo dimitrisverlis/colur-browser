@@ -186,7 +186,7 @@
 
       > .bar-item {
         max-width: none;
-        height: 34px;
+        height: calc(var(--look-row) - 2px);
 
         &[drop="before"] {
           box-shadow: inset 0 2px var(--look-accent);
@@ -238,8 +238,8 @@
   }
 
   #favourites-rest {
-    width: 32px;
-    height: 32px;
+    width: var(--look-tool);
+    height: var(--look-tool);
 
     &[hidden] {
       display: none;
@@ -279,7 +279,7 @@
   gap: 8px;
   /* Shorter when there is little room (favourites-bar.mjs). */
   max-width: min(150px, var(--most, 150px));
-  height: 32px;
+  height: var(--look-tool);
 
   [row] > .bar-items > & {
     max-width: 180px;

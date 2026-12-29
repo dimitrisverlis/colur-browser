@@ -436,12 +436,13 @@
 
 .arrange-name {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  max-width: 440px;
+  max-width: 640px;
   margin-block-start: 12px;
 
   > .glass-search {
-    flex: 1;
+    flex: 1 1 220px;
     height: 34px;
   }
 

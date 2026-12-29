@@ -158,8 +158,8 @@ split-view-footer {
   appearance: none;
   position: relative;
   box-sizing: border-box;
-  width: 32px;
-  height: 32px;
+  width: var(--look-tool);
+  height: var(--look-tool);
   margin: 0 1px;
   padding: 0;
   border: 0;
@@ -304,6 +304,53 @@ split-view-footer {
   flex: 10000 10000;
   min-width: 25px;
   min-height: 25px;
+}
+
+/* ---- Some room around the page, for whoever wants that (setting-shape.mjs). It lies on the window like a sheet of paper, and what stands around it
+ * has one ground and no lines. */
+:root:is([gap="small"], [gap="large"]):not([inFullscreen], [chromehidden~="toolbar"]) {
+  --page-gap: 6px;
+  --page-above: var(--page-gap);
+
+  &[gap="large"] {
+    --page-gap: 12px;
+  }
+
+  /* Under a bar there is some room anyway. */
+  &:not([no-bar], [hides~="bar"]) {
+    --page-above: 1px;
+  }
+
+  body {
+    background: var(--look-titlebar);
+  }
+
+  :is(#navigator-toolbox, #nav-bar, #TabsToolbar, #sidebar-container, .edge:not(#edge-float)) {
+    border-color: transparent;
+  }
+
+  &:not([hides~="left"]) #browser > [data-edge="left"],
+  &:not([hides~="right"]) #browser > [data-edge="right"],
+  &:not([hides~="bar"]) #nav-bar,
+  &:not([hides~="top"]) :is(#edge-top, #TabsToolbar[data-edge="top"]),
+  &:not([hides~="bottom"]) :is(#edge-bottom, #TabsToolbar[data-edge="bottom"]) {
+    background: none;
+  }
+
+  .rail-brand {
+    border-color: transparent !important;
+  }
+
+  #tabbrowser-tabbox {
+    margin: var(--page-above) var(--page-gap) var(--page-gap);
+    border-radius: var(--look-radius-panel);
+    outline: 1px solid var(--look-rule);
+    overflow: clip;
+  }
+
+  &[columns] #tabbrowser-tabbox {
+    margin-block-start: calc(var(--bar-now) + var(--page-above));
+  }
 }
 
 /* ---- The whole screen for a video: only the page */

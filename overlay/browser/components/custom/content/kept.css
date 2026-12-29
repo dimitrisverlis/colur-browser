@@ -70,7 +70,7 @@
   gap: 10px;
   box-sizing: border-box;
   min-width: 0;
-  height: 32px;
+  height: var(--look-tool);
   padding: 0 9px;
   border: 1px solid transparent !important;
   border-radius: var(--look-radius-control);
@@ -188,12 +188,12 @@
 
   &[data-as="tiles"]:not([named]) .kept-item {
     justify-content: center;
-    width: 34px;
+    width: calc(var(--look-tool) + 2px);
     padding: 0;
 
     > img {
-      width: 18px;
-      height: 18px;
+      width: var(--look-icon);
+      height: var(--look-icon);
     }
 
     :root[easy] & {
@@ -246,7 +246,7 @@
 
     > .kept-item {
       justify-content: center;
-      height: 42px;
+      height: calc(var(--look-row) + 6px);
       padding: 0;
       background-color: var(--look-control);
 
@@ -304,7 +304,7 @@
     gap: 2px;
 
     > .kept-item {
-      height: 36px;
+      height: var(--look-row);
       padding-inline-start: calc(9px + 18px * var(--depth, 0));
 
       &[drop="before"] {

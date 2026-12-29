@@ -376,7 +376,7 @@
   gap: 10px;
   box-sizing: border-box;
   min-width: 0;
-  height: 36px;
+  height: var(--look-row);
   padding: 0 11px 0 10px;
   border: 1px solid transparent;
   background: var(--look-control);
@@ -697,7 +697,7 @@ tab-group {
     flex: 0 1 auto;
     min-width: 34px;
     max-width: 180px;
-    height: 32px;
+    height: var(--look-tool);
     padding: 0 9px;
     gap: 8px;
     overflow: clip;
@@ -723,8 +723,8 @@ tab-group {
 
 #tabs-newtab-button,
 #new-tab-button {
-  min-width: 32px;
-  height: 32px;
+  min-width: var(--look-tool);
+  height: var(--look-tool);
   margin-inline: 4px;
   list-style-image: url("icons/plus.svg");
 
@@ -742,7 +742,7 @@ tab-group {
 }
 
 #tabbrowser-tabs[orient="horizontal"] {
-  --tab-height: 32px;
+  --tab-height: var(--look-tool);
 
   align-self: stretch;
   align-items: center;

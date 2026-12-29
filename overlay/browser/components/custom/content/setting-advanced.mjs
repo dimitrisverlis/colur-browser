@@ -47,6 +47,7 @@ export const settings = {
     read: () => Object.keys(WAYS).find(one => WAYS[one] === prefs.get(TYPE)) ?? 'system',
     write: value => prefs.set(TYPE, WAYS[value]),
   }),
+  ownLook: { icon: 'file-code', kind: 'actions', actions: { open: async () => (await import('./own-look.mjs')).openOwnLook() } },
   certificates: { icon: 'signature', kind: 'actions', actions: { look: async () => (await import('./certificates.mjs')).openCertificates() } },
   engine: {
     icon: 'wrench',
@@ -93,6 +94,12 @@ export const words = {
       options: { system: 'Όπως τα Windows', none: 'Χωρίς proxy', detect: 'Να βρεθεί μόνο του', file: 'Από αρχείο ρύθμισης', own: 'Αυτό που έγραψα' },
       words: 'διακομιστής μεσολάβησης σύνδεση δίκτυο socks pac',
     },
+    ownLook: {
+      title: 'Δικό σας CSS',
+      hint: 'Κανόνες που αλλάζουν το παράθυρο του browser, για όσους ξέρουν από CSS.',
+      actions: { open: 'Άνοιγμα' },
+      words: 'userchrome mods στυλ εμφάνιση style stylesheet κώδικας',
+    },
     certificates: {
       title: 'Πιστοποιητικά',
       hint: 'Με αυτά κάποιες σελίδες ξέρουν ποιος είστε, για παράδειγμα της δουλειάς σας.',
@@ -121,6 +128,12 @@ export const words = {
       hint: 'Another computer that stands between you and the internet, mostly at work.',
       options: { system: 'As in Windows', none: 'No proxy', detect: 'Find it by itself', file: 'From a settings file', own: 'The one I wrote' },
       words: 'server connection network socks pac',
+    },
+    ownLook: {
+      title: 'Your own CSS',
+      hint: 'Rules that change the window of the browser, for whoever knows CSS.',
+      actions: { open: 'Open' },
+      words: 'userchrome mods style stylesheet look code',
     },
     certificates: {
       title: 'Certificates',

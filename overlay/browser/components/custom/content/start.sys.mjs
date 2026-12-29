@@ -3,7 +3,9 @@
 import { answerCookieQuestions } from './cookie-answers.sys.mjs'
 import { handleCrashes } from './crashes.sys.mjs'
 import { askAboutFiles } from './file-question.sys.mjs'
+import { startShape } from './shape.sys.mjs'
 import { startThemes } from './themes.sys.mjs'
+import { endTrial } from './trial.sys.mjs'
 import { WebstorePackage } from './webstore-package.sys.mjs'
 import { WebstoreWebsites } from './webstore-websites.sys.mjs'
 
@@ -77,7 +79,10 @@ export const Start = {
   beforeWindows() {
     chooseLanguage()
     spellBoth()
+    // The browser has ended while somebody was only trying something out.
+    endTrial()
     startThemes()
+    startShape()
     answerCookieQuestions()
     handleCrashes()
     askAboutFiles()

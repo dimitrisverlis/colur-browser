@@ -66,7 +66,7 @@
     }
 
     &:not(:only-child) {
-      height: 36px;
+      height: var(--look-button);
       padding: 0 8px;
     }
   }
@@ -76,7 +76,7 @@
     flex: none;
     align-self: center;
     gap: 6px;
-    height: 34px;
+    height: calc(var(--look-button) - 2px);
     max-width: 200px;
     padding: 0 7px;
     margin-inline-end: 4px;
@@ -111,8 +111,8 @@
   justify-content: center;
   gap: 10px;
   box-sizing: border-box;
-  width: 36px;
-  height: 36px;
+  width: var(--look-button);
+  height: var(--look-button);
   background: var(--look-control);
   color: var(--look-ink-soft);
   text-align: start;
@@ -143,7 +143,7 @@
     justify-content: flex-start;
     width: auto;
     min-width: 0;
-    height: 38px;
+    height: calc(var(--look-button) + 2px);
     padding: 0 8px 0 12px;
 
     > span:not(.glass-icon) {
@@ -205,8 +205,8 @@
 /* ---- Downloads, history, favourites and settings, or whatever else stands below the pages */
 
 [data-edge] .line > .tool.glass-control:not([hidden]) {
-  width: 32px;
-  height: 32px;
+  width: var(--look-tool);
+  height: var(--look-tool);
 
   :root[easy] & {
     width: 42px;
@@ -221,7 +221,7 @@
 
 [data-edge] .line > #rail-fold.glass-control {
   width: 28px;
-  height: 36px;
+  height: var(--look-button);
 
   .glass-icon {
     width: 16px;
@@ -300,16 +300,16 @@
 }
 
 #tabbrowser-tabs[orient="vertical"] {
-  --tab-height: 36px;
+  --tab-height: var(--look-row);
 
   flex-direction: column;
 
   /* As somebody wants it (arrange.mjs). */
   &[data-high="dense"] {
-    --tab-height: 30px;
+    --tab-height: calc(var(--look-row) - 6px);
   }
   &[data-high="roomy"] {
-    --tab-height: 44px;
+    --tab-height: calc(var(--look-row) + 8px);
   }
 
   :root[easy] & {

@@ -24,6 +24,14 @@
     --strip-now: 54px;
   }
 
+  &[density="dense"]:not([easy]) {
+    --strip-now: 37px;
+  }
+
+  &[density="roomy"]:not([easy]) {
+    --strip-now: 52px;
+  }
+
   &[no-bar] {
     --bar-now: 0px;
   }
@@ -172,7 +180,7 @@
   > sidebar-main {
     display: flex;
     flex: 1;
-    min-height: calc(3 * 38px);
+    min-height: calc(3 * (var(--look-row) + 2px));
 
     :root[easy] & {
       min-height: calc(3 * 48px);
@@ -478,12 +486,12 @@
 /* ---- Buttons. All of them have the same size, whoever made them. */
 
 [data-edge] .line > .glass-control.glass-control {
-  width: 36px;
-  height: 36px;
+  width: var(--look-button);
+  height: var(--look-button);
 
   .glass-icon {
-    width: 18px;
-    height: 18px;
+    width: var(--look-icon);
+    height: var(--look-icon);
   }
 
   &[hidden] {
@@ -499,8 +507,8 @@
   > .page-button.glass-control:not([named]),
   > .toolbarbutton-1:not([named]),
   > #stop-reload-button:not([named]) > .toolbarbutton-1 {
-    width: 34px;
-    min-width: 34px;
+    width: calc(var(--look-button) - 2px);
+    min-width: calc(var(--look-button) - 2px);
   }
 }
 

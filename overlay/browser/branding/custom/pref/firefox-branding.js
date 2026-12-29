@@ -138,6 +138,12 @@ pref("custom.easy", false);
 pref("custom.toolbar.names", false);
 // Where every part of the window stands (layout.mjs): nothing for the usual arrangement, the name of one that is ready, or a description.
 pref("custom.layout", "");
+pref("custom.layout.only", false);
+pref("custom.shape.density", "usual");
+pref("custom.shape.corners", "usual");
+pref("custom.shape.gap", "usual");
+pref("custom.shape.letters", "");
+pref("custom.shape.cover", "usual");
 // The name of a theme, or "own" with a hue and how strong it is (themes.sys.mjs), and what stands behind the home page.
 pref("custom.theme", "blue");
 pref("custom.theme.own", "190 60");

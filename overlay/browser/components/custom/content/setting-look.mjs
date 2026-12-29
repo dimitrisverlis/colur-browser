@@ -3,6 +3,7 @@
 import { choosePicture, hasPicture } from './home-picture.mjs'
 import * as arranging from './setting-arrange.mjs'
 import { cards, list, onOff, pref, prefs, UNCHANGED } from './setting-kinds.mjs'
+import * as shape from './setting-shape.mjs'
 import { language } from './texts.mjs'
 
 const lazy = {}
@@ -29,9 +30,6 @@ function setLeast(change) {
   prefs.set(OWN_LETTERS, has ? 0 : 1)
   prefs.set(OWN_LETTERS, has)
 }
-
-/** Those of the computer that have the letters of this language. */
-const facesHere = () => Cc['@mozilla.org/gfx/fontenumerator;1'].createInstance(Ci.nsIFontEnumerator).EnumerateFontsAsync(HERE, '')
 
 const FULL_SIZE = 1
 const setSize = value =>
@@ -95,6 +93,7 @@ export const settings = {
     write: value => prefs.set(STILL, value ? 0 : 1),
   },
 
+  ...shape.settings,
   narrowList: { icon: 'panel-left', isRare: true, ...onOff('custom.rail.narrow') },
   leastLetters: {
     icon: 'a-large-small',
@@ -107,7 +106,7 @@ export const settings = {
     write: value => setLeast(name => prefs.set(name, value)),
     reset: () => setLeast(name => prefs.reset(name)),
   },
-  letters: list(async () => [{ value: '' }, ...(await facesHere()).map(value => ({ value, title: value }))], {
+  letters: list(async () => [{ value: '' }, ...(await shape.facesHere()).map(value => ({ value, title: value }))], {
     icon: 'type',
     isRare: true,
     prefs: [OWN_LETTERS, ...FACES],
@@ -149,6 +148,7 @@ export const words = {
       words: 'χρώματα σκοτεινό νύχτα μαύρο άσπρο λευκό θέμα dark light mode theme',
     },
     ...arranging.words.el,
+    ...shape.words.el,
     textSize: {
       title: 'Μέγεθος στις σελίδες',
       hint: 'Γράμματα και εικόνες, σε όλες τις σελίδες.',
@@ -239,6 +239,7 @@ export const words = {
       words: 'colours dark light mode theme night black white',
     },
     ...arranging.words.en,
+    ...shape.words.en,
     textSize: { title: 'Size on pages', hint: 'Text and pictures, on every page.', words: 'zoom font big letters' },
     easy: {
       title: 'Easy mode',

@@ -5,6 +5,7 @@
 
 import { hasButton, isPinned, setPinned } from './addons.mjs'
 import { words } from './arrange-words.mjs'
+import { openArrangement, saveArrangement, words as fileWords } from './arrange-file.mjs'
 import { arrangeCard } from './arrange-row.mjs'
 import { ARRANGED, AT_LEFT, AT_SIDE, LAYOUT, layoutNow, measure, showAllEdges, withExtensions } from './edges.mjs'
 import { BAR } from './favourites.mjs'
@@ -20,7 +21,7 @@ import { WIDTH } from './rail.mjs'
 import { canArrange, forgetKept, keepAs, keepOwn, KEPT, NAMED, OWN } from './setting-arrange.mjs'
 import { prefs } from './setting-kinds.mjs'
 import { SETTINGS, settingWords } from './setting-list.mjs'
-import { about, choiceRow, stepsRow, switchRow } from './setting-rows.mjs'
+import { about, choiceRow, settingRow, stepsRow, switchRow, watch } from './setting-rows.mjs'
 import { uriOf } from './uri.mjs'
 import { closeWindow, openWindow } from './windows.mjs'
 import { matches } from './words.mjs'
@@ -46,7 +47,10 @@ const now = () => withExtensions(layoutNow())
 
 /* ---- Everything that a change can touch. Whatever is taken back is taken back as a whole. */
 
-const TOUCHED = [LAYOUT, OWN, KEPT, AT_SIDE, AT_LEFT, BAR, WIDTH]
+/** Settings that stand in the drawer too: how everything looks. */
+const SHAPE = ['theme', 'density', 'corners', 'pageGap', 'windowLetters', 'glass', 'glassCover']
+const SHAPED = SHAPE.flatMap(id => SETTINGS[id].prefs)
+const TOUCHED = [LAYOUT, OWN, KEPT, AT_SIDE, AT_LEFT, BAR, WIDTH, ...SHAPED]
 /** Those of somebody's own extensions that have a button in this window. */
 const extensions = () => WebExtensionPolicy.getActiveExtensions().filter(one => one.canAccessWindow(window) && !one.extension.rootURI.schemeIs('resource') && hasButton(one))
 
@@ -97,11 +101,17 @@ function fill(win) {
   /** What moves to its new place just now. */
   let gliding = []
 
+  /** How everything was before somebody touched one of the settings here, and whether we are changing something ourselves. */
+  let last = atFirst
+  let isOurs = false
+
   /** Does something with the window, and remembers how it was. */
   function change(work) {
     const before = note()
     const places = new Map([...document.querySelectorAll('[data-edge] .line > *'), ...frames.children].map(one => [one, one.getBoundingClientRect()]))
+    isOurs = true
     work()
+    isOurs = false
     done.push(before)
     undone.length = 0
     refresh()
@@ -122,7 +132,9 @@ function fill(win) {
   function step(from, to) {
     if (!from.length) return
     to.push(note())
+    isOurs = true
     putBack(from.pop())
+    isOurs = false
     refresh()
   }
   const undo = () => step(done, undone)
@@ -561,7 +573,8 @@ function fill(win) {
 
   const sides = {
     parts: make('div', { className: 'arrange-side' }, make('p', { className: 'set-hint' }, words.about), choices),
-    ready: make('div', { className: 'arrange-side', dataset: { look: 'arrangements' } }, ready, make('div', { className: 'arrange-name' }, make('label', { className: 'glass-search' }, icon('pencil'), name), wordButton(words.keep, keep))),
+    shape: make('div', { className: 'arrange-side' }, make('div', { className: 'set-panel' }, ...SHAPE.map(id => settingRow(SETTINGS[id], signal, { small: id === 'theme' })))),
+    ready: make('div', { className: 'arrange-side', dataset: { look: 'arrangements' } }, ready, make('div', { className: 'arrange-name' }, make('label', { className: 'glass-search' }, icon('pencil'), name), wordButton(words.keep, keep), wordButton(fileWords.save, saveArrangement), wordButton(fileWords.open, openArrangement))),
   }
   const finder = make('label', { className: 'glass-search' }, icon('search'), search)
   const tabs = make(
@@ -608,7 +621,16 @@ function fill(win) {
     drawReady()
     drawChoices()
     drawFoot()
+    last = note()
   }
+
+  // These settings change by themselves, and are taken back like everything else.
+  watch(SHAPED, () => {
+    if (isOurs) return
+    done.push(last)
+    undone.length = 0
+    refresh()
+  }, signal)
 
   /** Something has changed, perhaps in another window, and more may follow at once. */
   async function again() {

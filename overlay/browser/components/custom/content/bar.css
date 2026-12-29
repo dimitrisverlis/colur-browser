@@ -7,9 +7,32 @@
 
 :root {
   --look-bar-height: 48px;
+  /* How large everything is that can be pressed around the page: a button, one of the smaller ones, its picture, and a line of a list. Easy mode has
+   * larger ones of its own. */
+  --look-button: 36px;
+  --look-tool: 32px;
+  --look-icon: 18px;
+  --look-row: 36px;
 
   &[easy] {
     --look-bar-height: 60px;
+  }
+
+  /* Somebody wants more on the screen, or more air (setting-shape.mjs). */
+  &[density="dense"]:not([easy]) {
+    --look-bar-height: 41px;
+    --look-button: 30px;
+    --look-tool: 28px;
+    --look-icon: 16px;
+    --look-row: 30px;
+  }
+
+  &[density="roomy"]:not([easy]) {
+    --look-bar-height: 56px;
+    --look-button: 42px;
+    --look-tool: 38px;
+    --look-icon: 20px;
+    --look-row: 44px;
   }
 }
 
@@ -114,8 +137,8 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
   flex: none;
   gap: 8px;
   box-sizing: border-box;
-  min-width: 36px;
-  height: 36px;
+  min-width: var(--look-button);
+  height: var(--look-button);
   margin: 0;
   padding: 0;
   border: 0;
@@ -126,8 +149,8 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
 
   > .toolbarbutton-icon,
   > .toolbarbutton-badge-stack > .toolbarbutton-icon {
-    width: 18px;
-    height: 18px;
+    width: var(--look-icon);
+    height: var(--look-icon);
     -moz-context-properties: fill;
     fill: currentColor;
   }
@@ -366,7 +389,7 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
   gap: 10px;
   flex: 0 1 auto;
   min-width: 0;
-  height: 36px;
+  height: var(--look-button);
   padding: 0 12px 0 10px;
   margin-inline-end: auto;
   overflow: clip;
@@ -417,7 +440,7 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
   > #page-name {
     flex: 1 1 100%;
     box-sizing: border-box;
-    height: 38px;
+    height: calc(var(--look-button) + 2px);
     margin: 0;
     padding: 0 12px;
     background: var(--look-control);
@@ -471,7 +494,7 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
   > #page-name {
     justify-content: center;
     align-self: center;
-    min-width: 36px;
+    min-width: var(--look-button);
     padding: 0;
 
     > .page-lock[data-safety=""] {

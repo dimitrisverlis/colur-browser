@@ -38,6 +38,7 @@ import { buildMemory } from './memory.mjs'
 import { buildMessages } from './messages.mjs'
 import { bringWished } from './moving.mjs'
 import { buildNotes } from './notes.mjs'
+import { layOwnLook } from './own-look-sheet.mjs'
 import { buildPageBar } from './page-bar.mjs'
 import { buildPages } from './pages.mjs'
 import { buildPartList } from './part-list.mjs'
@@ -49,6 +50,7 @@ import { buildRail } from './rail.mjs'
 import { buildReading } from './reading.mjs'
 import { askAfterCrash } from './report.mjs'
 import { buildRightClick } from './right-click.mjs'
+import { SHAPES } from './setting-shape.mjs'
 import { openSettings, settings } from './settings.mjs'
 import { buildSidePanel } from './side-panel.mjs'
 import { text } from './texts.mjs'
@@ -79,8 +81,10 @@ const MARKS = {
 
 const mark = () => {
   for (const [name, isOn] of Object.entries(MARKS)) document.documentElement.toggleAttribute(name, isOn())
+  for (const [name, pref] of Object.entries(SHAPES)) document.documentElement.setAttribute(name, prefs.getStringPref(pref, 'usual'))
 }
 mark()
+layOwnLook()
 drawOwnBar()
 prefs.addObserver('custom.', mark)
 opaque.addEventListener('change', mark)
