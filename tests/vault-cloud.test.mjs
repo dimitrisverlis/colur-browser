@@ -212,18 +212,28 @@ test('whoever gets into that cloud can neither read anything nor take anything a
   assert.deepEqual(await titles('dropbox'), ['Bank', 'Theirs'], 'it opens with the main password of this person')
 
   // A file that never ends, and one with a beginning that would keep the program busy for minutes.
-  let sent = 0
+  let most = 0
   all.dropbox.put(FILE, theirs)
   all.dropbox.instead = async ({ way }, response) => {
     if (way !== 'download') return false
     response.writeHead(200)
     const part = Buffer.alloc(1 << 20, 7)
-    for (let gone = false; !gone && sent < 700; sent++) if (!response.write(part)) await new Promise(resolve => response.once('drain', resolve).once('close', () => resolve((gone = true))))
+    let sent = 0
+    let gone = false
+    response.once('close', () => (gone = true))
+    // As fast as the very best line. The engine itself takes whatever comes, and from this same computer that is far more than anybody can count meanwhile.
+    for (; !gone && sent < 700; sent++) {
+      response.write(part)
+      await wait(4)
+    }
+    most = Math.max(most, sent)
     response.end()
     return true
   }
   await run(`await until(() => /with the same name that does not open here/.test(${row}), 30000)`)
-  assert.ok(sent < 260, `${sent} MB`)
+  // After 128 it hangs up. What is on its way by then counts too.
+  await until('one of them has ended', () => most)
+  assert.ok(most < 160, `${most} MB`)
   all.dropbox.instead = null
   await run(`const card = $('#vault-cloud'); await push('It is not mine', card); await wait(700); await push('Put mine there', card); await until(() => /The same there and here/.test(${row}), 15000)`)
   assert.deepEqual(await titles('dropbox'), ['Bank', 'Theirs'])
