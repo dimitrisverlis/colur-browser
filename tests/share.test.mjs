@@ -11,10 +11,16 @@ const MOST = 'media.webrtc.capture.max-short-side'
 
 // The desktop that nobody sees on Windows cannot be shared, but a page on it can. On Linux there is a whole screen in memory.
 const SOURCES = process.platform === 'win32' ? ['browser'] : ['browser', 'screen']
+const SETTINGS = {
+  'media.navigator.permission.disabled': true,
+  'media.getusermedia.browser.enabled': true,
+  // Since macOS 14 a window of the system asks which screen somebody means, and nobody is there to answer.
+  'media.getdisplaymedia.screencapturekit.picker.enabled': false,
+}
 
 for (const source of SOURCES) {
   test(`sharing: ${source}`, { timeout: 120_000, skip: process.env.BUILD === 'quick' && 'only our own engine does this' }, async t => {
-    const browser = await trial(t, { pages: { '/shared': PAGE }, settings: { 'media.navigator.permission.disabled': true, 'media.getusermedia.browser.enabled': true } })
+    const browser = await trial(t, { pages: { '/shared': PAGE }, settings: SETTINGS })
     await browser.goto(`${browser.web.url}shared`)
     const ask = async (name, ...words) => {
       const { value, error } = JSON.parse(await browser.page('return (window.wrappedJSObject ?? window).answer(args[0], args[1])', name, JSON.stringify(words)))
