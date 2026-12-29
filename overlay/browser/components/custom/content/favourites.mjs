@@ -519,15 +519,16 @@ export function fillFavourites(win) {
       return
     }
     const at = rows.indexOf(target)
+    // Up to the folder around this one, as in the windows for files of each system.
+    const isUp = isMac ? key === 'ArrowUp' && event.metaKey : key === 'Backspace'
     const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 }[key]
-    if (next !== undefined && (at >= 0 || (target === search && key === 'ArrowDown'))) {
+    if (!isUp && next !== undefined && (at >= 0 || (target === search && key === 'ArrowDown'))) {
       event.preventDefault()
       ;(rows[next] ?? (next < 0 ? search : null))?.focus()
       return
     }
     const one = at >= 0 && all.get(rows[at].parentNode.dataset.guid)
-    // Up to the folder around this one, as in the windows for files of each system.
-    if ((isMac ? key === 'ArrowUp' && event.metaKey : key === 'Backspace') && one && open) goTo(wayTo(all.get(open)).at(-2), true)
+    if (isUp && one && open) goTo(wayTo(all.get(open)).at(-2), true)
     if (key === 'F2' && one && !isRoot(one)) rename(one)
     // The next line gets the keyboard, and a key that is held down would take one after the other.
     if (isDelete(event) && !event.repeat && one && !isRoot(one)) removeKept(one)

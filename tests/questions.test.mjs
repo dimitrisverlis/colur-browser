@@ -50,9 +50,10 @@ for (const place of ['side', 'top']) {
           `${HELP}
            const [[x, y], hint] = args, page = box(gBrowser.selectedBrowser)
            await press([page.left + x, page.top + y])
-           const state = await asked(), place = at(), name = box($('#page-name')), bar = box($('#nav-bar'))
+           const state = await asked(); for (let n = 0; n < 40 && !popup().textContent.includes(hint); n++) await wait(50)
+           const place = at(), name = box($('#page-name')), bar = box($('#nav-bar'))
            const under = place.top - bar.bottom, aside = place.left + place.width / 2 - (name.left + name.width / 2)
-           const seen = { state, under: under > -8 && under < 40, near: Math.abs(aside) < 260, inside: place.left >= 0 && place.left + place.width <= innerWidth, hint: popup().textContent.includes(hint), where: { place, name, bar } }
+           const seen = { state, under: under > -8 && under < 40, near: Math.abs(aside) < 260, inside: place.left >= 0 && place.left + place.width <= innerWidth, hint: popup().textContent.includes(hint), where: { place, name, bar, says: popup().textContent.trim().slice(0, 300) } }
            part('secondary-button').click()
            await wait(400)
            return { ...seen, gone: popup().state }`,
