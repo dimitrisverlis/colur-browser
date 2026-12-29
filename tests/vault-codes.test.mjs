@@ -38,7 +38,7 @@ test('the code is written after a press, and the page does not hear it before', 
   const { home, page, run, sound, web } = await start(t)
   const seen = await run(
     `${MADE} const [id] = await vault.ask('add', { all: [shop(args[2])] }); await go(args[2] + 'code', 'code'); await press(pageAt(100, 65)); await until(() => lines().length); const shown = lines(), note = row('One-time').textContent
-     const { code } = await vault.ask('code', { id }); const hears = [...Array(popup().matchCount).keys()].map(at => popup().mInput.getCommentAt(at) + popup().mInput.getLabelAt(at) + popup().mInput.getValueAt(at)).join(); await take('One-time code'); return { all: shown, note, hears: hears.includes(code) || /maria/.test(hears), codes: [code, await codeNow(id)] }`,
+     const hears = [...Array(popup().matchCount).keys()].map(at => popup().mInput.getCommentAt(at) + popup().mInput.getLabelAt(at) + popup().mInput.getValueAt(at)).join(); const { code } = await vault.ask('code', { id }); await take('One-time code'); return { all: shown, note, hears: hears.includes(code) || /maria/.test(hears), codes: [code, await codeNow(id)] }`,
     home,
     PASSWORD,
     web.url,

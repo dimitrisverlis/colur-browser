@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { copyFileSync, existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { keys, skip } from './lib/keys.mjs'
+import { keys, skip, skipStaying } from './lib/keys.mjs'
 import { begin, MADE, PASSWORD } from './lib/vault.mjs'
 
 const HELP = `
@@ -180,7 +180,7 @@ test('a second file that a cloud has kept comes in, and goes when somebody wants
   await sound()
 })
 
-test('somebody can choose the keys for the small window', { skip, timeout: 60_000 }, async t => {
+test('somebody can choose the keys for the small window', { skip: skipStaying, timeout: 60_000 }, async t => {
   const { home, run, sound } = await start(t)
   const seen = await run(
     `${MADE} await settings(); const row_ = await until(() => $('[data-setting="vaultWhich"]')); const field_ = () => row_.querySelector('.set-keys'); await until(() => field_().textContent); const first = field_().textContent
