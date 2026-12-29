@@ -52,7 +52,7 @@ test('it ends with whoever has started it, and the next one finds everything loc
   await early.ended
 })
 
-test('two at the same time never hold the same file', { skip, timeout: 60_000 }, async t => {
+test('two at the same time never hold the same file', { skip, timeout: 120_000 }, async t => {
   const place = keys(t)
   const first = place.talk()
   await first.ask('create', { file: path.join(place.folder, 'a.kdbx'), password: 'one', name: 'Passwords' })

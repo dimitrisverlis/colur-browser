@@ -274,6 +274,19 @@ test('a copy of everything on the same computer finds the file that still lies t
     PASSWORD,
   )
   assert.deepEqual(seen, { isSame: true, titles: ['Since then', 'one.test'], isBrought: false })
+
+  // A copy can come from anybody, and say anything about where its file lay.
+  const strange = process.platform === 'win32' ? ['//nas/share/a.kdbx', '\\\\nas\\share\\a.kdbx', '/home/a.kdbx'] : ['/net/host/a.kdbx', '//net/host/a.kdbx', '/x/../net/host/a.kdbx', '/dev/zero', 'C:\\a.kdbx']
+  const waited = await run(
+    `const { takeWaiting } = ChromeUtils.importESModule('resource://custom/vault-move.sys.mjs'), asked = []
+     await vault.ask('lock'); await vault.ask('forget'); Services.prefs.clearUserPref(vault.ON)
+     for (const [at, file] of args[2].entries()) { const brought = PathUtils.join(PathUtils.profileDir, vault.BROUGHT), place = PathUtils.join(args[0], 'strange' + at + '.kdbx'); await IOUtils.copy(PathUtils.join(args[0], 'a.kdbx'), brought); Services.prefs.setStringPref('custom.vault.waits', JSON.stringify({ file })); await takeWaiting(args[1], place); asked.push((await vault.ask('state')).file === place); await vault.ask('forget') }
+     return asked`,
+    home,
+    PASSWORD,
+    strange,
+  )
+  assert.deepEqual(waited, strange.map(() => true))
   await sound()
 })
 

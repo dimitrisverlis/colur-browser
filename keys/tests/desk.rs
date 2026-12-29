@@ -258,9 +258,9 @@ fn a_finger_says_who_may_choose_another_main_password() {
     room.ask(json!({ "do": "forget" }));
     assert_eq!(renewed(&mut room), Value::Null);
     assert_eq!(room.ask(json!({ "do": "take", "file": file, "password": "four five six" })), true);
-    // The file says when that began, and here it stood when it was done.
+    // The file says when that began, or the name of the copy from before, which can be a little later. Here it stood when it was done.
     let since = renewed(&mut room).as_i64().zip(when.as_i64()).map(|(file, here)| here - file);
-    assert!(since.is_some_and(|since| (0..30).contains(&since)), "{since:?}");
+    assert!(since.is_some_and(|since| since.abs() < 30), "{since:?}");
     assert_eq!(before(&mut room), Some(copy.clone()));
     // Whoever goes back to that copy gets it out of our folder first: there it would be thrown away one day.
     room.ask(json!({ "do": "forget" }));

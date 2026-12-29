@@ -76,6 +76,11 @@ function licences(env, targets) {
     }
   }
   const list = all.map(one => `${one.name} ${one.version}  (${one.license})${one.repository ? `  ${one.repository}` : ''}`)
+  // What the system does elsewhere is inside of it there (TARGET).
+  if (isLinux) {
+    list.push('musl  (MIT)  https://musl.libc.org')
+    texts.set(readFileSync(path.join(root, 'keys', 'licences', 'musl.txt'), 'utf8').trim(), ['musl'])
+  }
   const words = 'The English words for passwords are the short list of the Electronic Frontier Foundation (CC BY), https://www.eff.org/dice'
   return [`${NAME} is made with the work of these people.`, `${list.join('\n')}\n\n${words}`, ...[...texts].map(([text, names]) => `${[...new Set(names)].join(', ')}\n\n${text}`)].join(`\n\n${'-'.repeat(80)}\n\n`)
 }

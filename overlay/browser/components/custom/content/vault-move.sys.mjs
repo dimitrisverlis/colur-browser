@@ -34,15 +34,21 @@ export function waitFor(file, lines) {
 export const waiting = () => JSON.parse(prefs.getStringPref(WAITS, 'null'))
 export const noteAsked = () => prefs.setStringPref(WAITS, JSON.stringify({ ...waiting(), isAsked: true }))
 
+/** Whether it is worth looking there. The copy can come from another computer, or from somebody else, and a way that leads into a network could lead anywhere.
+ * Among the things of the system there are some without an end. */
+function canBeHere(file) {
+  if (Services.appinfo.OS === 'WINNT') return /^[a-z]:\\/i.test(file)
+  const [root, ...parts] = file.split('/')
+  return root === '' && parts.every(part => !['', '.', '..'].includes(part)) && !/^(net|network|dev|proc|sys)$/i.test(parts[0])
+}
+
 /** Opens it. On the same computer the one from then still lies there, and is newer. Otherwise the one that came along goes to `path`, where nothing
  * lies yet. Throws a Trouble when the password is not right, and then all of it is as before. */
 export async function takeWaiting(password, path) {
   const { file } = waiting()
   const brought = PathUtils.join(PathUtils.profileDir, BROUGHT)
-  // On another computer a way that leads into a network could lead anywhere.
-  const isHere = Services.appinfo.OS === 'WINNT' ? /^[a-z]:\\/i.test(file) : file.startsWith('/') && !/^\/(net|network)\//i.test(file)
   const isStillThere =
-    isHere &&
+    canBeHere(file) &&
     (await ask('take', { file, password }).catch(error => {
       if (!['noFile', 'password', 'disk', 'damaged'].includes(error.wrong)) throw error
       return false

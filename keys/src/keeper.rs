@@ -352,10 +352,24 @@ pub fn read_file(path: &Path) -> Result<Vec<u8>> {
 }
 
 fn read(path: &Path, waits: Waits) -> Result<Vec<u8>> {
-    if std::fs::metadata(path)?.len() > most::FILE {
+    let length = std::fs::metadata(path)?.len();
+    // Some things of a system have no length and no end.
+    let whole = || {
+        let mut bytes = Vec::with_capacity(length.min(most::FILE) as usize + 1);
+        std::fs::File::open(path)?.take(most::FILE + 1).read_to_end(&mut bytes).map(|_| bytes)
+    };
+    if length > most::FILE {
         return Err(Trouble::TooLarge);
     }
-    Ok(patiently(waits, || std::fs::read(path))?)
+    Ok(patiently(waits, whole)?).and_then(|bytes| if bytes.len() as u64 > most::FILE { Err(Trouble::TooLarge) } else { Ok(bytes) })
+}
+
+/// Takes away what was still on its way when a program like this was cut off. Only for whoever is alone here.
+pub fn sweep(home: &Path) {
+    for folder in [home.to_path_buf(), home.join(COPIES), home.join(OTHERS)] {
+        let all = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|one| one.path());
+        all.filter(|one| one.extension().is_some_and(|end| end == "new")).for_each(|one| drop(std::fs::remove_file(one)));
+    }
 }
 
 /// Its sum, or nothing when nobody has put one there.
@@ -1136,12 +1150,19 @@ impl Keeper {
             open.vault.tidy();
             let key = next.as_ref().unwrap_or(&open.key).clone();
             let bytes = open.vault.file.write(&key)?;
+            // Here first. The drive of the file can be slow, and whoever locks or closes does not wait for it for ever: what lies here comes back with the next
+            // opening. With another main password it would not fit the file any more if that does not get there.
+            if next.is_none() {
+                self.set_rest(path, &bytes);
+            }
             let (seen, waits) = (open.seen, self.waits());
             let put = self.lay_aside(path).and_then(|()| put_if(path, &bytes, waits, || Ok(sum_at(path, waits)? == seen)));
             if put.inspect_err(|trouble| self.note(None, trouble))? {
                 (open.key, open.seen, open.is_ahead) = (key, Some(sha256(&[&bytes])), false);
                 self.strange = None;
-                self.set_rest(path, &bytes);
+                if next.is_some() {
+                    self.set_rest(path, &bytes);
+                }
                 return Ok(());
             }
         }

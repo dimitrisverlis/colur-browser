@@ -6,9 +6,9 @@
 //! somebody has put it.
 
 use keys::desk::Desk;
-use keys::keeper::Keeper;
+use keys::keeper::{sweep, Keeper};
 use keys::room::Room;
-use keys::unix::{all_homes, be_alone, end_now, hide, make_home, Child};
+use keys::unix::{all_homes, be_alone, end_now, hide, make_home, worked, Child};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Read, Write};
 use std::path::PathBuf;
@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::thread::{sleep, spawn};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 /// From brand.json (scripts/keys.mjs).
 const FOLDER: &str = match option_env!("KEYS_FOLDER") {
@@ -29,12 +29,15 @@ const FOLDER: &str = match option_env!("KEYS_FOLDER") {
 const LONGEST: u64 = 192 << 20;
 /// So often it looks whether the file was changed by somebody else.
 const EVERY: Duration = Duration::from_secs(5);
-/// A drive can stop answering, for example one of another computer. Whoever locks relies on it all the same, and waits no longer than this.
+/// A drive can stop answering, for example one of another computer. Whoever locks relies on it all the same. So long this program may stand still then, without
+/// doing anything itself.
 const TO_LOCK: Duration = Duration::from_secs(15);
-/// So long the last wishes of a browser that has gone may still take.
+/// So long it may stand still over the last wishes of a browser that has gone.
 const AFTERWARDS: Duration = Duration::from_secs(20);
+/// No longer than this in all. When a new version waits the browser waits for this program too, and the engine ends that after a minute.
+const AT_MOST: Duration = Duration::from_secs(50);
 /// How long it waits for the one of a browser that has only just closed.
-const PATIENCE: Duration = Duration::from_secs(25);
+const PATIENCE: Duration = Duration::from_secs(55);
 
 /// It becomes the name of a folder.
 fn is_word(person: &str) -> bool {
@@ -105,6 +108,7 @@ fn talk(home: PathBuf) -> io::Result<()> {
         Err(error) => return Err(error),
     };
     note_falls(&home);
+    sweep(&home);
     let room = Arc::new(Room::new(Desk::new(Keeper::new(&home), Box::new(Child))));
     let out: Out = Arc::new(Mutex::new(io::stdout()));
 
@@ -135,7 +139,7 @@ fn talk(home: PathBuf) -> io::Result<()> {
             }
         }
         drop(pass_on);
-        sleep(AFTERWARDS);
+        stand_still(AFTERWARDS, || false);
         end_now();
     });
     for (words, is_done) in wishes {
@@ -166,12 +170,27 @@ fn end_unless_done(within: Duration) -> Arc<AtomicBool> {
     let is_done = Arc::new(AtomicBool::new(false));
     let look = is_done.clone();
     spawn(move || {
-        sleep(within);
+        stand_still(within, || look.load(Ordering::SeqCst));
         if !look.load(Ordering::SeqCst) {
             end_now();
         }
     });
     is_done
+}
+
+/// Until this program has done nothing for so long: then it waits for a drive. What it works on itself, such as a main password that is made to take long, comes
+/// to an end.
+fn stand_still(patience: Duration, is_done: impl Fn() -> bool) {
+    const STEP: Duration = Duration::from_millis(250);
+    let (begun, mut still, mut before) = (Instant::now(), Duration::ZERO, worked());
+    while still < patience && begun.elapsed() < AT_MOST && !is_done() {
+        sleep(STEP);
+        let now = worked();
+        if now - before < STEP / 10 {
+            still += STEP;
+        }
+        before = now;
+    }
 }
 
 /// The folder for what this program keeps cannot be written, so it can hold nothing. The first question hears why.

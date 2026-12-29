@@ -71,6 +71,14 @@ pub fn be_alone(home: &Path, patience: Duration) -> io::Result<Alone> {
     }
 }
 
+/// How long this program has worked so far, all of its threads together. A drive that does not answer takes nothing of that, a main password that is made to take
+/// long does.
+pub fn worked() -> Duration {
+    let mut time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    unsafe { libc::clock_gettime(libc::CLOCK_PROCESS_CPUTIME_ID, &mut time) };
+    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
+}
+
 /// Ends at once, whatever is still going on. A thread that waits for a drive can keep a program there until that drive answers, although it never goes on
 /// afterwards. So whatever somebody else waits for is let go of before: the lines to the browser, and the file by which the next one knows that it is alone.
 pub fn end_now() -> ! {
