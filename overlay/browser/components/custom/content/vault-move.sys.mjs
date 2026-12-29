@@ -1,10 +1,10 @@
 /* From the engine's own store into the locked file, and back. Nothing is deleted on one side before it was read again on the other. */
 
 import { ask, BROUGHT, end, isOn, ON } from './vault.sys.mjs'
-import { engineStore, formOf, originOf, staysThere, useVault } from './vault-logins.sys.mjs'
+import { engineStore, formOf, originOf, siteName, staysThere, useVault } from './vault-logins.sys.mjs'
 
 const lazy = {}
-ChromeUtils.defineESModuleGetters(lazy, { choose: 'resource://custom/account.sys.mjs', isWanted: 'resource://custom/account.sys.mjs' })
+ChromeUtils.defineESModuleGetters(lazy, { choose: 'resource://custom/account.sys.mjs', hasAccount: 'resource://custom/account.sys.mjs', isWanted: 'resource://custom/account.sys.mjs' })
 
 const { logins, prefs } = Services
 
@@ -70,7 +70,6 @@ export async function leaveWaiting(path) {
 /** How many would come in. */
 export const waitingIn = async () => (isOn() ? 0 : (await inStore()).length)
 
-const siteName = origin => new URL(origin).hostname.replace(/^www\./, '') || origin
 const secondsOf = time => Math.floor(time / 1000) || null
 
 function thingOf(login) {
@@ -88,7 +87,8 @@ function thingOf(login) {
 
 /** By this two are the same for the engine. A window of the engine that asks for a name and a password says a `realm`, and a page has none. */
 const faceOf = (origin, user, password, realm) => JSON.stringify([origin, user, password, realm ?? null])
-const faceOfLogin = ({ origin, username, password, httpRealm }) => faceOf(origin, username, password, httpRealm)
+const faceOfLogin = ({ origin, username, password, httpRealm }) => faceOf(originOf(origin), username, password, httpRealm)
+const numberOf = login => login.QueryInterface(Ci.nsILoginMetaInfo).guid
 
 /** All passwords for pages that lie in the file now, by what counts of them. */
 async function inFile() {
@@ -100,7 +100,7 @@ async function inFile() {
 /** Without what stands before it: `http://www.shop.test` and `https://shop.test` are one place for whoever has an account there. */
 const placeOf = origin => origin && new URL(origin).host.replace(/^www\./, '')
 
-/** Puts whatever lies in the engine's store into the file, and reads it there again. */
+/** Puts whatever lies in the engine's store into the file, and reads it there again. Gives back the numbers of all that are there now. */
 async function copyOver() {
   const all = await inStore()
   const look = async () => {
@@ -113,7 +113,6 @@ async function copyOver() {
   // The program takes two addresses of one place for the same thing and keeps one of them, and it does not know what a realm is. The engine finds only
   // what stands there as it is, so the rest comes in one by one: another address to the thing that has the others, and another realm on its own.
   const { there, lacking: left } = await look()
-  if (!left.length) return
   const [more, alone] = [new Map(), []]
   for (const login of left) {
     const { origin, username, password, httpRealm } = login
@@ -123,39 +122,46 @@ async function copyOver() {
   }
   if (more.size) await ask('change', { all: [...more].map(([id, sites]) => [id, { sites }]) })
   if (alone.length) await ask('add', { all: alone.map(thingOf) })
-  if ((await look()).lacking.length) throw new Error('Not all passwords have arrived in the file')
+  if (left.length && (await look()).lacking.length) throw new Error('Not all passwords have arrived in the file')
+  return new Set(all.map(numberOf))
 }
 
-/** Empties it, together with the older copy that it keeps beside it. That one can be opened with nothing but the sign-in to Windows. */
-async function emptyStore() {
+/** Takes these out of it, and out of the older copy that it keeps beside it. That one can be opened with nothing but the sign-in to Windows. All others
+ * stay: what is not for a page, what the engine itself cannot read any more, and what somebody has saved since they were counted. */
+async function emptyStore(gone) {
   const store = engineStore()
-  const stay = store._store.data.logins.filter(({ hostname }) => staysThere({ origin: hostname }))
+  const stay = store._store.data.logins.filter(({ guid }) => !gone.has(guid))
   await store.removeAllUserFacingLoginsAsync(true)
-  const { logins: left } = store._store.data
-  left.push(...stay.filter(login => !left.includes(login)))
-  // Otherwise it writes this a moment later, and the older copy goes only then.
+  const { data, path, _options: options } = store._store
+  data.logins.push(...stay.filter(login => !data.logins.includes(login)))
+  // Otherwise it writes this a moment later. And the older copy it only looks after when nothing is left.
   await store._store._save()
+  if (options.backupTo) await (data.logins.length ? IOUtils.copy(path, options.backupTo) : IOUtils.remove(options.backupTo, { ignoreAbsent: true }))
 }
 
 /** Brings all of them into the file, which is open, and lets the engine look for them there from now on. */
 export async function moveIn() {
   if (isOn()) return
-  await copyOver()
-  // An account at Mozilla would take this for a wish to delete them everywhere. From now on it does not carry passwords for this computer.
-  prefs.setBoolPref(CARRIED, lazy.isWanted('passwords'))
+  const arrived = await copyOver()
+  // An account at Mozilla would take this for a wish to delete them everywhere. From now on it does not carry passwords for this computer. Whoever has just
+  // left another file behind (leaveFile) had wanted that before.
+  prefs.setBoolPref(CARRIED, lazy.isWanted('passwords') || prefs.getBoolPref(CARRIED, false))
   await lazy.choose('passwords', false)
   prefs.setBoolPref(FILLED, prefs.getBoolPref(FILLS))
   prefs.setBoolPref(FILLS, false)
   prefs.setBoolPref(ON, true)
+  // It has to stand on the disk before they go. Otherwise a computer that stops at this moment would know neither of them nor of the file.
+  prefs.savePrefFile(null)
   useVault(true)
-  await emptyStore()
+  await emptyStore(arrived)
+  // A page or another window can have saved one while they were on their way. Should that not work, it is tried again at the next opening.
+  await finishMoving().catch(console.error)
 }
 
 /** The browser can have been ended in the middle of that. Then the rest of it is done as soon as the file is open again. */
 export async function finishMoving() {
   if (!isOn() || !(await inStore()).length) return
-  await copyOver()
-  await emptyStore()
+  await emptyStore(await copyOver())
 }
 
 /** The passwords for pages come back into the engine's store, as they were. The file stays as it is, so nothing that lies only there is lost. */
@@ -168,16 +174,18 @@ export async function moveBack() {
   try {
     const here = await inStore()
     const known = new Set(here.map(faceOfLogin))
-    const numbers = new Set(here.map(login => login.QueryInterface(Ci.nsILoginMetaInfo).guid))
+    const numbers = new Set(here.map(numberOf))
     for (const { item, site, user, password } of all) {
       const origin = originOf(site)
       const { form, realm, userField, passwordField, changed, guid, origin: first } = formOf(item)
       if (!origin || !password || known.has(faceOf(origin, user, password, realm))) continue
+      // In the letters in which the engine had it.
+      const isFirst = origin === originOf(first)
       const login = Cc['@mozilla.org/login-manager/loginInfo;1'].createInstance(Ci.nsILoginInfo)
-      login.init(origin, realm === null ? form : null, realm, user, password, userField, passwordField)
+      login.init(isFirst ? first : origin, realm === null ? form : null, realm, user, password, userField, passwordField)
       Object.assign(login.QueryInterface(Ci.nsILoginMetaInfo), { timeCreated: item.created * 1000, timePasswordChanged: changed ?? item.changed * 1000 })
       // The same number again, or an account would take it for another one.
-      if (guid && origin === first && !numbers.has(guid)) {
+      if (guid && isFirst && !numbers.has(guid)) {
         login.guid = guid
         numbers.add(guid)
       }
@@ -187,26 +195,33 @@ export async function moveBack() {
     useVault(true)
     throw error
   }
-  await asBefore()
+  await carryAgain()
+  await withoutFile()
   // Nothing is left for it to do, and its picture beside the clock goes too.
   await end()
 }
 
-/** The engine fills in and carries passwords again as before all of this, and the program looks into no file any more. */
-async function asBefore() {
+/** An account at Mozilla carries passwords as before all of this. */
+async function carryAgain() {
+  if (prefs.getBoolPref(CARRIED, true)) await lazy.choose('passwords', true).catch(console.error)
+  prefs.clearUserPref(CARRIED)
+}
+
+/** The engine fills in passwords again as before all of this, and the program looks into no file any more. */
+async function withoutFile() {
   prefs.setBoolPref(FILLS, prefs.getBoolPref(FILLED, true))
   prefs.clearUserPref(FILLED)
   prefs.clearUserPref(ON)
-  if (prefs.getBoolPref(CARRIED, true)) await lazy.choose('passwords', true).catch(console.error)
-  prefs.clearUserPref(CARRIED)
   await ask('lock')
   await ask('forget')
 }
 
 /** Nobody remembers the main password any more, and somebody wants to begin anew. The file stays where it is, for the day when they do remember, and
- * nothing out of it is here until then. */
+ * nothing out of it is here until then. An account at Mozilla that is here does not bring its passwords by itself either: nobody has shown that they know
+ * the main password, and then all of them would lie here open for whoever sits at this computer. */
 export async function leaveFile() {
   if (!isOn()) return
   useVault(false)
-  await asBefore()
+  if (!(await lazy.hasAccount())) await carryAgain()
+  await withoutFile()
 }

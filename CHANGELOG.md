@@ -22,6 +22,9 @@ The first version that everybody can download. It is still young: keep the brows
 **Mended**
 - The line around a maximised window no longer loses its top while the menu is open.
 
+**Good to know**
+- New versions do not come by themselves yet. "Version and help" in the settings leads to this page.
+
 ### Στα ελληνικά
 
 Η πρώτη έκδοση που μπορεί να κατεβάσει ο καθένας. Είναι ακόμη νέα: κρατήστε για λίγο δίπλα της και τον browser που έχετε.
@@ -41,3 +44,6 @@ The first version that everybody can download. It is still young: keep the brows
 
 **Διορθώθηκε**
 - Η γραμμή γύρω από το μεγιστοποιημένο παράθυρο δεν χάνει πια το πάνω μέρος της όταν ανοίγει το μενού.
+
+**Καλό είναι να ξέρετε**
+- Οι νέες εκδόσεις δεν έρχονται ακόμη μόνες τους. Από τις Ρυθμίσεις, «Έκδοση και βοήθεια», φτάνετε σε αυτή τη σελίδα.

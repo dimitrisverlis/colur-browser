@@ -156,8 +156,12 @@ export function fillEdit(place, item, { signal, done, draft }) {
       ...(hasOtherSites && { sites }),
       ...(isNew && { ours: { kind } }),
     }
-    if (item.ours?.login && 'Password' in change.fields) change.ours = { ...item.ours, login: { ...item.ours.login, changed: Date.now() } }
     try {
+      if (item.ours?.login && 'Password' in change.fields) {
+        // As it stands there now: meanwhile somebody can have taken a program its permission.
+        const { ours } = (await lazy.vault.items()).find(({ id }) => id === item.id) ?? item
+        change.ours = { ...ours, login: { ...ours.login, changed: Date.now() } }
+      }
       const id = isNew ? (await ask('add', { all: [change] }))[0] : item.id
       if (!isNew) await ask('change', { all: [[id, change]] })
       // Only the program knows whether it can make codes out of this.

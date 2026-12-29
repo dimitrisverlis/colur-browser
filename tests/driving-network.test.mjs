@@ -619,7 +619,8 @@ test('requests that wait for the extension', { skip, timeout: 110_000 }, async t
       await letGo(requestId)
       const file = path.join(browser.place, `${name}.csv`)
       const isThere = () => readdirSync(browser.place).includes(`${name}.csv`) && !readdirSync(browser.place).includes(`${name}.csv.part`)
-      await until(() => isThere() && readFileSync(file).length > 0)
+      // On a busy computer the first one of all takes a while.
+      await until(() => isThere() && readFileSync(file).length > 0, 15_000)
       await wait(100)
       await send('Fetch.disable')
       return readFileSync(file, 'latin1') === TABLE

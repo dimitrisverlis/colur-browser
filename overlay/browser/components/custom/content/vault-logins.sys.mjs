@@ -3,7 +3,7 @@
  * that is in front.
  *
  * Its own store stays for whatever is not about a page: the account at Mozilla, whose key it keeps there as if it were a password, and sign-ins such
- * as the one for the network of an office, which is needed before anybody has opened anything. */
+ * as the one for the network of an office, which is needed before anybody has opened anything. What nobody can read as an address stays there, too. */
 
 import { ask, CHANGED, isOn, isOpen, items, open } from './vault.sys.mjs'
 
@@ -15,17 +15,19 @@ ChromeUtils.defineESModuleGetters(lazy, {
   LoginManagerParent: 'resource://gre/modules/LoginManagerParent.sys.mjs',
 })
 
-/** Whether the engine keeps this one in its own store. */
-export const staysThere = ({ origin }) => !/^https?:\/\//i.test(origin)
-
 /** When each was used last and how often. It would be too much to write the locked file for that, and too little to lock it. */
 const used = new lazy.JSONFile({ path: PathUtils.join(PathUtils.profileDir, 'passwords-used.json'), dataPostProcessor: data => ({ items: {}, ...data }) })
 
-/** An address as somebody has written it in any program, for the engine: `shop.test/login` is `https://shop.test`. */
+/** An address as somebody has written it in any program, for the engine: `shop.test/login` is `https://shop.test`. With Greek letters in it it is what
+ * stands for them on the line, `https://xn--…`. For its pages the engine writes the same. For its own windows that ask for a name and a password it writes
+ * the letters, and so did an older Firefox for all, so whatever comes from there goes through here before it is compared. */
 export function originOf(site) {
   const address = URL.parse(/^[a-z][\w+.-]*:/i.test(site) ? site : `https://${site}`)
   return address && /^https?:$/.test(address.protocol) ? address.origin : null
 }
+
+/** Whether the engine keeps this one in its own store. */
+export const staysThere = ({ origin }) => !originOf(origin)
 
 const text = (value, otherwise = '') => (typeof value === 'string' ? value : otherwise)
 
@@ -58,7 +60,7 @@ function loginOf({ item, guid, origin, realm }, { user = item.user, password = '
 /** The same rules as in the engine's own store: '' stands for any, and null for none. */
 function fits(line, wanted, options) {
   const { formActionOrigin: form, origin } = loginOf(line)
-  const isMatch = (own, asked) => lazy.LoginHelper.isOriginMatching(own, asked, options)
+  const isMatch = (own, asked) => lazy.LoginHelper.isOriginMatching(own, originOf(asked) ?? asked, options)
   return Object.entries(wanted).every(([name, value]) => {
     if (name === 'guid') return line.guid === value
     if (name === 'origin') return value === null || isMatch(origin, value)
@@ -84,7 +86,7 @@ async function withPasswords(lines) {
 
 const secret = value => ({ value, isSecret: true })
 const plain = value => ({ value, isSecret: false })
-const siteName = origin => new URL(origin).hostname.replace(/^www\./, '')
+export const siteName = origin => Services.io.newURI(origin).displayHost.replace(/^www\./, '')
 
 const about = login => ({
   form: login.formActionOrigin ?? '',
@@ -99,24 +101,47 @@ const tell = (what, ...how) => lazy.LoginHelper.notifyStorageChanged(what, ...ho
 /* ---- The engine says that a password was saved before it has even tried. With a locked file somebody can still close the window for the main password
  * then. So whoever wants to say it asks here how it goes on (vault.mjs). */
 
-let listener = null
-/** Resolves as soon as the next password was kept or not: { isKept, again }, and `again()` tries it once more. */
-export const howItGoes = () => new Promise(resolve => (listener = resolve))
+/** Those who want to say it, in the order in which somebody has pressed. The engine begins with the work a moment later. */
+const asking = []
+const SOON = 10_000
+/** When the engine has just kept one without a press, which is one that it has made up for a field. That it says only afterwards. */
+let keptAlone = -Infinity
+const JUST = 2000
 
+/** Resolves as soon as the password that the engine keeps next was kept or not: { isKept, whose, again }. `again()` tries it once more and gives back
+ * `whose`, see VaultStorage. */
+export function howItGoes() {
+  const isOver = Date.now() - keptAlone < JUST
+  keptAlone = -Infinity
+  return isOver ? Promise.resolve({ isKept: true }) : new Promise(tell => asking.push({ tell, since: Date.now() }))
+}
+
+function whoAsks() {
+  while (asking.length && Date.now() - asking[0].since > SOON) asking.shift()
+  return asking.shift()?.tell
+}
+
+/** `work` gets a place for what else there is to say. */
 async function noted(work) {
-  const say = said => {
-    listener?.(said)
-    listener = null
+  const tell = whoAsks()
+  const attempt = async () => {
+    const said = {}
+    return { result: await work(said), said }
   }
   try {
-    const result = await work()
-    say({ isKept: true })
+    const { result, said } = await attempt()
+    if (tell) tell({ isKept: true, ...said })
+    else keptAlone = Date.now()
     return result
   } catch (error) {
-    say({ isKept: false, again: work })
+    tell?.({ isKept: false, again: () => attempt().then(({ said }) => said) })
     throw error
   }
 }
+
+/** The engine keeps a password that it has just made up as soon as it stands in the field, before anybody has sent the form. Nobody knows then whether the
+ * site takes it, and for whom. */
+const isMadeUp = ({ username, password }) => !username && [...lazy.LoginManagerParent.getGeneratedPasswordsByPrincipalOrigin().values()].some(({ value }) => value === password)
 
 export class VaultStorage {
   /** `old` is the engine's own store. */
@@ -149,10 +174,13 @@ export class VaultStorage {
 
   /** Somebody who has just signed in can have a locked file. Then they open it first, and it can turn out that this one was there already. */
   addLoginsAsync(logins, continueOnDuplicates = false) {
-    return noted(() => this.#add(logins, continueOnDuplicates))
+    return noted(said => this.#add(logins, continueOnDuplicates, said))
   }
 
-  async #add(logins, continueOnDuplicates) {
+  /** A page on which somebody changes their password often does not ask for their name. While the file was locked nobody could see whose it is, so it is
+   * kept on its own. With only one name for this site it can be that one's, and only the person knows: `said.whose` is { name, take }, and `take()`
+   * puts it there. */
+  async #add(logins, continueOnDuplicates, said) {
     const [theirs, ours] = [logins.filter(staysThere), logins.filter(one => !staysThere(one))]
     const done = theirs.length ? await this.old.addLoginsAsync(theirs, continueOnDuplicates) : []
     if (!ours.length) return done
@@ -161,41 +189,52 @@ export class VaultStorage {
     const new_ = []
     for (const login of ours) {
       const there = await find({ origin: login.origin, httpRealm: login.httpRealm })
-      let same = there.find(({ item }) => item.user === login.username)
-      // A page on which somebody changes their password often does not ask for their name. While the file was locked nobody could see whose it is. With
-      // only one for this site it is that one, and without this its old password would stay.
-      const isNameless = !same && !login.username && !wasOpen && there.length === 1
-      if (isNameless) [same] = there
-      if (!same) {
-        new_.push(login)
-        continue
-      }
-      const [known] = await withPasswords([same])
-      if (known.password !== login.password) {
-        const next = login.clone()
-        if (isNameless) Object.assign(next, { username: known.username, usernameField: known.usernameField })
-        await this.change(same.item, known, next)
-        // Nobody could know before that it is there already.
-      } else if (!continueOnDuplicates && wasOpen) throw lazy.LoginHelper.createLoginAlreadyExistsError(known.guid)
+      const same = there.find(({ item }) => item.user === login.username)
+      const [known] = same ? await withPasswords([same]) : []
+      if (known && known.password === login.password) {
+        if (continueOnDuplicates) continue
+        if (wasOpen) throw lazy.LoginHelper.createLoginAlreadyExistsError(known.guid)
+        // While it was locked nobody could know that it is there already.
+        done.push(known)
+      } else if (known && !isMadeUp(login)) done.push(await this.change(same.item, known, login))
+      else new_.push({ login, named: there.filter(({ item }) => item.user) })
     }
     if (!new_.length) return done
     const ids = await ask('add', {
-      all: new_.map(login => ({ fields: { Title: plain(siteName(login.origin)), UserName: plain(login.username), Password: secret(login.password) }, sites: [login.origin], ours: { kind: 'login', login: about(login) } })),
+      all: new_.map(({ login }) => ({ fields: { Title: plain(siteName(login.origin)), UserName: plain(login.username), Password: secret(login.password) }, sites: [login.origin], ours: { kind: 'login', login: about(login) } })),
     })
-    for (const [at, login] of new_.entries()) {
+    for (const [at, { login, named }] of new_.entries()) {
+      const guid = `${ids[at]}.0`
       const kept = login.clone()
-      kept.QueryInterface(Ci.nsILoginMetaInfo).guid = `${ids[at]}.0`
+      kept.QueryInterface(Ci.nsILoginMetaInfo).guid = guid
       done.push(kept)
       tell('addLogin', kept)
+      if (!login.username && !wasOpen && named.length === 1) said.whose = { name: named[0].item.user, take: () => this.#give(guid, named[0].guid) }
     }
     return done
   }
 
+  /** What was kept without a name is the new password of this one. */
+  async #give(from, to) {
+    if (!(await open())) throw new Error('The passwords are locked')
+    const [[alone], [whose]] = await Promise.all([find({ guid: from }), find({ guid: to })])
+    if (!alone || !whose) throw new Error('No matching logins')
+    const [kept, before] = await withPasswords([alone, whose])
+    const after = before.clone()
+    Object.assign(after.QueryInterface(Ci.nsILoginMetaInfo), { password: kept.password, timePasswordChanged: kept.timePasswordChanged })
+    await this.change(whose.item, before, after)
+    await this.removeLoginAsync(kept)
+  }
+
+  /** Gives back how the engine knows it now. */
   async change(item, before, after) {
     const fields = { UserName: plain(after.username), ...(after.password !== before.password && { Password: secret(after.password) }) }
     const sites = item.sites.map(site => (originOf(site) === before.origin ? (before.origin === after.origin ? site : after.origin) : site))
     await ask('change', { all: [[item.id, { fields, sites, ours: { ...item.ours, login: { ...item.ours.login, ...about(after) } } }]] })
     tell('modifyLogin', [before, after])
+    const now = after.clone()
+    now.QueryInterface(Ci.nsILoginMetaInfo).guid = before.QueryInterface(Ci.nsILoginMetaInfo).guid
+    return now
   }
 
   async lineOf(login) {
@@ -215,7 +254,7 @@ export class VaultStorage {
     const line = await this.lineOf(oldLogin)
     const [before] = await withPasswords([line])
     const after = lazy.LoginHelper.buildModifiedLogin(before, newLoginData)
-    return this.change(line.item, before, after)
+    await this.change(line.item, before, after)
   }
 
   /** Nobody is asked for the main password for this. Whoever deletes one has seen it a moment before. */
@@ -233,7 +272,7 @@ export class VaultStorage {
   async recordPasswordUseAsync(login, ...more) {
     if (staysThere(login)) return this.old.recordPasswordUseAsync(login, ...more)
     // It was there as it is, so that is true too.
-    noted(async () => {})
+    whoAsks()?.({ isKept: true })
     const [id] = login.QueryInterface(Ci.nsILoginMetaInfo).guid.split('.')
     const [times] = used.data.items[id] ?? [0]
     used.data.items[id] = [times + 1, Date.now()]

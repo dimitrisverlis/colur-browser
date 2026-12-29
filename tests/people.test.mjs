@@ -12,7 +12,7 @@ import { site } from './lib/site.mjs'
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 /** With a theme, and with a picture behind the home page. */
-const DRESSED = `Services.prefs.setStringPref('custom.theme', 'forest'); Services.prefs.setStringPref('custom.home.picture', 'own'); await IOUtils.makeDirectory(PathUtils.join(PathUtils.profileDir, 'home-pictures')); await IOUtils.writeUTF8(PathUtils.join(PathUtils.profileDir, 'home-pictures', 'p1.webp'), 'the sea'); await IOUtils.writeJSON(PathUtils.join(PathUtils.profileDir, 'home-pictures', 'list.json'), { items: [{ id: 'p1', name: 'sea.jpg' }], now: 'p1' })`
+const DRESSED = `await IOUtils.makeDirectory(PathUtils.join(PathUtils.profileDir, 'home-pictures')); await IOUtils.writeUTF8(PathUtils.join(PathUtils.profileDir, 'home-pictures', 'p1.webp'), 'the sea'); await IOUtils.writeJSON(PathUtils.join(PathUtils.profileDir, 'home-pictures', 'list.json'), { items: [{ id: 'p1', name: 'sea.jpg' }], now: 'p1' }); Services.prefs.setStringPref('custom.theme', 'forest'); Services.prefs.setStringPref('custom.home.picture', 'own')`
 const DRESS = `[Services.prefs.getStringPref('custom.theme'), Services.prefs.getStringPref('custom.home.picture'), await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, 'home-pictures', 'p1.webp')).catch(() => null)]`
 
 test('one more browser for the same person, beside this one and with nothing of it', { timeout: 100_000 }, async t => {
@@ -45,7 +45,7 @@ test('a browser for somebody else begins with their own questions, and with noth
 test('whose browser opens for a link: whoever was used last, or the one that somebody has chosen', { timeout: 100_000 }, async t => {
   const { people, first, second } = await two(t)
   await wait(1200)
-  const opened = async address => { await people.start({ address, isExpected: false }); await wait(3500); return [await first.run(`return pages()`), await second.run(`return pages()`)].map(all => all.includes(address)) }
+  const opened = async address => { await people.start({ address, isExpected: false }); let where; for (const end = Date.now() + 20_000; Date.now() < end; await wait(500)) { where = [await first.run(`return pages()`), await second.run(`return pages()`)].map(all => all.includes(address)); if (where.includes(true)) break } return where }
   assert.deepEqual(await opened('https://one.test/'), [false, true])
   const [{ id }] = (await first.run(`return People.everybody()`)).filter(({ isMe }) => isMe)
   await first.run(`${WINDOW};[...win().querySelectorAll('.set-choice')].find(one => one.textContent === 'Maria').click(); await until(() => People.usualOne())`)

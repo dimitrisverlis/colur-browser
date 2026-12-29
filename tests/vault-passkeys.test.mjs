@@ -7,8 +7,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { skip } from './lib/keys.mjs'
+import { skip as withoutProgram } from './lib/keys.mjs'
 import { begin, MADE, PASSWORD } from './lib/vault.mjs'
+
+/** Only an engine that was compiled here asks us at all (patches/passkeys.patch). */
+const skip = withoutProgram || (process.env.BUILD === 'quick' && 'the engine of this build does not ask us')
 
 const PAGE = `<!doctype html><title>Page with keys</title><body style="margin:0"><button id="make" style="position:absolute;left:0;top:0;width:200px;height:60px">Make</button><button id="use" style="position:absolute;left:0;top:80px;width:200px;height:60px">Use</button>
   <form><input id="user" autocomplete="username webauthn" style="position:absolute;left:0;top:170px;width:200px;height:30px"><input type="password" autocomplete="current-password" style="position:absolute;left:0;top:210px;width:200px;height:30px"></form><script>

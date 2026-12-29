@@ -5,7 +5,7 @@ import { icon, make, wordButton } from './make.mjs'
 import { onceRead, pressOnce } from './setting-rows.mjs'
 import { brand, language } from './texts.mjs'
 import { say } from './toast.mjs'
-import { askOther, askToOpen, chooseFile, sayBack } from './vault-open.mjs'
+import { askOther, askToOpen, chooseFile, sayBack, showLastCopy } from './vault-open.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
@@ -25,6 +25,7 @@ const WORDS = {
     there: 'Εκεί το αρχείο έχει άλλον κύριο κωδικό. Γράψτε τον.',
     notTheSame: 'Αυτό είναι άλλο αρχείο, όχι το δικό σας',
     failed: 'Δεν έγινε. Αν το αρχείο είναι σε άλλον δίσκο, συνδέστε τον πρώτα',
+    renewed: { title: when => `Ο κύριος κωδικός άλλαξε στις ${when}, χωρίς τον προηγούμενο`, hint: 'Έγινε με το δάχτυλο, το πρόσωπο ή το PIN των Windows. Αν δεν ήσασταν εσείς, κάποιος ξέρει το PIN σας: αλλάξτε το πρώτα. Τα παλιότερα αντίγραφα ανοίγουν με τον κωδικό που είχατε.', copies: 'Παλιότερα αντίγραφα' },
   },
   en: {
     here: 'Until this is sorted out, whatever you change stays only on this computer.',
@@ -39,6 +40,7 @@ const WORDS = {
     there: 'The file there has another main password. Type it.',
     notTheSame: 'This is another file, and not yours',
     failed: 'That did not work. If the file is on another disk, connect that first',
+    renewed: { title: when => `The main password was changed on ${when}, without the one before`, hint: 'With the finger, the face or the PIN of Windows. If it was not you, somebody knows your PIN: change that first. Older copies open with the password that you had.', copies: 'Older copies' },
   },
 }
 const words = WORDS[language]
@@ -89,23 +91,35 @@ function rowFor(trouble, file) {
   return make('div', { className: 'set-row' }, icon('triangle-alert'), make('div', { className: 'set-words' }, make('strong', {}, title), make('span', { className: 'set-hint' }, `${hint(file)} ${words.here}`)), make('span', { className: 'set-actions' }, ...buttons))
 }
 
+const day = new Intl.DateTimeFormat(language, { dateStyle: 'long' })
+
+/** Somebody has chosen another main password with nothing but what opens Windows, and it can have been somebody else (keys/src/desk.rs). */
+function rowForRenewed(when) {
+  const { title, hint, copies } = words.renewed
+  return make('div', { className: 'set-row' }, icon('triangle-alert'), make('div', { className: 'set-words' }, make('strong', {}, title(day.format(when * 1000))), make('span', { className: 'set-hint' }, hint)), make('span', { className: 'set-actions' }, wordButton(copies, () => showLastCopy().catch(console.error))))
+}
+
 /** For the top of a window: there as long as something is wrong. */
 export function placeBar(signal) {
   const { CHANGED, state } = lazy.vault
   const bar = pressOnce(make('div', { className: 'set-panel vault-place', role: 'status', hidden: true }), signal)
-  let last = null
+  let last = ''
   const hear = () => {
-    const { trouble, file } = state() ?? {}
-    if (last === (trouble ?? null)) return
-    last = trouble ?? null
-    bar.hidden = !last
-    bar.replaceChildren(...(last ? [rowFor(last, file)] : []))
+    const { trouble, file, renewed } = state() ?? {}
+    const now = [trouble, renewed].join()
+    if (last === now) return
+    last = now
+    bar.hidden = !trouble && !renewed
+    bar.replaceChildren(...(trouble ? [rowFor(trouble, file)] : []), ...(renewed ? [rowForRenewed(renewed)] : []))
   }
   Services.obs.addObserver(hear, CHANGED)
   signal.addEventListener('abort', () => Services.obs.removeObserver(hear, CHANGED))
   hear()
   return bar
 }
+
+/** Also those hear it who open their passwords and never look into that window. */
+export const sayRenewed = (when, open) => say(words.renewed.title(day.format(when * 1000)), { picture: 'triangle-alert', isUnasked: true, button: [words.look, open] })
 
 /** Whoever is doing something else hears it once, and `open` leads to that bar. */
 export const sayTrouble = (trouble, open) => say(words[trouble].title, { picture: 'triangle-alert', stays: true, isUnasked: true, button: [words.look, open] })

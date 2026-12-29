@@ -27,6 +27,8 @@ const tag = `v${version}`
 /* ---- Only what is really this version, and what everybody can look up in the repository */
 
 const [, owner, repository] = /github\.com[/:]([\w-]+)\/([\w.-]+?)(?:\.git)?$/.exec(git('remote', 'get-url', 'origin')) ?? stop('The repository is not at GitHub.')
+// This address stands in every browser that somebody has.
+if (brand.downloadPage !== `https://github.com/${owner}/${repository}/releases/latest`) stop('brand.json names another page for new versions.')
 /** Everything that goes into the program. */
 const INSIDE = ['brand.json', 'configs', 'engine.lock', 'keys', 'overlay', 'patches', 'scripts', 'setup']
 git('fetch', '--quiet', 'origin')

@@ -28,7 +28,12 @@ const KINDS = {
   'update-other-instance': ['app-window', words.elsewhere, words.elsewhereHint, null],
 }
 
-const waiting = () => lazy.AppMenuNotifications.notifications.find(({ id }) => Object.hasOwn(KINDS, id))
+/** Whether there is a place from which new versions come by themselves (brand.json). */
+const isSetUp = () => !Services.appinfo.updateURL.includes('.invalid')
+/** Without such a place the engine looks in vain, and after some days it would say each time that a new version has not arrived. */
+const isTrue = id => id !== 'update-manual' || isSetUp()
+
+const waiting = () => lazy.AppMenuNotifications.notifications.find(({ id }) => Object.hasOwn(KINDS, id) && isTrue(id))
 
 /** A browser that has closed its windows still has some work of its own. */
 const LAST_WORK = 20_000
@@ -127,6 +132,7 @@ export function buildUpdates() {
 
 const { STATUS } = lazy.AppUpdater
 const openPage = () => openTrustedLinkIn(prefs.getStringPref('app.update.url.manual'), 'tab')
+const actButton = (label, press) => wordButton(label, press, { className: 'glass-button primary' })
 
 const STATES = {
   [STATUS.CHECKING]: [words.checking],
@@ -143,9 +149,6 @@ const STATES = {
   [STATUS.OTHER_INSTANCE_HANDLING_UPDATES]: [words.elsewhere],
 }
 
-/** There is no place yet from which new versions come (brand.json). */
-const isSetUp = () => !Services.appinfo.updateURL.includes('.invalid')
-
 export function versionHead(signal) {
   const state = make('p', { role: 'status' })
   const bar = make('progress', { hidden: true })
@@ -159,7 +162,7 @@ export function versionHead(signal) {
         bar.max = all
         bar.value = done
       }
-      state.replaceChildren(sentence, ...(label ? [wordButton(label, () => press(updater), { className: 'glass-button primary' })] : []))
+      state.replaceChildren(sentence, ...(label ? [actButton(label, () => press(updater))] : []))
     }
     updater.addListener(show)
     updater.check()
@@ -167,7 +170,7 @@ export function versionHead(signal) {
       updater.removeListener(show)
       updater.stop()
     })
-  }
+  } else state.replaceChildren(words.byHand, actButton(words.openPage, openPage))
   return make(
     'header',
     { className: 'set-headline' },

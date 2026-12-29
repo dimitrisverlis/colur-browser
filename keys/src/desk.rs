@@ -17,6 +17,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 use zeroize::Zeroizing;
 
 /// What only the computer itself can do.
@@ -63,7 +64,14 @@ pub struct Desk {
     machine: Box<dyn Machine>,
     /// The way back for the passkey that was made last, as long as the file stays open.
     made: Option<(String, passkey::Undo)>,
+    /// Somebody who does not remember the main password has shown with a finger that it is them, and may choose another one for a while.
+    renewal: Option<(Composite, Instant)>,
 }
+
+/// So long somebody has to think of another main password.
+const RENEWAL: Duration = Duration::from_secs(5 * 60);
+/// And so long everybody who opens their passwords hears that it was changed without the old one.
+const RENEWED: i64 = 30 * 24 * 60 * 60;
 
 type Answer = Result<Value, Trouble>;
 
@@ -87,7 +95,7 @@ fn without_inner(mut fields: BTreeMap<String, Field>) -> BTreeMap<String, Field>
 
 impl Desk {
     pub fn new(keeper: Keeper, machine: Box<dyn Machine>) -> Desk {
-        Desk { keeper, machine, made: None }
+        Desk { keeper, machine, made: None, renewal: None }
     }
 
     /// How everything is, for whoever shows it. Nothing in it is secret.
@@ -105,6 +113,8 @@ impl Desk {
             "isHeavy": self.keeper.is_heavy(),
             "lockAfter": settings.lock_after,
             "hello": { "can": self.machine.can_hello(), "on": settings.hello.is_some() },
+            // When somebody has chosen another main password with nothing but a finger or a PIN. It can have been somebody else who knows the PIN.
+            "renewed": settings.renewed.filter(|when| time::now().saturating_sub(*when) < RENEWED),
             "keys": { "on": settings.has_keys, "areTaken": self.machine.are_keys_taken(), "areHere": self.machine.has_keys() },
             "begins": settings.begins,
             "beside": settings.has_beside,
@@ -115,7 +125,7 @@ impl Desk {
     /// Nothing of what was open stays, and neither does the passkey from before that somebody could have wanted back.
     pub fn lock(&mut self) {
         self.keeper.lock();
-        self.made = None;
+        (self.made, self.renewal) = (None, None);
     }
 
     /// The keys that others may ask for. While the file is open it says which ones there are, and that is remembered for later.
@@ -136,7 +146,7 @@ impl Desk {
         let what = ask.get("do").and_then(Value::as_str).unwrap_or_default().to_string();
         let result = self.work(&what, &ask);
         let is_new = result.is_ok()
-            && !["state", "sum", "check", "isProved", "prove", "unprove", "lookOver", "passkeys", "passkeyPlace", "passkeySign", "passkeysBefore", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
+            && !["state", "sum", "check", "judge", "renewBegin", "isProved", "prove", "unprove", "lookOver", "passkeys", "passkeyPlace", "passkeySign", "passkeysBefore", "items", "fields", "passwords", "speak", "earlier", "file", "code", "password", "copies", "copy"].contains(&what.as_str())
             && !(what == "look" && result == Ok(json!(false)))
             && !(what == "meet" && result.as_ref().is_ok_and(|looked| looked["isNew"] == false));
         if is_new {
@@ -195,7 +205,12 @@ impl Desk {
             }
             "hello" => {
                 let key = self.key_from_hello()?;
-                Ok(json!(self.keeper.unlock_with_hello(key)?))
+                let is_new = self.keeper.unlock_with_hello(key.clone())?;
+                // Whoever opens it only to choose another main password has just shown their finger, and is not asked twice.
+                if part::<Option<bool>>(ask, "renews")? == Some(true) {
+                    self.renewal = Some((key, Instant::now()));
+                }
+                Ok(json!(is_new))
             }
             "helloOn" => {
                 let key = keeper.key()?.clone();
@@ -205,7 +220,11 @@ impl Desk {
                 self.keep_for_hello(&key)?;
                 Ok(json!(true))
             }
+            // From then on only the main password opens it, so it wants that: whoever knows only their finger would never come in again.
             "helloOff" => {
+                if !keeper.key()?.is(&Composite::from_password(&words(ask, "password")?)) {
+                    return Err(Trouble::Password);
+                }
                 keeper.settings.hello = None;
                 keeper.keep_settings()?;
                 self.machine.forget_hello();
@@ -271,13 +290,22 @@ impl Desk {
                 Ok(json!(true))
             }
             // Nobody remembers the old one any more. That it is open is not enough: somebody else could be sitting there, so a finger has to say at this
-            // moment that it is really this person.
+            // moment that it is really this person. That comes first. Otherwise somebody could type a new one, go away, and leave the question of Windows
+            // for the owner, who answers it as on any other day.
+            "renewBegin" => {
+                keeper.key()?;
+                let old = self.key_from_hello()?;
+                self.renewal = Some((old, Instant::now()));
+                Ok(json!(true))
+            }
             "renewPassword" => {
                 let new = words(ask, "new")?;
-                keeper.key()?;
-                let hello = keeper.settings.hello.clone().ok_or(Trouble::Unknown)?;
-                let old = self.open_with_hello(&hello)?;
-                self.keeper.change_key(&old, &new)?;
+                let (old, _) = self.renewal.as_ref().filter(|(_, when)| when.elapsed() < RENEWAL).ok_or(Trouble::Locked)?;
+                // When it cannot be written now, they can try once more.
+                keeper.change_key(old, &new)?;
+                self.renewal = None;
+                keeper.settings.renewed = Some(time::now());
+                keeper.keep_settings()?;
                 Ok(json!(true))
             }
             // Whether somebody could guess what shall be the main password.

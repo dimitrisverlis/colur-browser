@@ -26,7 +26,7 @@ export const settings = {
     kind: 'switch',
     isHere: () => isOn() && Boolean(lazy.vault.state()?.hello.can),
     read: async () => (await now()).hello.on,
-    write: async value => (value ? (await windows()).askForHello() : lazy.vault.ask('helloOff')),
+    write: async value => (await windows()).askForHello(value),
   }),
   vaultPasskeys: { icon: 'fingerprint', isHere: () => isOn() && lazy.passkeys.canKeep, ...onOff('custom.vault.passkeys') },
   vaultKeys: ofVault({

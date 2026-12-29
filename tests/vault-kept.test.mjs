@@ -68,10 +68,10 @@ test('nothing is called saved before it is, and with one press it is after all',
      const save = async one => { ConfirmationHint.show(null, 'confirmation-hint-password-created'); await Services.logins.addLoginAsync(one).catch(() => {}) }
      const first = save(login('https://new.test', 'eleni', 'a new one')); await until(() => $('#vault-lock')); await wait(300); const early = said(); $('#vault-lock .glass-close').click(); await first; const no = await until(said)
      await push('Save it', $('#toast')); await unlock(args[1]); const yes = await until(() => /saved/i.test(said()) && !/not/.test(said()) && said()), there = await everything()
-     // A page that only asks for the password, for example the one on which somebody changes it.
-     await vault.ask('lock'); await until(() => !vault.isOpen()); const second = save(login('https://known.test', '', 'changed')); await unlock(args[1]); await second; const changed = await everything()
+     // A page that only asks for the password, for example the one on which somebody changes it. It can also be for somebody else, so nothing is written over.
+     await vault.ask('lock'); await until(() => !vault.isOpen()); const second = save(login('https://known.test', '', 'changed')); await unlock(args[1]); await second; const question = await until(() => /for which name/.test(said()) && said()), alone = await everything(); await push('Yes, for maria', $('#toast')); await until(() => /^Password saved/.test(said())); const changed = await everything()
      // The same once more is nothing new, and no mistake.
-     await vault.ask('lock'); await until(() => !vault.isOpen()); $('#toast .glass-control, #toast .glass-close')?.click(); const third = save(login('https://known.test', 'maria', 'changed')); await unlock(args[1]); await third; const again = await until(() => /saved/i.test(said()) && said()); return { early, no, yes, there, changed, again, count: (await vault.items()).length }`,
+     await vault.ask('lock'); await until(() => !vault.isOpen()); $('#toast .glass-control, #toast .glass-close')?.click(); const third = save(login('https://known.test', 'maria', 'changed')); await unlock(args[1]); await third; const again = await until(() => /saved/i.test(said()) && said()); return { early, no, yes, there, question, alone, changed, again, count: (await vault.items()).filter(({ isGone }) => !isGone).length }`,
     home,
     PASSWORD,
   )
@@ -80,10 +80,67 @@ test('nothing is called saved before it is, and with one press it is after all',
     no: 'The password was not saved, because your passwords are locked',
     yes: 'Password saved',
     there: ['https://known.test maria Known secret', 'https://new.test eleni a new one'],
+    question: 'The password was saved, but the page did not say for which name. Is it the new one for “maria”?',
+    alone: ['https://known.test changed', 'https://known.test maria Known secret', 'https://new.test eleni a new one'],
     changed: ['https://known.test maria changed', 'https://new.test eleni a new one'],
     again: 'Password saved',
     count: 2,
   })
+})
+
+test('two that wait for the same main password are both told, and one press keeps both', { skip, timeout: 60_000 }, async t => {
+  const { home, run } = await start(t)
+  const seen = await run(
+    `${MADE} await vault.ask('lock'); await until(() => !vault.isOpen()); const save = one => { ConfirmationHint.show(null, 'confirmation-hint-password-created'); return Services.logins.addLoginAsync(one).catch(() => {}) }
+     const both = [save(login('https://one.test', 'maria', 'first')), save(login('https://two.test', 'maria', 'second'))]; await until(() => $('#vault-lock')); await wait(200); $('#vault-lock .glass-close').click(); await Promise.all(both); const told = await until(() => /^2 /.test(said()) && said())
+     await push('Save it', $('#toast')); await unlock(args[1]); await until(() => said() === 'Password saved'); return { told, all: await everything() }`,
+    home,
+    PASSWORD,
+  )
+  assert.deepEqual(seen, { told: '2 passwords were not saved, because your passwords are locked', all: ['https://one.test maria first', 'https://two.test maria second'] })
+})
+
+// The engine keeps it as soon as it stands in the field. It can be for a second account, or the page does not take it.
+test('a suggested password takes nobody\'s place, whether they are locked or not', { skip, timeout: 90_000 }, async t => {
+  const SIGN_UP = `<!doctype html><title>Page sign up</title><body style="margin:0"><form action="/in" style="padding:40px"><p><input id="user" name="user" autocomplete="username" style="width:300px;height:30px"></p><p><input id="new" type="password" autocomplete="new-password" style="width:300px;height:30px"></p><button>Go</button></form>`
+  const { home, page, run, sound, web } = await start(t, { pages: { '/sign-up': SIGN_UP, '/in': '<!doctype html><title>Page inside</title>' } })
+  const site = web.url.slice(0, -1)
+  await run(`${MADE} await vault.ask('add', { all: [{ fields: { Title: { value: 'Shop' }, UserName: { value: 'anna' }, Password: { value: 'hers', isSecret: true } }, sites: [args[2]] }] }); await vault.ask('lock'); await until(() => !vault.isOpen()); return true`, home, PASSWORD, site)
+  await run(`gBrowser.selectedBrowser.fixupAndLoadURIString(args[0] + '/sign-up', { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() }); await until(() => gBrowser.selectedTab.label === 'Page sign up'); await wait(700); await press(pageAt(100, 122)); await until(() => lines().length); await wait(300); return true`, site)
+  const suggested = await run(`const line = [...popup().querySelectorAll('.field-row')].find(one => one.checkVisibility() && !/Unlock/.test(one.textContent)); const words = line.textContent; await press(line); await until(() => $('#vault-lock')); return words`)
+  const typed = await page(`return document.getElementById('new').value`)
+  assert.ok(typed.length >= 12 && suggested.includes(typed), `${suggested} and ${typed}`)
+  const seen = await run(`await unlock(args[0]); const told = await until(() => /^Password saved/.test(said()) && said()); return { told, all: await everything(), asks: Boolean(button('Yes, for anna', document)) }`, PASSWORD)
+  assert.deepEqual(seen, { told: 'Password saved', all: [`${site} ${typed}`, `${site} anna hers`].sort(), asks: false })
+  await sound()
+})
+
+test('addresses with Greek letters are found in both ways of writing them, and whatever nobody can read stays with the engine', { skip, timeout: 60_000 }, async t => {
+  const { home, run, sound } = await start(t)
+  const seen = await run(
+    `const { LoginHelper } = ChromeUtils.importESModule('resource://gre/modules/LoginHelper.sys.mjs'); const site = LoginHelper.getLoginOrigin('https://καφές.test/login'); await Services.logins.addLogins([login(site, 'maria', 'one'), login('https://ψωμί.test', 'maria', 'two'), door('https://καφές.test', 'Office', 'maria', 'four'), door('moz-proxy://proxy.test:3128', 'The network', 'maria', 'three')]); const before = await everything()
+     // One that the engine itself cannot read any more.
+     const store = engineStore(), { data } = store._store; data.logins.push({ ...data.logins[0], id: 99, guid: '{11111111-1111-1111-1111-111111111111}', hostname: 'https://broken.test', encryptedPassword: 'bm90aGluZw==' }); await store._store._save(); await store._store._save()
+     // And another window saves one while the others are on their way.
+     const { moveIn } = ChromeUtils.importESModule('resource://custom/vault-move.sys.mjs'); await vault.ask('create', { file: PathUtils.join(args[0], 'a.kdbx'), password: args[1], name: 'Passwords' }); const moving = moveIn(); await until(async () => (await vault.ask('items')).length); store._store.data.logins.push({ ...data.logins[0], id: 100, guid: '{22222222-2222-2222-2222-222222222222}', hostname: 'https://later.test' }); await moving
+     const left = store._store.data.logins.map(({ hostname }) => hostname), older = (await IOUtils.readJSON(PathUtils.join(PathUtils.profileDir, 'logins-backup.json'))).logins.map(({ hostname }) => hostname), found = []; const bread = LoginHelper.getLoginOrigin('https://ψωμί.test/buy'); for (const wanted of [{ origin: site, formActionOrigin: site }, { origin: bread, formActionOrigin: bread }, { origin: 'https://καφές.test', httpRealm: 'Office' }]) found.push(...(await Services.logins.searchLoginsAsync(wanted)).map(({ password }) => password))
+     const titles = (await vault.items()).map(({ title }) => title).sort(); await moveBack(); return { site: site.slice(0, 12), left: left.sort(), older: older.sort(), found, titles, before, after: await everything(), store: store._store.data.logins.length }`,
+    home,
+    PASSWORD,
+  )
+  const { before, after, ...rest } = seen
+  assert.deepEqual(rest, {
+    site: 'https://xn--',
+    left: ['https://broken.test', 'moz-proxy://proxy.test:3128'],
+    older: ['https://broken.test', 'moz-proxy://proxy.test:3128'],
+    found: ['one', 'two', 'four'],
+    titles: ['later.test', 'καφές.test', 'καφές.test', 'ψωμί.test'],
+    store: 6,
+  })
+  // In the same letters as before.
+  assert.equal(before.length, 4)
+  assert.deepEqual(after, [...before, 'https://later.test maria one'].sort())
+  await sound()
 })
 
 test('what another device changes shows at once, and writing here does not take it away', { skip, timeout: 90_000 }, async t => {
@@ -142,7 +199,9 @@ test('what somebody has written and not kept is asked about, and survives the lo
      await edit('Bank'); write(field('Password'), 'typed'); field('Password').focus(); await key('KEY_Escape'); await wait(150); const escaped = [question(), Boolean($('#vault'))]; win.querySelector('.glass-close').click(); await wait(150); const stays = Boolean($('#vault')); await push('Save', $('#vault .people-foot')); await until(() => !$('#vault')); const kept = await passwordOf('Bank')
      // It locks by itself while somebody is away, in the middle of something.
      await show(); await until(() => row('Shop')); await edit('Shop'); write(field('Notes'), 'half a sen'); await vault.ask('lock'); await until(() => !$('#vault')); const told = said(); await push('Unlock', $('#toast')); await unlock(args[1]); await form(); const back = [field('Notes').value, field('Name').value, field('Password').value]
-     await push('Save', $('#vault .vault-form')); await until(() => !$('#vault .vault-form')); const note = (await vault.ask('fields', { id: (await vault.items()).find(one => one.title === 'Shop').id })).Notes.value; return { calm, asked, left, escaped, stays, kept, told, back, note }`,
+     await push('Save', $('#vault .vault-form')); await until(() => !$('#vault .vault-form')); const note = (await vault.ask('fields', { id: (await vault.items()).find(one => one.title === 'Shop').id })).Notes.value
+     // Whoever presses «Lock» and leaves relies on it. What they were writing is there again afterwards, too.
+     await edit('Shop'); write(field('Notes'), 'and more'); await push('Lock', $('#vault .set-nav')); const locks = await until(() => !vault.isOpen() && !$('#vault')); await push('Unlock', $('#toast')); await unlock(args[1]); await form(); const more = field('Notes').value; return { calm, asked, left, escaped, stays, kept, told, back, note, locks, more }`,
     home,
     PASSWORD,
   )
@@ -156,6 +215,8 @@ test('what somebody has written and not kept is asked about, and survives the lo
     told: 'Your passwords have locked. You will find what you were writing when you unlock them',
     back: ['half a sen', 'Shop', 'Shop secret'],
     note: 'half a sen',
+    locks: true,
+    more: 'and more',
   })
   await sound()
 })
@@ -172,8 +233,29 @@ test('going back wants the main password, because nothing else opens the file fr
   await sound()
 })
 
+test('only the owner can begin anew, and nobody else gets to see anything of theirs that way', { skip, timeout: 90_000 }, async t => {
+  const { home, run, sound } = await start(t)
+  const seen = await run(
+    `${MADE} const { LoginHelper } = ChromeUtils.importESModule('resource://gre/modules/LoginHelper.sys.mjs'); let isThere = false; const asked = []; LoginHelper.requestReauth = async (browser, until_, sentence) => (asked.push([until_, sentence]), { isAuthorized: isThere })
+     // With an account at Mozilla, which has all passwords of its owner.
+     Services.prefs.setStringPref('services.sync.username', 'maria@example.test'); const travels = () => !Services.prefs.getStringPref('custom.account.without', '').includes('passwords'); const before = travels()
+     await add('Bank'); await show(); await until(() => row('Bank')); row('Bank').click(); await push('Change', $('#vault .vault-thing')); await form(); write(field('Notes'), 'only for me'); await vault.ask('lock'); await until(() => !$('#vault')); await push('Unlock', $('#toast')); await push('I do not remember it', await until(() => $('#vault-lock')))
+     const card = await until(() => $('#vault-forgotten .set-panel') && $('#vault-forgotten')); const anew = async () => { await push('New file', card); await wait(700); await push('Yes, begin anew', card) }; await anew(); const no = await until(() => card.querySelector('.set-wrong').textContent), stays = vault.isOn()
+     isThere = true; await anew(); await until(() => $('#vault-begin .vault-words')?.textContent); const after = travels(), isOver = !vault.isOn(); $('#vault-begin .glass-close').click(); Services.prefs.clearUserPref('services.sync.username')
+     // Somebody else begins with a file of their own.
+     await vault.ask('create', { file: PathUtils.join(args[0], 'b.kdbx'), password: 'another person here', name: 'Passwords' }); await moveIn(); const win = await show(); await wait(800); const sees = [Boolean(win.querySelector('.vault-form')), names()]; return { asked, before, no, stays, after, isOver, sees }`,
+    home,
+    PASSWORD,
+  )
+  const sentence = 'Confirm that it is you, to begin with a new file for passwords.'
+  assert.deepEqual(seen, { asked: [[0, sentence], [0, sentence]], before: false, no: 'It was not confirmed that it is you.', stays: true, after: false, isOver: true, sees: [false, []] })
+  await sound()
+})
+
 test('whoever has forgotten the main password hears what can help, and can begin anew without losing the old file', { skip, timeout: 90_000 }, async t => {
   const { home, run, sound } = await start(t)
+  // No test asks Windows who sits here.
+  await run(`const { LoginHelper } = ChromeUtils.importESModule('resource://gre/modules/LoginHelper.sys.mjs'); LoginHelper.requestReauth = async () => ({ isAuthorized: true }); return true`)
   const seen = await run(
     `${MADE} await add('Bank'); await vault.ask('lock'); await until(() => !vault.isOpen()); window.openTrustedLinkIn('about:logins', 'tab'); const lock = await until(() => $('#vault-lock')); await push('I do not remember it', lock); const card = await until(() => $('#vault-forgotten .set-panel') && $('#vault-forgotten'))
      const ways = [...card.querySelectorAll('.set-row strong')].map(one => one.textContent); await push('New file', card); await wait(700); await push('Yes, begin anew', card); const next = await until(() => $('#vault-begin .vault-words')?.textContent && $('#vault-begin'))
@@ -211,13 +293,15 @@ test('when the program has gone the browser says so, and does not pretend that t
     `${MADE} await add('Bank'); await vault.end(); const empty = PathUtils.join(PathUtils.profileDir, 'empty'); await IOUtils.makeDirectory(empty); const place = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile); place.initWithPath(empty); const { dirsvc } = Services, real = dirsvc.get('GreBinD', Ci.nsIFile); dirsvc.undefine('GreBinD'); dirsvc.set('GreBinD', place)
      try {
        const wrong = await until(async () => { try { await vault.ask('state'); return null } catch (error) { return error.wrong } }); window.openPreferences(); await until(() => $('.set-nav')); await press($('.set-nav [data-section="passwords"]')); const line = $('[data-setting="vaultMissing"] strong')?.textContent, pretends = /no saved passwords/.test($('.set-pane').textContent), begins = Boolean($('[data-setting="vaultBegin"]'))
-       $('#settings .glass-close').click(); ConfirmationHint.show(null, 'confirmation-hint-password-created'); await Services.logins.addLoginAsync(login('https://new.test', 'eleni', 'x')).catch(() => {}); const told = await until(said); return { wrong, line, pretends, begins, told, isMissing: vault.isMissing() }
+       $('#settings .glass-close').click(); ConfirmationHint.show(null, 'confirmation-hint-password-created'); await Services.logins.addLoginAsync(login('https://new.test', 'eleni', 'x')).catch(() => {}); const told = await until(said), isMissing = vault.isMissing(); dirsvc.undefine('GreBinD'); dirsvc.set('GreBinD', real)
+       // A moment later it is there again, for example because a new version has come in.
+       return { wrong, line, pretends, begins, told, isMissing, isBack: !vault.isMissing(), opens: await vault.ask('unlock', { password: args[1] }), all: (await everything()).length }
      } finally { dirsvc.undefine('GreBinD'); dirsvc.set('GreBinD', real) }`,
     home,
     PASSWORD,
   )
   const missing = 'The program that opens your passwords is missing'
-  assert.deepEqual(seen, { wrong: 'missing', line: missing, pretends: false, begins: false, told: missing, isMissing: true })
+  assert.deepEqual(seen, { wrong: 'missing', line: missing, pretends: false, begins: false, told: missing, isMissing: true, isBack: true, opens: true, all: 1 })
 })
 
 test('a new password can be longer, without signs, or made of words, and that is remembered', { skip, timeout: 60_000 }, async t => {

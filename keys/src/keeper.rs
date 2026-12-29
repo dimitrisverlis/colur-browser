@@ -95,6 +95,9 @@ pub struct Settings {
     /// The key of the file, locked with what only Windows Hello can say (windows/hello.rs).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hello: Option<Hello>,
+    /// When the main password was changed the last time without anybody knowing the old one (desk.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub renewed: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -105,7 +108,7 @@ pub struct Hello {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { file: None, lock_after: 15, has_keys: true, begins: true, has_beside: true, has_ssh: true, ssh: vec![], language: "en".into(), name: String::new(), profile: None, hello: None }
+        Settings { file: None, lock_after: 15, has_keys: true, begins: true, has_beside: true, has_ssh: true, ssh: vec![], language: "en".into(), name: String::new(), profile: None, hello: None, renewed: None }
     }
 }
 
@@ -428,7 +431,7 @@ impl Keeper {
         if !put_if(path, &bytes, LONG, || Ok(!path.exists()))? {
             return Err(Trouble::Exists);
         }
-        self.settings = Settings { file: Some(path.into()), hello: None, ..self.settings.clone() };
+        self.settings = Settings { file: Some(path.into()), hello: None, renewed: None, ..self.settings.clone() };
         self.keep_settings()?;
         self.lay_rest_aside(path);
         self.set_rest(path, &bytes);
@@ -543,7 +546,7 @@ impl Keeper {
         let bytes = read_file(path)?;
         let vault = Vault::open(&bytes, &key)?;
         if self.settings.file.as_deref() != Some(path) {
-            self.settings = Settings { file: Some(path.into()), hello: None, ..self.settings.clone() };
+            self.settings = Settings { file: Some(path.into()), hello: None, renewed: None, ..self.settings.clone() };
             self.keep_settings()?;
         }
         let mut open = Open { vault, key, seen: Some(sha256(&[&bytes])), is_ahead: false };
@@ -564,7 +567,7 @@ impl Keeper {
         if let Some(path) = self.settings.file.take() {
             self.lay_rest_aside(&path);
         }
-        self.settings.hello = None;
+        (self.settings.hello, self.settings.renewed) = (None, None);
         self.keep_settings()
     }
 

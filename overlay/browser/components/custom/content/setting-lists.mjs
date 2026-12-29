@@ -1,12 +1,12 @@
 /* The lists inside the settings: saved passwords, and what each site may do. */
 
 import { icon, make, pictureButton, siteOf, wordButton } from './make.mjs'
-import { brand, text } from './texts.mjs'
+import { isOwner } from './owner.mjs'
+import { text } from './texts.mjs'
 import { matches } from './words.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
-  LoginHelper: 'resource://gre/modules/LoginHelper.sys.mjs',
   PrivateBrowsingUtils: 'resource://gre/modules/PrivateBrowsingUtils.sys.mjs',
 })
 
@@ -23,24 +23,6 @@ function nod(button) {
 }
 
 /* ---- Passwords */
-
-const ASK_AGAIN = 5 * 60 * 1000
-let trustedUntil = 0
-
-/** Windows asks who is sitting here before a password is shown or copied. */
-async function isOwner() {
-  // The engine switches this question off in every new profile (BrowserGlue.sys.mjs).
-  lazy.LoginHelper.setOSAuthEnabled(true)
-  const { isAuthorized } = await lazy.LoginHelper.requestReauth(
-    gBrowser.selectedBrowser,
-    trustedUntil,
-    text.whoAreYou,
-    brand,
-    'copy_logins',
-  )
-  if (isAuthorized) trustedUntil = Date.now() + ASK_AGAIN
-  return isAuthorized
-}
 
 /** For passwords the clipboard does not keep a history and does not travel to other devices. */
 function copySecret(words) {

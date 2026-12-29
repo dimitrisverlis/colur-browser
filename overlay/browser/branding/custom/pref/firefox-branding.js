@@ -16,7 +16,7 @@ pref("intl.locale.requested", "");
 // Updates: look once a day.
 pref("app.update.interval", 86400);
 pref("app.update.promptWaitTime", 86400);
-pref("app.update.url.manual", "{{website}}");
+pref("app.update.url.manual", "{{downloadPage}}");
 pref("app.update.url.details", "{{website}}");
 pref("app.update.checkInstallTime.days", 2);
 pref("app.update.badgeWaitTime", 0);

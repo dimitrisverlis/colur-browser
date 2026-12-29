@@ -8,9 +8,9 @@ Mozilla publishes a new Firefox about every two weeks, nearly always with securi
 2. **If a patch does not fit,** the script names it and the file. Open that file as Mozilla ships it now (`git -C engine show <tag>:<file>`), change the lines in `patches/<name>.patch`, and look again. Files that we replace as a whole (`overlay/`, and pages that `jar.mn` puts in the place of Firefox's) always fit, but the original may have learned something new: compare it with the last version (`git -C engine diff <old tag> <new tag> -- <file>`).
 3. **Move:** `node scripts/update-engine.mjs`.
 4. **Raise our own number,** `version` in `brand.json`: the middle part for a new Firefox or something new of ours, the last part for a repair in between. Every version that people get needs one of its own, or a crash report could not say which it was.
-5. **Build and pack:** `node scripts/build.mjs release`, then `node scripts/package.mjs`.
+5. **Commit, build and pack:** `node scripts/build.mjs release`, then `node scripts/package.mjs`. What was packed with something uncommitted is not released.
 6. **Test the packed program:** all files in `tests/`, with `PROGRAM=…/obj-release/dist/<exe>/<exe>.exe BUILD=release`. Then use it for a few minutes by hand: sign in somewhere, play a film, print a page, open a PDF.
-7. **Release** it. Only the owner decides that.
+7. **Release** it: say in `CHANGELOG.md` what is new, in both languages, bring everything to `main`, and run `node scripts/release.mjs --look`, then without `--look`. The owner has given a standing yes for this (`CLAUDE.md`). Nobody gets a new version by themselves yet: they have to come to the page (`downloadPage` in `brand.json`).
 
 ## Which files deserve a look each time
 

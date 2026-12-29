@@ -44,9 +44,9 @@ function program() {
   return file
 }
 
-let isFound = null
-/** Not on every computer, and not in every build. */
-export const isThere = () => (isFound ??= program().exists())
+let isFound = false
+/** Not on every computer, and not in every build. Only a yes is remembered: it can be away for a moment, as long as a new version comes in. */
+export const isThere = () => (isFound ||= program().exists())
 /** Somebody has their passwords there, and the program that opens them has gone. Mostly a program against viruses has taken it away. */
 export const isMissing = () => isOn() && !isThere()
 
@@ -116,11 +116,12 @@ async function begin() {
 const TURNS = ['create', 'take', 'unlock', 'restore', 'followTo', 'look', 'hello', 'lock', 'forget']
 
 /** Whatever else is asked can change what lies there. */
-const ONLY_LOOKS = ['state', 'sum', 'check', 'isProved', 'prove', 'items', 'fields', 'passwords', 'earlier', 'file', 'code', 'password', 'copies', 'copy', 'speak', 'lookOver', 'passkeys', 'passkeyPlace', 'passkeySign', 'passkeysBefore']
+const ONLY_LOOKS = ['state', 'sum', 'check', 'judge', 'renewBegin', 'isProved', 'prove', 'items', 'fields', 'passwords', 'earlier', 'file', 'code', 'password', 'copies', 'copy', 'speak', 'lookOver', 'passkeys', 'passkeyPlace', 'passkeySign', 'passkeysBefore']
 
 /** Asks the program, which begins with the first question. Gives back what it says, or throws a Trouble. */
 export async function ask(what, more) {
-  if (!isThere()) throw new Trouble({ wrong: 'missing' })
+  // One that runs already can still answer and lock, whatever has become of its file.
+  if (!way && !isThere()) throw new Trouble({ wrong: 'missing' })
   let started = false
   if (!way) {
     started = true
@@ -136,7 +137,8 @@ export async function ask(what, more) {
     if (TURNS.includes(what)) learn(await say('state'))
     return answer
   } catch (error) {
-    if (!program().exists()) {
+    // Whatever the program itself has said is only about the question.
+    if ((!(error instanceof Trouble) || error.wrong === 'gone') && !program().exists()) {
       isFound = false
       tell()
       throw new Trouble({ wrong: 'missing' })

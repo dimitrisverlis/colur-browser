@@ -10,7 +10,7 @@ import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { fillEdit } from './vault-edit.mjs'
 import { askToOpen, openBegin } from './vault-open.mjs'
-import { placeBar, sayTrouble } from './vault-place.mjs'
+import { placeBar, sayRenewed, sayTrouble } from './vault-place.mjs'
 import { why, words } from './vault-words.mjs'
 import { hearLate, isUsedLast, openWindow } from './windows.mjs'
 import { matches } from './words.mjs'
@@ -31,14 +31,48 @@ const GROUPS = { all: 'layout-grid', login: 'globe', card: 'credit-card', note: 
 const KINDS = { login: 'key-round', card: 'credit-card', note: 'file-text', ssh: 'file-lock' }
 const day = new Intl.DateTimeFormat(language, { dateStyle: 'long' })
 
+/** What was not kept, because nobody has opened the file, as long as the message about it stands there. */
+const unkept = new Set()
+
 /** The engine says that a password was saved before it is true. Somebody hears it when it is, and otherwise that it was not, with a way to try it once
  * more. Has to be called at once, before the engine goes on. */
 export async function sayWhenKept(sentence) {
-  const { isKept, again } = await lazy.howItGoes()
-  const isDone = async () => say(await sentence, { picture: 'key-round' })
-  if (isKept) return isDone()
-  const retry = () => again().then(isDone, error => (console.error(error), say(words.notKept, { picture: 'triangle-alert', stays: true, button: [words.keepAgain, retry] })))
-  return say(lazy.vault.isMissing() ? words.missing.title : words.notKept, { picture: 'triangle-alert', stays: true, button: [words.keepAgain, retry] })
+  const { isKept, whose, again } = await lazy.howItGoes()
+  const one = { again, sentence: await sentence }
+  if (isKept) return sayKept(one.sentence, whose)
+  unkept.add(one)
+  return sayUnkept()
+}
+
+/** The page did not say for which name it is, and only the person knows whether it is for this one (vault-logins.sys.mjs). */
+function sayKept(sentence, whose) {
+  if (!whose) return say(sentence, { picture: 'key-round' })
+  const take = () => whose.take().then(() => say(sentence, { picture: 'key-round' }), failed)
+  // It comes right after somebody has typed their main password, just where they may be pressing something else.
+  return say(words.whose(whose.name), { picture: 'key-round', stays: true, isUnasked: true, button: [words.isTheirs(whose.name), take] })
+}
+
+/** Several can have waited for the same main password. One press tries all of them. */
+function sayUnkept() {
+  const all = [...unkept]
+  const keepAll = async () => {
+    let last = null
+    for (const one of all) {
+      try {
+        const { whose } = await one.again()
+        unkept.delete(one)
+        last = [one.sentence, whose]
+      } catch (error) {
+        console.error(error)
+        for (const other of all.slice(all.indexOf(one))) unkept.add(other)
+        return sayUnkept()
+      }
+    }
+    return sayKept(...last)
+  }
+  say(lazy.vault.isMissing() ? words.missing.title : words.notKept(all.length), { picture: 'triangle-alert', stays: true, button: [words.keepAgain, keepAll], gone: () => unkept.clear() })
+  // This message has taken the place of the one before.
+  for (const one of all) unkept.add(one)
 }
 
 /** Says what went wrong, in a sentence that somebody can do something with. */
@@ -286,7 +320,8 @@ function fillVault(win) {
   signal.addEventListener('abort', () => shown.abort())
   /** The form that stands there now, if somebody is changing something. */
   let form = null
-  /** Whatever they have written and not kept is asked about first. */
+  /** Whatever they have written and not kept is asked about first. Only locking does not wait: whoever presses that and leaves relies on it, and finds what
+   * they wrote when they come back. */
   const whenFree = go => (form ? form.askFirst(go) : go())
   win.beforeClose = go => {
     if (!form?.isChanged()) return false
@@ -308,7 +343,7 @@ function fillVault(win) {
       { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': words.title },
       ...Object.entries(GROUPS).map(([id, picture]) => make('button', { type: 'button', role: 'tab', title: words.groups[id], dataset: { group: id }, on: { click: () => whenFree(() => go(id)) } }, iconTile(picture), make('span', {}, words.groups[id]))),
     ),
-    make('button', { type: 'button', className: 'glass-button vault-lock', title: words.lock, on: { click: () => whenFree(() => ((form = null), ask('lock').catch(failed))) } }, icon('lock'), make('span', {}, words.lock)),
+    make('button', { type: 'button', className: 'glass-button vault-lock', title: words.lock, on: { click: () => ask('lock').catch(failed) } }, icon('lock'), make('span', {}, words.lock)),
   )
   const board = make('div', { className: 'vault-board' }, make('div', { className: 'vault-side' }, make('div', { className: 'vault-find' }, make('label', { className: 'glass-search' }, icon('search'), search), add), list), place)
   win.body.classList.add('set-body', 'vault-body')
@@ -447,8 +482,7 @@ function fillVault(win) {
     if (!isOpen()) {
       // Somebody was in the middle of something when it locked by itself. That comes back as soon as it is open again.
       if (form?.isChanged()) {
-        left = form.draft()
-        say(words.leftOff, { picture: 'lock', stays: true, button: [words.unlock.go, openVault] })
+        left = { ...form.draft(), endMessage: say(words.leftOff, { picture: 'lock', stays: true, button: [words.unlock.go, openVault] }) }
       }
       return win.close({ isSure: true })
     }
@@ -474,11 +508,19 @@ function fillVault(win) {
 
 /** What somebody had written, and not kept, when the file locked. */
 let left = null
+/** It belongs to that file, and nobody who begins with another one here gets to see it. */
+function forgetLeft() {
+  if (lazy.vault.isOn()) return
+  left?.endMessage()
+  left = null
+}
 
 /** Each window can ask for the main password, and the first one asks how things are. */
 export function buildVault() {
-  if (!lazy.vault.isThere()) return
+  if (!lazy.vault.isThere() && !lazy.vault.isOn()) return
   lazy.vault.setAsker(window, askToOpen)
+  Services.prefs.addObserver(lazy.vault.ON, forgetLeft)
+  window.addEventListener('unload', () => Services.prefs.removeObserver(lazy.vault.ON, forgetLeft))
   delayedStartupPromise.then(() => {
     lazy.vault.wake()
     buildPasskeys()
@@ -491,18 +533,21 @@ export function buildVault() {
 
 /** Something has happened to the file. Only the window that was used last says it, and only once for each opening. When it is over nobody has to read
  * it any more. */
-const told = { mended: '', trouble: '' }
+const told = { mended: '', trouble: '', opening: '' }
 let takeBack = null
+/** For so many seconds each opening says that the main password was changed without the old one. Afterwards only the window with the passwords does. */
+const WEEK = 7 * 24 * 60 * 60
 function sayWhatIsWrong() {
   const { CHANGED, state } = lazy.vault
   const hear = () => {
-    const { isMended, opening, trouble } = state() ?? {}
-    const now = { mended: isMended ? opening : '', trouble: trouble ? `${trouble} ${opening}` : '' }
+    const { isMended, isOpen, opening, renewed, trouble } = state() ?? {}
+    const now = { mended: isMended ? opening : '', trouble: trouble ? `${trouble} ${opening}` : '', opening: isOpen ? opening : told.opening }
     const isNew = name => now[name] && now[name] !== told[name]
-    const [wasMended, isWrong] = [isNew('mended'), isNew('trouble')]
+    const [wasMended, isWrong, isOpened] = [isNew('mended'), isNew('trouble'), isNew('opening')]
     if (now.trouble !== told.trouble) takeBack?.()
     Object.assign(told, now)
     if (!isUsedLast()) return
+    if (isOpened && renewed && Date.now() / 1000 - renewed < WEEK) sayRenewed(renewed, openVault)
     if (wasMended) say(words.unlock.mended, { picture: 'file-lock', stays: true })
     // The window with the passwords says it by itself, and opens a moment after they were unlocked.
     if (isWrong) setTimeout(() => (takeBack = state()?.trouble === trouble && !document.getElementById('vault') ? sayTrouble(trouble, openVault) : null), 1200)

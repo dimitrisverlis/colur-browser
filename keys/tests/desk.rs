@@ -201,30 +201,74 @@ fn a_finger_says_who_may_choose_another_main_password() {
     let mut room = Room::new("renew");
     room.create();
     room.ask(json!({ "do": "add", "all": [{ "fields": { "Title": { "value": "Bank" } } }] }));
+    let begin = |room: &mut Room| room.ask(json!({ "do": "renewBegin" }));
     let renew = |room: &mut Room| room.ask(json!({ "do": "renewPassword", "new": "four five six" }));
-    assert_eq!(renew(&mut room)["wrong"], "unknown", "nobody has turned Windows Hello on");
+    let renewed = |room: &mut Room| room.ask(json!({ "do": "state" }))["renewed"].clone();
+    assert_eq!(begin(&mut room)["wrong"], "unknown", "nobody has turned Windows Hello on");
     room.ask(json!({ "do": "helloOn", "password": "one two three" }));
 
     // It stands open, and somebody else sits there.
     *room.machine.is_there.lock().unwrap() = false;
-    assert_eq!(renew(&mut room)["wrong"], "locked");
+    assert_eq!((begin(&mut room)["wrong"].clone(), renew(&mut room)["wrong"].clone()), (json!("locked"), json!("locked")));
     *room.machine.is_there.lock().unwrap() = true;
-    // Nor does it do anything while it is locked: that is opened first, and everybody sees that.
+    assert_eq!(renew(&mut room)["wrong"], "locked", "the finger comes first");
+    // Nor does it do anything while it is locked: that is opened first, and everybody sees that. What a finger has said before is over then.
+    assert_eq!(begin(&mut room), true);
     room.ask(json!({ "do": "lock" }));
-    assert_eq!(renew(&mut room)["wrong"], "locked");
+    assert_eq!(begin(&mut room)["wrong"], "locked");
     assert_eq!(room.ask(json!({ "do": "hello" })), true);
-    // A new PIN gives other answers, and these open nothing.
+    assert_eq!(renew(&mut room)["wrong"], "locked", "somebody has only opened it");
+    // A new PIN gives other answers. These open nothing, and what was kept is of no use any more.
     *room.machine.key.lock().unwrap() += 1;
-    assert_eq!(renew(&mut room)["wrong"], "otherPassword");
-    *room.machine.key.lock().unwrap() -= 1;
+    assert_eq!(begin(&mut room)["wrong"], "unknown");
+    assert_eq!(room.ask(json!({ "do": "state" }))["hello"]["on"], false);
+    room.ask(json!({ "do": "helloOn", "password": "one two three" }));
 
+    assert_eq!((begin(&mut room), renewed(&mut room)), (json!(true), Value::Null));
+    // Something can hold the file just then. The finger still counts, and it says what is wrong.
+    let (file, aside) = (room.folder.join("a.kdbx"), room.folder.join("aside"));
+    std::fs::rename(&file, &aside).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    let held = renew(&mut room);
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::rename(&aside, &file).unwrap();
+    assert!(held["wrong"] != "unknown" && held["wrong"] != "locked", "{held}");
     assert_eq!(renew(&mut room), true);
+    assert_eq!(renew(&mut room)["wrong"], "locked", "one finger, one password");
+    // Whoever looks at their passwords in the next weeks hears of it.
+    assert!(renewed(&mut room).as_i64().is_some_and(|when| when > 1_700_000_000));
     room.ask(json!({ "do": "lock" }));
     assert_eq!(room.ask(json!({ "do": "unlock", "password": "one two three" }))["wrong"], "password");
     assert_eq!(room.ask(json!({ "do": "unlock", "password": "four five six" })), true);
     assert_eq!(room.ask(json!({ "do": "items" }))[0]["title"], "Bank");
     // What the finger could open was the old one.
     assert_eq!(room.ask(json!({ "do": "state" }))["hello"]["on"], false);
+    // Whoever does not get in, because they do not remember it, opens it for that with one finger.
+    room.ask(json!({ "do": "helloOn", "password": "four five six" }));
+    room.ask(json!({ "do": "lock" }));
+    assert_eq!(room.ask(json!({ "do": "hello", "renews": true })), true);
+    assert_eq!(room.ask(json!({ "do": "renewPassword", "new": "six seven eight" })), true);
+    assert_eq!(room.ask(json!({ "do": "check", "password": "six seven eight" })), true);
+    // It is about this file only.
+    let other = room.folder.join("b.kdbx");
+    room.ask(json!({ "do": "create", "file": other, "password": "seven eight nine", "name": "Other" }));
+    assert_eq!(renewed(&mut room), Value::Null);
+}
+
+/// Whoever knows only their finger would never come in again without it.
+#[test]
+fn only_the_main_password_turns_the_finger_off() {
+    let mut room = Room::new("finger-off");
+    room.create();
+    room.ask(json!({ "do": "helloOn", "password": "one two three" }));
+    let is_on = |room: &mut Room| room.ask(json!({ "do": "state" }))["hello"]["on"].clone();
+    assert_eq!(room.ask(json!({ "do": "helloOff" }))["wrong"], "unknown");
+    assert_eq!(room.ask(json!({ "do": "helloOff", "password": "one two" }))["wrong"], "password");
+    room.ask(json!({ "do": "lock" }));
+    assert_eq!(room.ask(json!({ "do": "helloOff", "password": "one two three" }))["wrong"], "locked");
+    assert_eq!((is_on(&mut room), room.ask(json!({ "do": "hello" }))), (json!(true), json!(true)));
+    assert_eq!(room.ask(json!({ "do": "helloOff", "password": "one two three" })), true);
+    assert_eq!(is_on(&mut room), false);
 }
 
 #[test]
