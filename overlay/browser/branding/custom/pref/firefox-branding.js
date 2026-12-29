@@ -246,6 +246,10 @@ pref("signon.showAutoCompleteImport", "");
 // Addresses are filled into forms in every country. Mozilla has turned that on for fourteen of them.
 pref("extensions.formautofill.addresses.supported", "on");
 
+// A copy of everything is made and brought back on every system (copies.sys.mjs). On a Mac the engine has turned that off.
+pref("browser.backup.archive.enabled", true);
+pref("browser.backup.restore.enabled", true);
+
 // Films with a lock play as far as somebody has given the key for them (the settings have a switch for it). On Linux the engine begins without.
 pref("media.eme.enabled", true);
 

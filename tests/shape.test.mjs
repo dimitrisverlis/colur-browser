@@ -21,7 +21,8 @@ const HELP = `
 `
 
 test('size, corners, room and letters', { timeout: 200_000 }, async t => {
-  const browser = await trial(t, { settings: { 'sidebar.verticalTabs': true } })
+  // On a Mac the bars stay on the whole screen, unless somebody wants it otherwise.
+  const browser = await trial(t, { settings: { 'sidebar.verticalTabs': true, 'browser.fullscreen.autohide': true } })
   const run = (code, ...args) => browser.hands(HELP + code, ...args)
 
   await t.test('buttons and lines are closer together or have more room, and nothing lies on anything else', async () => {
@@ -74,6 +75,15 @@ test('size, corners, room and letters', { timeout: 200_000 }, async t => {
       gBrowser.selectedBrowser.focus(); window.fullScreen = true; await until(() => document.documentElement.hasAttribute('alone')); await wait(400); said.whole = page(); window.fullScreen = false; await until(() => !document.documentElement.hasAttribute('inFullscreen')); await wait(400)
       await reset('custom.layout', 'custom.shape.gap'); said.again = page().join() === usual.join(); return said`)
     assert.deepEqual(seen, { small: [6, 1, 6, 6], large: [12, 1, 12, 12], round: '8px', side: [true, true, true], whole: [0, 0, 0, 0], again: true })
+  })
+
+  await t.test('bars that stay on the whole screen stand beside the page, and those that leave lie over it', async () => {
+    const seen = await run(`
+      const whole = async work => { window.fullScreen = true; await until(() => document.documentElement.getAttribute('sizemode') === 'fullscreen'); await wait(600); const found = await work(); window.fullScreen = false; await until(() => !document.documentElement.hasAttribute('inFullscreen')); await wait(400); return found }
+      const about = () => { const [left, top] = page(), side = box($('#sidebar-container')), bar = box($('#nav-bar')); return { left, top, width: Math.round(side.width), height: Math.round(bar.bottom), isSeen: side.right > 0 && bar.bottom > 0 } }
+      gBrowser.selectedBrowser.focus(); await set('browser.fullscreen.autohide', false); const stays = await whole(about); await set('browser.fullscreen.autohide', true); const leaves = await whole(about); await reset('browser.fullscreen.autohide'); return { stays, leaves }`)
+    assert.ok(seen.stays.isSeen && seen.stays.width > 100 && Math.abs(seen.stays.left - seen.stays.width) <= 1 && Math.abs(seen.stays.top - seen.stays.height) <= 1, JSON.stringify(seen))
+    assert.deepEqual([seen.leaves.left, seen.leaves.top, seen.leaves.isSeen], [0, 0, false], JSON.stringify(seen))
   })
 
   await t.test('less of the page shows through what floats, for whoever wants that', async () => {

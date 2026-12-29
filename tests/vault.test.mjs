@@ -186,9 +186,10 @@ test('no page gets the keyboard with the very press by which somebody asks for t
     await run(`window.focus(); await push('Unlock', $('#vault-lock')); await until(() => vault.isOpen()); await until(() => !$('#vault-lock'))`)
     if (name !== 'a small window') continue
     // Afterwards, and with a press, it is a window like any other.
-    const heard = await run(`const other = [...Services.wm.getEnumerator('navigator:browser')].find(one => one !== window); other.focus(); await until(() => Services.focus.activeWindow === other); const { left, top } = other.gBrowser.selectedBrowser.getBoundingClientRect()
-      hands.synthesizeMouseAtPoint(left + 60, top + 20, {}, other); await wait(400); hands.synthesizeKey('x', {}, other); return until(() => /heard/.test(other.gBrowser.selectedBrowser.contentTitle) && other.gBrowser.selectedBrowser.contentTitle)`)
-    assert.equal(heard, 'Page heard: x')
+    const { heard, how } = await run(`const other = [...Services.wm.getEnumerator('navigator:browser')].find(one => one !== window); other.focus(); await until(() => Services.focus.activeWindow === other); const { left, top } = other.gBrowser.selectedBrowser.getBoundingClientRect()
+      hands.synthesizeMouseAtPoint(left + 60, top + 20, {}, other); await wait(400); hands.synthesizeKey('x', {}, other)
+      const heard = await until(() => /heard/.test(other.gBrowser.selectedBrowser.contentTitle) && other.gBrowser.selectedBrowser.contentTitle); return { heard, how: [Services.focus.activeWindow === other, other.windowState, other.document.activeElement?.localName, other.gBrowser.selectedBrowser.contentTitle, other.innerWidth, other.innerHeight].join() }`)
+    assert.equal(heard, 'Page heard: x', how)
   }
   await sound()
 })

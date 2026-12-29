@@ -384,58 +384,61 @@ split-view-footer {
 }
 
 /* ---- The whole screen for the browser (F11): the page has all of it. The bars and the menu lie over it
- * only while the mouse is at the upper edge. */
+ * only while the mouse is at the upper edge. Whoever wants them to stay (right button on a bar) has them beside
+ * the page. On a Mac that is the usual way, because there many people have their windows like that all day. */
 :root[inFullscreen]:not([inDOMFullscreen]) {
   --look-titlebar: var(--theme-side-solid, light-dark(#e2e8f1, #0a1017));
   --look-bar: var(--look-bar-solid);
 
-  #navigator-toolbox {
-    position: fixed;
-    inset: 0 0 auto;
-  }
-
-  #browser {
-    margin: 0;
-  }
-
-  #tabbrowser-tabbox {
-    position: absolute;
-    inset: 0;
-    margin: 0;
-  }
-
-  /* They slide with their margins: whatever else moves them would also move the place where Windows looks for the buttons of the window. */
-  #browser > [data-edge] {
-    z-index: 3;
-    transition: margin 300ms ease-out;
-  }
-
-  #browser > [data-edge="right"] {
-    margin-inline-start: auto;
-  }
-
-  :is(#edge-bottom, #TabsToolbar[data-edge="bottom"]) {
-    position: fixed;
-    inset: auto 0 0;
-    transition: margin 300ms ease-out;
-  }
-
-  &[alone] {
-    #browser > [data-edge] {
-      pointer-events: none;
+  @media -moz-pref("browser.fullscreen.autohide") {
+    #navigator-toolbox {
+      position: fixed;
+      inset: 0 0 auto;
     }
 
-    #browser > [data-edge="left"] {
-      margin-inline-start: calc(-1 * var(--left-now));
+    #browser {
+      margin: 0;
+    }
+
+    #tabbrowser-tabbox {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+    }
+
+    /* They slide with their margins: whatever else moves them would also move the place where Windows looks for the buttons of the window. */
+    #browser > [data-edge] {
+      z-index: 3;
+      transition: margin 300ms ease-out;
     }
 
     #browser > [data-edge="right"] {
-      margin-inline-end: calc(-1 * var(--right-now));
+      margin-inline-start: auto;
     }
 
     :is(#edge-bottom, #TabsToolbar[data-edge="bottom"]) {
-      margin-block-end: -80px;
-      pointer-events: none;
+      position: fixed;
+      inset: auto 0 0;
+      transition: margin 300ms ease-out;
+    }
+
+    &[alone] {
+      #browser > [data-edge] {
+        pointer-events: none;
+      }
+
+      #browser > [data-edge="left"] {
+        margin-inline-start: calc(-1 * var(--left-now));
+      }
+
+      #browser > [data-edge="right"] {
+        margin-inline-end: calc(-1 * var(--right-now));
+      }
+
+      :is(#edge-bottom, #TabsToolbar[data-edge="bottom"]) {
+        margin-block-end: -80px;
+        pointer-events: none;
+      }
     }
   }
 }

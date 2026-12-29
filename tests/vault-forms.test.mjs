@@ -129,9 +129,9 @@ test('whatever the process of a page says, a card goes there only after a press 
 test('with the keys nothing is sent by mistake, and a little patience is enough', { skip, timeout: 90_000 }, async t => {
   const { home, run, sound, values, web } = await start(t)
   const early = await run(
-    `${MADE} await vault.ask('add', { all: [visa] }); await go(args[2] + 'pay', 'pay'); await press(pageAt(100, 55)); await until(() => row('1111')); const isLocked = row('1111').disabled
+    `${MADE} await vault.ask('add', { all: [visa] }); await go(args[2] + 'pay', 'pay'); for (const type of ['mousemove', 'mousedown', 'mouseup']) mouse(type, pageAt(100, 55)); while (!row('1111')) await new Promise(resolve => setTimeout(resolve, 10)); const isLocked = row('1111').disabled
      // Somebody who knows the list presses the arrow and Enter at once.
-     await key('KEY_ArrowDown'); await key('KEY_Enter'); await wait(500); return { isLocked, page: gBrowser.selectedTab.label, isOpen: popup().popupOpen }`,
+     for (const name of ['KEY_ArrowDown', 'KEY_Enter']) hands.synthesizeKey(name, {}, window); await wait(500); return { isLocked, page: gBrowser.selectedTab.label, isOpen: popup().popupOpen }`,
     home,
     PASSWORD,
     web.url,
