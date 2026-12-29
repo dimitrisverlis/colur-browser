@@ -13,7 +13,9 @@ pref("browser.aboutwelcome.enabled", false);
 // The language of the computer, if we have it. The setup guide asks as well.
 pref("intl.locale.requested", "");
 
-// Updates: look once a day.
+// Updates: a look every quarter of an hour, for as long as the browser is open (update-watch.sys.mjs). The engine makes one of its own once a day, and
+// says so when that has failed for ten days.
+pref("custom.update.every", 900);
 pref("app.update.interval", 86400);
 pref("app.update.promptWaitTime", 0);
 pref("app.update.url.manual", "{{downloadPage}}");

@@ -10,18 +10,30 @@ function partOf(wish = '', size) {
   return { start, end: from && to ? Math.min(Number(to), size - 1) : size - 1 }
 }
 
-function send(bytes, { method, headers }, response) {
+const PART = 2 ** 20
+
+/** As it comes from far away: so many megabytes in a second. */
+async function trickle(bytes, response, pace) {
+  for (let at = 0; at < bytes.length && !response.destroyed; at += PART) {
+    response.write(bytes.subarray(at, at + PART))
+    await new Promise(resolve => setTimeout(resolve, 1000 / pace))
+  }
+  response.end()
+}
+
+function send(bytes, { method, headers }, response, pace) {
   const about = { 'content-type': 'application/octet-stream', 'accept-ranges': 'bytes', 'last-modified': 'Tue, 29 Dec 2026 04:02:36 GMT', etag: `"${bytes.length}"` }
   const part = partOf(headers.range, bytes.length)
   if (part && part.start > part.end) return response.writeHead(416, { 'content-range': `bytes */${bytes.length}`, 'content-length': 0 }).end()
   const { start, end } = part ?? { start: 0, end: bytes.length - 1 }
   response.writeHead(part ? 206 : 200, { ...about, 'content-length': end - start + 1, ...(part && { 'content-range': `bytes ${start}-${end}/${bytes.length}` }) })
-  return response.end(method === 'HEAD' ? undefined : bytes.subarray(start, end + 1))
+  if (method === 'HEAD') return response.end()
+  return pace ? trickle(bytes.subarray(start, end + 1), response, pace) : response.end(bytes.subarray(start, end + 1))
 }
 
-/** `files` are those of the newest release, by their names, and can change at any time. Gives back its page, the folder of its files, which addresses were asked
- * for, and its end. */
-export async function openReleases(files) {
+/** `files` are those of the newest release, by their names, and can change at any time. With a `pace` they come slowly. Gives back its page, the folder of its
+ * files, which addresses were asked for, and its end. */
+export async function openReleases(files, { pace } = {}) {
   const asked = []
   const given = new Map()
   const server = http.createServer((request, response) => {
@@ -37,7 +49,7 @@ export async function openReleases(files) {
       return lead(`${base}/assets/${number}?sp=r&se=soon`)
     }
     const found = searchParams.get('se') === 'soon' && files[given.get(pathname.replace('/assets/', ''))]
-    return found ? send(Buffer.from(found), request, response) : response.writeHead(404, { 'content-length': 0 }).end()
+    return found ? send(Buffer.from(found), request, response, pace) : response.writeHead(404, { 'content-length': 0 }).end()
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}`

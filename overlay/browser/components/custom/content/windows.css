@@ -40,7 +40,7 @@
 /* The drawing engine keeps the web page in a layer of its own, where a blur cannot reach it. These
  * two lines together make it draw the page and what lies over it as one picture; one of them alone does
  * not (measured). Only while there is glass over the page, because drawing the page then costs more. */
-:root:not([solid]) #tabbrowser-tabbox:has(> #glass-layer > .glass-window:not([away]), .page-window:not([away]), > :is(#toast, #aloud):not([hidden]), notification-message, findbar:not([hidden]), .dialogOverlay[topmost]),
+:root:not([solid]) #tabbrowser-tabbox:has(> #glass-layer > .glass-window:not([away]), .page-window:not([away]), > :is(#toast, #aloud, #update):not([hidden]), notification-message, findbar:not([hidden]), .dialogOverlay[topmost]),
 :root[box]:not([solid]) #tabbrowser-tabbox {
   opacity: 0.999;
   will-change: opacity;
@@ -580,10 +580,11 @@
   }
 }
 
-/* ---- A message with one button, at the bottom of the page */
+/* ---- A message with one button, at the bottom of the page. The card for a new version can stand there for long, and what comes meanwhile goes above it
+ * (updates.mjs). */
 #toast {
   position: absolute;
-  inset: auto auto 20px 50%;
+  inset: auto auto calc(20px + var(--update-room, 0px)) 50%;
   translate: -50% 0;
   z-index: 2147483647;
   display: flex;
@@ -644,7 +645,7 @@
 /* ---- Reading aloud: what it says now, with large buttons */
 #aloud {
   position: absolute;
-  inset: auto auto 20px 50%;
+  inset: auto auto calc(20px + var(--update-room, 0px)) 50%;
   translate: -50% 0;
   z-index: 2147483647;
   display: flex;
@@ -719,7 +720,7 @@
 
   /* A message lies above it, not on it. */
   #tabbrowser-tabbox:has(> &) > #toast {
-    bottom: 100px;
+    bottom: calc(100px + var(--update-room, 0px));
   }
 
   :root[easy] & {
@@ -745,7 +746,7 @@
     }
   }
   :root[easy] #tabbrowser-tabbox:has(> &) > #toast {
-    bottom: 110px;
+    bottom: calc(110px + var(--update-room, 0px));
   }
 }
 

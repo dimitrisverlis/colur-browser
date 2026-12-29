@@ -3,7 +3,7 @@
 
 #tabbrowser-tabbox {
   /* Nothing of ours lies between the page and whoever chooses a part of it. */
-  &[picture] :is(.glass-window, .page-window:not(:has(.picture-layer)), #notifications-toolbar, #toast, #aloud, findbar) {
+  &[picture] :is(.glass-window, .page-window:not(:has(.picture-layer)), #notifications-toolbar, #toast, #aloud, #update, findbar) {
     visibility: hidden;
   }
 

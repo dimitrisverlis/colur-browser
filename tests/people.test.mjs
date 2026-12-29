@@ -252,6 +252,10 @@ test('no browser closes for a new version while something there would be lost', 
   // It was asked once, and that request is over.
   await first.run(`await People.comeBack()`)
   assert.equal(await second.run(`return gBrowser.tabs.some(({ label }) => label === 'Letter')`), true)
+  // Whoever wants everything to be forgotten at the end would come back without their pages, and signed out everywhere.
+  await second.run(`gBrowser.removeTab(gBrowser.selectedTab, { skipPermitUnload: true }); Services.prefs.setBoolPref('privacy.sanitize.sanitizeOnShutdown', true)`)
+  assert.equal(await first.run(`return People.closeOthers()`), false)
+  assert.equal(await first.run(`return People.isOpen(People.others()[0])`), true)
 })
 
 test('reports about crashes go only from the browser in which they happened', { timeout: 100_000 }, async t => {

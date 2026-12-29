@@ -2,6 +2,36 @@
 
 `scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it.
 
+## 0.13.1 (2026-12-29)
+
+New versions no longer wait for the right moment. The browser looks for them every quarter of an hour for as long as it is open, and says so at once.
+
+- **One card at the bottom of the page**, from the first moment on: first how much of the new version is here, then "Update now" and "Later". It comes whatever you are doing, also while something plays, while you write or when many pages are open. It never takes the keyboard away from you, and nothing closes before you press.
+- **"Update now"** closes the browser and opens it again with all your pages. If somebody else here has theirs open too, that one closes for a moment and comes back by itself. Until now it could only look for a new version after everybody else had closed theirs.
+- After "Later" it asks again four hours later. Whoever closes the browser meanwhile has the new version the next time.
+- If a new version does not come in, the browser tries again by itself, and then tells you where to get it. Until now one that got stuck could keep all later ones away.
+- A browser that forgets everything when it closes is no longer closed for the update of somebody else.
+
+**Passwords from 1Password, Bitwarden or KeePass**
+- When the file has been read and your passwords here are still locked, the window says whose password it wants: the main password that you made in Colur, not the one of the other program. A file from 1Password has none of its own.
+
+The version that you have now still brings this one in the old way. If you do not want to wait for it, open the settings, "Version and help".
+
+### Στα ελληνικά
+
+Οι νέες εκδόσεις δεν περιμένουν πια την κατάλληλη στιγμή. Όσο είναι ανοιχτός, ο browser ψάχνει για νέα έκδοση κάθε τέταρτο, και σας το λέει αμέσως.
+
+- **Μία κάρτα στο κάτω μέρος της σελίδας**, από την πρώτη στιγμή: πρώτα πόσο έχει κατέβει, μετά «Ενημέρωση τώρα» και «Αργότερα». Βγαίνει ό,τι κι αν κάνετε, και όσο παίζει κάτι, όσο γράφετε ή με πολλές σελίδες ανοιχτές. Δεν σας παίρνει ποτέ το πληκτρολόγιο, και τίποτα δεν κλείνει αν δεν το πατήσετε.
+- Το **«Ενημέρωση τώρα»** κλείνει τον browser και τον ανοίγει ξανά, με όλες τις σελίδες σας. Αν έχει ανοιχτό τον δικό του και κάποιος άλλος εδώ, κλείνει για λίγο κι εκείνος και ανοίγει μόνος του. Μέχρι τώρα, για να ψάξει, έπρεπε πρώτα να κλείσουν όλοι οι άλλοι.
+- Μετά το «Αργότερα» σας ρωτά ξανά σε τέσσερις ώρες. Όποιος κλείσει στο μεταξύ τον browser έχει τη νέα έκδοση την επόμενη φορά.
+- Αν μια νέα έκδοση δεν μπει, ο browser δοκιμάζει ξανά μόνος του, και μετά σας λέει από πού να την πάρετε. Μέχρι τώρα, μία που κολλούσε μπορούσε να κρατήσει έξω και όλες τις επόμενες.
+- Ένας browser που ξεχνά τα πάντα όταν κλείνει δεν κλείνει πια για την ενημέρωση κάποιου άλλου.
+
+**Κωδικοί από το 1Password, το Bitwarden ή το KeePass**
+- Όταν το αρχείο διαβαστεί και οι κωδικοί σας εδώ είναι ακόμη κλειδωμένοι, το παράθυρο λέει ποιον κωδικό θέλει: τον κύριο κωδικό που φτιάξατε στον Colur, όχι εκείνον του άλλου προγράμματος. Το αρχείο του 1Password δεν έχει δικό του κωδικό.
+
+Αυτή η έκδοση έρχεται ακόμη με τον παλιό τρόπο. Αν δεν θέλετε να περιμένετε, ανοίξτε στις Ρυθμίσεις το «Έκδοση και βοήθεια».
+
 ## 0.13.0 (2026-12-29)
 
 A password manager with everything in it. If you do not use the locked file for your passwords yet, you find it in the settings, under "Passwords", and the setup guide now asks about it too.

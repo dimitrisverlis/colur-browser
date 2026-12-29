@@ -59,7 +59,7 @@ function signIt(file, where) {
   rmSync(factsOf(file))
 
   // The engine compares its own versions, and the number of the build when those are the same (patches/updates.patch). It would wait for a day before it asks for the
-  // moment to change over. Our card can come at once, because it waits by itself until nobody is in the middle of something (updates.mjs).
+  // moment to change over. Our card asks at once (updates.mjs).
   writeFileSync(
     path.join(path.dirname(file), noteOf(system)),
     `<?xml version="1.0" encoding="UTF-8"?>

@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+import { brand } from '../scripts/lib/brand.mjs'
 import { root } from '../scripts/moz.mjs'
 import { zipOf } from './lib/google-archive.mjs'
 import { skip } from './lib/keys.mjs'
@@ -173,6 +174,27 @@ test('the window waits for the file, brings all of it once, and deletes the file
   )
   assert.match(later.said, /^You had all of them already/)
   assert.deepEqual(later.left, ['Old', 'Shop'])
+  await sound()
+})
+
+// Somebody has typed the password that they had in 1Password here, again and again.
+test('a locked browser says whose password it wants, and brings everything once it is open', { skip, timeout: 90_000 }, async t => {
+  const { home, run, sound } = await begin(t)
+  const file = onePassword(path.join(path.dirname(home), 'maria.1pux'))
+  const seen = await run(
+    `${MADE} await vault.ask('lock'); await until(() => !vault.isOpen()); const { bringVaultPath } = await import('chrome://custom/content/vault-bring.mjs'); const coming = bringVaultPath(args[2], {})
+     const card = await until(() => $('#vault-lock')); const head = [...card.querySelectorAll('header h3, header p')].map(one => one.textContent), hint = card.querySelector('.set-hint').textContent
+     const body = card.querySelector('.moving-body'), fits = body.scrollHeight <= body.clientHeight + 1
+     card.querySelector('input').value = 'the one of 1Password'; await push('Unlock', card); const wrong = await until(() => card.querySelector('.set-wrong').textContent)
+     await unlock(args[1]); const { all: came } = await coming; return { head, hint, fits, wrong, said: came.querySelector('strong').textContent, count: (await vault.items()).length }`,
+    home,
+    PASSWORD,
+    file,
+  )
+  assert.deepEqual(seen.head, ['The file has been read. One step is left', `Type the main password that you made in ${brand.name}, not the one of 1Password. Then everything comes in.`])
+  assert.deepEqual([seen.hint, seen.fits, seen.wrong], [`The one that you made in ${brand.name}.`, true, 'This is not the password.'])
+  assert.match(seen.said, /came over$/)
+  assert.ok(seen.count > 5)
   await sound()
 })
 

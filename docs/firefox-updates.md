@@ -15,11 +15,20 @@ Mozilla publishes a new Firefox about every two weeks, nearly always with securi
 
 ## How a new version comes to people
 
-- Once a day each browser asks for `update-<system>.xml` in the newest release of the repository (`patches/update-address.patch`, `scripts/lib/systems.mjs`). GitHub hears the address of the computer and which browser this is, and nothing else.
+- For as long as it is open each browser asks every quarter of an hour (`custom.update.every`), and 20 seconds after its start, for `update-<system>.xml` in the newest release of the repository (`patches/update-address.patch`, `scripts/lib/systems.mjs`). GitHub hears the address of the computer and which browser this is, and nothing else.
 - That note leads to the large file (`.mar`), which lies in the release of its own version. So **never delete a release**: the note for another system can still lead there, when that got nothing new the last time.
 - Everybody gets the same note. The browser itself sees that an older version, or the one that it has, is none for it (`patches/updates.patch`).
 - The updater puts in only what was signed with our key, for the same system, and with a version that is not older than its own. All three stand in the signed part, so whoever gets into the account at GitHub can neither send anybody a program of theirs nor an older one of ours. They could give a false installer to whoever downloads the browser for the first time.
 - Whoever has 0.10.0 or an earlier version has to fetch the next one by hand. These ask nobody.
+- A card at the bottom of the page says so from the first byte on, and then asks (`updates.mjs`). A page could draw one like it, but ours only closes the browser and opens it again. It never asks anybody to fetch or open a file.
+- Several browsers of the same program, one for each person, look one after the other, because only one of them may handle new versions at a time (`update-watch.sys.mjs`). What one has fetched the others see within a minute, and any of them can change over.
+- An update waits as long as nobody presses. The next start puts it in, if the browser is open for nobody else. A still newer one is fetched only after that.
+- Nothing that goes wrong once keeps the next version away for good, and nobody fetches 90 MB again and again (`update-watch.sys.mjs`; `tests/update.test.mjs` tries each of these):
+  - One that is refused, or does not arrive, is fetched again after an hour, then after two, four, and at most once a day. A press fetches it at once, and so does the browser when there is a newer one.
+  - One that lies ready, and that two starts in a row have not put in, is thrown away. The card says then where to get it by hand. A start right after the browser was closed does not count, because the old one can still be in the way.
+  - After somebody has installed the program anew over a waiting version, that version is fetched once more.
+  - A download that has said nothing for an hour and a half is given up. The engine itself needs an hour until it leaves the way in which Windows fetches things.
+  - When whoever has fetched a version closes their browser, another one that is open goes on with it.
 - **To take a bad version back,** release the version before it again under a higher number. Deleting the release only keeps those from it who do not have it yet.
 
 ## Which files deserve a look each time
