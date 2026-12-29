@@ -1,7 +1,7 @@
 // The whole browser falls over. It comes back by itself with all pages and says so. What happened goes out only if the
 // person agreed to that, and never holds a word about their pages.
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { after, test } from 'node:test'
@@ -13,7 +13,8 @@ import { ownFolder } from './lib/own-folder.mjs'
 import { site } from './lib/site.mjs'
 
 const { name, version } = JSON.parse(readFileSync(path.join(root, 'brand.json'), 'utf8'))
-const skip = (process.platform !== 'win32' || !existsSync(process.env.PROGRAM ?? programPath('release'))) && 'needs the full version on Windows'
+const isWindows = process.platform === 'win32'
+const skip = !existsSync(process.env.PROGRAM ?? programPath('release')) && 'needs the full version'
 
 /** Where all copies of the browser keep reports that wait. Whoever works here can have some of their own, so these get another place. */
 const own = skip ? null : ownFolder()
@@ -27,8 +28,12 @@ function setLastCrash(seconds) {
   writeFileSync(path.join(place, 'LastCrash'), String(Math.floor(Date.now() / 1000) - seconds))
 }
 
+/** The programs that somebody sees after a crash, each with its number. */
 const reporters = () =>
-  execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process crashreporter -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.MainWindowTitle)" }; exit 0`], { encoding: 'utf8' }).trim().split(/\r?\n/).filter(Boolean)
+  (isWindows
+    ? execFileSync('powershell', ['-NoProfile', '-Command', `Get-Process crashreporter -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.MainWindowTitle)" }; exit 0`], { encoding: 'utf8' })
+    : spawnSync('pgrep', ['-l', '-x', 'crashreporter'], { encoding: 'utf8' }).stdout
+  ).trim().split(/\r?\n/).filter(Boolean)
 
 const FALL = `
   const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs')
@@ -47,7 +52,7 @@ async function fall(t, { agrees, since }) {
     env: { ...own.env, MOZ_CRASHREPORTER_DISABLE: '', MOZ_CRASHREPORTER: '1', MOZ_CRASHREPORTER_URL: receiver.url },
   })
   t.after(async () => {
-    for (const one of reporters()) execFileSync('taskkill', ['/PID', one.split(' ')[0], '/F'], { stdio: 'ignore' })
+    for (const one of reporters()) process.kill(Number(one.split(' ')[0]))
     await receiver.close()
     await web.close()
     for (const file of waiting()) if (!before.has(file)) rmSync(path.join(place, 'pending', file), { force: true })
@@ -94,7 +99,7 @@ test('it comes back by itself, and tells us when the person agreed', { timeout: 
   // Two versions of ours can stand on the same version of the engine.
   assert.equal(fields.Version, version)
   assert.ok(fields.StackTraces, 'nobody could repair anything without it')
-  assert.doesNotMatch(JSON.stringify(receiver.reports), /127\.0\.0\.1|bank|account|GR16|Users/)
+  assert.doesNotMatch(JSON.stringify(receiver.reports), /127\.0\.0\.1|bank|account|GR16|Users|\/home\//)
 })
 
 test('it says nothing to us when the person did not agree', { timeout: 120_000, skip }, async t => {

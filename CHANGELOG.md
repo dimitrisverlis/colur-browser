@@ -4,7 +4,7 @@
 
 ## 0.14.0 (2026-12-30)
 
-**Colur now runs on Macs and on Linux, too.** It is the same browser with the same windows, and new versions come there as well.
+**Colur now runs on Macs and on Linux, too.** It is the same browser with the same windows, and new versions come there as well. So far only our own tests have used it there, so tell us what goes wrong.
 
 - **Mac:** macOS 11 (Big Sur) or newer, with a processor of Apple or of Intel, in one file. The three buttons of a window stand where a Mac has them, and the keys are those of Chrome for a Mac.
 - **Linux:** a package for Ubuntu, Mint and Debian, and an archive for every other Linux, 64 bit.
@@ -20,7 +20,7 @@
 
 ### Στα ελληνικά
 
-**Το Colur παίζει πια και σε Mac και σε Linux.** Είναι ο ίδιος browser με τα ίδια παράθυρα, και οι νέες εκδόσεις έρχονται και εκεί.
+**Το Colur παίζει πια και σε Mac και σε Linux.** Είναι ο ίδιος browser με τα ίδια παράθυρα, και οι νέες εκδόσεις έρχονται και εκεί. Ως τώρα το έχουν χρησιμοποιήσει εκεί μόνο οι δικές μας αυτόματες δοκιμές, γι' αυτό πείτε μας αν κάτι πάει στραβά.
 
 - **Mac:** macOS 11 (Big Sur) ή νεότερο, με επεξεργαστή Apple ή Intel, σε ένα αρχείο. Τα τρία κουμπιά του παραθύρου είναι εκεί που τα έχει κάθε Mac, και τα πλήκτρα είναι αυτά του Chrome για Mac.
 - **Linux:** πακέτο για Ubuntu, Mint και Debian, και ένα συμπιεσμένο αρχείο για κάθε άλλο Linux, 64 bit.
