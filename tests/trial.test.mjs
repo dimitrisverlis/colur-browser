@@ -39,7 +39,8 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   // Each film in each way, and the calls once.
   assert.equal(text.match(/^ {3}vp9 1080: \d+ a second/gm).length, 3)
   if (hasCalls) assert.match(text, /^ {3}now, something moves: [\d.]+ a second, .*\d+x\d+, /m)
-  assert.ok(!text.includes('Error'), text)
+  // Not every computer can make H.264 for a call. The page says so, and that is no mistake.
+  assert.ok(!text.replaceAll('Error: This form is not there', '').includes('Error'), text)
   // Nothing of it stays, or the next start would still draw in another way.
   assert.deepEqual(await browser.run(`return ['gfx.webrender.software', 'gfx.webrender.compositor', 'media.navigator.permission.disabled', 'media.webrtc.capture.max-short-side'].filter(one => Services.prefs.prefHasUserValue(one))`), [])
 })
