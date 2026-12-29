@@ -61,8 +61,6 @@ jobs:
           restore-keys: compiled-${{ matrix.name }}-
       - run: npm ci --no-audit --no-fund
       - run: node scripts/fetch-engine.mjs
-      - name: What we have changed in the engine, first of all
-        run: node scripts/build.mjs release dom/media/systemservices dom/media/mediasource third_party/libwebrtc/modules/desktop_capture/desktop_capture_gn ${{ runner.os == 'macOS' && 'third_party/libwebrtc/modules/desktop_capture/desktop_capture_objc_gn widget/cocoa' || '' }}
       - run: node scripts/build.mjs release
       # Also when something went wrong: the next try begins with everything that was compiled in this one.
       - uses: actions/cache/save@v6

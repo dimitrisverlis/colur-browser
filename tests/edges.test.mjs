@@ -138,7 +138,7 @@ async function tryOne(t, name, settings) {
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 }
 
-// Two at a time. More of them only wait for each other.
-describe('every arrangement', { concurrency: 2 }, () => {
+// Two at a time. More of them only wait for each other. Elsewhere the windows of one test share a screen on which only one can be in front.
+describe('every arrangement', { concurrency: process.platform === 'win32' ? 2 : 1 }, () => {
   for (const [name, settings] of Object.entries(ALL)) test(name, { timeout: 100_000 }, t => tryOne(t, name, settings))
 })

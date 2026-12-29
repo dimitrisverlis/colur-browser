@@ -250,7 +250,7 @@ test('pulling them about, folders, and other windows', { timeout: 200_000 }, asy
 
   await t.test('a page of theirs stays under a window that opens over it, and a small script of somebody’s works on it', async () => {
     const seen = await run(`
-      items('tiles')[0].click(); await until(() => gBrowser.selectedTab.hasAttribute('kept')); const kept = gBrowser.selectedTab, count = tabs().length
+      tile('Page two').click(); await until(() => gBrowser.selectedTab.hasAttribute('kept')); const kept = gBrowser.selectedTab, count = tabs().length
       const other = tabs().find(tab => tab.label === 'Page news'); other.querySelector('.tab-window').click(); await wait(500); const under = $('.page-behind') === panel(kept), told = [under, tabs().length === count]
       gBrowser.selectedTab = other; other.querySelector('.tab-window').click(); await wait(400)
       const folder = prefs.getStringPref('custom.kept.folder.tiles'), { guid } = await bookmarks.insert({ parentGuid: folder, type: bookmarks.TYPE_FOLDER, title: 'Scripts' }); await bookmarks.insert({ parentGuid: guid, url: 'javascript:void(document.title = "Changed by hand")', title: 'Rename' }); await wait(500)

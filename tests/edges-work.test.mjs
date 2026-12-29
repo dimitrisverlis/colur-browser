@@ -117,7 +117,7 @@ test('without the address in sight', { timeout: 150_000 }, async t => {
     assert.deepEqual(seen, { line: ['top', true], same: ['line', true], without: null, asked: ['bar', true, 'controls'] })
   })
 
-  await t.test('the buttons of the window come out of their corner, and Windows does not look for them where they were', async () => {
+  await t.test('the buttons of the window come out of their corner, and Windows does not look for them where they were', { skip: process.platform !== 'win32' && 'only Windows asks a window for that' }, async () => {
     const seen = await run(`
       const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs')
       const user = ctypes.open('user32.dll')
