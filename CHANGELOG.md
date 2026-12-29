@@ -2,6 +2,26 @@
 
 `scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it.
 
+## 0.12.0 (not given out yet)
+
+For computers that are not new any more.
+
+**Lighter by itself**
+- When no graphics card can draw the windows, the browser leaves out the glass by itself. It costs the most then.
+- An old computer asks websites for videos in a form that is easier to play. "Videos" in the settings has three steps: as the computer can, light, and all.
+- When you share your screen in a call and nothing moves on it, almost nothing has to be sent. On a weak computer the picture is smaller too. "Video calls" in the settings has the same three steps.
+- Whoever types fast and presses Enter at once looks for all of the words, also when the computer cannot keep up.
+
+### Στα ελληνικά
+
+Για υπολογιστές που δεν είναι πια καινούριοι.
+
+**Πιο ελαφρύς, μόνος του**
+- Όταν καμία κάρτα γραφικών δεν μπορεί να ζωγραφίσει τα παράθυρα, ο browser αφήνει μόνος του έξω το γυαλί. Τότε είναι που κοστίζει πιο πολύ.
+- Ένας παλιός υπολογιστής ζητά από τις σελίδες βίντεο σε μορφή που παίζει πιο εύκολα. Στις ρυθμίσεις, το «Βίντεο» έχει τρία σκαλιά: όπως μπορεί ο υπολογιστής, ελαφριά, και όλα.
+- Όταν μοιράζεστε την οθόνη σας σε κλήση και δεν κινείται τίποτα, δεν στέλνεται σχεδόν τίποτα. Σε αδύναμο υπολογιστή μικραίνει και η εικόνα. Οι «Βιντεοκλήσεις» στις ρυθμίσεις έχουν τα ίδια τρία σκαλιά.
+- Όποιος γράφει γρήγορα και πατά αμέσως Enter ψάχνει όλες τις λέξεις, και όταν ο υπολογιστής δεν προλαβαίνει.
+
 ## 0.11.0 (2026-12-29)
 
 The browser as you want it. Whoever changes nothing sees what they saw before.

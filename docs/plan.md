@@ -5,7 +5,7 @@
 There was an older browser of the same name. Only ideas are taken from it.
 The goal is a new browser people can really use: stable, easy for older people, in Greek and English, different from the others, and with the windows, glass, updater and bug reports of Workflow Repair.
 
-**We start from zero in a new repo, `colur-browser`.** It is a normal PC program: Windows first, Mac and Linux later.
+**We start from zero in a new repo, `colur-browser`.** It is a normal PC program: Windows first, Mac and Linux later (since December 2026 both are built too: [mac-linux.md](mac-linux.md)).
 
 ## The big choice: build on Firefox (Gecko)
 

@@ -9,7 +9,7 @@ Mozilla publishes a new Firefox about every two weeks, nearly always with securi
 3. **Move:** `node scripts/update-engine.mjs`.
 4. **Raise our own number,** `version` in `brand.json`: the middle part for a new Firefox or something new of ours, the last part for a repair in between. Every version that people get needs one of its own, or a crash report could not say which it was.
 5. **Commit, build and pack:** `node scripts/build.mjs release`, then `node scripts/package.mjs`. What was packed with something uncommitted is not released.
-6. **Test the packed program:** all files in `tests/`, with `PROGRAM=…/obj-release/dist/<exe>/<exe>.exe BUILD=release`. Then use it for a few minutes by hand: sign in somewhere, play a film, print a page, open a PDF.
+6. **Test the packed program:** all files in `tests/`, with `PROGRAM=…/obj-release/dist/<exe>/<exe>.exe BUILD=release`. Then use it for a few minutes by hand: sign in somewhere, play a film, print a page, open a PDF. For Linux and Macs push the same to `ports-build` and `ports-build-mac`, and read what they say on the branch `results` ([mac-linux.md](mac-linux.md)).
 7. **Release** it: say in `CHANGELOG.md` what is new, in both languages, bring everything to `main`, and run `node scripts/release.mjs --look`, then without `--look`. The owner has given a standing yes for this (`CLAUDE.md`). Nobody gets a new version by themselves yet: they have to come to the page (`downloadPage` in `brand.json`).
 
 ## Which files deserve a look each time
@@ -22,4 +22,4 @@ Several people on one computer and the account at Mozilla put a few functions of
 
 ## Once a year
 
-The long-support line ends about a year after it began, and the next one takes over (after 153 comes 166 or later). Then much more changes at once: name the first release of the new line in `update-engine.mjs <tag> --look`, and plan several days for it.
+The long-support line ends about a year after it began, and the next one takes over (after 153 comes 175, and 153 ends in September 2027). Then much more changes at once: name the first release of the new line in `update-engine.mjs <tag> --look`, and plan several days for it. On Macs that line prefers Metal, which old ones do not have, so these need a look before anybody gets it ([mac-linux.md](mac-linux.md)).

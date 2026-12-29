@@ -1,6 +1,6 @@
 # Colur (working name)
 
-A web browser built from Firefox ESR. Windows first, Mac and Linux later. The approved plan is `docs/plan.md`, what people see and why is in `docs/design.md`.
+A web browser built from Firefox ESR, for Windows. Mac and Linux are built and tested at GitHub and not given out yet (`docs/mac-linux.md`). The approved plan is `docs/plan.md`, what people see and why is in `docs/design.md`.
 
 ## Rules
 

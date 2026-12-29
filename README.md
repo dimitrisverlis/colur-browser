@@ -1,6 +1,6 @@
 # Colur (working name)
 
-A web browser for Windows in Greek and English, with an interface of its own. The engine underneath is Firefox's (Gecko, long-support version 153). Mac and Linux come later.
+A web browser in Greek and English, with an interface of its own. The engine underneath is Firefox's (Gecko, long-support version 153). It is there for Windows. For Mac and Linux it is built and tested too, and not given out yet: [how far that is](docs/mac-linux.md).
 
 **[Download the newest version](https://github.com/dimitrisverlis/colur-browser/releases/latest)** for Windows 10 and 11, 64 bit. It installs for you alone and needs no administrator. Nobody has signed the file yet, so Windows asks before it opens it: "More info", then "Run anyway". [What is new](CHANGELOG.md)
 
@@ -72,6 +72,7 @@ Updates are signed with a key that is not in this repository. Without it everyth
 | [docs/mozilla-account.md](docs/mozilla-account.md) | the account at Mozilla: what is different from Firefox, and what is not known yet |
 | [docs/passwords.md](docs/passwords.md) | passwords for the whole computer: the locked file, the program that holds it, and what it does not protect against |
 | [docs/clouds.md](docs/clouds.md) | the locked file at Google, Microsoft or Dropbox, and what the owner has to do there first |
+| [docs/mac-linux.md](docs/mac-linux.md) | Mac and Linux: how they are built without having either, what old computers get, and what only Windows can do |
 | [docs/firefox-updates.md](docs/firefox-updates.md) | bringing in a new Firefox, every two weeks |
 | [server/README.md](server/README.md) | the server for updates, crash reports and messages |
 

@@ -102,6 +102,8 @@ export function buildList({ commands, close }) {
   const foot = make('footer', { id: 'box-foot', className: 'own' })
 
   let typed = ''
+  /** The words to which the engine has answered last. */
+  let answered = ''
   let items = []
   let chosen = null
   /** Somebody chose with the keyboard or the mouse, so results that arrive later leave the choice alone. */
@@ -387,8 +389,12 @@ export function buildList({ commands, close }) {
   function key(event) {
     const { key: name, shiftKey, ctrlKey, altKey, metaKey } = event
     if (name === 'Enter') {
-      // Firefox knows best what to do with the words themselves, even before its results are here.
-      if (!chosen || chosen.best) return false
+      // Firefox knows best what to do with the words themselves, even before its results are here. But on a slow computer it waits for these only a
+      // moment, and then takes the best one that it still has: that is for the letters from before.
+      if (!chosen || chosen.best) {
+        if (answered !== typed) gURLBar.view.clear()
+        return false
+      }
       gURLBar._keyDownEnterDeferred ??= Promise.withResolvers()
       chosen.run(event)
       return true
@@ -438,13 +444,14 @@ export function buildList({ commands, close }) {
 
   function show({ trimmedSearchString: words, results }) {
     if (!words || words !== typed) return
+    answered = words
     found = [...results]
     showFound()
   }
 
   /** Nothing stays behind for the next time. */
   function clear() {
-    typed = ''
+    typed = answered = ''
     found = null
     known = new Map()
     shown.abort()
