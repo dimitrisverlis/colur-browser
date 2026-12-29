@@ -28,11 +28,12 @@ jobs:
           - { name: linux-x64, os: ubuntu-24.04, part: 2, of: 3 }
           - { name: linux-x64, os: ubuntu-24.04, part: 3, of: 3 }
           # GitHub gives five Macs at once, the full builds need some of them, and without a graphics card they are slow. So they only look at what can
-          # be different there: the window and its lists, keys, folders, films, the locked file. All windows open on one screen, one after the other. With macOS 26
-          # they are so slow that hardly anything ends.
+          # be different there: the window and its lists, keys, folders, films, the locked file. All windows open on one screen, one after the other, and the trial
+          # comes last, because a question of the system about the screen would stay in front of all others. With macOS 26 they are so slow that hardly anything ends.
           - { name: mac-arm64, os: macos-15, part: 1, of: 1, at-once: 1, keys: true, only: 'tests/{bar,box,keys,mac-menu,place,right-click,weak,page-windows,settings-work}.test.mjs' }
-          - { name: mac-arm64, os: macos-15, part: 2, of: 1, at-once: 1, only: 'tests/{keys-child,vault-child,vault,video,trial,fields,downloads,picture,hints,people,crash}.test.mjs' }
-          - { name: mac-x64, os: macos-15-intel, part: 1, of: 1, at-once: 1, only: 'tests/trial.test.mjs tests/{video,weak}.test.mjs' }
+          - { name: mac-arm64, os: macos-15, part: 2, of: 1, at-once: 1, only: 'tests/{keys-child,vault-child,vault,video,fields,downloads,picture,hints,people,crash,trial}.test.mjs' }
+          - { name: mac-x64, os: macos-15-intel, part: 1, of: 1, at-once: 1, only: 'tests/{vault,video,weak,trial}.test.mjs' }
+          - { name: mac-x64, os: macos-15-intel, part: 2, of: 1, at-once: 1, only: 'tests/{copies,shape,questions,edge-hide,edges-work,favourites,webstore,vault-codes,vault-forms}.test.mjs' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     permissions:

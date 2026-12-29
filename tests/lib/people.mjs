@@ -27,8 +27,9 @@ const HELP = `
 /** A computer with nobody on it yet. `start` opens the browser as from its icon, or with an address as Windows does it for a link, and
  * gives back what drives it. The `settings` are only for this start. `next` says how the one is reached that the browser itself opens
  * next. `make` fills the folder in which other browsers would keep their data (old-browser.mjs), and `old` is what it gives back. None of
- * these browsers looks at the real ones. `letters` stand in the names of all their folders, where Windows has them. */
-export function crowd(t, make = () => null, { letters = '' } = {}) {
+ * these browsers looks at the real ones. `letters` stand in the names of all their folders, where Windows has them. `early` are settings that the
+ * engine reads before all others, as lines of a file for them. */
+export function crowd(t, make = () => null, { letters = '', early = '' } = {}) {
   const data = mkdtempSync(path.join(forNow, 'crowd-'))
   const old = make(data)
   const kind = process.env.BUILD ?? 'release'
@@ -55,7 +56,7 @@ export function crowd(t, make = () => null, { letters = '' } = {}) {
     MOZ_MARIONETTE: '1',
     MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1',
     // Without this the browser gets settings made for tests and no longer behaves as it does for people. The others come too late for it.
-    MOZ_DEFAULT_PREFS: 'pref("remote.prefs.recommended", false);',
+    MOZ_DEFAULT_PREFS: `pref("remote.prefs.recommended", false);${early}`,
     MOZ_MARIONETTE_PREF_STATE_ACROSS_RESTARTS: JSON.stringify({
       'marionette.port': 0,
       'browser.shell.checkDefaultBrowser': false,

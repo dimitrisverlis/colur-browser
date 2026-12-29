@@ -20,7 +20,9 @@ const INSIDE = `const page = () => gBrowser.selectedBrowser.contentDocument, but
 /** Somebody opens it. `films` is also where it leaves its file. */
 async function open(t, more) {
   if (process.env.TRIAL) process.env.PROGRAM = process.env.TRIAL
-  const people = crowd(t)
+  // The finished version has this one by itself. Without it a window of the system asks which screen somebody means, and stays in front of all tests after this one.
+  const early = process.env.TRIAL ? '' : 'pref("media.getdisplaymedia.screencapturekit.picker.enabled", false);'
+  const people = crowd(t, undefined, { early })
   const films = path.join(people.roaming, 'films')
   mkdirSync(films, { recursive: true })
   const settings = { 'custom.trial.pace': 8, 'custom.trial.folder': films, ...more }
@@ -29,9 +31,7 @@ async function open(t, more) {
     writeFileSync(path.join(films, 'stage.html'), stagePage)
     Object.assign(settings, { 'custom.guide.done': true, 'browser.startup.homepage': 'chrome://custom/content/trial/trial.html', 'browser.startup.page': 1, 'custom.trial.films': films })
   }
-  // The finished version has the second one by itself. It counts from the start on, so it cannot come with the other settings.
-  const env = { MOZ_DEFAULT_PREFS: 'pref("remote.prefs.recommended", false); pref("media.getdisplaymedia.screencapturekit.picker.enabled", false);' }
-  return { browser: await people.start({ settings, ...(process.env.TRIAL ? {} : { env }) }), films, people }
+  return { browser: await people.start({ settings }), films, people }
 }
 
 test('a trial goes through all ways of drawing and leaves one file', { timeout: 900_000, skip }, async t => {

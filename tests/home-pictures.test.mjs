@@ -185,8 +185,10 @@ test('photographs behind the home page', { timeout: 110_000 }, async t => {
       library.mood = mood
       const asked = library.headers.length
       seen[mood] = await run(`
-        const win = await lookWindow(), before = (await net.all()).length; win.querySelector('.look-top [data-value="net"]').click(); const words = await until(() => net.hasFailed && win.querySelector('.look-state')?.textContent); const button = win.querySelector('.look-now .glass-button')
-        return { words, button: button.checkVisibility() && button.textContent, stays: (await net.all()).length === before && before > 0 }`)
+        const win = await lookWindow(), before = (await net.all()).length; win.querySelector('.look-top [data-value="net"]').click(); const button = () => win.querySelector('.look-now .glass-button')
+        // That the last look has failed is still remembered while the next one is on its way.
+        const words = await until(() => net.hasFailed && !net.isBusy && button()?.checkVisibility() && win.querySelector('.look-state')?.textContent)
+        return { words, button: Boolean(button()?.checkVisibility()) && button().textContent, stays: (await net.all()).length === before && before > 0 }`)
       // Whoever was told to come later does not knock again and again.
       await run(`for (let n = 0; n < 4; n++) { gBrowser.reload(); await wait(250) }`)
       seen[mood].asked = library.headers.length - asked
