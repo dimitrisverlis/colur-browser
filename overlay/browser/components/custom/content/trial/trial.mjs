@@ -110,7 +110,13 @@ async function goThrough(state) {
   browserWindow.maximize()
   const steps = stepsOf(state)
   let stage = null
+  let isBlind = false
   for (const [at, [kind, run, one]] of steps.entries()) {
+    // Where nobody gets to see the screen every other call would wait in vain, too.
+    if (kind === 'calls' && isBlind) {
+      way.steps.push({ name: one.name, error: 'Left out' })
+      continue
+    }
     await keep({ ...state, way, step: one.name })
     const work = async () => {
       stage ??= await openStage(browserWindow)
@@ -121,7 +127,8 @@ async function goThrough(state) {
     }
     try {
       way.steps.push(await inTime(work()))
-    } catch ({ message }) {
+    } catch ({ message, isLate }) {
+      isBlind = kind === 'calls' && Boolean(isLate) && !way.steps.some(({ bits }) => bits)
       way.steps.push({ name: one.name, error: message })
       // Whatever this step still wants of its page ends with it, and the next one gets a page of its own.
       stage?.leave()

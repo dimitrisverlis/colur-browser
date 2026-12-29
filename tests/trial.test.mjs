@@ -12,7 +12,10 @@ import { crowd } from './lib/people.mjs'
 
 const FILMS = { 'h264-360.mp4': 'gizmo.mp4', 'h264-1080.mp4': 'gizmo.mp4', 'vp9-360.webm': 'vp9.webm', 'vp9-1080.webm': 'vp9.webm', 'av1-360.webm': 'av1.mp4', 'av1-1080.webm': 'av1.mp4' }
 
-test('a trial goes through all ways of drawing and leaves one file', { timeout: 900_000 }, async t => {
+/** It is made for Macs. On the desktop that nobody sees nothing of the screen can be recorded, and every call would wait. */
+const skip = process.platform === 'win32' && 'nobody can see the screen there'
+
+test('a trial goes through all ways of drawing and leaves one file', { timeout: 900_000, skip }, async t => {
   if (process.env.TRIAL) process.env.PROGRAM = process.env.TRIAL
   const people = crowd(t)
   const films = path.join(people.roaming, 'films')
@@ -42,7 +45,10 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   for (const words of ['Drawn as usual', 'Drawn without the layers of the system', 'Drawn by the processor (webrender_software']) assert.ok(text.includes(words), words)
   // Each film in each way, and the calls once.
   assert.equal(text.match(/^ {3}vp9 1080: \d+ a second/gm).length, 3)
-  if (hasCalls) assert.match(text, /^ {3}now, something moves: [\d.]+ a second, .*\d+x\d+, /m)
+  // Not every computer lets anybody see its screen, also when it says so. Then it does not wait for each call.
+  const isBlind = /^ {3}before, something moves: It did not come to an end$/m.test(text)
+  if (isBlind) assert.equal(text.match(/^ {3}.*: Left out$/gm).length, 8)
+  else if (hasCalls) assert.match(text, /^ {3}now, something moves: [\d.]+ a second, .*\d+x\d+, /m)
   // Not every computer can make H.264 for a call. The page says so, and that is no mistake.
   assert.ok(!text.replaceAll('Error: This form is not there', '').includes('Error'), text)
   // Nothing of it stays, or the next start would still draw in another way.

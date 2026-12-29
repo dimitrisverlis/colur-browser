@@ -9,6 +9,10 @@ permissions:
 concurrency:
   group: quick-${{ github.ref }}
   cancel-in-progress: true
+# With this a step also fails when something before a pipe does.
+defaults:
+  run:
+    shell: bash
 env:
   # Without it Mozilla's tools want to show a message at their end, and nobody is there to close it.
   MOZ_NOSPAM: '1'
@@ -52,7 +56,7 @@ jobs:
       - run: for try in 1 2 3; do node scripts/build.mjs quick && exit 0; sleep 20; done; exit 1
       - name: The program for passwords by itself
         if: matrix.keys
-        run: cd keys && cargo "+$RUST" test --locked
+        run: mkdir -p logs && cd keys && cargo "+$RUST" test --locked --no-fail-fast 2>&1 | tee ../logs/keys.txt
       - name: Pictures of our screens
         if: matrix.part == 1
         continue-on-error: true

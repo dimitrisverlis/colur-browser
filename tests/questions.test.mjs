@@ -72,8 +72,10 @@ for (const place of ['side', 'top']) {
       await browser.send('WebDriver:ElementClick', { id: await find('form button') })
       const seen = await browser.hands(
         `${HELP} const state = await asked(), hint = popup().textContent.includes('You always find it in Settings')
-         part('primary-button').click(); await wait(500)
-         return [state, hint, (await Services.logins.getAllLogins()).map(login => login.username)]`,
+         part('primary-button').click()
+         // The first one of a new browser needs a key first.
+         const kept = async () => (await Services.logins.getAllLogins()).map(login => login.username); for (let n = 0; n < 60 && !(await kept()).length; n++) await wait(50)
+         return [state, hint, await kept()]`,
       )
       assert.deepEqual(seen, ['open', true, ['maria']])
     })

@@ -14,9 +14,10 @@ export const wait = ms => new Promise(resolve => lazy.setTimeout(resolve, ms * p
 
 /** So long something may take that can also stand still for ever, for example a film for which a card does not do what it says. */
 const LONGEST = 60_000
+/** The error of one that did not end has `isLate`. */
 export async function inTime(work) {
   let bell
-  const late = new Promise((_, reject) => (bell = lazy.setTimeout(() => reject(new Error('It did not come to an end')), LONGEST)))
+  const late = new Promise((_, reject) => (bell = lazy.setTimeout(() => reject(Object.assign(new Error('It did not come to an end'), { isLate: true })), LONGEST)))
   try {
     return await Promise.race([work, late])
   } finally {
