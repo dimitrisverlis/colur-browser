@@ -1,9 +1,10 @@
 // Makes the version for trials: the packed program, which begins with a page that measures films and calls on the computer where it is opened (content/trial).
-// It is for a few Macs that somebody lends us, and never for people. Only a Mac can make it, after package.mjs, and it needs ffmpeg.
-// Usage: node scripts/trial.mjs             the disk image, beside the usual one
-//        node scripts/trial.mjs <folder>    only the films and their page, to try it with a build of this computer (custom.trial.films)
+// It is for a few Macs that somebody lends us, and never for people. Only a Mac can make it, after package.mjs. The films need ffmpeg, on any computer.
+// Usage: node scripts/trial.mjs                    the disk image, beside the usual one
+//        node scripts/trial.mjs <folder>           only the films and their page, to try it with a build of this computer (custom.trial.films)
+//        node scripts/trial.mjs --with <folder>    the disk image with the films that are in there already
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -57,7 +58,7 @@ const SETTINGS = {
 }
 const settingsFile = `// Trial\n${Object.entries(SETTINGS).map(([name, value]) => `defaultPref(${JSON.stringify(name)}, ${JSON.stringify(value)})\n`).join('')}`
 
-function makeImage() {
+function makeImage(films) {
   const dist = path.join(root, 'obj-release', 'dist')
   const work = mkdtempSync(path.join(os.tmpdir(), 'trial-'))
   try {
@@ -65,7 +66,8 @@ function makeImage() {
     // Links inside of the program have to stay links.
     execFileSync('ditto', [path.join(dist, brand.exe, `${brand.fullName}.app`), app])
     const inside = path.join(app, 'Contents', 'Resources')
-    makeFilms(path.join(inside, 'trial'))
+    if (films) cpSync(films, path.join(inside, 'trial'), { recursive: true })
+    else makeFilms(path.join(inside, 'trial'))
     mkdirSync(path.join(inside, 'defaults', 'pref'), { recursive: true })
     writeFileSync(path.join(inside, 'defaults', 'pref', 'trial.js'), 'pref("general.config.filename", "trial.cfg");\npref("general.config.obscure_value", 0);\n')
     writeFileSync(path.join(inside, 'trial.cfg'), settingsFile)
@@ -77,7 +79,8 @@ function makeImage() {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const [folder] = process.argv.slice(2)
-  if (folder) makeFilms(path.resolve(folder))
+  const [first, second] = process.argv.slice(2)
+  if (first === '--with') console.log(makeImage(path.resolve(second)))
+  else if (first) makeFilms(path.resolve(first))
   else console.log(makeImage())
 }

@@ -106,12 +106,35 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+  # For the version for trials. What makes them is there for Linux, and for Macs with an Intel processor not any more.
+  films:
+    name: Films for the trial
+    if: ${{ github.ref_name == 'ports-build-mac' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/trial.mjs films && ls -la films
+      - uses: actions/upload-artifact@v7
+        with:
+          name: films
+          path: films
+          retention-days: 14
+
+  # On an Intel Mac, because GitHub nearly always has one of those left.
   mac:
     name: One program for all Macs
-    needs: build
+    needs: [build, films]
     # Also when something about updates went wrong: the two halves are there before that.
     if: ${{ !cancelled() && github.ref_name == 'ports-build-mac' }}
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 90
     permissions:
       contents: write
@@ -133,9 +156,13 @@ jobs:
           path: from-build
           merge-multiple: true
       - run: mkdir -p logs && node scripts/both-macs.mjs from-build/*.dmg 2>&1 | tee logs/both.txt
+      - uses: actions/download-artifact@v8
+        with:
+          name: films
+          path: films
       # It measures films and calls on a Mac that somebody lends us.
       - name: The version for trials
-        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg && node scripts/trial.mjs
+        run: node scripts/trial.mjs --with films
       - uses: actions/upload-artifact@v7
         with:
           name: colur-mac
