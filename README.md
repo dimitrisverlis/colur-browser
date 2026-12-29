@@ -1,29 +1,131 @@
-# Colur (working name)
+<p align="center"><img src="docs/pictures/logo.svg" width="96" height="96" alt=""></p>
 
-A web browser in Greek and English, with an interface of its own. The engine underneath is Firefox's (Gecko, long-support version 153). It is there for Windows. For Mac and Linux it is built and tested too, and not given out yet: [how far that is](docs/mac-linux.md).
+<h1 align="center">Colur</h1>
 
-**[Download the newest version](https://github.com/dimitrisverlis/colur-browser/releases/latest)** for Windows 10 and 11, 64 bit. It installs for you alone and needs no administrator. Nobody has signed the file yet, so Windows asks before it opens it: "More info", then "Run anyway". [What is new](CHANGELOG.md)
+<h3 align="center">The browser that you arrange yourself</h3>
 
-From then on new versions come by themselves. Once a day the browser asks the page with the releases whether there is a newer one, and takes only what was signed with our key.
+<p align="center">
+  Pages open as windows. Every part stands where you drag it. Your passwords work in other programs, too.<br>
+  In Greek and English, on the engine of Firefox. Free, and open source.
+</p>
 
-What it does differently:
+<p align="center">
+  <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe"><img src="docs/pictures/en/get.webp" height="56" alt="Download for Windows"></a>
+</p>
 
-- **Everything can stand elsewhere.** Each part of the window and of the home page is dragged to where somebody wants it: all of them in one column at the side, nothing around the page until the mouse comes there, or anything in between. Six arrangements are ready. Whatever somebody does not need, passwords for example, can be switched off altogether. [How it works](docs/arrange.md)
-- **Pages as windows.** Any page can lie over another one or share the screen with it. Downloads, history, favourites and settings are windows too, so nobody leaves the page they are on.
-- **Moving in takes one press.** Favourites, history, passwords and more come from Chrome and its relatives, or from Firefox. Whoever keeps Chrome on their phone finds here what they open there, and can have the same favourites on both. With Firefox on the phone an account at Mozilla does all of that.
-- **A browser for everybody** on the same computer, or for each of somebody's accounts.
-- **Passwords for the whole computer**, for whoever wants them: one locked file, also with cards, addresses, notes, codes that change, passkeys and keys for ssh. It fills in forms, too. Other programs get theirs from it with Ctrl Shift Space, and it can lie in somebody's own Google Drive, OneDrive or Dropbox. [How it works, and what it does not protect against](docs/passwords.md).
-- **Themes, and a home page of one's own.** Fifteen drawings about which everything can be changed, one's own photographs, or new ones that come by themselves from Wikimedia Commons, all of them taking turns. Whatever can be read in one theme can be read in all.
-- **Easy mode** for older people: larger letters and buttons, with words on them, and a way out of pages that do not let go.
-- **It says "no" to cookies by itself**, blocks adverts after one press, reads pages aloud and translates them on the computer itself.
-- **Firefox's extensions** work, from Mozilla's site. Many of those for Chrome work too, directly [from the Chrome Web Store](docs/webstore.md).
-- **Crash reports** go out only if the person agreed. They never say which pages somebody saw.
+<p align="center">
+  Windows 10 and 11, 64 bit · <a href="CHANGELOG.md">What is new</a> · <a href="#get-it">How to get it</a> · <a href="README.el.md">Ελληνικά</a>
+</p>
 
-What has really been tried is in [docs/STATUS.md](docs/STATUS.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/en/windows-dark.webp">
+  <img src="docs/pictures/en/windows-light.webp" width="100%" alt="The browser with a travel page. A second page with ferry times lies over it as a window of its own, and beside that the downloads are a window of glass. The open pages stand at the left with their full names.">
+</picture>
 
-## Starting from an empty folder
+## Nothing takes you away from your page
 
-You need Windows with its developer mode switched on, Git, [Node 24](https://nodejs.org), [MozillaBuild](https://wiki.mozilla.org/MozillaBuild) in `C:\mozilla-build`, and about 40 GB of free space. Put this project into a folder whose path has no spaces and at most 55 characters, for example `C:\colur-browser`. Firefox's build refuses any other.
+Downloads, history, favourites, settings and passwords open as windows over the page that you are on. Any page can be a window too, over another one or beside it. What you put away waits in the list at the side, below your open pages and their full names.
+
+## Put every part where you want it
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pictures/en/arrange-still.webp">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/en/arrange-dark.webp">
+  <img src="docs/pictures/en/arrange-light.webp" width="100%" alt="A short film: somebody drags the address out of the bar and into the column at the side, tries three arrangements that are ready, and keeps the one with everything at the side.">
+</picture>
+
+Press the right button on an empty place of the window and choose **Arrange the browser**. Then drag the address, the buttons or the list of pages to any side, or onto a small bar over the page. Six arrangements are ready, down to **Only the page**, where everything else waits until your mouse comes to the side. Every step can be taken back, and an arrangement can be saved as a file for somebody else. [How it works](docs/arrange.md)
+
+## Twelve themes, and a home page of your own
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/en/themes-dark.webp">
+  <img src="docs/pictures/en/themes-light.webp" width="100%" alt="The home page with its greeting, a clock, a search field and four favourites, cut into twelve strips. Each strip shows another theme with its own colours and drawing.">
+</picture>
+
+This is one window, cut into all twelve of them. You can also mix a theme of your own. Behind the home page there are fifteen drawings that you can change piece by piece, your own photographs, or new ones that come by themselves from Wikimedia Commons. Whatever can be read in one theme can be read in all.
+
+## Passwords for the whole computer
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/en/passwords-dark.webp">
+  <img src="docs/pictures/en/passwords-light.webp" width="100%" alt="The window for passwords: favourites, pages, cards, addresses, notes and SSH keys at the left, the list in the middle, and at the right a sign-in with its password, a one-time code, a note and tags.">
+</picture>
+
+One locked file for your passwords, cards, addresses, notes, one-time codes, passkeys and SSH keys. It fills in forms on pages, and with **Ctrl Shift Space** it types into other programs too. The file is one of KeePass' kind, so you are not tied to us. Keep it in a folder that Google Drive, OneDrive or Dropbox looks after, and an app for KeePass opens it on your phone. What you have in 1Password, Bitwarden or KeePass comes over. All of this is off until you want it. [How it works, and what it does not protect against](docs/passwords.md)
+
+## One box for everything
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/en/box-dark.webp">
+  <img src="docs/pictures/en/box-light.webp" width="100%" alt="The box over a page: small pictures of all open pages, and below them the favourites and the pages that are used most.">
+</picture>
+
+**Ctrl K** finds your open pages, favourites, history, settings and commands, and searches the web. Type “dark”, and the switch for it is right there in the list. If your keyboard was in the wrong language, it asks what you meant.
+
+## And everything else
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/pictures/tiles/folder-open.svg" width="40" height="40" alt=""><br><b>Moving in is one press</b><br>Favourites and history come from Chrome, Edge, Brave, Opera, Vivaldi, Firefox or Zen, and one press takes them back out. Passwords and extensions can follow.</td>
+<td width="33%" valign="top"><img src="docs/pictures/tiles/smartphone.svg" width="40" height="40" alt=""><br><b>Your phone stays as it is</b><br>What you open in Chrome on your phone shows up here, and both can have <a href="docs/bridge.md">the same favourites</a>. For Firefox on a phone there is <a href="docs/mozilla-account.md">an account at Mozilla</a>.</td>
+<td width="33%" valign="top"><img src="docs/pictures/tiles/users.svg" width="40" height="40" alt=""><br><b>A browser for everybody</b><br>Each person, or each of your accounts, has favourites, history, sign-ins and colours of their own.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/pictures/tiles/a-large-small.svg" width="40" height="40" alt=""><br><b>Easy mode</b><br>For older people: larger letters, words on the buttons, and one that leads out of pages that do not let go.</td>
+<td valign="top"><img src="docs/pictures/tiles/cookie.svg" width="40" height="40" alt=""><br><b>It says “no” to cookies</b><br>By itself, wherever a page has a button for that.</td>
+<td valign="top"><img src="docs/pictures/tiles/shield-check.svg" width="40" height="40" alt=""><br><b>Against adverts and tracking</b><br>One press adds uBlock Origin. Protection against tracking is on from the start.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/pictures/tiles/languages.svg" width="40" height="40" alt=""><br><b>Translation on your computer</b><br>Whole pages or a few words. What you read is not sent to anybody for that.</td>
+<td valign="top"><img src="docs/pictures/tiles/book-open.svg" width="40" height="40" alt=""><br><b>Only the text, or read aloud</b><br>An article without everything around it, in the letters that suit you, or in the voice of your computer.</td>
+<td valign="top"><img src="docs/pictures/tiles/file-pen-line.svg" width="40" height="40" alt=""><br><b>PDF files</b><br>Fill them in, sign them, highlight, write notes, and move or delete pages.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/pictures/tiles/camera.svg" width="40" height="40" alt=""><br><b>Pictures of a page</b><br>What you see, one piece of it, or the whole page down to its end.</td>
+<td valign="top"><img src="docs/pictures/tiles/film.svg" width="40" height="40" alt=""><br><b>Videos in a small window</b><br>It stays in front while you go on to other pages, with all of its buttons.</td>
+<td valign="top"><img src="docs/pictures/tiles/memory-stick.svg" width="40" height="40" alt=""><br><b>Pages that sleep</b><br>Each page says how much memory it takes. Put it to sleep yourself, or let that happen after a while.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/pictures/tiles/puzzle.svg" width="40" height="40" alt=""><br><b>Extensions from two stores</b><br>Those for Firefox, and many that were made for Chrome, straight from the Chrome Web Store. <a href="docs/webstore.md">What works</a></td>
+<td valign="top"><img src="docs/pictures/tiles/hand.svg" width="40" height="40" alt=""><br><b>Assistants that you can stop</b><br>While an extension uses a page in your place, every window says so, and one press ends it. <a href="docs/driving.md">How</a></td>
+<td valign="top"><img src="docs/pictures/tiles/eye-off.svg" width="40" height="40" alt=""><br><b>Private windows</b><br>What you opened there is forgotten when they close, and they tell you who can still see you.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/pictures/tiles/file-lock.svg" width="40" height="40" alt=""><br><b>A copy of everything</b><br>One locked file with all that you have here, every week by itself if you like, and the way back.</td>
+<td valign="top"><img src="docs/pictures/tiles/keyboard.svg" width="40" height="40" alt=""><br><b>Keys that you know</b><br>They are those of Chrome, and you can change every one of them.</td>
+<td valign="top"><img src="docs/pictures/tiles/refresh-cw.svg" width="40" height="40" alt=""><br><b>New versions by themselves</b><br>Only those that are signed with our key, and you choose the moment.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/pictures/tiles/message-square-text.svg" width="40" height="40" alt=""><br><b>Mistakes in plain words</b><br>A page that does not open says why, and what you can do. Without internet it waits, and then opens by itself.</td>
+<td valign="top"><img src="docs/pictures/tiles/gauge.svg" width="40" height="40" alt=""><br><b>Light on weak computers</b><br>There it leaves out the glass, asks for lighter videos, and sends less when you share your screen.</td>
+<td valign="top"><img src="docs/pictures/tiles/list-checks.svg" width="40" height="40" alt=""><br><b>Only what you need</b><br>Ten things, from passwords to translation, have a switch each. One press leaves only the basics.</td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/pictures/tiles/star.svg" width="40" height="40" alt=""><br><b>Favourites that take no room</b><br>They can stand in the same line as the address, so the page keeps its height.</td>
+<td valign="top"><img src="docs/pictures/tiles/download.svg" width="40" height="40" alt=""><br><b>Downloads that you recognise</b><br>The cover of a song, the photograph itself, the logo of a program.</td>
+<td valign="top"><img src="docs/pictures/tiles/spell-check.svg" width="40" height="40" alt=""><br><b>Spelling in several languages</b><br>Greek and English are checked together, also in the same text.</td>
+</tr>
+</table>
+
+## Get it
+
+1. [Download the installer](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe) for Windows 10 or 11, 64 bit, and open it. Nobody has signed the file yet, so Windows asks first: **More info**, then **Run anyway**. Its checksum stands beside [each version](https://github.com/dimitrisverlis/colur-browser/releases/latest).
+2. It installs for you alone and needs no administrator.
+3. A short guide asks how you would like things, and brings what you have in your other browser.
+
+From then on new versions come by themselves: the browser asks this repository whether there is a newer one, and takes only what is signed with our key. Crash reports go out only if you agree, and never say which pages you saw.
+
+**For Mac and Linux** it is built and tested too, and not given out yet: [how far that is](docs/mac-linux.md).
+
+> [!NOTE]
+> Colur is young. The first public version came out on 29 December 2026, so keep the browser that you have beside it for a while. [docs/STATUS.md](docs/STATUS.md) says what has really been tried, and what has not. The name is a working name and may still change.
+
+If something does not work, [tell us](https://github.com/dimitrisverlis/colur-browser/issues).
+
+## Build it yourself
+
+With Windows in developer mode, Git, [Node 24](https://nodejs.org) and [MozillaBuild](https://wiki.mozilla.org/MozillaBuild):
 
 ```
 npm install
@@ -31,52 +133,32 @@ node scripts/fetch-engine.mjs     # Firefox's source, only once (about 1 GB)
 npm run build:quick               # our interface on the program that Mozilla compiled
 ```
 
-The browser is then `obj-quick\dist\bin\firefox.exe`. Start it from this folder, in PowerShell:
+[docs/building.md](docs/building.md) says how to start it, how the full version is made, and how a new version goes out.
 
-```
-$env:MOZ_DEVELOPER_REPO_DIR = "$PWD\engine"   # without it, pages cannot read our files
-$env:MOZ_CRASHREPORTER_DISABLE = "1"          # this version would send crashes to Mozilla
-.\obj-quick\dist\bin\firefox.exe --new-instance --profile "$env:TEMP\try-browser"
-```
-
-The profile of its own keeps it away from the data of an installed Firefox.
-
-The full version, which people get, also needs Visual Studio 2022 with "Desktop development with C++" as it is offered (its ATL part is needed too), and Rust in the version named in `engine.lock`, in a place of its own. With [rustup](https://rustup.rs) installed, in PowerShell:
-
-```
-$env:RUSTUP_HOME = "$HOME\.mozbuild\rustup"
-rustup toolchain install 1.94.1-x86_64-pc-windows-msvc --profile minimal
-```
-
-The first build takes about an hour:
-
-```
-npm run build:release
-npm run package                   # program folder and installer in obj-release/dist
-```
-
-A new version goes to everybody with two more steps. `node scripts/make-update.mjs` makes the file that installed browsers fetch, and signs it. `node scripts/release.mjs` makes the release, with the part of [CHANGELOG.md](CHANGELOG.md) about it, and only when everything that it was made of is on `main`.
-
-The key for signing is not in this repository. Without it everything can be built, but no installed browser accepts the result as an update. Whoever makes a browser of their own out of this one needs a key of their own (`release_primary.der` in `overlay/` is the public half), and addresses and a name of their own in `brand.json`.
-
-## Where to read on
+<details>
+<summary><b>Where to read on</b></summary>
 
 | | |
 |---|---|
 | [CLAUDE.md](CLAUDE.md) | the rules, where everything is, and what is not obvious |
 | [CHANGELOG.md](CHANGELOG.md) | what is new in each version |
+| [docs/STATUS.md](docs/STATUS.md) | what was run and seen working |
+| [docs/building.md](docs/building.md) | building it, and giving out a new version |
 | [docs/design.md](docs/design.md) | what people see, and why |
 | [docs/plan.md](docs/plan.md) | the plan |
 | [docs/arrange.md](docs/arrange.md) | the window as somebody wants it: how it is described and put together, and what always has to hold |
-| [docs/webstore.md](docs/webstore.md) | extensions from the Chrome Web Store: how, and what is not allowed |
-| [docs/google-link.md](docs/google-link.md) | the link to an account at Google: how to get a key for it, and what is not known yet |
-| [docs/bridge.md](docs/bridge.md) | the same favourites here and in Chrome: the extension, how to try it by hand, and what its place in Chrome's store needs |
-| [docs/mozilla-account.md](docs/mozilla-account.md) | the account at Mozilla: what is different from Firefox, and what is not known yet |
 | [docs/passwords.md](docs/passwords.md) | passwords for the whole computer: the locked file, the program that holds it, and what it does not protect against |
 | [docs/clouds.md](docs/clouds.md) | the locked file at Google, Microsoft or Dropbox, and what the owner has to do there first |
+| [docs/webstore.md](docs/webstore.md) | extensions from the Chrome Web Store: how, and what is not allowed |
+| [docs/driving.md](docs/driving.md) | extensions that use a page in the place of the person |
+| [docs/bridge.md](docs/bridge.md) | the same favourites here and in Chrome: the extension, how to try it by hand, and what its place in Chrome's store needs |
+| [docs/google-link.md](docs/google-link.md) | the link to an account at Google: how to get a key for it, and what is not known yet |
+| [docs/mozilla-account.md](docs/mozilla-account.md) | the account at Mozilla: what is different from Firefox, and what is not known yet |
 | [docs/mac-linux.md](docs/mac-linux.md) | Mac and Linux: how they are built without having either, what old computers get, and what only Windows can do |
 | [docs/firefox-updates.md](docs/firefox-updates.md) | bringing in a new Firefox, every two weeks |
 | [server/README.md](server/README.md) | the server for crash reports and messages |
+
+</details>
 
 ## Licence
 
@@ -84,7 +166,8 @@ This Source Code Form is subject to the terms of the Mozilla Public License, v. 
 
 That sentence counts for every file in this repository that does not say anything else, and [LICENSE](LICENSE) holds the whole text. In short: anybody may use, change and pass on the browser, also for money. Whoever gives a changed file of ours to somebody gives them that file as source too, under the same licence. The licence is about the code. It does not give anybody the name and the logo of this browser.
 
-Not ours, and under licences of their own:
+<details>
+<summary><b>Not ours, and under licences of their own</b></summary>
 
 - **Firefox** belongs to Mozilla and is under the same licence. So are our changes to its files in `patches/`, and those files in `overlay/` that began as Mozilla's or hold parts of them.
 - **The reader for PDF files (PDF.js) and Readability:** [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and so are our changes to them in `patches/pdf.patch` and `patches/reading.patch`.
@@ -92,4 +175,6 @@ Not ours, and under licences of their own:
 - **The Greek dictionary** comes from Mozilla's translations and is by Steve Stavropoulos and others (MPL 1.1, GPL 2.0 or LGPL 2.1). Its text lies beside it.
 - **The program for passwords** (`keys/`) is made of crates under MIT, Apache 2.0, BSD, ISC and Zlib, whose texts are packed beside it. `keys/src/words.en.txt` is by the Electronic Frontier Foundation (CC BY), and the files in `keys/tests/files` come from the crate `keepass` (MIT).
 
-This is not a product of Mozilla.
+</details>
+
+The websites in the pictures are made up. This is not a product of Mozilla.

@@ -4,7 +4,8 @@ import { launch } from './browser.mjs'
 import { patience } from './marionette.mjs'
 import { site } from './site.mjs'
 
-const HANDS = `
+/** What the code of a test can use in the window. */
+export const HANDS = `
   const hands = { window, parent: window, _EU_Ci: Ci, _EU_Cc: Cc, KeyboardEvent: window.KeyboardEvent, navigator: window.navigator, setTimeout: (...how) => window.setTimeout(...how) }
   Services.scriptloader.loadSubScript('chrome://remote/content/external/EventUtils.js', hands)
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms * ${patience}))
