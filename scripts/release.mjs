@@ -52,9 +52,11 @@ SHA-256: \`${sum}\`
 console.log(`${owner}/${repository} ${tag}, from ${packed.commit.slice(0, 9)}, ${(bytes.length / 1e6).toFixed(1)} MB\n\n${words}`)
 if (isLook) process.exit(0)
 
-/* ---- The same sign-in with which Git pushes to this repository. It is asked for here, goes only to GitHub, and is written down nowhere. */
+/* ---- The same sign-in with which Git pushes to this repository. It is asked for here, goes only to GitHub, and is written down nowhere. Without one nobody
+ * gets a window for it on their screen. */
 
-const filled = execFileSync('git', ['credential', 'fill'], { cwd: root, encoding: 'utf8', input: `protocol=https\nhost=github.com\npath=${owner}/${repository}.git\n\n`, stdio: ['pipe', 'pipe', 'inherit'] })
+const env = { ...process.env, GCM_INTERACTIVE: 'never', GIT_TERMINAL_PROMPT: '0' }
+const filled = execFileSync('git', ['credential', 'fill'], { cwd: root, env, encoding: 'utf8', input: `protocol=https\nhost=github.com\npath=${owner}/${repository}.git\n\n`, stdio: ['pipe', 'pipe', 'inherit'] })
 const token = /^password=(.+)$/m.exec(filled)?.[1]
 if (!token) stop('Git knows no sign-in for GitHub on this computer.')
 

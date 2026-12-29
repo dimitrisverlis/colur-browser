@@ -55,7 +55,8 @@ else {
   if (installer) {
     // What it was made of, so that nothing else is ever given out under this version (release.mjs).
     const git = (...words) => execFileSync('git', words, { cwd: root, encoding: 'utf8' }).trim()
-    const isWhole = git('status', '--porcelain', '--untracked-files=no') === ''
+    // Somebody can be writing a page of documents or a test meanwhile.
+    const isWhole = git('status', '--porcelain', '--untracked-files=no', '--', '.', ':!docs', ':!tests', ':!*.md', ':!scripts/release.mjs') === ''
     writeFileSync(path.join(dist, 'packed.json'), `${JSON.stringify({ version: brand.version, commit: git('rev-parse', 'HEAD'), isWhole, sha256: createHash('sha256').update(readFileSync(installer)).digest('hex') }, null, 2)}\n`)
   }
 }
