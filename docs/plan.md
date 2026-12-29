@@ -76,7 +76,7 @@ There is no limit for open pages, because unused ones go to sleep.
 - **Crash logs go to our own server, on by default.** Nothing is sent before step 7 has been answered; it can also be changed later in Settings. Sent: the technical trace, browser version, Windows version and graphics card. Never sent automatically: web addresses, page text, passwords, or the memory file.
 - **Report a problem** looks like the Workflow Repair window: title, «Τι συνέβη;», category, screenshot with preview. The page address goes only if ticked. **It never records what somebody did before.** After a crash the window offers itself.
 - **Our side:** a small private page on our own server. The same crashes are grouped, marked "fixed in version X", and reopened if they come back. No IP addresses are stored; reports are deleted after 90 days.
-- **Updates** use the Workflow Repair card: downloads by itself with a bar, then «Ενημέρωση τώρα» or «Αργότερα», then what's new. Never while someone is typing, in a call, watching a video or downloading. Tabs come back afterwards.
+- **Updates** use the Workflow Repair card: downloads by itself with a bar, then «Ενημέρωση τώρα» or «Αργότερα», then what's new. It comes at once, whatever somebody is doing (wish of the owner, 2026-12-29: whoever never closes anything would otherwise never see it). It takes the keyboard from nobody, and nothing closes before somebody presses. Tabs come back afterwards.
 - Update files are signed with our own certificate, and the browser refuses anything else.
 
 ## Easy mode

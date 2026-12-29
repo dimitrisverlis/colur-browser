@@ -4,7 +4,7 @@ A web browser in Greek and English, with an interface of its own. The engine und
 
 **[Download the newest version](https://github.com/dimitrisverlis/colur-browser/releases/latest)** for Windows 10 and 11, 64 bit. It installs for you alone and needs no administrator. Nobody has signed the file yet, so Windows asks before it opens it: "More info", then "Run anyway". [What is new](CHANGELOG.md)
 
-From then on new versions come by themselves. Once a day the browser asks the page with the releases whether there is a newer one, and takes only what was signed with our key.
+From then on new versions come by themselves. While it is open the browser asks the page with the releases every quarter of an hour whether there is a newer one, takes only what was signed with our key, and says so at the bottom of the window.
 
 What it does differently:
 

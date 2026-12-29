@@ -1,6 +1,6 @@
 // Gives the installer that `package.mjs` made to everybody, as a release of the public repository: with what is new in this version (CHANGELOG.md), and
 // with its sum, by which anybody can see whether they have got the right file. The update that `make-update.mjs` made out of the same program goes along, and
-// from that moment on every installed browser fetches it within a day. The release is only shown when everything of it is there.
+// from that moment on every installed browser that is open fetches it within a quarter of an hour. The release is only shown when everything of it is there.
 // Usage: node scripts/release.mjs [--all] [--look]     --look only says what it would do
 // With --all the files for Linux and for Macs go along, which GitHub has packed out of the same commit (docs/mac-linux.md). Nobody has had these before, so
 // the first time needs a yes of the owner.
@@ -78,7 +78,7 @@ const wordsFor = files => `${news}
 
 ${files.map(({ name }) => FOR[path.extname(name)](name)).join('\n\n')}
 
-Whoever has the browser already need not fetch anything: a new version comes by itself within a day. That is what the files ending in \`.mar\` and \`.xml\` are for. / Όποιος έχει ήδη τον browser δεν χρειάζεται να κατεβάσει τίποτα: η νέα έκδοση έρχεται μόνη της μέσα σε μία μέρα. Για αυτό είναι τα αρχεία που τελειώνουν σε \`.mar\` και \`.xml\`.
+Whoever has the browser already need not fetch anything: a new version comes by itself. That is what the files ending in \`.mar\` and \`.xml\` are for. / Όποιος έχει ήδη τον browser δεν χρειάζεται να κατεβάσει τίποτα: η νέα έκδοση έρχεται μόνη της. Για αυτό είναι τα αρχεία που τελειώνουν σε \`.mar\` και \`.xml\`.
 
 SHA-256:
 ${files.map(({ name, sum: one }) => `- ${name}: \`${one}\``).join('\n')}
@@ -139,4 +139,4 @@ await put('SHA256SUMS.txt', Buffer.from(files.map(({ name, sum: one }) => `${one
 const shown = await ask(`${here}/releases/${draft.id}`, { method: 'PATCH', body: JSON.stringify({ draft: false, make_latest: 'true' }) })
 console.log(`Everybody can get it now: ${shown.html_url}`)
 if (!(await areFound(notes, brand.downloadPage))) stop('But installed browsers do not find it. Look at the notes (update-….xml) in this release.')
-console.log('Installed browsers find it, and fetch it within a day.')
+console.log('Installed browsers find it. Those that are open ask every quarter of an hour, and the ones before 0.13.1 once a day.')

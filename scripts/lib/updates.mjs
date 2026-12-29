@@ -1,4 +1,4 @@
-// What installed browsers fetch by themselves once a day: a note for their system, which says what the newest version is, and the signed file to which
+// What installed browsers ask for by themselves: a note for their system, which says what the newest version is, and the signed file to which
 // it leads (make-update.mjs). Both lie in a release (release.mjs), and every browser asks the newest one of these for its note.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
