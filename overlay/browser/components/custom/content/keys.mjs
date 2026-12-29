@@ -3,6 +3,7 @@
  * (patches/keys.patch), so nobody gives them to an extension by mistake (setting-keys.mjs), and lead.mjs hears of them by their names. */
 
 import { openBox } from './box.mjs'
+import { has } from './features.mjs'
 import { topmost } from './floating.mjs'
 import { setShape, shapeOf } from './pages.mjs'
 import { canPeople, openPeople } from './people.mjs'
@@ -66,11 +67,11 @@ export const chromeKeys = {
   key_menu: pressMenu,
   key_menu2: pressMenu,
   key_help: () => openSettings('help'),
-  key_people: () => canPeople() && openPeople(),
+  key_people: () => has('people') && canPeople() && openPeople(),
   // It begins with the pages that are open, and finds them by a part of their name.
   key_openPages: () => openBox(),
   key_printBySystem: printBySystem,
-  key_beside: toggleBeside,
+  key_beside: () => has('windows') && toggleBeside(),
   key_bar: goToBar,
   key_waiting: goToWaiting,
   key_report: () => canReport() && openReport(),

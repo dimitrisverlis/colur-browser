@@ -157,6 +157,17 @@ pref("custom.home.places", true);
 pref("custom.home.last", true);
 pref("custom.home.phone", true);
 pref("custom.pages.sleep", 0);
+// What the browser can do besides showing pages, for whoever wants less of it (features.mjs).
+pref("custom.has.passwords", true);
+pref("custom.has.phone", true);
+pref("custom.has.people", true);
+pref("custom.has.account", true);
+pref("custom.has.bridge", true);
+pref("custom.has.translation", true);
+pref("custom.has.reading", true);
+pref("custom.has.windows", true);
+pref("custom.has.proposals", true);
+pref("custom.has.memory", true);
 
 // The open pages stand in a list at the side. Whoever wants them at the top changes the second one.
 pref("sidebar.revamp", true);

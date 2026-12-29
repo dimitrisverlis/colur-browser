@@ -3,6 +3,7 @@
 
 import { words } from './arrange-words.mjs'
 import { openKept, pictureOf, whereOf, words as kept } from './favourites.mjs'
+import { followFeatures, has } from './features.mjs'
 import { foldersToChoose, PLACES, titleOf } from './kept-part.mjs'
 import { make, pictureButton, siteOf } from './make.mjs'
 import { addMaker, addPart } from './parts.mjs'
@@ -45,6 +46,9 @@ const FILLERS = {
   line: ['apart', 'minus', names.line],
 }
 
+/** Parts that belong to one of the browser's features. */
+const PART_OF = { shape: 'windows', reading: 'reading' }
+
 /** What is a part already, under the same name or another one. */
 const HAVE = ['downloads', 'history', 'bookmarks', 'settings', 'addons', 'reading', 'whole', 'leave', 'arrange']
 
@@ -55,10 +59,10 @@ const entry = (id, [group, picture, title]) => ({ id, group, picture, title })
 /** Everything that can stand somewhere, in the order in which it is shown: { id, group, picture, title }. An extension brings a picture of its own as
  * `image`. */
 export const allChoices = () => [
-  ...Object.entries(USUAL).map(([id, about]) => entry(id, about)),
+  ...Object.entries(USUAL).filter(([id]) => has(PART_OF[id])).map(([id, about]) => entry(id, about)),
   ...Object.entries(PLACES).map(([name, { icon }]) => entry(`kept:${name}`, ['kept', icon, titleOf(name)])),
   ...foldersToChoose().map(({ name, title }) => entry(`kept:${name}`, ['kept', 'folder', title])),
-  ...commands.map(({ id, icon, title, note }) => ({ id: `do:${id}`, group: note ? 'page' : 'browser', picture: icon, title })),
+  ...commands.filter(({ of }) => has(of)).map(({ id, icon, title, note }) => ({ id: `do:${id}`, group: note ? 'page' : 'browser', picture: icon, title })),
   ...Object.entries(FILLERS).map(([id, about]) => entry(id, about)),
 ]
 
@@ -85,12 +89,14 @@ function look() {
 const word = title => make('span', { className: 'page-word' }, title)
 
 function commandButton(id) {
-  const { icon, title, press, can } = commands.find(one => one.id === id) ?? {}
+  const { icon, title, press, can, of } = commands.find(one => one.id === id) ?? {}
   if (!press) return null
+  if (of) PART_OF[`do:${id}`] = of
   const button = pictureButton(icon, title, () => press(), { className: 'glass-control do-button' })
   button.append(word(title))
   if (can) live.set(button, can)
   look()
+  button.toggleAttribute('off', !has(of))
   return button
 }
 
@@ -125,6 +131,13 @@ export function buildPartList({ all, newPage }) {
   addMaker('page', pageButton)
   addPart('new', pictureButton('plus', text.newPage, newPage, { className: 'glass-control tool' }))
   addPart('clock', clock())
+
+  const mark = () => {
+    for (const [id, of] of Object.entries(PART_OF)) document.querySelector(`[data-part="${id}"]`)?.toggleAttribute('off', !has(of))
+    document.documentElement.toggleAttribute('no-windows', !has('windows'))
+  }
+  mark()
+  followFeatures(mark)
 
   gBrowser.tabContainer.addEventListener('TabSelect', look)
   gBrowser.addProgressListener({

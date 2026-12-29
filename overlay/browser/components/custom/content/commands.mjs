@@ -4,6 +4,7 @@
 import { accountWords, canAccount, openAccount } from './account.mjs'
 import { words as arranging } from './arrange-words.mjs'
 import { bridgeWords, canBridge, openBridge } from './bridge.mjs'
+import { has } from './features.mjs'
 import { openGuide } from './guide.mjs'
 import { goHome } from './home.mjs'
 import { movingWords, openMoving } from './moving.mjs'
@@ -42,11 +43,13 @@ export async function reopenFrom(time, count) {
 /** The name of the page that was closed last. */
 export const lastClosed = () => lazy.SessionStore.getClosedTabDataForWindow(window)[0]?.title
 
-export function commandsFor({ windows, openWindow, openSettings }) {
-  const named = (id, icon, title, press, can) => ({ id, icon, title, words: text.commandWords[id], press, can })
+/** All of them, also those of a feature that is off (`of`). */
+export function everyCommand({ windows, openWindow, openSettings }) {
+  const named = (id, icon, title, press, can, of) => ({ id, of, icon, title, words: text.commandWords[id], press, can })
   return [
-    ...PAGE_WORK.map(({ id, icon, can, press }) => ({ id, icon, title: text.work[id], words: text.workWords[id], note: text.here, can, press })),
+    ...PAGE_WORK.map(({ id, of, icon, can, press }) => ({ id, of, icon, title: text.work[id], words: text.workWords[id], note: text.here, can, press })),
     ...SHAPES.map(({ id, icon }) => ({
+      of: 'windows',
       icon,
       title: text.shapes[id],
       words: text.shapeWords[id],
@@ -58,18 +61,20 @@ export function commandsFor({ windows, openWindow, openSettings }) {
     { id: 'arrange', icon: 'layout-grid', title: arranging.title, words: arranging.words, can: canArrange, press: arrangeByHand },
     ...keptOnes().map(({ name }) => ({ icon: 'layout-grid', title: `${arranging.title}: ${name}`, can: canArrange, press: () => change(SETTINGS.arrangement, NAMED + name) })),
     named('home', 'house', text.home, goHome),
-    named('passwords', 'key-round', text.passwords, () => (hasVault() ? openVault() : openSettings('passwords'))),
+    named('passwords', 'key-round', text.passwords, () => (hasVault() ? openVault() : openSettings('passwords')), undefined, 'passwords'),
     named('addons', 'puzzle', text.addons, () => openSettings('addons')),
     named('newWindow', 'app-window', text.newWindow, newWindow),
     named('privateWindow', 'eye-off', text.privateWindow, privateWindow),
     named('reopen', 'undo-2', text.reopen, () => reopen(), lastClosed),
     named('moving', 'folder-open', movingWords.title, openMoving),
-    named('phone', 'smartphone', phoneWords.title, openPhone, canPhone),
-    named('people', 'users', peopleWords.title, openPeople, canPeople),
-    named('account', 'user-round', accountWords.title, openAccount, canAccount),
-    named('bridge', 'star', bridgeWords.title, openBridge, canBridge),
+    named('phone', 'smartphone', phoneWords.title, openPhone, canPhone, 'phone'),
+    named('people', 'users', peopleWords.title, openPeople, canPeople, 'people'),
+    named('account', 'user-round', accountWords.title, openAccount, canAccount, 'account'),
+    named('bridge', 'star', bridgeWords.title, openBridge, canBridge, 'bridge'),
     named('guide', 'compass', text.guide.title, openGuide),
     named('report', 'message-square-warning', text.report.title, () => openReport(), canReport),
     named('exit', 'power', text.exit, leave),
   ]
 }
+
+export const commandsFor = open => everyCommand(open).filter(({ of }) => has(of))

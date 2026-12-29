@@ -37,7 +37,8 @@ test('a colour comes back as it was, and what no screen can show keeps its hue',
 })
 
 test('everything can be read in every theme, also in one that somebody has made', () => {
-  const own = Array.from({ length: 36 }, (_, at) => [0, 45, 100].map(much => `${at * 10} ${much}`)).flat()
+  // Also with another colour around the page.
+  const own = Array.from({ length: 36 }, (_, at) => [...[0, 45, 100].map(much => `${at * 10} ${much}`), ...[60, 100].map(much => `${at * 10} ${much} ${(at * 70) % 360} ${much}`)]).flat()
   const all = [...Object.entries(THEMES), ...own.map(words => [`own ${words}`, ownTheme(words)])]
   const wrong = []
   for (const [name, theme] of all) {
@@ -211,6 +212,15 @@ test('themes', { timeout: 110_000 }, async t => {
     assert.deepEqual(seen, { first: 'own 190 60', second: 'own 195 60', grey: 'own 195 0', colour: rgb(coloursOf(ownTheme('195 0')).primary[0]), strong: 'own 195 100', without: 0, again: 'own 195 100' })
   })
 
+  await t.test('another colour around the page has two rules of its own, and goes again with one press', async () => {
+    const seen = await run(`
+      await look(); Services.prefs.setStringPref('custom.theme.own', '190 60'); theme('own 190 60'); await until(() => row('theme').querySelectorAll('input').length === 2)
+      const button = row('theme').querySelector('.set-mixer button'), before = shown('--look-bar'); button.click(); await until(() => theme().split(' ').length === 5); await wait(200); const two = theme(), rules = row('theme').querySelectorAll('input').length, side = shown('--look-bar') !== before
+      const [,, hue] = row('theme').querySelectorAll('input'); hue.focus(); await key('VK_RIGHT'); await until(() => theme() !== two); const pulled = theme()
+      button.click(); await until(() => theme().split(' ').length === 3); await wait(200); return { two, rules, side, pulled, one: theme(), left: row('theme').querySelectorAll('input').length, same: shown('--look-bar') === before }`)
+    assert.deepEqual(seen, { two: 'own 190 60 350 60', rules: 4, side: true, pulled: 'own 190 60 351 60', one: 'own 190 60', left: 2, same: true })
+  })
+
   await t.test('the arrows lead from one to the next, and what was there before comes back with one press', async () => {
     const seen = await run(`
       theme('blue'); Services.prefs.clearUserPref('custom.settings.changes'); await look(); const cards = [...row('theme').querySelectorAll('[role="radio"]')]; await until(() => cards[0].tabIndex === 0)
@@ -247,6 +257,6 @@ test('the guide asks for the theme and for the picture, and shows both at once b
     return { steps, theme: Services.prefs.getStringPref('custom.theme'), dark: Services.prefs.getIntPref('ui.systemUsesDarkTheme'), drawing: Services.prefs.getStringPref('custom.home.drawing') }`)
   // Whether there is another browser depends on the computer.
   delete seen.steps.moving
-  assert.deepEqual(seen, { steps: { welcome: 0, easy: 0, theme: 0, picture: 0, pages: 0 }, theme: 'sunset', dark: 1, drawing: '{"scene":"island"}' })
+  assert.deepEqual(seen, { steps: { welcome: 0, easy: 0, theme: 0, picture: 0, arrangement: 0 }, theme: 'sunset', dark: 1, drawing: '{"scene":"island"}' })
   assert.deepEqual(await complaints(browser), [])
 })

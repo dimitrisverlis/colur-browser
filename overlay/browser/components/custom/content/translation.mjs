@@ -1,6 +1,7 @@
 /* A piece of text in another language, in a window of ours. The work happens on this computer: what
  * somebody translates is sent nowhere. */
 
+import { has } from './features.mjs'
 import { copy, icon, make, wordButton } from './make.mjs'
 import { readAloud } from './player.mjs'
 import { language, text } from './texts.mjs'
@@ -45,7 +46,7 @@ async function fill({ body, closed }, words) {
     say(text.click.copied)
   })
   const aloudButton = wordButton(text.click.aloud, () => readAloud({ words: answer.textContent }))
-  const buttons = [copyButton, aloudButton]
+  const buttons = [copyButton, ...(has('reading') ? [aloudButton] : [])]
   const enable = can => {
     for (const button of buttons) button.disabled = !can
   }

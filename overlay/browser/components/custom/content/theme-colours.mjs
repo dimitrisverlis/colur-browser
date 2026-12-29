@@ -105,16 +105,26 @@ function readable(colour, [other, least] = []) {
 
 const withRest = (hex, rest = 1) => (rest === 1 ? hex : `rgba(${[1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(', ')}, ${rest})`)
 
+/** What stands around the page: the columns and the bars. Somebody can give them a colour of their own. */
+const AROUND = ['side', 'side-solid', 'bar', 'bar-solid']
+/** They keep how light they are, so that all letters on them stay readable. Only pure white makes room for a colour. */
+const tinted = ({ hue, much }, hex, at) => {
+  const { light, chroma } = read(hex)
+  return { light: at ? light : Math.min(light, 0.955), chroma: chroma + [0.075, 0.06][at] * much, hue }
+}
+
 /** Everything by its name: [in the light, in the dark]. `hue` goes from 0 to 360, `strong` says how strong its own colour is, `light` and `dark` how
- * many times as much of it lies in the grounds as usual, and `depth` how light these are in the dark. */
-export function coloursOf({ hue, strong, light, dark, depth = 1, ground = hue }) {
+ * many times as much of it lies in the grounds as usual, and `depth` how light these are in the dark. `around` is another colour for what stands
+ * around the page: { hue, much }. */
+export function coloursOf({ hue, strong, light, dark, depth = 1, ground = hue, around = null }) {
   const all = {}
   const turn = (hex, times, to = hue, deep = 1) => {
     const { light: how, chroma } = read(hex)
     return { light: how * deep, chroma: chroma * times, hue: to }
   }
   for (const [name, [day, night, dayRest, nightRest]] of Object.entries(GROUNDS)) {
-    all[name] = [withRest(write(turn(day, light, ground)), dayRest), withRest(write(turn(night, dark, ground, depth)), nightRest)]
+    const both = around && AROUND.includes(name) ? [tinted(around, day, 0), tinted(around, night, 1)] : [turn(day, light, ground), turn(night, dark, ground, depth)]
+    all[name] = [withRest(write(both[0]), dayRest), withRest(write(both[1]), nightRest)]
   }
   // Letters and lines keep how far they are from grey, except in a theme that is grey itself.
   const grey = Math.min(1, strong / 0.08)
@@ -183,11 +193,13 @@ export const THEMES = {
   stone: { hue: 255, strong: 0.022, light: 0.3, dark: 0.3 },
 }
 
-/** The one that somebody makes: a hue, and from 0 to 100 how strong it is. */
+/** The one that somebody makes: a hue, and from 0 to 100 how strong it is. The same two again, for whoever wants another colour around the page. */
 export function ownTheme(words) {
-  const [hue, much] = (/^(\d{1,3}) (\d{1,3})$/.exec(words) ?? [0, 262, 70]).slice(1).map(Number)
-  const part = Math.min(100, much) / 100
-  return { hue: hue % 360, strong: 0.02 + 0.2 * part, light: 0.3 + 2.6 * part, dark: 0.3 + 1.5 * part }
+  const [hue, much, otherHue, otherMuch] = (/^(\d{1,3}) (\d{1,3})(?: (\d{1,3}) (\d{1,3}))?$/.exec(words) ?? [0, 262, 70]).slice(1).map(one => (one === undefined ? null : Number(one)))
+  const partOf = value => Math.min(100, value) / 100
+  const part = partOf(much)
+  const around = typeof otherHue === 'number' ? { hue: otherHue % 360, much: partOf(otherMuch) } : null
+  return { hue: hue % 360, strong: 0.02 + 0.2 * part, light: 0.3 + 2.6 * part, dark: 0.3 + 1.5 * part, ...(around && { around }) }
 }
 
 /** What stands in the setting. Nothing comes back for the usual look, and for a name that nobody knows. */

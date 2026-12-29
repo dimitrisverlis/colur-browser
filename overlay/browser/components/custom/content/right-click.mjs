@@ -4,6 +4,7 @@
  * Firefox's own list stays, because it knows what can be done where. Most of our entries name the line of
  * Firefox that does the work. They are there only when that line is, press it, and take its place. */
 
+import { has } from './features.mjs'
 import { nameOf } from './hints.mjs'
 import { pageOf, toDevices } from './account.mjs'
 import { linesFor } from './kept-part.mjs'
@@ -48,8 +49,8 @@ const words = text.click
 /** What is open in a private window goes nowhere where it is noted. */
 const isPrivate = () => PrivateBrowsingUtils.isWindowPrivate(window)
 const work = id => {
-  const { icon, can, press } = PAGE_WORK.find(one => one.id === id)
-  return { icon, words: text.work[id], can, press }
+  const { icon, of, can, press } = PAGE_WORK.find(one => one.id === id)
+  return { id, icon, of, words: text.work[id], can, press }
 }
 const pressAndSay = message => line => {
   line.doCommand()
@@ -106,20 +107,21 @@ function linkPart({ onLink, onPlainTextLink, onMailtoLink, onTelLink, linkURL, l
   const NEW = ['context-openlinkintab', 'context-openlinkincontainertab']
   return part({
     id: 'link',
+    list: 'link',
     // Where a link leads is what people should see before they press it.
     head: head({ image: `page-icon:${linkURL}`, title: short(linkTextStr) || site || linkURL, note: site ? `${words.leadsTo} ${nameOf(Services.io.newURI(linkURL)).owned}` : short(linkURL) }),
     tiles: [
       { from: NEW, icon: 'plus', words: words.openNew },
-      { from: NEW, icon: 'picture-in-picture-2', words: words.openWindow, press: openAs('window') },
-      { from: NEW, icon: 'columns-2', words: words.openBeside, press: openAs('right') },
+      { from: NEW, of: 'windows', icon: 'picture-in-picture-2', words: words.openWindow, press: openAs('window') },
+      { from: NEW, of: 'windows', icon: 'columns-2', words: words.openBeside, press: openAs('right') },
     ],
     lines: [
-      { from: 'context-openlinkprivate', icon: 'eye-off', words: words.openPrivate },
-      ...toDevices(site && !isPrivate() ? [{ address: linkURL, title: linkTextStr.trim() || site }] : []),
-      ...asOthers(site && !isPrivate() ? [linkURL] : []),
-      { from: 'context-bookmarklink', icon: 'star', words: text.keepPage, press: () => keep({ url: linkURL, title: linkTextStr.trim() || site }, { only: true }) },
-      { from: 'context-copylink', icon: 'link', words: text.work.address, press: pressAndSay(text.addressCopied) },
-      { from: 'context-savelink', icon: 'download', words: words.saveLink },
+      { id: 'private', from: 'context-openlinkprivate', icon: 'eye-off', words: words.openPrivate },
+      ...named('devices', toDevices(site && !isPrivate() ? [{ address: linkURL, title: linkTextStr.trim() || site }] : [])),
+      ...named('others', asOthers(site && !isPrivate() ? [linkURL] : [])),
+      { id: 'star', from: 'context-bookmarklink', icon: 'star', words: text.keepPage, press: () => keep({ url: linkURL, title: linkTextStr.trim() || site }, { only: true }) },
+      { id: 'address', from: 'context-copylink', icon: 'link', words: text.work.address, press: pressAndSay(text.addressCopied) },
+      { id: 'save', from: 'context-savelink', icon: 'download', words: words.saveLink },
     ],
   })
 }
@@ -128,15 +130,16 @@ function picturePart(clicked) {
   if (!clicked.onImage && !clicked.onCanvas) return null
   return part({
     id: 'picture',
+    list: 'picture',
     head: head({ picture: pictureUnder(clicked), title: short(clicked.imageInfo?.imageText ?? '') || words.picture, note: ' ' }),
     tiles: [
       { from: 'context-saveimage', icon: 'download', words: words.save },
       { from: 'context-copyimage-contents', icon: 'copy', words: words.copy, press: pressAndSay(words.pictureCopied) },
-      { from: 'context-viewimage', icon: 'maximize-2', words: words.larger, press: openAs('window') },
+      { from: 'context-viewimage', icon: 'maximize-2', words: words.larger, press: line => (has('windows') ? openAs('window')(line) : line.doCommand()) },
     ],
     lines: [
-      { from: 'context-imagetext', icon: 'scan-text', words: words.wordsInPicture },
-      { from: 'context-viewimagedesc', icon: 'info', words: words.describePicture },
+      { id: 'read', from: 'context-imagetext', icon: 'scan-text', words: words.wordsInPicture },
+      { id: 'describe', from: 'context-viewimagedesc', icon: 'info', words: words.describePicture },
     ],
   })
 }
@@ -168,17 +171,18 @@ function wordsPart({ onTextInput, isTextSelected, selectionInfo }) {
   const { fullText } = selectionInfo
   return part({
     id: 'words',
+    list: 'words',
     head: head({ title: `«${short(fullText)}»`, quote: true }),
     tiles: [
       { from: 'context-copy', icon: 'copy', words: words.copy, press: pressAndSay(words.copied) },
       { from: 'context-searchselect', icon: 'search', words: words.search },
-      { icon: 'volume-2', words: words.aloud, press: () => readAloud({ words: fullText }) },
-      { from: 'context-translate-selection', icon: 'languages', words: words.translate, press: () => translateWords(fullText) },
+      { icon: 'volume-2', of: 'reading', words: words.aloud, press: () => readAloud({ words: fullText }) },
+      { from: 'context-translate-selection', of: 'translation', icon: 'languages', words: words.translate, press: () => translateWords(fullText) },
     ],
     lines: [
-      { from: 'context-pdfjs-highlight-selection', icon: 'highlighter', words: words.highlight },
-      { from: 'context-pdfjs-comment-selection', icon: 'message-square-text', words: words.note },
-      { from: 'context-print-selection', icon: 'printer', words: words.printWords },
+      { id: 'highlight', from: 'context-pdfjs-highlight-selection', icon: 'highlighter', words: words.highlight },
+      { id: 'note', from: 'context-pdfjs-comment-selection', icon: 'message-square-text', words: words.note },
+      { id: 'print', from: 'context-print-selection', icon: 'printer', words: words.printWords },
     ],
   })
 }
@@ -195,7 +199,7 @@ function fieldPart({ onTextInput, onPassword, passwordRevealed }) {
     ],
     lines: [
       onPassword && { from: 'context-reveal-password', icon: passwordRevealed ? 'eye-off' : 'eye', words: passwordRevealed ? text.hidePassword : text.showPassword, checked: false },
-      { from: 'fill-login-generated-password', icon: 'key-round', words: words.strongPassword },
+      { from: 'fill-login-generated-password', of: 'passwords', icon: 'key-round', words: words.strongPassword },
       { from: 'context-undo', icon: 'undo-2', words: text.undo },
     ],
   })
@@ -206,6 +210,7 @@ function pagePart({ inTabBrowser, browser }, { openHere }) {
   const tab = gBrowser.getTabForBrowser(browser)
   return part({
     id: 'page',
+    list: 'page',
     head: head({ image: tab.getAttribute('image') || GLOBE, title: tab.label, note: whose(browser) }),
     tiles: [
       { from: 'context-back', icon: 'arrow-left', words: words.back },
@@ -216,7 +221,7 @@ function pagePart({ inTabBrowser, browser }, { openHere }) {
     ],
     lines: [
       ...['aloud', 'reading', 'whole', 'translate', 'find', 'print', 'picture', 'share'].map(work),
-      { icon: 'sliders-horizontal', words: `${text.here}…`, press: openHere },
+      { id: 'here', icon: 'sliders-horizontal', words: `${text.here}…`, press: openHere },
     ],
   })
 }
@@ -243,6 +248,8 @@ function followPasswords(field, signal) {
 /* ---- The list of a page at the side */
 
 const pageLine = (id, icon, name, more = {}) => ({ from: id, icon, words: name, ...more })
+/** The same name for all of these lines (setting-menus.mjs). */
+const named = (id, lines) => lines.map(line => line && { id, ...line })
 
 /** Firefox puts these pages to sleep. Nothing in the list would say that it happened, so a sentence does. A page may ask
  * before somebody leaves it, and then all of them can stay awake. */
@@ -277,21 +284,23 @@ function tabParts() {
   return [
     part({
       id: 'page',
+      list: 'tab',
       head: head({ image: tab.getAttribute('image') || GLOBE, title: isOne ? tab.label : `${tabs.length} ${words.pages}`, note: isOne ? whose(browser) : null }),
       tiles: isOne
-        ? SHAPES.filter(({ id }) => id !== shapeOf(tab)).map(({ id, icon }) => ({ icon, words: words.shapes[id], press: () => setShape(tab, id) }))
+        ? SHAPES.filter(({ id }) => id !== shapeOf(tab)).map(({ id, icon }) => ({ icon, of: 'windows', words: words.shapes[id], press: () => setShape(tab, id) }))
         : [],
       lines: [
         isOne && stopFor(tab) && { icon: 'square', ...stopFor(tab) },
-        pageLine(['context_reloadTab', 'context_reloadSelectedTabs'], 'rotate-cw', text.reload),
-        makesSound && pageLine(['context_toggleMuteTab', 'context_toggleMuteSelectedTabs'], tab.muted ? 'volume-2' : 'volume-x', tab.muted ? words.unmute : words.mute),
+        pageLine(['context_reloadTab', 'context_reloadSelectedTabs'], 'rotate-cw', text.reload, { id: 'reload' }),
+        makesSound && pageLine(['context_toggleMuteTab', 'context_toggleMuteSelectedTabs'], tab.muted ? 'volume-2' : 'volume-x', tab.muted ? words.unmute : words.mute, { id: 'sound' }),
         // Whoever has places in the window where pages stay for good keeps them there.
-        ...(linesFor(tabs).length ? linesFor(tabs) : [pageLine(['context_pinTab', 'context_pinSelectedTabs'], 'pin', words.pin)]),
-        pageLine(['context_unpinTab', 'context_unpinSelectedTabs'], 'pin-off', words.unpin),
-        pageLine(['context_duplicateTab', 'context_duplicateTabs'], 'copy-plus', words.twice),
-        isOne && canBeKept(browser) && pageLine('context_bookmarkTab', 'star', text.keepPage, { press: () => keepPage(tab, { only: true }) }),
-        tabs.some(({ linkedBrowser }) => canBeKept(linkedBrowser)) && pageLine('context_bookmarkSelectedTabs', 'star', words.keepThese, { press: () => keepPages(tabs) }),
+        ...named('pin', linesFor(tabs).length ? linesFor(tabs) : [pageLine(['context_pinTab', 'context_pinSelectedTabs'], 'pin', words.pin)]),
+        pageLine(['context_unpinTab', 'context_unpinSelectedTabs'], 'pin-off', words.unpin, { id: 'pin' }),
+        pageLine(['context_duplicateTab', 'context_duplicateTabs'], 'copy-plus', words.twice, { id: 'twice' }),
+        isOne && canBeKept(browser) && pageLine('context_bookmarkTab', 'star', text.keepPage, { id: 'star', press: () => keepPage(tab, { only: true }) }),
+        tabs.some(({ linkedBrowser }) => canBeKept(linkedBrowser)) && pageLine('context_bookmarkSelectedTabs', 'star', words.keepThese, { id: 'star', press: () => keepPages(tabs) }),
         isOne && isWeb && {
+          id: 'address',
           icon: 'link',
           words: text.work.address,
           press() {
@@ -299,22 +308,23 @@ function tabParts() {
             say(text.addressCopied)
           },
         },
-        canShare(tabs) && { icon: 'share-2', words: `${text.work.share}…`, press: () => openShare(tabs) },
-        ...toDevices(isPrivate() ? [] : tabs.filter(one => canShare([one])).map(pageOf)),
-        ...asOthers(isPrivate() ? [] : tabs.map(({ linkedBrowser }) => uriOf(linkedBrowser).spec).filter(one => /^https?:/.test(one))),
-        gBrowser.visibleTabs.length > tabs.length && pageLine('context_openTabInWindow', 'app-window', words.toNewWindow, { press: () => gBrowser.replaceTabsWithWindow(tab) }),
-        tabs.every(canSleep) && pageLine('context_unloadTab', 'moon', isOne ? words.sleep : words.sleepThese, { keys: isOne ? words.frees() : words.freeThese, press: () => sleep(tabs), made: line => isOne && tellWhatItFrees(line, tab) }),
+        canShare(tabs) && { id: 'share', icon: 'share-2', words: `${text.work.share}…`, press: () => openShare(tabs) },
+        ...named('devices', toDevices(isPrivate() ? [] : tabs.filter(one => canShare([one])).map(pageOf))),
+        ...named('others', asOthers(isPrivate() ? [] : tabs.map(({ linkedBrowser }) => uriOf(linkedBrowser).spec).filter(one => /^https?:/.test(one)))),
+        gBrowser.visibleTabs.length > tabs.length && pageLine('context_openTabInWindow', 'app-window', words.toNewWindow, { id: 'window', press: () => gBrowser.replaceTabsWithWindow(tab) }),
+        tabs.every(canSleep) && pageLine('context_unloadTab', 'moon', isOne ? words.sleep : words.sleepThese, { id: 'sleep', keys: isOne ? words.frees() : words.freeThese, press: () => sleep(tabs), made: line => isOne && tellWhatItFrees(line, tab) }),
       ],
     }),
     part({
       id: 'close',
+      list: 'tab',
       lines: [
-        pageLine('context_closeTab', 'x', isOne ? text.close : words.closeThese, { keys: isOne && tab.selected ? keysOf('key_close') : null }),
-        gBrowser.visibleTabs.some(one => !one.pinned && !tabs.includes(one)) && { icon: 'list-x', words: words.closeOthers, press: () => gBrowser.removeAllTabsBut(tab, { isUserTriggered: true }) },
+        pageLine('context_closeTab', 'x', isOne ? text.close : words.closeThese, { id: 'close', keys: isOne && tab.selected ? keysOf('key_close') : null }),
+        gBrowser.visibleTabs.some(one => !one.pinned && !tabs.includes(one)) && { id: 'closeOthers', icon: 'list-x', words: words.closeOthers, press: () => gBrowser.removeAllTabsBut(tab, { isUserTriggered: true }) },
         // Pages that have not arrived yet all have the same empty address, and are no twins.
-        isOne && isWeb && gBrowser.getDuplicateTabsToClose(tab).length > 0 && { icon: 'copy-minus', words: words.closeTwins, press: () => closeTwins(tab) },
+        isOne && isWeb && gBrowser.getDuplicateTabsToClose(tab).length > 0 && { id: 'closeTwins', icon: 'copy-minus', words: words.closeTwins, press: () => closeTwins(tab) },
         // Firefox looks only now and then whether its own line can be pressed.
-        SessionStore.getLastClosedTabCount(window) > 0 && pageLine('context_undoCloseTab', 'undo-2', text.reopen, { keys: keysOf('key_restoreLastClosedTabOrWindowOrSession'), disabled: false }),
+        SessionStore.getLastClosedTabCount(window) > 0 && pageLine('context_undoCloseTab', 'undo-2', text.reopen, { id: 'reopen', keys: keysOf('key_restoreLastClosedTabOrWindowOrSession'), disabled: false }),
       ],
     }),
   ]

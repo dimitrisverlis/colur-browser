@@ -21,6 +21,7 @@ import {
   worksHere,
 } from './addons.mjs'
 import { stopOf } from './driven.mjs'
+import { has } from './features.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
 import { closePopup, togglePopup } from './popup.mjs'
 import { text } from './texts.mjs'
@@ -141,7 +142,7 @@ function contents(addons, offered, openSettings) {
   const notHere = active.filter(addon => !worksHere(addon))
   const known = new Set(addons.map(({ id }) => id))
   // Whoever has a few of them knows the way. Until then there is something to begin with.
-  const suggestions = active.length < 3 ? SUGGESTIONS.filter(({ id }) => !known.has(id)).slice(0, active.length ? 2 : 4) : []
+  const suggestions = has('proposals') && active.length < 3 ? SUGGESTIONS.filter(({ id }) => !known.has(id)).slice(0, active.length ? 2 : 4) : []
   return [
     make('header', { className: 'popup-head' }, iconTile('puzzle'), make('h2', {}, text.addons), pictureButton('settings', text.addon.all, closing(() => openSettings('addons')))),
     group([offered].filter(Boolean)),

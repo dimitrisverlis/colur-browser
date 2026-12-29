@@ -161,7 +161,7 @@ test('with the mouse', { timeout: 200_000 }, async t => {
 
   await t.test('the inner side of an edge makes it larger, and two presses bring its size back', async () => {
     const seen = await run(`
-      gBrowser.removeCurrentTab(); await arrange()
+      gBrowser.removeCurrentTab(); await wait(400); await arrange()
       const wide = name => Math.round(box(edge(name)).width)
       const side = name => middle($('.arrange-size[data-of="' + name + '"]'))
       const before = [wide('left'), wide('right')]

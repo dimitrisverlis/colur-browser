@@ -1,5 +1,6 @@
 /* Settings: how the browser begins, and what happens when somebody types into the box. */
 
+import { has } from './features.mjs'
 import { cards, checks, list, onOff, prefs } from './setting-kinds.mjs'
 import { canOpenWithWindows, chooseBrowser, opensLinks, opensWithWindows, openWithWindows } from './system.mjs'
 
@@ -13,6 +14,10 @@ const [HOME, LAST] = [1, 3]
 const engineNamed = async name => (await lazy.SearchService.getVisibleEngines()).find(one => one.name === name)
 const byPerson = () => lazy.SearchService.CHANGE_REASON.USER
 const enginesHere = async () => Promise.all((await lazy.SearchService.getVisibleEngines()).map(async engine => ({ value: engine.name, title: engine.name, image: await engine.getIconURL(32) })))
+
+const HOME_SHOWS = { favourites: 'custom.home.favourites', clock: 'custom.home.clock', places: 'custom.home.places', last: 'custom.home.last', phone: 'custom.home.phone' }
+/** Without the phone (features.mjs) there is nothing to say about it. */
+const isHereToShow = one => one !== 'phone' || has('phone')
 
 /** Both have to be there, or the engine takes the usual one in private windows too. */
 const APART = ['browser.search.separatePrivateDefault', 'browser.search.separatePrivateDefault.ui.enabled']
@@ -71,10 +76,15 @@ export const settings = {
     /** The page in front, if it is one that can be opened again. */
     ready: () => (/^(https?|file):/.test(gBrowser.currentURI.spec) ? gBrowser.currentURI.spec : null),
   },
-  homeShows: checks(
-    { favourites: 'custom.home.favourites', clock: 'custom.home.clock', places: 'custom.home.places', last: 'custom.home.last', phone: 'custom.home.phone' },
-    { icon: 'layout-grid', isRare: true },
-  ),
+  homeShows: checks(HOME_SHOWS, {
+    icon: 'layout-grid',
+    isRare: true,
+    options: () => Object.keys(HOME_SHOWS).filter(isHereToShow).map(value => ({ value })),
+    write(value) {
+      const wanted = value.split(' ')
+      for (const [one, name] of Object.entries(HOME_SHOWS)) if (isHereToShow(one)) prefs.set(name, wanted.includes(one))
+    },
+  }),
   boxShows: checks(
     { history: 'browser.urlbar.suggest.history', favourites: 'browser.urlbar.suggest.bookmark', open: 'browser.urlbar.suggest.openpage', sums: 'browser.urlbar.suggest.calculator' },
     { icon: 'list', isRare: true },

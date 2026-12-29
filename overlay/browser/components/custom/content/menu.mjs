@@ -3,7 +3,9 @@
 
 import { words as arranging } from './arrange-words.mjs'
 import { lastClosed, leave, newWindow, privateWindow, reopen } from './commands.mjs'
+import { has } from './features.mjs'
 import { goHome } from './home.mjs'
+import { chosenLines } from './list-choice.mjs'
 import { iconTile, make } from './make.mjs'
 import { canPeople, openPeople, othersRow, peopleWords } from './people.mjs'
 import { canPhone, openPhone, phoneWords } from './phone.mjs'
@@ -47,9 +49,23 @@ export const toggleMenu = (button, open) =>
       window.addEventListener('keydown', leaveByKey, { signal, capture: true })
       const closed = lastClosed()
       const update = updateLine()
+      const chosen = lines => chosenLines('menu', lines)[0]
+      const rows = chosen(['theme', 'colours', 'textSize', 'easy'].map(id => ({ id }))).map(({ id }) => settingRow(SETTINGS[id], signal, { small: true }))
+      const lines = chosen([
+        { id: 'home', icon: 'house', words: text.home, press: goHome, keys: keysOf('goHome') },
+        closed && { id: 'reopen', icon: 'undo-2', words: `${text.reopen}: ${closed}`, press: () => reopen(), keys: keysOf('key_restoreLastClosedTabOrWindowOrSession') },
+        has('phone') && canPhone() && { id: 'phone', icon: 'smartphone', words: phoneWords.title, press: openPhone },
+        has('people') && canPeople() && { id: 'people', icon: 'users', words: peopleWords.title, press: openPeople },
+        has('passwords') && { id: 'passwords', icon: 'key-round', words: text.passwords, press: () => (hasVault() ? openVault() : open.settings('passwords')) },
+        { id: 'addons', icon: 'puzzle', words: text.addons, press: () => open.settings('addons') },
+        canArrange() && { id: 'arrange', icon: 'layout-grid', words: arranging.title, press: arrangeByHand },
+        { id: 'settings', icon: 'settings', words: text.settings, press: () => open.settings() },
+        { id: 'help', icon: 'circle-help', words: text.help, press: () => open.settings('help') },
+        { id: 'exit', icon: 'power', words: text.exit, press: leave },
+      ])
       return [
         update ? make('div', { className: 'set-panel' }, line(update.picture, update.label, after(update.press))) : null,
-        othersRow(after),
+        has('people') ? othersRow(after) : null,
         make(
           'div',
           { className: 'tiles' },
@@ -57,21 +73,8 @@ export const toggleMenu = (button, open) =>
           tile('app-window', text.newWindow, after(newWindow), keysOf('key_newNavigator')),
           tile('eye-off', text.privateWindow, after(privateWindow), keysOf('key_privatebrowsing')),
         ),
-        make('div', { className: 'set-panel' }, ...['theme', 'colours', 'textSize', 'easy'].map(id => settingRow(SETTINGS[id], signal, { small: true }))),
-        make(
-          'div',
-          { className: 'menu-lines' },
-          line('house', text.home, after(goHome), keysOf('goHome')),
-          closed ? line('undo-2', `${text.reopen}: ${closed}`, after(() => reopen()), keysOf('key_restoreLastClosedTabOrWindowOrSession')) : null,
-          canPhone() ? line('smartphone', phoneWords.title, after(openPhone)) : null,
-          canPeople() ? line('users', peopleWords.title, after(openPeople)) : null,
-          line('key-round', text.passwords, after(() => (hasVault() ? openVault() : open.settings('passwords')))),
-          line('puzzle', text.addons, after(() => open.settings('addons'))),
-          canArrange() ? line('layout-grid', arranging.title, after(arrangeByHand)) : null,
-          line('settings', text.settings, after(() => open.settings())),
-          line('circle-help', text.help, after(() => open.settings('help'))),
-          line('power', text.exit, after(leave)),
-        ),
+        rows.length ? make('div', { className: 'set-panel' }, ...rows) : null,
+        make('div', { className: 'menu-lines' }, ...lines.map(({ icon: picture, words, press, keys }) => line(picture, words, after(press), keys))),
       ].filter(Boolean)
     },
   })

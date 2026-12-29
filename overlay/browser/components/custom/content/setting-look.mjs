@@ -134,7 +134,7 @@ export const words = {
       title: 'Θέμα',
       hint: 'Τα χρώματα όλου του browser, και μια ζωγραφιά στην αρχική σελίδα.',
       options: { blue: 'Ουρανός', sea: 'Θάλασσα', forest: 'Δάσος', olive: 'Ελιά', sun: 'Μέλι', sunset: 'Ηλιοβασίλεμα', cherry: 'Κεράσι', rose: 'Τριαντάφυλλο', lavender: 'Λεβάντα', night: 'Μεσάνυχτα', coffee: 'Καφές', stone: 'Πέτρα', own: 'Δικό σας' },
-      rules: { hue: 'Χρώμα', much: 'Ένταση' },
+      rules: { hue: 'Χρώμα', much: 'Ένταση', around: 'Άλλο χρώμα γύρω από τη σελίδα', oneColour: 'Ένα χρώμα παντού', aroundHue: 'Χρώμα γύρω της', aroundMuch: 'Έντασή του' },
       words: 'θέματα χρώματα χρώμα εμφάνιση ντύσιμο μπλε theme themes skin colours',
     },
     homePicture: {
@@ -223,7 +223,7 @@ export const words = {
       title: 'Theme',
       hint: 'The colours of the whole browser, and a drawing on the home page.',
       options: { blue: 'Sky', sea: 'Sea', forest: 'Forest', olive: 'Olive', sun: 'Honey', sunset: 'Sunset', cherry: 'Cherry', rose: 'Rose', lavender: 'Lavender', night: 'Midnight', coffee: 'Coffee', stone: 'Stone', own: 'Your own' },
-      rules: { hue: 'Colour', much: 'Strength' },
+      rules: { hue: 'Colour', much: 'Strength', around: 'Another colour around the page', oneColour: 'One colour everywhere', aroundHue: 'Colour around it', aroundMuch: 'Its strength' },
       words: 'themes colours colors look skin blue',
     },
     homePicture: {

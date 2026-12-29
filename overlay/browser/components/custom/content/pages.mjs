@@ -6,6 +6,7 @@
  *
  * Its entry in the list of pages is also the place where its window goes when it is put away. */
 
+import { has } from './features.mjs'
 import { area, beside, control, edges, Floating, prepare, showActive, showLanding, topmost } from './floating.mjs'
 import { firstPlace, fit, pageSize, snapRect, snapZone } from './geometry.mjs'
 import { make, pictureButton, stay } from './make.mjs'
@@ -243,7 +244,7 @@ function addButton(tab) {
 function takeDropped(space) {
   const isOverKept = part => Boolean(part?.closest?.('#bookmarks .glass-body, #favourites-bar, .kept-part'))
   const tabOf = ({ dataTransfer, target }) => {
-    if (isOverKept(target)) return null
+    if (isOverKept(target) || !has('windows')) return null
     const tab = dataTransfer.mozTypesAt(0)[0] === DRAGGED && dataTransfer.mozGetDataAt(DRAGGED, 0)
     return tab && tab.ownerDocument === document && tab.matches('.tabbrowser-tab') ? tab : null
   }

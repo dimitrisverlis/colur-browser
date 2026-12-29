@@ -352,7 +352,11 @@ const changing = (setting, row) => async value => {
 }
 
 const KINDS = {
-  switch: setting => switchRow(aboutSetting(setting), value => change(setting, value), { slow: setting.slow, failed: failedOf(setting) }),
+  switch(setting) {
+    // Somebody can have thought better of it on the way, and then the switch goes back.
+    const row = switchRow(aboutSetting(setting), changing(setting, () => row), { slow: setting.slow, failed: failedOf(setting) })
+    return row
+  },
 
   cards(setting, { small, isAsked }) {
     const { title, notes } = words[setting.id]

@@ -1,6 +1,7 @@
 /* What our home page shows, and what it asks the window for. The page itself knows nothing about this
  * person. The window tells it, and only our own page is told. */
 
+import { followFeatures, has } from './features.mjs'
 import { hasPhotos, KIND, lookNow, PHOTOS } from './home-look.mjs'
 import { fetchMore } from './home-net.mjs'
 import { lastElsewhere, lastPages, leaveOut, pictureOf, setOrder, takeIn, usualPlaces } from './places.mjs'
@@ -89,7 +90,8 @@ async function contents() {
   const look = { easy: document.documentElement.hasAttribute('easy') }
   if (lazy.PrivateBrowsingUtils.isWindowPrivate(window)) return { ...look, isPrivate: true }
   // What it shows is for the person to say (setting-start.mjs).
-  const [hasClock, hasPlaces, hasLast, hasPhone] = ['clock', 'places', 'last', 'phone'].map(name => prefs.getBoolPref(`custom.home.${name}`, true))
+  const [hasClock, hasPlaces, hasLast, wantsPhone] = ['clock', 'places', 'last', 'phone'].map(name => prefs.getBoolPref(`custom.home.${name}`, true))
+  const hasPhone = wantsPhone && has('phone')
   const [usual, { pages: phone, isAny }] = await Promise.all([hasPlaces ? usualPlaces(PLACES) : [], hasPhone ? fromPhone() : NOTHING])
   const open = gBrowser.tabs.map(({ linkedBrowser }) => linkedBrowser.currentURI.spec)
   const last = hasLast ? await lastPages(phone.length ? BESIDE : LAST, [...open, ...[...usual, ...phone].map(({ address }) => address)]) : []
@@ -209,6 +211,7 @@ export function buildHome({ ask, moved, openPhone, openLook }) {
   Services.obs.addObserver(hear, ACCOUNT)
   const hearSetting = (_subject, _topic, name) => ['clock', 'places', 'last', 'phone'].some(one => name === `custom.home.${one}`) && hear()
   prefs.addObserver('custom.home.', hearSetting)
+  followFeatures(hear)
 
   const renewPhotos = async () => {
     for (const browser of gBrowser.tabs.map(({ linkedBrowser }) => linkedBrowser).filter(one => tellers.has(one) && isHome(one))) {

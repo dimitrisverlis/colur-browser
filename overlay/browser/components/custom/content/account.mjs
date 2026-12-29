@@ -1,6 +1,7 @@
 /* The window for the account at Mozilla (account.sys.mjs): what it is, before Mozilla's own page opens, and afterwards what travels, with
  * which other devices, and how it ends. Also what arrives from another device, wherever somebody is at that moment. */
 
+import { has } from './features.mjs'
 import { firstPlace, inTheMiddle } from './geometry.mjs'
 import { icon, iconTile, make, wordButton } from './make.mjs'
 import { askAboutAccount } from './moving-file.mjs'
@@ -232,7 +233,7 @@ export const devicesThere = () => there
 const LINES = 3
 
 /** The lines that send these pages to one of them, for the lists of the right button. */
-export const toDevices = pages => (pages.length ? there.slice(0, LINES) : []).map(one => ({ icon: PICTURES[one.kind], words: words.sendTo(one.name), press: () => sendTo(one, pages) }))
+export const toDevices = pages => (has('account') && pages.length ? there.slice(0, LINES) : []).map(one => ({ icon: PICTURES[one.kind], words: words.sendTo(one.name), press: () => sendTo(one, pages) }))
 
 /* ---- The window */
 

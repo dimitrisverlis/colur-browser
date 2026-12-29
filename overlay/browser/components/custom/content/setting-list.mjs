@@ -8,10 +8,13 @@
  * - `changed()` and `reset()`: whether it is still as at first, and how it gets there again
  * - `isRare`: few people need it, so it waits behind one line
  * - `isHere()`: whether this computer has it at all
+ * - `of`: to which of the browser's features it belongs (features.mjs). While that is off nobody sees the setting
  * One that can fail says what then `failed`, or has a sentence of that name among its words. */
 
+import { has } from './features.mjs'
 import * as advanced from './setting-advanced.mjs'
 import * as downloads from './setting-downloads.mjs'
+import * as features from './setting-has.mjs'
 import * as help from './setting-help.mjs'
 import { prefs, UNCHANGED } from './setting-kinds.mjs'
 import * as spoken from './setting-language.mjs'
@@ -27,11 +30,12 @@ import { language } from './texts.mjs'
 export const SECTIONS = [
   { id: 'overview', icon: 'layout-grid' },
   { id: 'look', icon: 'palette' },
+  { id: 'has', icon: 'list-checks' },
   { id: 'start', icon: 'search' },
   { id: 'pages', icon: 'layers' },
   { id: 'keys', icon: 'keyboard' },
   { id: 'safety', icon: 'shield-check' },
-  { id: 'passwords', icon: 'key-round' },
+  { id: 'passwords', icon: 'key-round', of: 'passwords' },
   { id: 'downloads', icon: 'download' },
   { id: 'sites', icon: 'hand' },
   { id: 'language', icon: 'languages' },
@@ -40,7 +44,7 @@ export const SECTIONS = [
   { id: 'advanced', icon: 'wrench' },
 ]
 
-const PARTS = { look, start, pages, safety, passwords, downloads, sites, language: spoken, help, advanced }
+const PARTS = { look, has: features, start, pages, safety, passwords, downloads, sites, language: spoken, help, advanced }
 
 /** What all of them are called, and the sections too. */
 export const settingWords = Object.assign({ sections: SECTION_NAMES[language] }, ...Object.values(PARTS).map(({ words }) => words[language]))
@@ -51,7 +55,8 @@ export const SETTINGS = Object.fromEntries(
   Object.entries(PARTS).flatMap(([section, { settings }]) => Object.entries(settings).map(([id, setting]) => [id, Object.assign(setting, { ...(setting.prefs && usually(setting.prefs)), ...setting, id, section })])),
 )
 
-export const isHere = ({ isHere: has }) => has?.() ?? true
+const sectionOf = id => SECTIONS.find(one => one.id === id) ?? {}
+export const isHere = ({ isHere: isThere, of, section }) => has(of ?? sectionOf(section).of) && (isThere?.() ?? true)
 
 /* ---- What was changed lately, so that every change can be taken back. */
 

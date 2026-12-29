@@ -1,6 +1,7 @@
 /* What can be done with the page in front: read it aloud, translate it, print it, keep it as a file, get away
  * from it. The window about the page and the box offer the same list. */
 
+import { has } from './features.mjs'
 import { isHome } from './home.mjs'
 import { leavePage } from './leave-page.mjs'
 import { copy, iconTile, make } from './make.mjs'
@@ -63,10 +64,10 @@ export const isReading = () => page().currentURI.spec.startsWith('about:reader')
 const isWebOrText = () => isWeb() || isReading()
 
 export const PAGE_WORK = [
-  { id: 'aloud', icon: 'volume-2', can: isWebOrText, press: () => readAloud() },
-  { id: 'reading', icon: 'book-open', can: () => page().isArticle && !isReading(), press: readOnly },
+  { id: 'aloud', of: 'reading', icon: 'volume-2', can: isWebOrText, press: () => readAloud() },
+  { id: 'reading', of: 'reading', icon: 'book-open', can: () => page().isArticle && !isReading(), press: readOnly },
   { id: 'whole', icon: 'book-open', can: isReading, press: readOnly },
-  { id: 'translate', icon: 'languages', can: isWeb, press: translatePage },
+  { id: 'translate', of: 'translation', icon: 'languages', can: isWeb, press: translatePage },
   { id: 'find', icon: 'search', can: () => true, press: () => gLazyFindCommand('onFindCommand') },
   { id: 'print', icon: 'printer', can: () => true, press: () => PrintUtils.startPrintWindow(page().browsingContext) },
   { id: 'pdf', icon: 'file-down', can: isWebOrText, press: savePdf },
@@ -88,7 +89,7 @@ export const PAGE_WORK = [
 /** The same work as large buttons with a picture and its name. Of a page that can be shared the address alone is not among
  * them, because the window for that copies it too. */
 export const workTiles = (after = () => {}) =>
-  PAGE_WORK.filter(({ id }) => ![isReading() ? 'reading' : 'whole', canShare([gBrowser.selectedTab]) ? 'address' : 'share'].includes(id)).map(({ id, icon: picture, can, press }) =>
+  PAGE_WORK.filter(({ id, of }) => has(of) && ![isReading() ? 'reading' : 'whole', canShare([gBrowser.selectedTab]) ? 'address' : 'share'].includes(id)).map(({ id, icon: picture, can, press }) =>
     make(
       'button',
       {

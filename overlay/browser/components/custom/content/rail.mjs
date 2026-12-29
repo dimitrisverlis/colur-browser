@@ -130,22 +130,24 @@ function listOfRoom({ newPage, openSettings }) {
   return [
     part({
       id: 'new',
+      list: 'room',
       tiles: [
         { icon: 'plus', words: text.newPage, press: newPage },
         { icon: 'app-window', words: text.newWindow, press: newWindow },
         { icon: 'eye-off', words: text.privately, press: privateWindow },
       ],
-      lines: [closed && { icon: 'undo-2', words: `${text.reopen}: ${closed}`, press: () => reopen() }],
+      lines: [closed && { id: 'reopen', icon: 'undo-2', words: `${text.reopen}: ${closed}`, press: () => reopen() }],
     }),
     allWindowsPart(),
     part({
       id: 'place',
+      list: 'room',
       lines: [
-        { icon: atSide ? 'panel-top' : 'panel-left', words: atSide ? text.pagesToTop : text.pagesToSide, press: () => change(SETTINGS.pagesPlace, atSide ? 'top' : isAtRight() ? 'right' : 'side') },
-        atSide && { icon: foldPicture(), words: isNarrow() ? text.unfoldRail : text.foldRail, press: fold },
-        canArrange() && { icon: 'maximize', words: settingWords.onlyPage.title, checked: SETTINGS.onlyPage.read(), press: () => change(SETTINGS.onlyPage, !SETTINGS.onlyPage.read()) },
-        canArrange() && { icon: 'layout-grid', words: arranging.open, press: arrangeByHand },
-        { icon: 'settings', words: text.settings, press: () => openSettings() },
+        { id: 'pagesPlace', icon: atSide ? 'panel-top' : 'panel-left', words: atSide ? text.pagesToTop : text.pagesToSide, press: () => change(SETTINGS.pagesPlace, atSide ? 'top' : isAtRight() ? 'right' : 'side') },
+        atSide && { id: 'fold', icon: foldPicture(), words: isNarrow() ? text.unfoldRail : text.foldRail, press: fold },
+        canArrange() && { id: 'onlyPage', icon: 'maximize', words: settingWords.onlyPage.title, checked: SETTINGS.onlyPage.read(), press: () => change(SETTINGS.onlyPage, !SETTINGS.onlyPage.read()) },
+        canArrange() && { id: 'arrange', icon: 'layout-grid', words: arranging.open, press: arrangeByHand },
+        { id: 'settings', icon: 'settings', words: text.settings, press: () => openSettings() },
       ],
     }),
   ]

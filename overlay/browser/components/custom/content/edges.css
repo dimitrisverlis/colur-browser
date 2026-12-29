@@ -605,7 +605,9 @@
   }
 }
 
-[data-edge] .line > [squeezed] {
+[data-edge] .line > [squeezed],
+[data-edge] .line > [off],
+:root[no-windows] .tab-window {
   display: none !important;
 }
 

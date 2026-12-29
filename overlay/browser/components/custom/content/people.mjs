@@ -1,6 +1,7 @@
 /* Everybody who has a browser of their own here (people.sys.mjs): who they are, somebody more, another name or picture, and what counts
  * for all of them. */
 
+import { has } from './features.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
 import { extensionsThere, offerExtensions } from './moving-extensions.mjs'
@@ -588,7 +589,7 @@ export function othersRow(after) {
 const LINES = 3
 
 /** The lines that open these addresses as somebody else, for the lists of the right button. */
-export const asOthers = addresses => (addresses.length ? lazy.people.others().slice(0, LINES) : []).map(one => ({ icon: 'user-round', words: words.openAs(one.name), press: () => openAs(one, addresses) }))
+export const asOthers = addresses => (has('people') && addresses.length ? lazy.people.others().slice(0, LINES) : []).map(one => ({ icon: 'user-round', words: words.openAs(one.name), press: () => openAs(one, addresses) }))
 
 /** Calls `show` with this person, or with nothing as long as nobody else is here, now and whenever that changes. */
 export function followMe(show) {

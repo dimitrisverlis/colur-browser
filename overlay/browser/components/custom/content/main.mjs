@@ -11,7 +11,7 @@ import { buildHiding } from './edge-hide.mjs'
 import { buildEdges } from './edges.mjs'
 import { buildBackList } from './back-list.mjs'
 import { buildBox, openBox, restBox } from './box.mjs'
-import { commandsFor, reopenFrom } from './commands.mjs'
+import { commandsFor, everyCommand, reopenFrom } from './commands.mjs'
 import { buildCopies } from './copies.mjs'
 import { buildFavouritesBar } from './favourites-bar.mjs'
 import { fillFavourites } from './favourites.mjs'
@@ -140,7 +140,8 @@ function build() {
   // The box follows by itself (box.mjs).
   const newPage = () => BrowserCommands.openTab()
   const tools = [downloads, history, bookmarks, settings]
-  const commands = () => commandsFor({ windows: tools, openWindow, openSettings })
+  const open = { windows: tools, openWindow, openSettings }
+  const commands = () => commandsFor(open)
 
   buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone, openLook: openBackdrop })
   buildPhone()
@@ -187,7 +188,7 @@ function build() {
   buildForgetPrivate()
   buildSidePanel()
   buildLeftovers()
-  buildPartList({ all: commands(), newPage })
+  buildPartList({ all: everyCommand(open), newPage })
   buildKeptParts(buildKeptPages())
   // Every part is made by now, and each goes to its place.
   buildEdges()
