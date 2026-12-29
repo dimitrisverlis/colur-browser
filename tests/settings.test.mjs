@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { complaints, trial } from './lib/window.mjs'
 
 /** These need the internet, another program or a restart, depend on this computer, or only open something. */
-const ELSEWHERE = ['homePicture', 'adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'siteData', 'engine', 'certificates', 'ownLook', 'basics', 'homeArrange', 'startOver', 'copies', 'usualBrowser', 'withWindows', 'alwaysTranslate', 'neverTranslate', 'voice', 'vaultBegin', 'vaultLock', 'vaultHello', 'vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh', 'vaultGit', 'vaultCloud', 'vaultBring', 'vaultPassword', 'vaultSheet', 'vaultFile', 'vaultEnd']
+const ELSEWHERE = ['homePicture', 'adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'siteData', 'engine', 'certificates', 'ownLook', 'basics', 'homeArrange', 'startOver', 'copies', 'source', 'usualBrowser', 'withWindows', 'alwaysTranslate', 'neverTranslate', 'voice', 'vaultBegin', 'vaultLock', 'vaultHello', 'vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh', 'vaultGit', 'vaultCloud', 'vaultBring', 'vaultPassword', 'vaultSheet', 'vaultFile', 'vaultEnd']
 /** What somebody writes into the fields. */
 const WRITTEN = { startPage: 'www.start.test/page', dnsOwn: 'https://dns.test/query', proxyServer: 'proxy.test:8080', proxySocks: 'socks.test:1080', proxyFile: 'http://proxy.test/proxy.pac', proxyNot: 'localhost, .home.test' }
 
@@ -117,7 +117,13 @@ test('settings', { timeout: 300_000 }, async t => {
     assert.deepEqual(seen, { said: 'uBlock Origin could not be fetched. Try again from the settings.', on: 'false', busy: false })
   })
 
-  await t.test('new versions do not come by themselves yet: it says where they are, and never that one has not arrived', async () => {
+  await t.test('it says of what the browser is made, and under which licence', async () => {
+    const seen = await run(`await section('help'); const one = row('source'); return [one.querySelector('.set-hint').textContent.includes('MPL 2.0'), within(one, 'button').map(button => button.textContent)]`)
+    assert.deepEqual(seen, [true, ['The code', 'The licences']])
+  })
+
+  // As in a test, so also where an office looks after the new versions (update.test.mjs has one that comes by itself).
+  await t.test('where new versions do not come by themselves it says where they are', async () => {
     const seen = await run(
       `const { AppMenuNotifications: notes } = ChromeUtils.importESModule('resource://gre/modules/AppMenuNotifications.sys.mjs')
        const says = async id => { notes.showNotification(id, { callback() {} }, { callback() {} }); await wait(200); const isThere = document.documentElement.hasAttribute('update'); notes.removeNotification(id); return isThere }
@@ -133,7 +139,7 @@ test('settings', { timeout: 300_000 }, async t => {
        return { said, page: /^https:\\/\\/github\\.com\\/[\\w.-]+\\/[\\w.-]+\\/releases\\/latest$/.test(page), words, opened }`,
       `${browser.web.url}two`,
     )
-    assert.deepEqual(seen, { said: [false, true], page: true, words: 'New versions do not come by themselves yet. You find them on our page.', opened: true })
+    assert.deepEqual(seen, { said: [true, true], page: true, words: 'On this computer new versions do not come by themselves. You find them on our page.', opened: true })
   })
 
   await t.test('a double click clears nothing', async () => {
