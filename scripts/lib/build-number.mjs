@@ -6,7 +6,8 @@ import path from 'node:path'
 import { brand } from './brand.mjs'
 
 const LIBRARY = { win32: 'xul.dll', darwin: 'XUL', linux: 'libxul.so' }[process.platform]
-const PROGRAM = `${brand.exe}${process.platform === 'win32' ? '.exe' : ''}`
+/** On Linux the one with the short name only starts the other. */
+const PROGRAM = `${brand.exe}${{ win32: '.exe', linux: '-bin' }[process.platform] ?? ''}`
 
 /** The number of the program in `folder`, on a Mac of the program that is itself a folder. Throws when it does not stand everywhere. */
 export function buildIn(folder) {
