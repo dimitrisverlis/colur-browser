@@ -8,7 +8,7 @@ const isMac = process.platform === 'darwin'
 
 const MENUS = [
   ['File', ['New page', 'New window', 'New private window', '', 'Address or search', 'Open file…', '', 'Close page', 'Close window', '', 'Save page…', 'Print…']],
-  ['View', ['Larger', 'Smaller', 'Usual size', '', 'Only the text', 'Favourites bar', '']],
+  ['View', ['Larger', 'Smaller', 'Usual size', '', 'Only the text', 'Favourites bar', '', 'Arrange the browser…', 'Only the page', '']],
   ['History', ['Back', 'Forward', 'Home', '', 'All of the history', 'Clear the history…', 'What was open the last time', 'Pages that were closed', 'Windows that were closed', '']],
   ['Favourites', ['Keep this page…', 'Keep all open pages…', 'All favourites', '', 'Favourites bar', 'Other favourites', '']],
   ['Tools', ['Downloads', 'Passwords', 'Extensions', 'People', '', 'What keeps the computer busy']],
@@ -48,6 +48,15 @@ test('the menu at the top of the screen of a Mac', { timeout: 90_000 }, async t 
       const count = tabs().length; line('New page').doCommand(); const isNew = await until(() => tabs().length > count); if (isNew) gBrowser.removeTab(tabs().at(-1))
       return [section, before !== after, isNew]`)
     assert.deepEqual(seen, ['keys', true, true])
+  })
+
+  await t.test('what somebody can do without is not in it then', async () => {
+    const seen = await hands(`
+      const popup = document.getElementById('tools-menu').querySelector('menupopup'), names = () => [...popup.children].filter(one => !one.hidden && one.getAttribute('hidden') !== 'true').map(one => one.getAttribute('label') ?? '')
+      const open = () => popup.dispatchEvent(new Event('popupshowing', { bubbles: true }))
+      for (const name of ['passwords', 'people']) Services.prefs.setBoolPref('custom.has.' + name, false); open(); const less = names()
+      for (const name of ['passwords', 'people']) Services.prefs.clearUserPref('custom.has.' + name); open(); return [less, names()]`)
+    assert.deepEqual(seen, [['Downloads', 'Extensions', '', 'What keeps the computer busy'], ['Downloads', 'Passwords', 'Extensions', 'People', '', 'What keeps the computer busy']])
   })
 
   await t.test('the system has taken it over', { skip: !isMac && 'only a Mac has one' }, async () => {

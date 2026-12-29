@@ -3,6 +3,8 @@
  * with the name of the browser, the system has made out of single lines in here (nsMenuBarX.mm), so nothing is deleted. The one for windows belongs to the
  * system too: whoever touches it loses the list of windows in it. */
 
+import { has } from './features.mjs'
+import { chromeKeys } from './keys.mjs'
 import { canReport } from './report.mjs'
 import { language } from './texts.mjs'
 
@@ -24,6 +26,8 @@ const WORDS = {
     usual: 'Κανονικό μέγεθος',
     text: 'Μόνο το κείμενο',
     bar: 'Γραμμή αγαπημένων',
+    arrange: 'Στήσιμο του browser…',
+    only: 'Μόνο η σελίδα',
     history: 'Ιστορικό',
     back: 'Πίσω',
     forward: 'Εμπρός',
@@ -67,6 +71,8 @@ const WORDS = {
     usual: 'Usual size',
     text: 'Only the text',
     bar: 'Favourites bar',
+    arrange: 'Arrange the browser…',
+    only: 'Only the page',
     history: 'History',
     back: 'Back',
     forward: 'Forward',
@@ -97,6 +103,9 @@ const WORDS = {
 const words = WORDS[language]
 
 const BAR = 'custom.favourites.bar'
+const ONLY = 'custom.layout.only'
+/** What somebody can do without (features.mjs) is not here then either. */
+const OF = { passwords: 'passwords', people: 'people', text: 'reading' }
 /** Most of what they lead to is only needed once somebody wants it. */
 const settings = section => async () => (await import('./settings.mjs')).openSettings(section)
 
@@ -131,6 +140,10 @@ const MENUS = {
       null,
       ['text', 'View:ReaderView', 'key_toggleReaderMode'],
       ['bar', () => Services.prefs.setBoolPref(BAR, !Services.prefs.getBoolPref(BAR, false)), 'viewBookmarksToolbarKb', () => Services.prefs.getBoolPref(BAR, false)],
+      null,
+      // To arranging leads lead.mjs.
+      ['arrange', 'cmd_CustomizeToolbars'],
+      ['only', () => chromeKeys.key_only(), 'key_only', () => Services.prefs.getBoolPref(ONLY, false)],
       null,
     ],
   },
@@ -195,8 +208,12 @@ function line(document, entry) {
   if (isOn) {
     item.setAttribute('type', 'checkbox')
     item.setAttribute('autocheck', 'false')
-    item.look = () => item.toggleAttribute('checked', isOn())
   }
+  item.look = () => {
+    if (isOn) item.toggleAttribute('checked', isOn())
+    item.toggleAttribute('hidden', !has(OF[name]))
+  }
+  item.look()
   return item
 }
 
