@@ -316,6 +316,8 @@ const FILES = {
         const small = await chrome.windows.create({ url: 'page.html', type: 'popup' })
         const last = await chrome.windows.getLastFocused({ windowTypes: ['normal'] })
         await chrome.windows.remove(small.id)
+        // On Linux the system takes a moment to give the keyboard back, and as long as nobody has it a new window gets it.
+        for (let n = 0; n < 60 && !(await chrome.windows.get(front)).focused; n++) await new Promise(resolve => setTimeout(resolve, 50))
         const behind = await chrome.windows.create({ url: 'chrome://newtab', focused: false, type: 'normal' })
         const now = await chrome.windows.getLastFocused()
         return [last.id === front, behind.focused, now.id === front]
