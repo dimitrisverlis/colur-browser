@@ -346,7 +346,7 @@ test('favourites', { timeout: 100_000 }, async t => {
       await bookmarks.remove(before.children.slice(3).map(({ guid }) => ({ guid }))); await bookmarks.insertTree({ guid: bookmarks.toolbarGuid, children: ['A shop', 'News of the day', 'The weather here'].map((title, at) => ({ title, url: args[0] + 'less' + at })) }); await until(() => bar().length === 6)
       const button = $('#favourites-rest'), seen = {}
       // On Windows the buttons of a window are 112 wide and its edges 13. Where that is different the bar would have more room in the same window.
-      const more = 125 - (outerWidth - innerWidth) - all('#nav-bar .titlebar-buttonbox-container').reduce((sum, one) => sum + box(one).width, 0)
+      const more = ${process.platform === 'win32'} ? 0 : 125 - (outerWidth - innerWidth) - all('#nav-bar .titlebar-buttonbox-container').reduce((sum, one) => sum + box(one).width, 0)
       for (const width of [1800, 1500, 1200, 1100, 900]) {
         window.resizeTo(width - more, 860); await wait(450)
         const shown = all('#favourites-bar .bar-item:not([hidden])'), words = shown.filter(one => box(one.lastElementChild).width > 20 && getComputedStyle(one.lastElementChild).clipPath === 'none')
