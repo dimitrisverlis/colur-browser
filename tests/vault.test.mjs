@@ -262,6 +262,21 @@ test('a copy of everything has the locked file in it, and only its main password
   await sound()
 })
 
+test('a copy of everything on the same computer finds the file that still lies there, with everything since', { skip, timeout: 90_000 }, async t => {
+  const { home, run, sound } = await begin(t)
+  const seen = await run(
+    `await Services.logins.addLogins([login('https://one.test', 'maria', 'first')]); ${MADE} const file = PathUtils.join(args[0], 'a.kdbx'), brought = PathUtils.join(args[0], 'brought.kdbx')
+     await IOUtils.copy(file, PathUtils.join(PathUtils.profileDir, vault.BROUGHT)); await vault.ask('add', { all: [{ fields: { Title: { value: 'Since then' } } }] })
+     await vault.ask('lock'); await vault.ask('forget'); Services.prefs.clearUserPref(vault.ON); Services.prefs.setStringPref('custom.vault.waits', JSON.stringify({ file }))
+     const { takeWaiting } = ChromeUtils.importESModule('resource://custom/vault-move.sys.mjs'); await takeWaiting(args[1], brought)
+     return { isSame: (await vault.ask('state')).file === file, titles: (await vault.items()).map(({ title }) => title).sort(), isBrought: await IOUtils.exists(brought) }`,
+    home,
+    PASSWORD,
+  )
+  assert.deepEqual(seen, { isSame: true, titles: ['Since then', 'one.test'], isBrought: false })
+  await sound()
+})
+
 test('nothing of the passwords stays where they were, and they come back as the same ones', { skip, timeout: 90_000 }, async t => {
   const { home, run, sound } = await begin(t)
   const seen = await run(

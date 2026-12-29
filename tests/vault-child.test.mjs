@@ -48,10 +48,13 @@ test('it locks when the computer goes to sleep, and the settings show only what 
   const seen = await run(
     `${MADE} const isOpen = vault.isOpen(); Services.obs.notifyObservers(null, 'sleep_notification'); Services.obs.notifyObservers(null, 'wake_notification'); const locks = await until(() => !vault.isOpen())
      window.openPreferences(); await until(() => $('.set-nav')); await press($('.set-nav [data-section="passwords"]')); await until(() => $('[data-setting="vaultLock"]')); const shown = name => Boolean($('[data-setting="' + name + '"]'))
-     return { isOpen, locks, here: ['vaultLock', 'vaultCloud', 'vaultFile'].map(shown), windows: ['vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh', 'vaultGit', 'vaultHello'].map(shown) }`,
+     const { words: { en, el } } = await import('chrome://custom/content/setting-passwords.mjs'), promises = [en, el].flatMap(({ vaultBegin, vaultLock }) => [vaultBegin.title, vaultBegin.hint, vaultLock.hint, ...Object.values(vaultLock.options)]).filter(one => /Windows|finger|δάχτυλ|whole|όλο/.test(one))
+     const here = ['vaultLock', 'vaultCloud', 'vaultFile'].map(shown), windows = ['vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh', 'vaultGit', 'vaultHello'].map(shown)
+     $('#settings .glass-close').click(); await vault.ask('unlock', { password: args[1] }); window.openTrustedLinkIn('about:logins', 'tab'); const card = await until(() => $('#vault .vault-find') && $('#vault')); await push('Add', card); await until(list); const add = [...list().querySelectorAll('.click-line, menuitem')].map(one => one.label ?? one.textContent); list().hidePopup()
+     return { isOpen, locks, here, windows, promises, hasSsh: add.some(one => /ssh/i.test(one)), hasMore: add.length > 2 }`,
     home,
     PASSWORD,
   )
-  assert.deepEqual(seen, { isOpen: true, locks: true, here: [true, true, true], windows: Array(6).fill(false) })
+  assert.deepEqual(seen, { isOpen: true, locks: true, here: [true, true, true], windows: Array(6).fill(false), promises: [], hasSsh: false, hasMore: true })
   await sound()
 })
