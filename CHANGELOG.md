@@ -12,6 +12,9 @@ New versions no longer wait for the right moment. The browser looks for them eve
 - If a new version does not come in, the browser tries again by itself, and then tells you where to get it. Until now one that got stuck could keep all later ones away.
 - A browser that forgets everything when it closes is no longer closed for the update of somebody else.
 
+**Passwords from 1Password, Bitwarden or KeePass**
+- When the file has been read and your passwords here are still locked, the window says whose password it wants: the main password that you made in Colur, not the one of the other program. A file from 1Password has none of its own.
+
 The version that you have now still brings this one in the old way. If you do not want to wait for it, open the settings, "Version and help".
 
 ### Στα ελληνικά
@@ -23,6 +26,9 @@ The version that you have now still brings this one in the old way. If you do no
 - Μετά το «Αργότερα» σας ρωτά ξανά σε τέσσερις ώρες. Όποιος κλείσει στο μεταξύ τον browser έχει τη νέα έκδοση την επόμενη φορά.
 - Αν μια νέα έκδοση δεν μπει, ο browser δοκιμάζει ξανά μόνος του, και μετά σας λέει από πού να την πάρετε. Μέχρι τώρα, μία που κολλούσε μπορούσε να κρατήσει έξω και όλες τις επόμενες.
 - Ένας browser που ξεχνά τα πάντα όταν κλείνει δεν κλείνει πια για την ενημέρωση κάποιου άλλου.
+
+**Κωδικοί από το 1Password, το Bitwarden ή το KeePass**
+- Όταν το αρχείο διαβαστεί και οι κωδικοί σας εδώ είναι ακόμη κλειδωμένοι, το παράθυρο λέει ποιον κωδικό θέλει: τον κύριο κωδικό που φτιάξατε στον Colur, όχι εκείνον του άλλου προγράμματος. Το αρχείο του 1Password δεν έχει δικό του κωδικό.
 
 Αυτή η έκδοση έρχεται ακόμη με τον παλιό τρόπο. Αν δεν θέλετε να περιμένετε, ανοίξτε στις Ρυθμίσεις το «Έκδοση και βοήθεια».
 

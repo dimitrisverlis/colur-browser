@@ -24,10 +24,10 @@ Mozilla publishes a new Firefox about every two weeks, nearly always with securi
 - Several browsers of the same program, one for each person, look one after the other, because only one of them may handle new versions at a time (`update-watch.sys.mjs`). What one has fetched the others see within a minute, and any of them can change over.
 - An update waits as long as nobody presses. The next start puts it in, if the browser is open for nobody else. A still newer one is fetched only after that.
 - Nothing that goes wrong once keeps the next version away for good, and nobody fetches 90 MB again and again (`update-watch.sys.mjs`; `tests/update.test.mjs` tries each of these):
-  - One that is refused, or does not arrive, is fetched again after an hour, then after two, four, and at most once a day. A press fetches it at once.
-  - One that lies ready, and that two starts in a row have not put in, is thrown away. The card says then where to get it by hand.
+  - One that is refused, or does not arrive, is fetched again after an hour, then after two, four, and at most once a day. A press fetches it at once, and so does the browser when there is a newer one.
+  - One that lies ready, and that two starts in a row have not put in, is thrown away. The card says then where to get it by hand. A start right after the browser was closed does not count, because the old one can still be in the way.
   - After somebody has installed the program anew over a waiting version, that version is fetched once more.
-  - A download that has said nothing for half an hour is given up.
+  - A download that has said nothing for an hour and a half is given up. The engine itself needs an hour until it leaves the way in which Windows fetches things.
   - When whoever has fetched a version closes their browser, another one that is open goes on with it.
 - **To take a bad version back,** release the version before it again under a higher number. Deleting the release only keeps those from it who do not have it yet.
 
