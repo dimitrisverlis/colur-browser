@@ -9,7 +9,7 @@ GitHub lends its computers to public repositories, and a Mac's program may only 
 | Workflow | When | What it does |
 |---|---|---|
 | `quick.yml` | a push to `ports` | our screens on the engine that Mozilla has compiled, for Linux, Apple Silicon and Intel; pictures of our screens; the tests. About twenty minutes |
-| `build.yml` | a push to `ports-build`, or to `ports-build-linux` and `ports-build-mac` for one of them alone | everything compiled and packed as people get it, then tested. Hours the first time. What was compiled is kept for the next time, also when something fails |
+| `build.yml` | a push to `ports-build` for Linux, and to `ports-build-mac` for Macs | everything compiled and packed as people get it, then tested. Hours the first time. What was compiled is kept for the next time, also when something fails |
 
 - **What came out lies on the branch `results`**, in one folder for each job: the logs, the tests and the pictures (`.github/tell.mjs`). Everybody can read it without signing in. It never holds more than the newest. The packed programs lie beside the run on GitHub, for whoever is signed in.
 - `git push origin HEAD:refs/heads/ports-build-mac` starts a full build for Macs of what is here now.
