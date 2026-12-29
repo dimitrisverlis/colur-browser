@@ -73,6 +73,7 @@ test('on a Mac the buttons of the window stand in its upper left corner, whateve
   assert.deepEqual(at('', { isSmall: true }).bar[0].slice(0, 2), ['controls', 'back'])
   // What needs a line for itself keeps it.
   assert.deepEqual(at({ edges: { left: [['pages'], ['menu']], bar: [['address', 'controls']] } }).left, [['controls'], ['pages'], ['menu']])
+  assert.deepEqual(at({ edges: { left: [['address', 'star'], ['pages']], bar: [['back', 'controls']] } }).left, [['controls'], ['address', 'star'], ['pages']])
   // An edge that waits for the mouse does not take them along, as long as there is another one.
   const hidden = { edges: { left: [['menu'], ['pages']], bar: [['address', 'controls']] }, hides: ['left'] }
   assert.deepEqual(at(hidden).bar, [['controls', 'address']])

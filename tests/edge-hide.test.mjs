@@ -3,8 +3,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { complaints, trial } from './lib/window.mjs'
 
+const isMac = process.platform === 'darwin'
+/** On a Mac the bars stay beside the page on the whole screen, except for whoever wants them to leave as everywhere else. */
+const LEAVE = { 'browser.fullscreen.autohide': true }
+
 const HELP = `
   const { prefs } = Services
+  /** One of our own keys. */
+  const ours = letter => key(letter, ${isMac ? '{ ctrlKey: true, altKey: true }' : '{ altKey: true, shiftKey: true }'})
   const until = async (test, ms = 4000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await wait(30) } }
   const lay = async (edges, more = {}) => {
     const lines = words => (Array.isArray(words) ? words : [words]).map(line => line.split(' '))
@@ -24,7 +30,7 @@ const HELP = `
 `
 
 async function begin(t, settings = {}) {
-  const browser = await trial(t, { settings: { 'sidebar.verticalTabs': true, ...settings } })
+  const browser = await trial(t, { settings: { 'sidebar.verticalTabs': true, ...LEAVE, ...settings } })
   return { ...browser, run: (code, ...args) => browser.hands(HELP + code, ...args) }
 }
 
@@ -63,7 +69,7 @@ test('edges that wait for the mouse', { timeout: 200_000 }, async t => {
       await press(tabs()[1], { button: 2 }); await until(list); inThePage(); await wait(700); said.push(isThere('left'))
       list().hidePopup(); await until(() => !isThere('left')); said.push(isThere('left'))
       // The keyboard, with nobody near.
-      await key('T', { altKey: true, shiftKey: true }); await wait(250); said.push(isThere('bar'), Boolean(document.activeElement.closest('[data-edge]')))
+      await ours('T'); await wait(250); said.push(isThere('bar'), Boolean(document.activeElement.closest('[data-edge]')))
       await wait(600); said.push(isThere('bar'))
       await key('KEY_F6', { accelKey: true }); await until(() => !isThere('bar')); said.push(isThere('bar'))
       return said`)
@@ -74,8 +80,10 @@ test('edges that wait for the mouse', { timeout: 200_000 }, async t => {
     await browser.goto(browser.web.url.replace('127.0.0.1', 'localhost'))
     const seen = await run(`
       const first = sign(); mouse('mousemove', [600, 12]); await until(() => isThere('bar')); await wait(200); const there = sign()
-      await away('bar'); return { first, there, menu: (await key('f', { altKey: true }), await wait(200), box($('#menu')).left > 0 && box($('#menu')).top > 0), closed: (await key('KEY_Escape'), !$('#menu')) }`)
-    assert.deepEqual(seen, { first: 'localhost', there: null, menu: true, closed: true })
+      await away('bar'); const said = { first, there }; if (${isMac}) return said
+      await key('f', { altKey: true }); await wait(200); said.menu = box($('#menu')).left > 0 && box($('#menu')).top > 0; await key('KEY_Escape'); said.closed = !$('#menu'); return said`)
+    // A Mac has no key for the menu: there is one at the top of its screen.
+    assert.deepEqual(seen, { first: 'localhost', there: null, ...(!isMac && { menu: true, closed: true }) })
   })
 
   await t.test('Windows does not look for the buttons of the window where they are not', { skip: process.platform !== 'win32' && 'only Windows asks a window for that' }, async () => {
@@ -100,6 +108,20 @@ test('edges that wait for the mouse', { timeout: 200_000 }, async t => {
     assert.deepEqual(seen, { hides: '', gone: [true, true, true, true, true], whole: true, again: [true, true, true] })
   })
 
+  await t.test('where the bars stay on the whole screen, each edge goes on waiting for the mouse', async () => {
+    const seen = await run(`
+      const root = document.documentElement; prefs.setBoolPref('browser.fullscreen.autohide', false)
+      gBrowser.selectedBrowser.focus(); window.fullScreen = true; await until(() => root.hasAttribute('inFullscreen')); inThePage(); await until(() => !isThere('left')); await wait(500)
+      const said = { waits: root.getAttribute('hides').split(' ').length, gone: ['top', 'bar', 'left', 'right', 'bottom'].map(isOutside), whole: isWhole() }
+      mouse('mousemove', [2, 400]); await until(() => isThere('left')); await wait(250); said.came = !isOutside('left') && isWhole(); said.went = await away('left')
+      // Somebody wants them to leave together after all, and then again not.
+      prefs.setBoolPref('browser.fullscreen.autohide', true); await wait(300); said.together = root.getAttribute('hides')
+      prefs.setBoolPref('browser.fullscreen.autohide', false); await wait(300); said.again = root.getAttribute('hides').split(' ').length
+      window.fullScreen = false; await until(() => !root.hasAttribute('inFullscreen')); prefs.setBoolPref('browser.fullscreen.autohide', true); inThePage(); await until(() => !isThere('left')); await wait(500)
+      said.back = isWhole(); return said`)
+    assert.deepEqual(seen, { waits: 5, gone: [true, true, true, true, true], whole: true, came: true, went: true, together: '', again: 5, back: true })
+  })
+
   await t.test('one alone can hide, and the others stay where they are', async () => {
     const seen = await run(`
       await lay({ bar: 'back address controls', left: ['menu', 'pages'], right: 'clock' }, { hides: ['left'] }); await away('left')
@@ -113,7 +135,7 @@ test('edges that wait for the mouse', { timeout: 200_000 }, async t => {
 
   await t.test('one key hides all of it and brings it back, and so does its message', async () => {
     const seen = await run(`
-      await lay(''); inThePage(); const said = [isWhole()], pressIt = async () => { await key('H', { altKey: true, shiftKey: true }); await wait(300) }
+      await lay(''); inThePage(); const said = [isWhole()], pressIt = async () => { await ours('H'); await wait(300) }
       await pressIt(); await until(() => !isThere('bar')); await wait(300); said.push(isWhole(), $('#toast').textContent.includes('mouse'))
       await pressIt(); await until(() => !isWhole()); said.push(isWhole())
       await pressIt(); await until(() => !isThere('bar')); $('#toast .glass-button').click(); await wait(500); said.push(isWhole(), prefs.getBoolPref('custom.layout.only', false))

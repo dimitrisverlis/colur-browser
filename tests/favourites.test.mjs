@@ -4,6 +4,10 @@ import { createServer } from 'node:http'
 import { test } from 'node:test'
 import { complaints, trial } from './lib/window.mjs'
 
+const isMac = process.platform === 'darwin'
+/** On a Mac the bars stay beside the page on the whole screen, except for whoever wants them to leave as everywhere else. */
+const LEAVE = { 'browser.fullscreen.autohide': true }
+
 const HELP = `
   const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs')
   const { bookmarks } = PlacesUtils
@@ -47,7 +51,7 @@ const HELP = `
 `
 
 test('favourites', { timeout: 100_000 }, async t => {
-  const browser = await trial(t)
+  const browser = await trial(t, { settings: LEAVE })
   const run = (code, ...args) => browser.hands(HELP + code, ...args)
   const { url } = browser.web
 
@@ -86,7 +90,8 @@ test('favourites', { timeout: 100_000 }, async t => {
       const steps = []
       await key('VK_DOWN'); steps.push(at())
       await key('VK_DOWN'); await key('VK_RETURN'); await wait(150); steps.push(way().at(-1), at())
-      await key('VK_BACK_SPACE'); await wait(150); steps.push(way().at(-1), at())
+      // On a Mac that key deletes.
+      await key(${isMac ? "'VK_UP', { accelKey: true }" : "'VK_BACK_SPACE'"}); await wait(150); steps.push(way().at(-1), at())
       return steps`)
     // Back in the folder outside, the keyboard is on the one from which it came.
     assert.deepEqual(seen, ['Bread', 'Sweet', 'Cake', 'Recipes', 'Sweet'])

@@ -206,10 +206,13 @@ let now = ''
 /** The edge at which a part belongs now, or nothing when it stands nowhere. */
 export const edgeOf = id => (shown ? whereIs(shown, id)?.edge : undefined)
 
-/** The edges that wait for the mouse now. While somebody arranges the window all of them are there, and on the whole screen the engine has its own
- * way for all of them together. */
+/** On the whole screen the engine lets all edges leave together, in a way of its own. On a Mac they stay beside the page instead, and everywhere for whoever wants that. */
+const LEAVE = 'browser.fullscreen.autohide'
+const doAllLeave = () => root.hasAttribute('inDOMFullscreen') || (root.hasAttribute('inFullscreen') && prefs.getBoolPref(LEAVE, true))
+
+/** The edges that wait for the mouse now, each for itself. While somebody arranges the window all of them are there. */
 export function hidesNow() {
-  if (isOpen || isSmall || !shown || root.hasAttribute('inFullscreen')) return []
+  if (isOpen || isSmall || !shown || doAllLeave()) return []
   const { edges, hides = [] } = shown
   return EDGES.filter(edge => edges[edge] && (hides.includes(edge) || (prefs.getBoolPref(ONLY, false) && edge !== 'float')))
 }
@@ -219,7 +222,7 @@ export const hostOf = edge => placeOf(edge, edge === pagesAt(shown)).host
 /** Puts the window together anew, but only when something in the description has changed. */
 function lay() {
   const layout = layoutNow()
-  const words = [chosen() ? 'own' : 'usual', isOpen, isWhole, prefs.getBoolPref(ONLY, false), root.hasAttribute('inFullscreen'), write(layout)].join(' ')
+  const words = [chosen() ? 'own' : 'usual', isOpen, isWhole, prefs.getBoolPref(ONLY, false), doAllLeave(), write(layout)].join(' ')
   if (words === now) return
   now = words
   shown = layout
@@ -355,7 +358,7 @@ export function buildEdges() {
   hearPresses()
   followCorner()
 
-  for (const name of [LAYOUT, AT_LEFT, EASY, ONLY]) prefs.addObserver(name, lay)
+  for (const name of [LAYOUT, AT_LEFT, EASY, ONLY, LEAVE]) prefs.addObserver(name, lay)
   Services.obs.addObserver(lay, 'tabstrip-orientation-change')
   // The engine is about to measure the bars, and then moves them out of sight.
   for (const type of ['willenterfullscreen', 'willexitfullscreen']) window.addEventListener(type, lay)
@@ -370,7 +373,7 @@ export function buildEdges() {
   }
   CustomizableUI.addListener(engine)
   window.addEventListener('unload', () => {
-    for (const name of [LAYOUT, AT_LEFT, EASY, ONLY]) prefs.removeObserver(name, lay)
+    for (const name of [LAYOUT, AT_LEFT, EASY, ONLY, LEAVE]) prefs.removeObserver(name, lay)
     Services.obs.removeObserver(lay, 'tabstrip-orientation-change')
     CustomizableUI.removeListener(engine)
   })

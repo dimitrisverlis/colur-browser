@@ -1,7 +1,7 @@
 /* Edges that wait until the mouse comes to them. The page has their room, and they lie over it while they are there (edges.css). One stays for as long
  * as somebody needs it: while they write in it or go through it with the keyboard, while a list of it is open, and while they drag something.
  *
- * On the whole screen (F11) the engine does the same with all of them together (rail.mjs). */
+ * On the whole screen (F11) the engine does the same with all of them together (rail.mjs), except where they stay beside the page. */
 
 import { ARRANGED, hidesNow, hostOf, setButtonsGone } from './edges.mjs'
 

@@ -250,13 +250,13 @@ export function read(text) {
 export const write = layout => JSON.stringify(layout)
 
 /** On a Mac the buttons of the window stand in its upper left corner, whatever a description says, and on Linux when the system has them there. So they
- * go to the beginning of the line that is there. An edge that waits for the mouse would take them along: one that stays is better, and `isOnly` is when
- * all of them wait. A small window only shows its bar. */
+ * go to the beginning of the line that is there. Beside them in a column nobody could read the address, so there it keeps a line for itself. An edge that
+ * waits for the mouse would take them along: one that stays is better, and `isOnly` is when all of them wait. A small window only shows its bar. */
 export function inCorner(layout, { isOnly = false, isSmall = false } = {}) {
   const rest = takeOut(layout, 'controls')
   const some = (isSmall ? ['bar'] : ['top', 'left', 'bar']).filter(edge => partsAt(rest, edge).length)
   const edge = some.find(one => !isOnly && !rest.hides?.includes(one)) ?? some[0]
-  return edge ? put(rest, 'controls', { edge, isNew: isColumn(edge) && isBlock(rest.edges[edge][0][0]) }) : rest
+  return edge ? put(rest, 'controls', { edge, isNew: isColumn(edge) && rest.edges[edge][0].some(id => isBlock(id) || id === 'address') }) : rest
 }
 
 /** The description by which the window is put together. `chosen` is what stands in the setting: nothing for the usual one, the name of one that is

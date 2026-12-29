@@ -6,6 +6,10 @@ import { test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
 import { complaints, trial } from './lib/window.mjs'
 
+const isMac = process.platform === 'darwin'
+/** On a Mac the bars stay beside the page on the whole screen, except for whoever wants them to leave as everywhere else. */
+const LEAVE = { 'browser.fullscreen.autohide': true }
+
 const HELP = `
   const { prefs } = Services
   const until = async (test, ms = 5000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await wait(30) } }
@@ -26,7 +30,7 @@ const ASKS = `<!doctype html><title>Page asks</title><style>* { position: fixed;
 test('without the address in sight', { timeout: 150_000 }, async t => {
   const browser = await trial(t, {
     pages: { '/asks': ASKS, '/again': '<title>Page again</title>' },
-    settings: { 'sidebar.verticalTabs': true, 'network.dns.localDomains': 'shop.test', 'media.navigator.streams.fake': true, 'media.navigator.permission.fake': true, 'security.notification_enable_delay': 0 },
+    settings: { 'sidebar.verticalTabs': true, ...LEAVE, 'network.dns.localDomains': 'shop.test', 'media.navigator.streams.fake': true, 'media.navigator.permission.fake': true, 'security.notification_enable_delay': 0 },
   })
   const run = (code, ...args) => browser.hands(HELP + code, ...args)
   const own = browser.web.url.replace('127.0.0.1', 'localhost')
@@ -114,7 +118,8 @@ test('without the address in sight', { timeout: 150_000 }, async t => {
       // One of their own without them stays without them, until somebody asks for them.
       prefs.setStringPref('custom.layout', mine); await wait(400); said.without = at('favourites') ?? null; document.getElementById('viewBookmarksToolbarKb').doCommand(); await wait(500); said.asked = [at('favourites'), prefs.getBoolPref('custom.favourites.bar'), $('#nav-bar .line, #nav-bar-customization-target').lastElementChild.dataset.part]
       prefs.clearUserPref('custom.favourites.bar'); prefs.clearUserPref('custom.layout.own'); await bookmarks.eraseEverything(); await lay(null); return said`)
-    assert.deepEqual(seen, { line: ['top', true], same: ['line', true], without: null, asked: ['bar', true, 'controls'] })
+    // On a Mac the buttons of the window are in the other corner.
+    assert.deepEqual(seen, { line: ['top', true], same: ['line', true], without: null, asked: ['bar', true, isMac ? 'favourites' : 'controls'] })
   })
 
   await t.test('the buttons of the window come out of their corner, and Windows does not look for them where they were', { skip: process.platform !== 'win32' && 'only Windows asks a window for that' }, async () => {
@@ -203,7 +208,7 @@ test('extensions and full lines', { timeout: 150_000 }, async t => {
 })
 
 test('the whole screen', { timeout: 100_000 }, async t => {
-  const browser = await trial(t, { settings: { 'sidebar.verticalTabs': true } })
+  const browser = await trial(t, { settings: { 'sidebar.verticalTabs': true, ...LEAVE } })
   const run = (code, ...args) => browser.hands(HELP + code, ...args)
 
   await t.test('all edges leave with F11, and come back with the mouse', async () => {
