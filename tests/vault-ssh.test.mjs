@@ -79,9 +79,11 @@ test('Git is told where the keys are, and hears nothing without a yes', { skip: 
   assert.deepEqual(['core.sshcommand', 'gpg.format', 'commit.gpgsign', 'user.name'].map(value), ['C:/WINDOWS/System32/OpenSSH/ssh.exe', 'ssh', 'true', 'Maria'].map((one, at) => (at ? one : value('core.sshcommand'))))
   assert.match(value('core.sshcommand'), /^[A-Z]:\/windows\/system32\/openssh\/ssh\.exe$/i)
   assert.match(value('user.signingkey'), /^key::ssh-ed25519 \S+$/)
-  await run(`await push('Undo', $('#toast')); await wait(400)`)
+  await run(`await push('Undo', $('#toast'))`)
   const before_ = ['C:/another/ssh.exe', '', '', '', 'Maria']
   const names = ['core.sshcommand', 'gpg.format', 'commit.gpgsign', 'user.signingkey', 'user.name']
+  // Git is started once for each of them.
+  for (const end = Date.now() + 10_000; Date.now() < end && String(names.map(value)) !== String(before_); ) await new Promise(resolve => setTimeout(resolve, 200))
   assert.deepEqual(names.map(value), before_)
 
   // Also much later, and without what somebody has changed there by hand since.

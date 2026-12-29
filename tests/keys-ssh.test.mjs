@@ -14,7 +14,8 @@ import { keys, keysPath, skip as withoutProgram } from './lib/keys.mjs'
 const TOOLS = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'OpenSSH')
 const skip = withoutProgram || (!existsSync(path.join(TOOLS, 'ssh-add.exe')) && 'this Windows has no OpenSSH')
 
-const DESKTOP = 'browser-ssh'
+// One of its own each time: another copy of this project can be tried on this computer at the same moment, with the same windows.
+const DESKTOP = `browser-ssh-${process.pid}`
 const script = (name, args) => ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'tests', 'lib', `${name}.ps1`), ...args, '-Desktop', DESKTOP]]
 const hands = (...args) => JSON.parse(execFileSync(...script('desktop', args), { encoding: 'utf8' }))
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))

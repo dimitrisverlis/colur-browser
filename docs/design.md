@@ -53,9 +53,13 @@ The engine is Firefox's, and we say so. The interface is ours: whoever knows Fir
 
 A theme changes the colours of everything that is ours at once: the window, its line, the home page, the settings, also pages that are open. It is a hue, how strong it is, and how much of it lies in what is otherwise grey. The lightness of each colour stays that of the usual look, so whatever can be read there can be read in every theme, in the light and in the dark. What means something keeps its colour: green brings in, amber wants a look, red takes away, and the line of a private window is violet.
 
-Twelve are ready, with names of things and not of colours, and one is for a colour of one's own, with two rules to pull. Each has a drawing at the foot of the home page: flat shapes in a few quiet steps, drawn by us. The usual look has none. Somebody can have a photograph there instead. Then everything on the page stands on one sheet of glass.
+Twelve are ready, with names of things and not of colours, and one is for a colour of one's own, with two rules to pull. Each has a drawing at the foot of the home page, also the usual one, which is a sky: flat shapes in a few quiet steps, drawn by us.
 
-The gallery stands first in «Εμφάνιση» and in the guide. In the menu and in the box the themes are dots. The reader for PDF files has them too. No page of the internet hears which theme somebody has, also not through an empty frame of its own, so films and other things that we draw over such a page stay blue.
+Whoever wants another drawing chooses one of fifteen in a window of its own («Εικόνα στην αρχική»), and changes everything about it: how high it goes, how large and how strong it is, its colour, which side is which, how everything is arranged, and what else is in it. What flies or swims there is pulled to its place in a small page that shows how it will look, or moved with the arrows. However strong somebody makes it, soft letters can be read on it.
+
+In its place there can be photographs, their own or new ones from the internet. They take turns, and one goes softly over into the next. Then everything on the page stands on one sheet of glass, and a corner says what the photograph shows and who has taken it. The button for all of this is in the same corner on every home page.
+
+The gallery stands first in «Εμφάνιση», and the guide asks for the theme and for the picture, one after the other. In the menu and in the box the themes are dots. The reader for PDF files has them too. No page of the internet hears which theme somebody has, also not through an empty frame of its own, so films and other things that we draw over such a page stay blue.
 
 ## Words
 

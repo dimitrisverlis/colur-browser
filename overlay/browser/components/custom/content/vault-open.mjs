@@ -4,18 +4,20 @@
 import { inTheMiddle } from './geometry.mjs'
 import { openUnder, part } from './list.mjs'
 import { iconTile, make, wordButton } from './make.mjs'
-import { about, choiceRow, onceRead, pressOnce, switchRow, words as settingWords } from './setting-rows.mjs'
+import { isOwner } from './owner.mjs'
+import { about, choiceRow, onceRead, pressOnce, sureButton, switchRow, words as settingWords } from './setting-rows.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { openSheet } from './vault-sheet.mjs'
 import { why, words } from './vault-words.mjs'
-import { openWindow } from './windows.mjs'
+import { closeWindow, openWindow } from './windows.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
 ChromeUtils.defineESModuleGetters(lazy, {
   cloudState: 'resource://custom/cloud.sys.mjs',
   fetchTo: 'resource://custom/vault-cloud.sys.mjs',
+  leaveFile: 'resource://custom/vault-move.sys.mjs',
   moveBack: 'resource://custom/vault-move.sys.mjs',
   signOut: 'resource://custom/vault-cloud.sys.mjs',
   startSync: 'resource://custom/vault-cloud.sys.mjs',
@@ -140,7 +142,8 @@ function fillLock(win, done) {
     noFile() {
       const elsewhere = async () => {
         const file = await chooseFile()
-        if (file) begin((work = password => ask('take', { file, password })))
+        const { free } = await usualPlace()
+        if (file) begin((work = password => ask('take', { file, password, free })))
       }
       offer(why('noFile'), wordButton(unlock.elsewhere, elsewhere), go)
     },
@@ -159,6 +162,8 @@ function fillLock(win, done) {
       finish()
     }
     others = [wordButton(unlock.forgotten, onceRead(() => forgotten().catch(error => (console.error(error), usual(why(error.wrong))))))]
+    // That button is about the password from before, and this line about the one of today, which they have just typed.
+    lost.hidden = true
     row.querySelector('strong').textContent = field.placeholder = field.ariaLabel = unlock.earlier
     field.value = ''
     usual(unlock.earlierHint, true)
@@ -192,8 +197,11 @@ function fillLock(win, done) {
   onEnter(field, () => go.click())
   usual()
   const row = fieldRow(about('key-round', unlock.field), wrong, asField(field))
+  const lost = make('button', { type: 'button', className: 'set-rarer vault-lost', on: { click: openForgotten } }, words.forgotten.ask)
+  // Whoever types the main password that they have always had, and hears that it is another one, finds the reason here.
+  const { renewed } = state() ?? {}
   win.body.classList.add('moving-body')
-  win.body.append(headOf('lock', unlock.head), make('div', { className: 'moving' }, panel(row), foot))
+  win.body.append(headOf('lock', unlock.head), make('div', { className: 'moving' }, panel(row), renewed ? make('p', { className: 'set-hint vault-renewed' }, words.renewed.title(renewed)) : '', lost, foot))
   // Whoever has chosen that wants it at once, without a press.
   if (canHello) hello()
   // It can also be opened elsewhere meanwhile, for example from the picture beside the clock.
@@ -208,13 +216,72 @@ function fillLock(win, done) {
 /** Asks for the main password. Resolves with whether the passwords are open afterwards. */
 export const askToOpen = () =>
   new Promise(resolve => {
-    openWindow({ id: 'vault-lock', title: words.unlock.title, icon: 'lock', size: { width: 480, height: 350 }, place: inTheMiddle, isSimple: true, fill: win => fillLock(win, resolve) }, { anew: true })
+    openWindow({ id: 'vault-lock', title: words.unlock.title, icon: 'lock', size: { width: 480, height: lazy.vault.state()?.renewed ? 440 : 390 }, place: inTheMiddle, isSimple: true, fill: win => fillLock(win, resolve) }, { anew: true })
   })
+
+/* ---- Nobody remembers the main password */
+
+/** Nobody can open the file without it, and neither can we. So this says what can still help, and how somebody begins anew. */
+async function fillForgotten(win) {
+  const { ask, state } = lazy.vault
+  const { forgotten } = words
+  const { signal } = win.closed
+  const copies = await ask('copies').catch(() => [])
+  if (signal.aborted) return
+  const wrong = wrongLine()
+  const row = (picture, [title, hint], ...buttons) => make('div', { className: 'set-row' }, about(picture, title, hint), ...buttons)
+  const hasFinger = Boolean(state()?.hello.on)
+  const finger = async () => {
+    wrong.textContent = ''
+    try {
+      await ask('hello', { renews: true })
+      win.close()
+      openChange({ byFinger: true, isShown: true })
+    } catch (error) {
+      console.error(error)
+      wrong.textContent = whyNoFinger(error)
+    }
+  }
+  /** Anybody who sits here comes to this window. So Windows asks who that is, before their owner has to look for their passwords. */
+  const anew = async () => {
+    wrong.textContent = ''
+    if (!(await isOwner(forgotten.who, { anew: true }))) return void (wrong.textContent = words.unlock.locked)
+    await lazy.signOut().catch(console.error)
+    await lazy.leaveFile()
+    closeWindow('vault-lock')
+    win.close()
+    openBegin()
+  }
+  win.body.classList.add('moving-body')
+  win.body.append(
+    headOf('key-round', forgotten.head),
+    make(
+      'div',
+      { className: 'moving' },
+      panel(
+        hasFinger ? row('fingerprint', forgotten.finger, wordButton(words.unlock.hello, finger)) : null,
+        row('printer', forgotten.sheet),
+        copies.length ? row('archive', forgotten.copies, wordButton(words.unlock.seeIt, () => showCopyBefore().catch(console.error))) : null,
+        row('file-lock', forgotten.anew(hasFinger), sureButton(forgotten.begin, forgotten.sure, anew)),
+      ),
+      wrong,
+    ),
+  )
+}
+const openForgotten = () => openWindow({ id: 'vault-forgotten', title: words.forgotten.title, icon: 'key-round', size: { width: 600, height: 520 }, place: inTheMiddle, isSimple: true, fill: win => fillForgotten(win).catch(console.error) }, { anew: true })
 
 /* ---- The beginning */
 
 const SHORTEST = 10
 const WORDS = 6
+
+/** Why this cannot be a main password, or nothing: whoever finds the file can try as many as they want. */
+async function objection(wanted, again) {
+  const { begin } = words
+  if (wanted.length < SHORTEST) return begin.short
+  if (await lazy.vault.ask('judge', { password: wanted })) return begin.easy
+  return wanted === again ? '' : begin.different
+}
 
 const { filterAll, modeOpen, modeSave, returnCancel } = Ci.nsIFilePicker
 /** One that is there already, unless somebody gives it a `name` and says where it shall go. */
@@ -328,25 +395,27 @@ async function fillBegin(win) {
   hello.show(wantsHello)
 
   /** What stands in the fields, or nothing when it cannot be right. */
-  function password() {
+  async function password() {
     const isWords = way === 'words'
     const [wanted, said] = isWords ? [shown, plainly(again.value)] : [first.value, again.value]
-    if (!isWords && wanted.length < SHORTEST) return void (first.focus(), (wrong.textContent = begin.short))
-    if (wanted !== said) return void (again.focus(), (wrong.textContent = begin.different))
-    return wanted
+    const problem = isWords ? (wanted === said ? '' : begin.different) : await objection(wanted, said)
+    if (!problem) return wanted
+    wrong.textContent = problem
+    ;(problem === begin.different ? again : first).focus()
+    return null
   }
 
   const go = wordButton(
     begin.go,
     onceRead(async () => {
       wrong.textContent = ''
-      const word = isTaken ? again.value : password()
-      if (!word) return
+      const word = isTaken ? again.value : await password()
+      if (!word || go.disabled) return
       go.disabled = true
       go.textContent = begin.making
       try {
         const right = isTaken
-          ? await asTyped(word, password => (brought ? lazy.takeWaiting(password, usual.free) : ask('take', { file: path, password })))
+          ? await asTyped(word, password => (brought ? lazy.takeWaiting(password, usual.free) : ask('take', { file: path, password, free: usual.free })))
           : await ask('create', { file: path, password: word, name: words.title }).then(() => word)
         await lazy.moveIn()
         lazy.startSync().catch(console.error)
@@ -372,7 +441,7 @@ async function fillBegin(win) {
 
   const parts = pressOnce(make('div', { className: 'moving' }), signal)
   const foot = make('div', { className: 'people-foot' }, go)
-  parts.append(...[panel(ways.element, ready_, typed), panel(place, state()?.hello.can ? hello.element : null, have, places.length ? there : null), count ? make('p', { className: 'set-hint' }, begin.come(count)) : null, foot].filter(Boolean))
+  parts.append(...[panel(ways.element, ready_, typed), panel(place, state()?.hello.can ? hello.element : null, have, places.length ? there : null), count ? make('p', { className: 'set-hint' }, begin.come(count)) : null, make('p', { className: 'set-hint' }, begin.alone), foot].filter(Boolean))
   win.body.append(headOf('key-round', brought ? begin.brought : begin.about), parts)
   if (brought) {
     openOld(brought.file)
@@ -406,7 +475,7 @@ export const openBegin = () => openWindow({ id: 'vault-begin', title: words.begi
 /** A small window with password fields. `work` gets what was typed, and the window goes when that has worked. Resolves with whether it has. With the
  * `signal` nobody needs it any more. It only says so then, and stays until somebody closes it: otherwise a page could end it in the middle of a
  * password, and would hear the rest of that. */
-const askWords = ({ title, hint, picture, labels, go: label, work, signal }) =>
+const askWords = ({ title, hint, picture, labels, go: label, work, signal, other }) =>
   new Promise(resolve => {
     if (signal?.aborted) return resolve(false)
     const fill = win => {
@@ -441,10 +510,10 @@ const askWords = ({ title, hint, picture, labels, go: label, work, signal }) =>
       )
       for (const field of fields) onEnter(field, () => go.click())
       win.body.classList.add('moving-body')
-      win.body.append(headOf(picture, [title, hint]), make('div', { className: 'moving' }, panel(...fields.map((field, at) => fieldRow(about('key-round', labels[at]), at ? wrongLine() : wrong, asField(field)))), make('div', { className: 'people-foot' }, go)))
+      win.body.append(headOf(picture, [title, hint]), make('div', { className: 'moving' }, panel(...fields.map((field, at) => fieldRow(about('key-round', labels[at]), at ? wrongLine() : wrong, asField(field)))), make('div', { className: 'people-foot' }, other ? wordButton(...other) : '', go)))
       win.closed.signal.addEventListener('abort', () => resolve(false))
     }
-    openWindow({ id: 'vault-ask', title, icon: picture, size: { width: 500, height: 230 + 80 * labels.length }, place: inTheMiddle, isSimple: true, fill }, { anew: true })
+    openWindow({ id: 'vault-ask', title, icon: picture, size: { width: 500, height: 280 + 80 * labels.length }, place: inTheMiddle, isSimple: true, fill }, { anew: true })
   })
 
 /** Asks for the main password of another file. `work` gets it, and throws a Trouble when it is not the right one. */
@@ -454,33 +523,72 @@ export const askOther = (hint, work) => askWords({ title: words.unlock.title, hi
 export const askToProve = (site, signal) =>
   askWords({ title: words.prove.title, hint: words.prove.hint(site), picture: 'key-round', labels: [words.unlock.field], go: words.next, signal, work: typed => asTyped(typed, password => lazy.vault.ask('check', { password })).then(() => '') })
 
-/** Only whoever knows the main password can let a finger open it. */
-export async function askForHello() {
+/** Only whoever knows the main password can let a finger open it. And from the moment when no finger does so any more nothing else opens it: somebody who
+ * has only ever used that hears it before, and not on the next morning. */
+export async function askForHello(isWanted) {
   const { title, hint } = settingWords.vaultHello
-  const isOn = await askWords({ title, hint, picture: 'fingerprint', labels: [words.unlock.field], go: words.begin.go, work: typed => asTyped(typed, password => lazy.vault.ask('helloOn', { password })).then(() => '') })
-  if (!isOn) throw new Error('Nobody has confirmed it')
+  if (!isWanted && !(await lazy.vault.open())) throw new Error('The passwords are locked')
+  const isDone = await askWords({
+    title,
+    hint: isWanted ? hint : words.fingerOff.hint,
+    picture: 'fingerprint',
+    labels: [words.unlock.field],
+    go: isWanted ? words.begin.go : words.fingerOff.go,
+    other: isWanted ? null : [words.forgotten.ask, () => openChange({ byFinger: true })],
+    work: typed => asTyped(typed, password => lazy.vault.ask(isWanted ? 'helloOn' : 'helloOff', { password })).then(() => ''),
+  })
+  if (!isDone) throw new Error('Nobody has confirmed it')
 }
+
+/** `unknown` stands for whoever has made a new PIN: they get other answers from Windows. */
+const whyNoFinger = ({ wrong }) => ({ locked: words.unlock.locked, unknown: words.unlock.helloOver, otherPassword: words.unlock.other, password: words.unlock.other })[wrong] ?? why(wrong)
 
 /** What other devices have written since comes in first: what they have changed with the old password would only stand beside what is here
  * (keys/src/merge.rs). Nobody waits long for an answer from there. */
 const syncFirst = () => Promise.race([lazy.syncNow().catch(console.error), wait(8000)])
 
-export function openChange() {
-  const { change, begin } = words
+/** Whoever opens it with a finger can also say with that who they are, when they do not remember the old one. Windows asks for it before there is
+ * anything to fill in: a question that comes last could be left standing for the owner, by somebody who has typed a password of their own. It is
+ * `isShown` when they have just opened it that way. */
+export async function openChange({ byFinger = false, isShown = false } = {}) {
+  const { ask, open, state } = lazy.vault
+  const { change } = words
+  if (!(await open())) return false
+  const hasFinger = Boolean(state()?.hello.on)
+  if (byFinger && !isShown) {
+    try {
+      await ask('renewBegin')
+    } catch (error) {
+      console.error(error)
+      say(whyNoFinger(error), { picture: 'triangle-alert' })
+      return false
+    }
+  }
   return askWords({
     title: change.title,
-    hint: change.hint,
-    picture: 'key-round',
-    labels: [change.old, change.new, change.again],
+    hint: byFinger ? change.byFinger : change.hint,
+    picture: byFinger ? 'fingerprint' : 'key-round',
+    labels: [...(byFinger ? [] : [change.old]), change.new, change.again],
     go: change.go,
-    async work(old, next, again) {
-      if (next.length < SHORTEST) return begin.short
-      if (next !== again) return begin.different
-      if (!(await lazy.vault.open())) return words.unlock.locked
-      await asTyped(old, password => lazy.vault.ask('check', { password }))
+    other: hasFinger && !byFinger ? [words.forgotten.ask, () => openChange({ byFinger: true })] : null,
+    async work(...typed) {
+      const [old, next, again] = byFinger ? [null, ...typed] : typed
+      const problem = await objection(next, again)
+      if (problem) return problem
+      if (!(await open())) return words.unlock.locked
+      if (!byFinger) await asTyped(old, password => ask('check', { password }))
       await syncFirst()
-      await asTyped(old, password => lazy.vault.ask('changePassword', { old: password, new: next }))
-      say(change.done, { picture: 'circle-check', button: [change.sheet, () => openSheet(next)] })
+      try {
+        if (byFinger) await ask('renewPassword', { new: next })
+        else await asTyped(old, password => ask('changePassword', { old: password, new: next }))
+      } catch (error) {
+        // They have taken so long that the finger does not count any more.
+        if (byFinger && error.wrong === 'locked') return change.tooLate
+        throw error
+      }
+      // What the finger could open was the old one.
+      const isFingerBack = hasFinger && (await ask('helloOn', { password: next }).catch(error => (console.error(error), false)))
+      say(hasFinger && !isFingerBack ? change.withoutFinger : change.done, { picture: 'circle-check', stays: true, button: [change.sheet, () => openSheet(next)] })
       return ''
     },
   })
@@ -524,12 +632,30 @@ function reveal(path) {
 }
 export const showFile = async () => reveal((await lazy.vault.ask('state')).file)
 const showLastCopy = async () => reveal((await lazy.vault.ask('copies')).at(-1).path)
+/** The one that still opens with the main password that somebody had before it was changed without that. */
+export async function showCopyBefore() {
+  const copy = await lazy.vault.ask('copyBefore')
+  return copy ? reveal(copy) : showLastCopy()
+}
 
-/** The passwords for pages go back into the browser, and the file stays. */
+/** The passwords for pages go back into the browser, and the file stays. From then on only the main password opens it, and no finger. So whoever does not
+ * know that hears it now, and not on the day when they need what is still in there. */
 export async function endVault() {
   if (!(await lazy.vault.open())) return false
-  await lazy.signOut()
-  await lazy.moveBack()
-  say(words.end.done, { picture: 'circle-check' })
-  return true
+  const { end, forgotten } = words
+  return askWords({
+    title: settingWords.vaultEnd.title,
+    hint: end.hint,
+    picture: 'undo-2',
+    labels: [words.unlock.field],
+    go: end.go,
+    other: lazy.vault.state()?.hello.on ? [forgotten.ask, () => openChange({ byFinger: true })] : null,
+    async work(typed) {
+      await asTyped(typed, password => lazy.vault.ask('check', { password }))
+      await lazy.signOut()
+      await lazy.moveBack()
+      say(end.done, { picture: 'circle-check' })
+      return ''
+    },
+  })
 }

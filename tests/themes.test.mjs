@@ -1,13 +1,17 @@
-// The themes: that everything can be read in each of them, that a press changes the whole browser at once, and the picture behind the home page.
+// The themes: that everything can be read in each of them, that a press changes the whole browser at once, and the drawings behind the home page, about
+// which somebody can change everything. For photographs there is home-pictures.test.mjs.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
+import { launch } from './lib/browser.mjs'
 import { complaints, trial } from './lib/window.mjs'
 
 const content = path.join(root, 'overlay', 'browser', 'components', 'custom', 'content')
-const { coloursOf, contrast, ownTheme, read, THEMES, tonesOf, usual, write } = await import(new URL(`file:///${path.join(content, 'theme-colours.mjs').replaceAll('\\', '/')}`))
+const ours = name => import(new URL(`file:///${path.join(content, name).replaceAll('\\', '/')}`))
+const { coloursOf, contrast, ownTheme, read, THEMES, tonesOf, usual, write } = await ours('theme-colours.mjs')
+const { detailsOf, drawingsOf, SCENES, spotsIn, THINGS, thingsIn } = await ours('theme-art.mjs')
 const hex = colour => {
   const parts = /^rgba\((\d+), (\d+), (\d+), [\d.]+\)$/.exec(colour)
   return parts ? `#${parts.slice(1).map(part => Number(part).toString(16).padStart(2, '0')).join('')}` : colour
@@ -34,10 +38,10 @@ test('a colour comes back as it was, and what no screen can show keeps its hue',
 
 test('everything can be read in every theme, also in one that somebody has made', () => {
   const own = Array.from({ length: 36 }, (_, at) => [0, 45, 100].map(much => `${at * 10} ${much}`)).flat()
-  const all = [...Object.entries(THEMES).filter(([, theme]) => theme), ...own.map(words => [`own ${words}`, ownTheme(words)])]
+  const all = [...Object.entries(THEMES), ...own.map(words => [`own ${words}`, ownTheme(words)])]
   const wrong = []
   for (const [name, theme] of all) {
-    const colours = coloursOf(theme)
+    const colours = theme ? coloursOf(theme) : usual
     const of = (part, at) => hex(colours[part][at])
     for (const at of [0, 1]) {
       const pairs = [
@@ -46,11 +50,45 @@ test('everything can be read in every theme, also in one that somebody has made'
       ]
       for (const [ink, ground, least] of pairs) if (contrast(of(ink, at), of(ground, at)) < least) wrong.push(`${name}, ${at ? 'dark' : 'light'}: ${ink} on ${ground} ${contrast(of(ink, at), of(ground, at)).toFixed(1)}`)
       for (const button of ['primary', 'primary-hover', 'select']) if (contrast('#ffffff', of(button, at)) < 4.4) wrong.push(`${name}, ${at ? 'dark' : 'light'}: white on ${button}`)
-      // Words stand on the drawing, too.
-      for (const tone of tonesOf(theme)[at].tones) if (contrast(of('ink', at), tone) < 7) wrong.push(`${name}, ${at ? 'dark' : 'light'}: ink on the drawing ${contrast(of('ink', at), tone).toFixed(1)}`)
+      // Words stand on the drawing, too, however strong somebody has made it and in whichever colour.
+      for (const how of [{}, { much: 30 }, { much: 200 }, { much: 200, hue: 40 }, { much: 200, hue: 110 }, { much: 200, hue: 265 }]) {
+        const { tones, glow } = tonesOf(theme, how)[at]
+        for (const [part, tone, inks] of [...tones.map((tone, step) => [`step ${step}`, tone, [['ink', 7], ['ink-soft', 4.3]]]), ['a large sun', glow, [['ink', 4.3]]]]) {
+          for (const [ink, least] of inks) if (contrast(of(ink, at), tone) < least) wrong.push(`${name}, ${at ? 'dark' : 'light'}, ${JSON.stringify(how)}: ${ink} on ${part} ${contrast(of(ink, at), tone).toFixed(1)}`)
+        }
+      }
     }
   }
   assert.deepEqual(wrong, [])
+})
+
+test('each drawing can be drawn in every way that somebody can ask for', () => {
+  const ways = [{}, { tall: 40 }, { tall: 220, size: 60 }, { tall: 220, size: 200 }, { size: 200, mix: 998, flip: true }, { much: 200, hue: 359, things: Object.keys(THINGS) }, { things: [] }]
+  const wrong = []
+  for (const scene of Object.keys(SCENES)) {
+    for (const way of ways) {
+      const details = detailsOf(JSON.stringify({ ...way, scene }))
+      for (const drawing of drawingsOf('blue', null, details)) {
+        const svg = decodeURIComponent(drawing.slice('url("data:image/svg+xml,'.length, -2))
+        if (/NaN|undefined|null|Infinity/.test(svg)) wrong.push(`${scene} ${JSON.stringify(way)}: something is missing`)
+        if (drawing.length > 120_000) wrong.push(`${scene} ${JSON.stringify(way)}: ${drawing.length} letters`)
+      }
+      for (const { id, x, y } of spotsIn('blue', details)) if (!(x >= 0 && x <= 1600 && y >= 0 && y <= 800)) wrong.push(`${scene} ${JSON.stringify(way)}: ${id} at ${x}, ${y}`)
+    }
+  }
+  assert.deepEqual(wrong, [])
+  // Another arrangement is really another one, and the same number is always the same.
+  const drawn = (scene, mix) => drawingsOf('blue', null, detailsOf(JSON.stringify({ scene, mix })))[0]
+  assert.deepEqual(Object.keys(SCENES).filter(scene => drawn(scene, 1) === drawn(scene, 0) || drawn(scene, 1) !== drawn(scene, 1)), [])
+})
+
+test('whatever makes no sense counts as not said', () => {
+  const usually = detailsOf('')
+  for (const words of ['{', 'null', '[]', '7', '"x"', '{"tall":"high","size":null,"scene":"constructor","things":"sun","spots":{"sun":[1]},"hue":"red","mix":-4,"flip":1}']) assert.deepEqual(detailsOf(words), usually, words)
+  const far = detailsOf('{"tall":9999,"size":-3,"much":1e9,"mix":5000.7,"hue":720,"things":["boat","rocket","sun"],"spots":{"sun":[-50,99999],"a b":[1,2]}}')
+  assert.deepEqual(far, { ...usually, tall: 220, size: 60, much: 200, mix: 999, hue: 359, things: ['sun', 'boat'], spots: { sun: [0, 800] } })
+  // A boat needs water, and what somebody has chosen stays chosen until there is some.
+  assert.deepEqual([thingsIn('blue', detailsOf('{"things":["boat","sun"]}')).are, thingsIn('sea', detailsOf('{"things":["boat","sun"]}')).are], [['sun'], ['sun', 'boat']])
 })
 
 const HELP = `
@@ -69,6 +107,8 @@ test('themes', { timeout: 110_000 }, async t => {
   const run = (code, ...args) => browser.hands(HELP + code, ...args)
   const inPage = name => browser.page(`const one = document.createElement('i'); one.style.color = 'var(' + args[0] + ', rgb(1, 2, 3))'; document.documentElement.append(one); const { color } = getComputedStyle(one); one.remove(); return color`, name)
   const rgb = one => `rgb(${[1, 3, 5].map(at => parseInt(one.slice(at, at + 2), 16)).join(', ')})`
+  /** What the home page has behind it, as words. */
+  const behind = async () => decodeURIComponent(await browser.page(`return getComputedStyle(document.body, '::before').backgroundImage`))
 
   await t.test('a press on one changes this window, every other one and the home page at once, and no page of the internet hears of it', async () => {
     const seen = await run(`
@@ -99,7 +139,47 @@ test('themes', { timeout: 110_000 }, async t => {
     await run(`Services.prefs.setIntPref('ui.systemUsesDarkTheme', 1); await wait(400)`)
     assert.equal(await inPage('--look-accent'), rgb(coloursOf(THEMES.cherry).accent[1]))
     await run(`Services.prefs.setIntPref('ui.systemUsesDarkTheme', 0); theme('blue'); await wait(300)`)
-    assert.deepEqual([await inPage('--look-accent'), await browser.page(`return getComputedStyle(document.body, '::before').backgroundImage`)], ['rgb(0, 87, 245)', 'none'])
+    // The usual look has everything that the others have: a drawing of its own.
+    assert.equal(await inPage('--look-accent'), 'rgb(0, 87, 245)')
+    assert.equal(await behind(), decodeURIComponent(drawingsOf('blue', null)[0]))
+  })
+
+  await t.test('the drawing can be another one, with other measures, colours and things in it, and all of it comes back with one press', async () => {
+    const seen = await run(`
+      Services.prefs.clearUserPref('custom.settings.changes'); await look(); row('homePicture').querySelector('.look-actions button').click(); const win = await until(() => $('#backdrop')); $('#settings .glass-close').click(); await wait(200)
+      const chosen = () => win.querySelector('.look-gallery [aria-checked="true"]').dataset.value, details = () => JSON.parse(Services.prefs.getStringPref('custom.home.drawing') || '{}'), button = words => [...win.querySelectorAll('button')].find(one => one.textContent === words)
+      const first = [chosen(), button('As it was').checkVisibility(), win.querySelectorAll('.look-gallery .set-choice').length, [...win.querySelectorAll('.look-part [role="checkbox"]')].filter(one => one.checkVisibility()).map(one => one.textContent + one.ariaChecked).join(' ')]
+      win.querySelector('.look-gallery [data-value="sea"]').click(); await wait(150); const boat = [...win.querySelectorAll('.look-part [role="checkbox"]')].find(one => one.textContent === 'Boat'), hasBoat = [boat.checkVisibility(), boat.ariaChecked]
+      const rules = [...win.querySelectorAll('.look-parts input')]; rules[0].focus(); await key('VK_END'); await wait(80); rules[1].focus(); await key('VK_HOME'); await wait(80); rules[2].focus(); await key('VK_RIGHT'); await wait(80)
+      button('Its own').click(); await wait(120); const hue = win.querySelectorAll('.look-mixer')[1].querySelector('input'); hue.focus(); await key('VK_HOME'); await wait(80); [...win.querySelectorAll('.look-part [role="checkbox"]')].find(one => one.textContent === 'Birds').click(); await wait(80); button('Arrange anew').click(); await wait(80); button('Mirror it').click(); await wait(150)
+      return { first, hasBoat, details: details(), again: button('As it was').checkVisibility(), names: [...win.querySelectorAll('.look-handle')].map(one => one.title) }`)
+    assert.deepEqual(seen, {
+      first: ['theme', false, 16, 'Starsfalse Sun or moonfalse Cloudstrue Birdsfalse Kitefalse Balloonstrue'],
+      hasBoat: [true, 'true'],
+      details: { tall: 220, size: 60, much: 101, scene: 'sea', hue: 0, mix: 1, flip: true, things: ['birds', 'boat'] },
+      again: true,
+      names: ['Boat', 'Birds'],
+    })
+    assert.equal(await behind(), decodeURIComponent(drawingsOf('blue', null, detailsOf(JSON.stringify(seen.details)))[0]))
+    const back = await run(`openPreferences('overview'); const undo = await until(() => all('.set-pane .set-row').find(one => one.querySelector('strong')?.textContent === 'Picture on the home page' && one.querySelector('.glass-button')?.textContent === 'Undo')); undo.querySelector('.glass-button').click(); await wait(300); $('#settings .glass-close').click(); return Services.prefs.getStringPref('custom.home.drawing')`)
+    assert.equal(back, '')
+    assert.equal(await behind(), decodeURIComponent(drawingsOf('blue', null)[0]))
+  })
+
+  await t.test('whatever is in the drawing can be pulled to another place, with the mouse and with the arrows', async () => {
+    const seen = await run(`
+      const win = $('#backdrop'), spots = () => JSON.parse(Services.prefs.getStringPref('custom.home.drawing') || '{}').spots, handle = name => [...win.querySelectorAll('.look-handle')].find(one => one.title === name), sheet = win.querySelector('.look-page').getBoundingClientRect()
+      win.querySelector('.look-top [data-value="theme"]').focus(); const from = middle(handle('Balloons')); await drag(from, [sheet.left + sheet.width / 4, sheet.bottom - sheet.height / 2]); const { balloons } = spots()
+      handle('Balloons').focus(); await key('VK_RIGHT'); await wait(60); await key('VK_UP', { shiftKey: true }); await wait(100); const moved = spots().balloons, stays = document.activeElement === handle('Balloons');
+      [...win.querySelectorAll('button')].find(one => one.textContent === 'As it was').click(); await wait(200); const back = middle(handle('Balloons')); return { balloons, moved, stays, back: back.every((value, at) => Math.abs(value - from[at]) < 2), left: Services.prefs.getStringPref('custom.home.drawing') }`)
+    assert.ok(Math.abs(seen.balloons[0] - 400) < 12 && Math.abs(seen.balloons[1] - 280) < 12, String(seen.balloons))
+    assert.deepEqual([seen.moved, seen.stays, seen.back, seen.left], [[seen.balloons[0] + 20, seen.balloons[1] + 4], true, true, ''])
+  })
+
+  await t.test('without a picture the page has only the colours', async () => {
+    await run(`$('#backdrop .look-top [data-value="none"]').click(); await wait(300)`)
+    assert.equal(await behind(), 'none')
+    await run(`$('#backdrop .look-top [data-value="theme"]').click(); await wait(200); $('#backdrop .glass-close').click(); await wait(200)`)
   })
 
   await t.test('the reader for PDF files has the same colours, also when they change', async () => {
@@ -143,51 +223,30 @@ test('themes', { timeout: 110_000 }, async t => {
     const seen = await run(`
       $('#settings .glass-close').click(); await press('#rail-brand'); await until(() => $('#menu [data-setting="theme"]')); const dots = [...document.querySelectorAll('#menu .set-dot')]; dots[1].click(); await wait(200); const now = theme(), names = dots.slice(0, 2).map(one => one.ariaLabel)
       await key('VK_ESCAPE'); await wait(200); theme('nothing like it'); await wait(200); const colour = shown('--look-accent'); theme('blue'); return { count: dots.length, now, names, colour }`)
-    assert.deepEqual(seen, { count: 13, now: 'sea', names: ['Blue', 'Sea'], colour: 'rgb(0, 87, 245)' })
+    assert.deepEqual(seen, { count: 13, now: 'sea', names: ['Sky', 'Sea'], colour: 'rgb(0, 87, 245)' })
   })
 
-  /** A window of Windows for choosing a file that answers by itself with \`window.chosen\`, or with nothing. */
-  const PICKER = `
-    if (!window.answer) {
-      window.answer = { QueryInterface: ChromeUtils.generateQI(['nsIFilePicker']), init() {}, appendFilters() {}, appendFilter() {}, get file() { const file = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile); file.initWithPath(window.chosen); return file }, open: heard => { window.asked = (window.asked ?? 0) + 1; (heard.done ?? heard).call(heard, window.chosen ? Ci.nsIFilePicker.returnOK : Ci.nsIFilePicker.returnCancel) } }
-      Components.manager.QueryInterface(Ci.nsIComponentRegistrar).registerFactory(Services.uuid.generateUUID(), '', '@mozilla.org/filepicker;1', { createInstance: kind => window.answer.QueryInterface(kind) })
-    }
-    const mode = () => Services.prefs.getStringPref('custom.home.picture'), place = name => PathUtils.join(PathUtils.profileDir, name)
-    const paint = async (name, colour, width = 3000, height = 1800) => { const canvas = document.createElement('canvas'); Object.assign(canvas, { width, height }); const pen = canvas.getContext('2d'); pen.fillStyle = colour; pen.fillRect(0, 0, width, height); const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png')); await IOUtils.write(place(name), new Uint8Array(await blob.arrayBuffer())); return place(name) }
-    const pressOn = value => row('homePicture').querySelector('[data-value="' + value + '"]').click();`
-
-  await t.test('a photograph of the person stands behind the home page, as large as any screen needs it, and their file stays as it is', async () => {
-    const seen = await run(`${PICKER}
-      const isNoted = () => Services.prefs.getStringPref('custom.settings.changes', '[]').includes('homePicture')
-      await look(); window.chosen = null; pressOn('own'); await wait(300); const without = [mode(), window.asked, isNoted()]
-      await IOUtils.writeUTF8(place('letter.jpg'), 'no picture at all'); window.chosen = place('letter.jpg'); pressOn('own'); await until(() => $('#toast:not([hidden])')); const words = $('#toast > span:not(.glass-icon)').textContent, broken = mode()
-      window.chosen = await paint('red.png', '#c02020'); const { size, lastModified } = await IOUtils.stat(window.chosen); pressOn('own'); await until(() => mode() === 'own')
-      const after = await IOUtils.stat(window.chosen), image = new Image(); image.src = URL.createObjectURL(await File.createFromFileName(place('home-picture.webp'))); await image.decode()
-      return { without, words, broken, isNoted: isNoted(), same: after.size === size && after.lastModified === lastModified, wide: [image.naturalWidth, image.naturalHeight] }`)
-    assert.deepEqual(seen, { without: ['theme', 1, false], words: 'This picture does not open. Try another one.', broken: 'theme', isNoted: true, same: true, wide: [2560, 1536] })
-    const behind = () => browser.page(`
-      for (let n = 0; n < 60 && !getComputedStyle(document.body, '::before').backgroundImage.includes('blob:'); n++) await new Promise(resolve => setTimeout(resolve, 50))
-      const address = /blob:[^"]+/.exec(getComputedStyle(document.body, '::before').backgroundImage)?.[0]; if (!address) return null
-      const image = new Image(); image.src = address; await image.decode(); const pen = new OffscreenCanvas(1, 1).getContext('2d'); pen.drawImage(image, 0, 0, 1, 1); return [...pen.getImageData(0, 0, 1, 1).data].map(one => Math.round(one / 16))`)
-    assert.deepEqual(await behind(), [12, 2, 2, 16])
-    // Another one takes its place on the page that is open.
-    await run(`${PICKER} window.chosen = await paint('green.png', '#20a020', 640, 400); await look(); const again = [...row('homePicture').querySelectorAll('button')].at(-1); await wait(1100); again.click(); await wait(1200)`)
-    assert.deepEqual(await behind(), [2, 10, 2, 16])
-    // Whoever does not want any has none, and the theme keeps its colours.
-    await run(`${PICKER} theme('sea'); pressOn('none'); await until(() => mode() === 'none'); await wait(300)`)
-    assert.deepEqual([await browser.page(`return getComputedStyle(document.body, '::before').display`), await inPage('--look-accent')], ['none', rgb(coloursOf(THEMES.sea).accent[0])])
-  })
-
-  await t.test('in a private window nothing of it is behind the page, and its line stays violet', async () => {
+  await t.test('in a private window the line stays violet', async () => {
     const seen = await run(`
-      Services.prefs.setStringPref('custom.home.picture', 'own'); theme('forest'); const next = OpenBrowserWindow({ private: true }); await new Promise(resolve => next.addEventListener('load', resolve, { once: true })); await next.delayedStartupPromise; await wait(900)
-      const edge = next.getComputedStyle(next.document.documentElement).outlineColor; next.close(); await wait(300); window.focus(); return edge`)
+      theme('forest'); const next = OpenBrowserWindow({ private: true }); await new Promise(resolve => next.addEventListener('load', resolve, { once: true })); await next.delayedStartupPromise; await wait(900)
+      const edge = next.getComputedStyle(next.document.documentElement).outlineColor; next.close(); await wait(300); window.focus(); theme('blue'); return edge`)
     // A window that is not in front has a grey line in each theme.
-    assert.ok(['rgb(125, 100, 196)', ...coloursOf(THEMES.forest).quiet.map(rgb)].includes(seen), seen)
-    await browser.goto('about:privatebrowsing')
-    assert.equal(await browser.page(`return getComputedStyle(document.body, '::before').content`), 'none')
-    await run(`Services.prefs.clearUserPref('custom.home.picture'); theme('blue')`)
+    assert.ok(['rgb(125, 100, 196)', 'rgb(109, 40, 217)', ...coloursOf(THEMES.forest).quiet.map(rgb)].includes(seen), seen)
   })
 
-  await t.test('nothing went wrong on the way', async () => assert.deepEqual((await complaints(browser)).filter(one => !one.includes('No picture that can be drawn')), []))
+  await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
+})
+
+test('the guide asks for the theme and for the picture, and shows both at once behind itself', { timeout: 60_000 }, async t => {
+  const browser = await launch({ visible: 'hidden', settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': false, 'ui.prefersReducedMotion': 1, 'ui.systemUsesDarkTheme': 0 } })
+  t.after(() => browser.close())
+  const run = code => browser.chrome(`const $ = name => document.querySelector(name), wait = ms => new Promise(resolve => setTimeout(resolve, ms)), until = async (test, ms = 9000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await wait(30) } }, step = () => $('#guide .guide-page')?.dataset.step, on = async () => { const before = step(); $('#guide .guide-foot button:last-child').click(); await until(() => step() !== before); await wait(60) }; ${code}`)
+  const seen = await run(`
+    await until(step); window.resizeTo(1320, 860); await wait(300); const steps = {}
+    while (step() !== 'start') { const page = $('#guide .guide-page'); steps[step()] = page.scrollHeight - page.clientHeight; if (step() === 'theme') { $('#guide [data-value="sunset"]').click(); $('#guide [data-value="dark"]').click(); await wait(200) } if (step() === 'picture') { $('#guide .look-actions button').click(); await until(() => $('#backdrop')); $('#backdrop .look-gallery [data-value="island"]').click(); await wait(150); $('#backdrop .glass-close').click(); await wait(150) } await on() }
+    return { steps, theme: Services.prefs.getStringPref('custom.theme'), dark: Services.prefs.getIntPref('ui.systemUsesDarkTheme'), drawing: Services.prefs.getStringPref('custom.home.drawing') }`)
+  // Whether there is another browser depends on the computer.
+  delete seen.steps.moving
+  assert.deepEqual(seen, { steps: { welcome: 0, easy: 0, theme: 0, picture: 0, pages: 0 }, theme: 'sunset', dark: 1, drawing: '{"scene":"island"}' })
+  assert.deepEqual(await complaints(browser), [])
 })

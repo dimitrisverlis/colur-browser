@@ -2,6 +2,7 @@
  * so that a switch looks and works the same wherever somebody meets it. */
 
 import { arrangeRow } from './arrange-row.mjs'
+import { backdropRow } from './backdrop.mjs'
 import { openUnder, part } from './list.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
 import { change, isHere, SETTINGS, settingWords as words } from './setting-list.mjs'
@@ -353,31 +354,18 @@ const changing = (setting, row) => async value => {
 const KINDS = {
   switch: setting => switchRow(aboutSetting(setting), value => change(setting, value), { slow: setting.slow, failed: failedOf(setting) }),
 
-  cards(setting, { small }) {
+  cards(setting, { small, isAsked }) {
     const { title, notes } = words[setting.id]
     const options = optionsOf(setting).then(all => all.map(one => ({ ...one, note: small ? null : one.note, picture: setting.pictures && !small ? one.value : null })))
     const look = small ? 'pills' : setting.pictures ? 'pictures' : notes ? 'cards' : 'pills'
-    return choiceRow(aboutSetting(setting), options, value => change(setting, value), { look, label: title })
+    return choiceRow(isAsked ? null : aboutSetting(setting), options, value => change(setting, value), { look, label: title })
   },
 
-  themes: (setting, { small }) => themeRow(aboutSetting(setting), words[setting.id], value => change(setting, value), { small, lastOwn: setting.lastOwn }),
+  themes: (setting, { small, isAsked }) => themeRow(isAsked ? null : aboutSetting(setting), words[setting.id], value => change(setting, value), { small, lastOwn: setting.lastOwn }),
 
-  arrangements: (setting, { small }) => arrangeRow(aboutSetting(setting), words[setting.id], setting, value => change(setting, value), { small }),
+  arrangements: (setting, { small, isAsked }) => arrangeRow(isAsked ? null : aboutSetting(setting), words[setting.id], setting, value => change(setting, value), { small }),
 
-  /** A few choices, and a button for the one that needs a file. */
-  picture(setting) {
-    const { title, another } = words[setting.id]
-    const row = choiceRow(aboutSetting(setting), optionsOf(setting), changing(setting, () => row), { label: title })
-    const button = wordButton(another, () => setting.choose())
-    row.element.querySelector('.set-choices').after(button)
-    return {
-      element: row.element,
-      show(value) {
-        button.hidden = value !== 'own'
-        return row.show(value)
-      },
-    }
-  },
+  backdrop: (setting, { isAsked }) => backdropRow(isAsked ? null : aboutSetting(setting)),
 
   list: setting => listRow(aboutSetting(setting), () => optionsOf(setting), value => change(setting, value), { label: words[setting.id].title }),
 
@@ -439,9 +427,10 @@ const KINDS = {
 
 const restart = () => Services.startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart)
 
-/** The row of one setting. It follows the setting, wherever that is changed, until the signal ends it. */
-export function settingRow(setting, signal, { small = false } = {}) {
-  const { element, show } = KINDS[setting.kind](setting, { small })
+/** The row of one setting. It follows the setting, wherever that is changed, until the signal ends it. A choice can stand without its name below a
+ * question that `isAsked` about it. */
+export function settingRow(setting, signal, { small = false, isAsked = false } = {}) {
+  const { element, show } = KINDS[setting.kind](setting, { small, isAsked })
   element.dataset.setting = setting.id
   if (!setting.read) return element
 

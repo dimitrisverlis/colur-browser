@@ -26,6 +26,7 @@ import { buildLink } from './google-connect.mjs'
 import { buildGoogleFile } from './google-file.mjs'
 import { buildGroups } from './groups.mjs'
 import { buildHints } from './hints.mjs'
+import { openBackdrop } from './backdrop.mjs'
 import { buildHome } from './home.mjs'
 import { buildKeptPages } from './kept-pages.mjs'
 import { buildKeptParts } from './kept-part.mjs'
@@ -141,7 +142,7 @@ function build() {
   const tools = [downloads, history, bookmarks, settings]
   const commands = () => commandsFor({ windows: tools, openWindow, openSettings })
 
-  buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone })
+  buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone, openLook: openBackdrop })
   buildPhone()
   buildPeople().catch(console.error)
   buildCopies()

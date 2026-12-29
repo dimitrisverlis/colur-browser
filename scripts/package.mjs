@@ -1,10 +1,13 @@
 // Packs what `build.mjs release` made into the program that people get: one folder without anything of
-// the build in it, a zip of it, and the installer. Both languages are inside.
+// the build in it, and the installer. Both languages are inside, and nothing about the computer on which it was built.
 // Usage: node scripts/package.mjs
-import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { apply } from './apply.mjs'
 import { brand } from './lib/brand.mjs'
+import { namedIn, namedInFolder, takeNameOut } from './lib/unnamed.mjs'
 import { runtimeFiles } from './lib/windows-tools.mjs'
 import { moz, root } from './moz.mjs'
 import { compileSetup, packInstaller } from './setup.mjs'
@@ -41,7 +44,22 @@ const status = moz('./mach --no-interactive package-multi-locale --locales en-US
   stdio: ['ignore', output, output],
 })
 if (status !== 0) console.error(readFileSync(log, 'utf8').split('\n').slice(-60).join('\n'))
-else if (windows) packInstaller(path.join(dist, brand.exe))
+else {
+  const folder = path.join(dist, brand.exe)
+  console.log(`Places that named this computer, and do not any more: ${takeNameOut(folder)}`)
+  // The engine has packed its archives before that.
+  for (const name of readdirSync(dist).filter(name => name.endsWith('.zip'))) rmSync(path.join(dist, name))
+  const installer = windows ? packInstaller(folder) : null
+  const named = [...namedInFolder(folder), ...(installer ? namedIn([installer]) : [])]
+  if (named.length) throw new Error(`These still say whose computer it was: ${named.join(', ')}`)
+  if (installer) {
+    // What it was made of, so that nothing else is ever given out under this version (release.mjs).
+    const git = (...words) => execFileSync('git', words, { cwd: root, encoding: 'utf8' }).trim()
+    // Somebody can be writing a page of documents or a test meanwhile.
+    const isWhole = git('status', '--porcelain', '--untracked-files=no', '--', '.', ':!docs', ':!tests', ':!*.md', ':!scripts/release.mjs') === ''
+    writeFileSync(path.join(dist, 'packed.json'), `${JSON.stringify({ version: brand.version, commit: git('rev-parse', 'HEAD'), isWhole, sha256: createHash('sha256').update(readFileSync(installer)).digest('hex') }, null, 2)}\n`)
+  }
+}
 console.log(`${status === 0 ? 'Packed' : 'FAILED'}: ${((Date.now() - started) / 60_000).toFixed(1)} minutes. Log: ${log}`)
-if (status === 0) for (const name of readdirSync(dist).filter(name => /\.(zip|exe)$/.test(name))) console.log(path.join(dist, name))
+if (status === 0) for (const name of readdirSync(dist).filter(name => name.endsWith('.exe'))) console.log(path.join(dist, name))
 process.exit(status)

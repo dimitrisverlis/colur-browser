@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { complaints, trial } from './lib/window.mjs'
 
 /** These need the internet, another program or a restart, depend on this computer, or only open something. */
-const ELSEWHERE = ['adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'siteData', 'engine', 'certificates', 'startOver', 'copies', 'usualBrowser', 'withWindows', 'alwaysTranslate', 'neverTranslate', 'voice', 'vaultBegin', 'vaultLock', 'vaultHello', 'vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh', 'vaultGit', 'vaultCloud', 'vaultBring', 'vaultPassword', 'vaultSheet', 'vaultFile', 'vaultEnd']
+const ELSEWHERE = ['homePicture', 'adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'siteData', 'engine', 'certificates', 'startOver', 'copies', 'usualBrowser', 'withWindows', 'alwaysTranslate', 'neverTranslate', 'voice', 'vaultBegin', 'vaultLock', 'vaultHello', 'vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh', 'vaultGit', 'vaultCloud', 'vaultBring', 'vaultPassword', 'vaultSheet', 'vaultFile', 'vaultEnd']
 /** What somebody writes into the fields. */
 const WRITTEN = { startPage: 'www.start.test/page', dnsOwn: 'https://dns.test/query', proxyServer: 'proxy.test:8080', proxySocks: 'socks.test:1080', proxyFile: 'http://proxy.test/proxy.pac', proxyNot: 'localhost, .home.test' }
 
@@ -114,6 +114,25 @@ test('settings', { timeout: 300_000 }, async t => {
       Services.io.offline = false
       return { said, on: adverts.ariaChecked, busy: adverts.hasAttribute('busy') }`)
     assert.deepEqual(seen, { said: 'uBlock Origin could not be fetched. Try again from the settings.', on: 'false', busy: false })
+  })
+
+  await t.test('new versions do not come by themselves yet: it says where they are, and never that one has not arrived', async () => {
+    const seen = await run(
+      `const { AppMenuNotifications: notes } = ChromeUtils.importESModule('resource://gre/modules/AppMenuNotifications.sys.mjs')
+       const says = async id => { notes.showNotification(id, { callback() {} }, { callback() {} }); await wait(200); const isThere = document.documentElement.hasAttribute('update'); notes.removeNotification(id); return isThere }
+       const said = [await says('update-manual'), await says('update-restart')]
+       const page = Services.prefs.getStringPref('app.update.url.manual')
+       Services.prefs.setStringPref('app.update.url.manual', args[0])
+       await section('help')
+       const words = $('.update-state p').firstChild.data, count = gBrowser.tabs.length
+       $('.update-state button').click()
+       const opened = await until(() => gBrowser.tabs.length > count && gBrowser.selectedTab.linkedBrowser.currentURI.spec === args[0])
+       Services.prefs.clearUserPref('app.update.url.manual')
+       gBrowser.removeTab(gBrowser.selectedTab); openPreferences(); await wait(300)
+       return { said, page: /^https:\\/\\/github\\.com\\/[\\w.-]+\\/[\\w.-]+\\/releases\\/latest$/.test(page), words, opened }`,
+      `${browser.web.url}two`,
+    )
+    assert.deepEqual(seen, { said: [false, true], page: true, words: 'New versions do not come by themselves yet. You find them on our page.', opened: true })
   })
 
   await t.test('a double click clears nothing', async () => {

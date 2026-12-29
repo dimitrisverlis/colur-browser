@@ -72,3 +72,26 @@ test('a long address', { timeout: 60_000 }, async t => {
     assert.deepEqual(seen, [0, true, 0, true])
   })
 })
+
+test('a maximised window has its line on all four sides, whatever opens in it', { timeout: 60_000 }, async t => {
+  const browser = await trial(t, { settings: { 'ui.systemUsesDarkTheme': 0 } })
+  /** How much of each side is blue in a picture of the window, as a part of a hundred. */
+  const lines = async () =>
+    browser.page(
+      `const image = new Image(); image.src = 'data:image/png;base64,' + args[0]; await image.decode()
+      const pen = new OffscreenCanvas(image.width, image.height).getContext('2d', { willReadFrequently: true }); pen.drawImage(image, 0, 0); const { width, height } = image
+      const share = points => Math.round((100 * points.filter(([x, y]) => { const [red, , blue] = pen.getImageData(Math.floor(x), Math.floor(y), 1, 1).data; return blue > 150 && blue - red > 90 }).length) / points.length)
+      const along = Array.from({ length: 60 }, (_, at) => (at + 0.5) / 60)
+      return { top: share(along.map(part => [part * width, 1])), right: share(along.map(part => [width - 2, part * height])), bottom: share(along.map(part => [part * width, height - 2])), left: share(along.map(part => [1, part * height])) }`,
+      (await browser.screenshot()).toString('base64'),
+    )
+  await browser.hands('window.maximize(); await wait(900)')
+  const seen = { nothing: await lines() }
+  for (const [name, button] of [['menu', '#rail-brand'], ['extensions', '#unified-extensions-button']]) {
+    await browser.hands(`$('${button}').click(); await wait(500)`)
+    seen[name] = [await browser.hands(`return Boolean($('.popup'))`), await lines()]
+    await browser.hands(`await key('VK_ESCAPE'); await wait(200)`)
+  }
+  const whole = { top: 100, right: 100, bottom: 100, left: 100 }
+  assert.deepEqual(seen, { nothing: whole, menu: [true, whole], extensions: [true, whole] })
+})

@@ -1,9 +1,11 @@
-/* Which theme somebody has. Its colours go into one sheet that the engine lays over our window and over all pages of ours, also over those that are
- * open already. Pages of the internet do not get it, because it would tell them something about this person. The styles ask for these colours by
- * their names and have the usual ones for whoever has no theme (tokens.css). */
+/* Which theme somebody has, and which drawing behind the home page. The colours go into one sheet that the engine lays over our window and over all
+ * pages of ours, also over those that are open already, and the drawing into another one for the home page. Pages of the internet get neither, because
+ * it would tell them something about this person. The styles ask for these colours by their names and have the usual ones for whoever has no theme
+ * (tokens.css). */
 
-import { drawingOf } from './theme-art.mjs'
-import { coloursOf, linesOf, themeOf, tonesOf } from './theme-colours.mjs'
+import { DRAWING, KIND, lookNow } from './home-look.mjs'
+import { drawingsOf } from './theme-art.mjs'
+import { coloursOf, linesOf, themeOf } from './theme-colours.mjs'
 
 const { prefs } = Services
 const { USER_SHEET } = Ci.nsIStyleSheetService
@@ -18,31 +20,38 @@ const OURS = 'chrome://.*|about:(?!blank|srcdoc).*'
 const HOME = 'about:(home|newtab|welcome).*'
 const within = (addresses, lines) => `@-moz-document regexp("${addresses}") { :root { ${lines} } }`
 
-/** As words for the engine, or nothing for the usual look. */
-function sheetFor(chosen) {
-  const theme = themeOf(chosen)
-  if (!theme) return ''
-  const [day, night] = tonesOf(theme).map(({ tones, light }) => drawingOf(chosen.split(' ')[0], tones, light))
-  return `${within(OURS, linesOf(coloursOf(theme)))} ${within(HOME, `--theme-drawing: ${day}; --theme-drawing-dark: ${night};`)}`
+/** One sheet of the engine, with words that can change. */
+class Sheet {
+  #words = ''
+  #address = null
+
+  /** Gives back whether anything is different now. */
+  say(words) {
+    if (words === this.#words) return false
+    this.#words = words
+    const before = this.#address
+    this.#address = words ? Services.io.newURI(`data:text/css;base64,${btoa(words)}`) : null
+    // The new one first, or everything would be blue for a moment.
+    if (this.#address) sheets.loadAndRegisterSheet(this.#address, USER_SHEET)
+    if (before) sheets.unregisterSheet(before, USER_SHEET)
+    return true
+  }
 }
 
-let words = ''
-let sheet = null
+const [colours, drawing] = [new Sheet(), new Sheet()]
 
 function apply() {
-  const next = sheetFor(prefs.getStringPref(THEME, 'blue'))
-  if (next === words) return
-  words = next
-  const before = sheet
-  sheet = next ? Services.io.newURI(`data:text/css;base64,${btoa(next)}`) : null
-  // The new one first, or everything would be blue for a moment.
-  if (sheet) sheets.loadAndRegisterSheet(sheet, USER_SHEET)
-  if (before) sheets.unregisterSheet(before, USER_SHEET)
-  Services.obs.notifyObservers(null, CHANGED)
+  const chosen = prefs.getStringPref(THEME, 'blue')
+  const theme = themeOf(chosen)
+  const { kind, drawing: details } = lookNow()
+  // Before there is a photograph the drawing stands there too (home.css).
+  const [day, night] = kind === 'none' ? ['none', 'none'] : drawingsOf(chosen.split(' ')[0], theme, details)
+  drawing.say(within(HOME, `--theme-drawing: ${day}; --theme-drawing-dark: ${night};`))
+  if (colours.say(theme ? within(OURS, linesOf(coloursOf(theme))) : '')) Services.obs.notifyObservers(null, CHANGED)
 }
 
 /** Before the first window. */
 export function startThemes() {
   apply()
-  prefs.addObserver(THEME, apply)
+  for (const name of [THEME, KIND, DRAWING]) prefs.addObserver(name, apply)
 }

@@ -67,7 +67,7 @@ const SEEN = `
     allowed: Services.perms.testExactPermissionFromPrincipal(Services.scriptSecurityManager.createContentPrincipalFromOrigin('https://map.test'), 'geo') === Services.perms.ALLOW_ACTION,
     card: paid && (await OSKeyStore.decrypt(paid['cc-number-encrypted'], 'test')),
     easy: Services.prefs.getBoolPref('custom.easy', false),
-    behind: [Services.prefs.getStringPref('custom.home.picture', ''), await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, 'home-picture.webp')).catch(() => null)],
+    behind: [Services.prefs.getStringPref('custom.home.picture', ''), await (async () => { const { albums: { own } } = ChromeUtils.importESModule('resource://custom/home-pictures.sys.mjs'), [one] = await own.all(); return one ? IOUtils.readUTF8(own.pathOf(one.id)) : null })()],
     page: pages().some(address => address.startsWith('http://127.0.0.1')),
     account: Services.prefs.getStringPref('services.sync.username', ''),
     guide: Boolean($('#guide')),
@@ -179,8 +179,9 @@ test('without a password nothing secret is in it, and a file that is wrong chang
   const file = path.join(folder, 'open.html')
   await first(`answer(args[0]); await open(); line('Locked with a password').click(); await push('Save'); await until(() => said(), 30000); await wait(1100)`, file)
   const names = await first(`const found = await Copies.unpack(args[0]); const parts = PathUtils.join(PathUtils.profileDir, 'copy-coming', 'all'), inside = async folder => (await IOUtils.getChildren(folder)).map(path => PathUtils.filename(path)).sort(); const names = [await inside(parts), await inside(PathUtils.join(parts, 'ours'))]; await found.end(); return names`, file)
-  // The picture behind the home page belongs to the settings.
-  assert.deepEqual(names, [['addons', 'backup-manifest.json', 'ours', 'places', 'preferences', 'sessionstore', 'site_settings'], ['home-picture.webp']])
+  // The picture behind the home page belongs to the settings. Here it still lies where an earlier version has put it, or in its folder already.
+  names[1] = names[1].map(name => name.replace(/^home-picture(\.webp|s)$/, 'their picture'))
+  assert.deepEqual(names, [['addons', 'backup-manifest.json', 'ours', 'places', 'preferences', 'sessionstore', 'site_settings'], ['their picture']])
   assert.equal(openPart(file).about.encConfig, null)
 
   const whole = readFileSync(file, 'latin1')

@@ -127,14 +127,31 @@ export function coloursOf({ hue, strong, light, dark, depth = 1, ground = hue })
   return all
 }
 
-/** For the drawing on the home page (theme-art.mjs): four steps from the ground towards the colour of the theme, and one for the sun and the moon.
- * In the light, and in the dark. */
-export function tonesOf({ hue, strong, light, dark, depth = 1, ground = hue }) {
-  const steps = (lights, chromas, to) => lights.map((how, at) => write({ light: how, chroma: chromas[at], hue: to + ((hue - to) * at) / 3 }))
-  const [soft, deep] = [Math.min(0.06, 0.011 * light + strong * 0.12), Math.min(0.06, 0.012 * dark + strong * 0.12)]
+/** The usual look has no numbers of its own. Its drawing is a sky in these. */
+const SKY = { hue: 262, strong: 0.2, light: 2, dark: 1.6, ground: 250 }
+
+/** For the drawing on the home page (theme-art.mjs): four steps from the ground towards the colour of the theme, one for the moon and the stars, and
+ * `glow` for a large sun. In the light, and in the dark. `much` says how strong they are, as a part of a hundred, and `hue` is one that belongs only
+ * to the drawing. Soft letters can be read on each of them. */
+export function tonesOf(theme, { much = 100, hue: own = null } = {}) {
+  const { hue, strong, light, dark, depth = 1, ground = hue } = { ...(theme ?? SKY), ...(own !== null && { hue: own, ground: own, strong: 0.16, light: 2.4, dark: 1.5 }) }
+  const share = much / 100
+  // Beyond what is usual they get more colour rather than darker, or nobody could read on them any more.
+  const further = share > 1 ? 1 + (share - 1) * 0.3 : share
+  const [soft, deep] = [0.011 * light, 0.012 * dark].map(some => Math.min(0.06, some + strong * 0.12))
+  // The weaker they are, the nearer they come to the page itself.
+  const [day, night] = GROUNDS.canvas.map(read).map((colour, at) => ({ light: colour.light * [1, depth][at], chroma: colour.chroma * [light, dark][at] }))
+  const steps = (from, lights, chromas, rest) =>
+    lights.map((how, at) => readable({ light: from.light + (how - from.light) * further, chroma: Math.max(0, from.chroma + (chromas[at] - from.chroma) * share), hue: ground + ((hue - ground) * at) / 3 }, [rest, 4.5]))
+  const shining = (how, chroma) => ({ light: how, chroma: Math.min(chroma, strong) * Math.min(1.25, share), hue: ground + 18 })
+  const sun = write(shining(day.light - 0.11 * further, 0.14))
   return [
-    { tones: steps([0.945, 0.915, 0.88, 0.84], [0.5, 0.7, 0.9, 1.1].map(part => part * soft), ground), light: write({ light: 0.86, chroma: Math.min(0.14, strong), hue: ground + 18 }) },
-    { tones: steps([0.215, 0.245, 0.28, 0.315].map(how => how * (depth < 1 ? 0.86 : 1)), [0.7, 0.8, 0.9, 1].map(part => part * deep), ground), light: write({ light: 0.62, chroma: Math.min(0.13, strong), hue: ground + 18 }) },
+    { tones: steps(day, [0.945, 0.915, 0.88, 0.84], [0.5, 0.7, 0.9, 1.1].map(part => part * soft), INKS['ink-soft'][0]), light: sun, glow: sun },
+    {
+      tones: steps(night, [0.215, 0.245, 0.28, 0.315].map(how => how * (depth < 1 ? 0.86 : 1)), [0.7, 0.8, 0.9, 1].map(part => part * deep), INKS['ink-soft'][1]),
+      light: write(shining(0.18 + 0.44 * Math.min(1, further), 0.13)),
+      glow: readable(shining(0.18 + 0.36 * Math.min(1, further), 0.13), [INKS.ink[1], 4.5]),
+    },
   ]
 }
 
@@ -149,7 +166,7 @@ export const usual = Object.fromEntries(
   Object.entries({ ...GROUNDS, ...INKS, ...STRONG }).map(([name, [day, night, dayRest, nightRest]]) => [name, [withRest(day, dayRest), withRest(night, nightRest)]]),
 )
 
-/* ---- The themes that are ready. The first one is the usual look, and has no colours of its own here. */
+/* ---- The themes that are ready. The first one is the usual look. Its colours stand above, and in the styles. */
 
 export const THEMES = {
   blue: null,

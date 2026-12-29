@@ -4,6 +4,8 @@
 //!
 //! Only the last one stands there itself, for a device that has not heard of the new one yet. Of all others there is a sum: that is enough to know
 //! them again, and nobody can open an older copy with it.
+//!
+//! Beside them stands when somebody has chosen a new one without knowing the old one, so that every device can say it (keeper.rs).
 
 use crate::kdbx::{sha256, Composite, Element};
 use crate::time;
@@ -12,6 +14,9 @@ use base64::prelude::*;
 
 /// Where they stand, among what programs may leave there for themselves: one for each key, with its sum behind it.
 const NAME: &str = "keys.before.";
+/// And one for each time when nobody knew the one before, with that time behind it. Whatever a copy does not have comes along when two are joined
+/// (merge.rs).
+const RENEWED: &str = "keys.renewed.";
 
 fn name_of(key: &Composite) -> String {
     let sum = sha256(&[b"keys.before", key.bytes()]);
@@ -55,6 +60,21 @@ fn put(vault: &mut Vault, mut these: Vec<Retired>) {
         item.push(Element::with("Value", &format!("{}{key}", one.when)));
         list.push(item);
     }
+}
+
+/// Somebody has only shown a finger or a PIN for the new one.
+pub fn note_renewal(vault: &mut Vault, when: i64) {
+    let list = vault.file.tree.child_mut("Meta").child_mut("CustomData");
+    let mut item = Element::new("Item");
+    item.push(Element::with("Key", &format!("{RENEWED}{when}")));
+    item.push(Element::with("Value", "yes"));
+    list.push(item);
+}
+
+/// When that was, each time, by the clock of the computer on which it happened.
+pub fn renewals(vault: &Vault) -> Vec<i64> {
+    let list = vault.file.tree.child("Meta").and_then(|meta| meta.child("CustomData"));
+    list.into_iter().flat_map(|list| list.all("Item")).filter_map(|item| item.words("Key").strip_prefix(RENEWED)?.parse().ok()).collect()
 }
 
 /// The one from just before the one that counts now.

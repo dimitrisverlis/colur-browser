@@ -16,7 +16,7 @@ pref("intl.locale.requested", "");
 // Updates: look once a day.
 pref("app.update.interval", 86400);
 pref("app.update.promptWaitTime", 86400);
-pref("app.update.url.manual", "{{website}}");
+pref("app.update.url.manual", "{{downloadPage}}");
 pref("app.update.url.details", "{{website}}");
 pref("app.update.checkInstallTime.days", 2);
 pref("app.update.badgeWaitTime", 0);
@@ -144,10 +144,13 @@ pref("custom.shape.corners", "usual");
 pref("custom.shape.gap", "usual");
 pref("custom.shape.letters", "");
 pref("custom.shape.cover", "usual");
-// The name of a theme, or "own" with a hue and how strong it is (themes.sys.mjs), and what stands behind the home page.
+// The name of a theme, or "own" with a hue and how strong it is (themes.sys.mjs). Behind the home page stands a drawing ("theme"), photographs of the
+// person ("own"), new ones from the internet ("net") or nothing ("none"). What somebody has changed about them is written down as in home-look.mjs.
 pref("custom.theme", "blue");
 pref("custom.theme.own", "190 60");
 pref("custom.home.picture", "theme");
+pref("custom.home.drawing", "");
+pref("custom.home.photos", "");
 pref("custom.home.favourites", true);
 pref("custom.home.clock", true);
 pref("custom.home.places", true);

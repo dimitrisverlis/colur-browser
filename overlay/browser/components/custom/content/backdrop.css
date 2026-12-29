@@ -1,0 +1,330 @@
+/* The window for the picture behind the home page, and the small pictures of what can stand there (backdrop.mjs). */
+
+/* What is chosen and how it looks stay in sight, and only what lies below them moves. */
+.look-body {
+  gap: 0;
+  padding: 0;
+  overflow: clip;
+}
+
+.look-top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 20px 12px;
+  border-block-end: 1px solid var(--look-rule);
+
+  > .set-row {
+    min-height: 0;
+    padding: 0;
+
+    > .set-choices {
+      padding: 0;
+    }
+  }
+}
+
+.own [data-setting="homePicture"] {
+  > .set-choices {
+    grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  }
+
+  > .look-actions {
+    padding-inline-start: 46px;
+  }
+}
+
+/* A small window of the browser with a page, in the colours of the theme (theme-row.mjs). */
+.set-picture[data-picture="backdrop"] {
+  --drawing: var(--drawing-day);
+
+  background:
+    linear-gradient(var(--mark), var(--mark)) 6px 20px / 26px 7px,
+    linear-gradient(var(--line), var(--line)) 6px 33px / 26px 5px,
+    linear-gradient(var(--line), var(--line)) 6px 44px / 20px 5px,
+    linear-gradient(var(--side), var(--side)) 0 0 / 38px 100%,
+    linear-gradient(var(--bar), var(--bar)) 38px 0 / 100% 12px,
+    var(--drawing) right bottom / calc(100% - 38px) auto,
+    var(--page);
+  background-repeat: no-repeat;
+
+  @media (prefers-color-scheme: dark) {
+    --drawing: var(--drawing-night);
+  }
+
+  /* These two are photographs, and the drawing only stands for them. */
+  position: relative;
+
+  > .glass-icon {
+    position: absolute;
+    inset: calc(50% - 8px) auto auto calc(50% + 6px);
+    width: 26px;
+    height: 26px;
+    color: var(--look-ink);
+  }
+}
+
+.look-parts {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px 20px 22px;
+  overflow: auto;
+  scrollbar-width: thin;
+
+  > * {
+    flex: none;
+  }
+
+  .own & .set-choice[hidden] {
+    display: none;
+  }
+}
+
+.look-part > h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.look-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--look-ink-soft);
+}
+
+.look-parts > .look-note {
+  margin: 0;
+}
+
+/* The page as it will look, seen from its foot. A pale sheet stands where its field and its places are. */
+.look-page {
+  --drawing: var(--drawing-day);
+
+  position: relative;
+  aspect-ratio: 1600 / 560;
+  overflow: clip;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-panel);
+  background: var(--drawing) bottom center / 100% auto no-repeat, var(--look-canvas);
+
+  @media (prefers-color-scheme: dark) {
+    --drawing: var(--drawing-night);
+  }
+
+  > i {
+    position: absolute;
+    inset: 0 21% 54%;
+    border: 1px solid var(--look-rule);
+    border-block-start: 0;
+    border-radius: 0 0 10px 10px;
+    background: color-mix(in srgb, var(--look-surface) 72%, transparent);
+    pointer-events: none;
+  }
+}
+
+.own .look-handle {
+  position: absolute;
+  padding: 0;
+  border: 1px dashed transparent;
+  border-radius: 12px;
+  cursor: grab;
+  touch-action: none;
+
+  &:hover {
+    border-color: var(--look-ink-soft);
+  }
+
+  &:active {
+    border-style: solid;
+    border-color: var(--look-accent);
+    cursor: grabbing;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--look-accent);
+    outline-offset: 0;
+  }
+}
+
+.own .look-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+
+  .set-choice {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 5px 5px 7px;
+    text-align: center;
+  }
+}
+
+.look-card {
+  --drawing: var(--drawing-day);
+
+  display: block;
+  height: 48px;
+  border: 1px solid var(--look-rule);
+  border-radius: 5px;
+  background: var(--drawing) bottom center / 100% auto no-repeat, var(--look-canvas);
+
+  @media (prefers-color-scheme: dark) {
+    --drawing: var(--drawing-night);
+  }
+}
+
+/* What is pulled, and what stands beside it, begin at the same line. */
+.look-mixer {
+  grid-template-columns: 112px 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.own .look-line {
+  min-height: 0;
+  padding: 0;
+  gap: 16px;
+  justify-content: start;
+
+  > .look-name {
+    flex: none;
+    width: 112px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+
+.own .look-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  .glass-button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .glass-icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* ---- Photographs */
+
+.look-photo {
+  position: relative;
+  display: block;
+  overflow: clip;
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-panel);
+  background: var(--look-control);
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+}
+
+/* The one that shows now, and what it is. */
+.look-now {
+  display: grid;
+  grid-template-columns: minmax(200px, 300px) 1fr;
+  align-items: center;
+  gap: 18px;
+
+  > div {
+    min-width: 0;
+  }
+
+  strong {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.35;
+  }
+
+  .set-hint {
+    margin-block: 4px 10px;
+  }
+
+  .look-state {
+    margin: 10px 0 0;
+    font-size: 13px;
+    color: var(--look-ink-soft);
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  .glass-button {
+    margin-block-start: 8px;
+  }
+}
+
+.look-album {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+
+  &:empty {
+    display: none;
+  }
+
+  > .look-photo {
+    &[chosen] {
+      outline: 2px solid var(--look-accent);
+      outline-offset: -1px;
+    }
+
+    > button:first-child {
+      display: block;
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: none;
+
+      &:focus-visible {
+        outline: 2px solid var(--look-accent);
+        outline-offset: -3px;
+      }
+    }
+
+    > .glass-control {
+      position: absolute;
+      inset: 6px 6px auto auto;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--look-canvas) 84%, transparent);
+
+      &:hover {
+        background: var(--look-canvas);
+      }
+    }
+  }
+}

@@ -48,7 +48,7 @@ const { profileDir } = PathUtils
 const SIGNED_IN = 'signedInUser.json'
 /** What the engine keeps about whoever is signed in. After they have signed out there is nothing in it. */
 const accountIn = async folder => (await IOUtils.readJSON(PathUtils.join(folder, SIGNED_IN)).catch(() => null))?.accountData ?? null
-const hasAccount = async () => prefs.getStringPref('services.sync.username', '') !== '' || Boolean(await accountIn(profileDir))
+export const hasAccount = async () => prefs.getStringPref('services.sync.username', '') !== '' || Boolean(await accountIn(profileDir))
 
 /* ---- What travels. Everybody chooses that for this computer alone. The engine has switches of its own for it, but those count for all
  * devices of an account, and turning one off deletes there what was already in the account. So whatever is not wanted here is a thing that

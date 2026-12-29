@@ -2,13 +2,15 @@
 
 A web browser for Windows in Greek and English, with an interface of its own. The engine underneath is Firefox's (Gecko, long-support version 153). Mac and Linux come later.
 
+**[Download the newest version](https://github.com/dimitrisverlis/colur-browser/releases/latest)** for Windows 10 and 11, 64 bit. It installs for you alone and needs no administrator. Nobody has signed the file yet, so Windows asks before it opens it: "More info", then "Run anyway". [What is new](CHANGELOG.md)
+
 What it does differently:
 
 - **Pages as windows.** Any page can lie over another one or share the screen with it. Downloads, history, favourites and settings are windows too, so nobody leaves the page they are on.
 - **Moving in takes one press.** Favourites, history, passwords and more come from Chrome and its relatives, or from Firefox. Whoever keeps Chrome on their phone finds here what they open there, and can have the same favourites on both. With Firefox on the phone an account at Mozilla does all of that.
 - **A browser for everybody** on the same computer, or for each of somebody's accounts.
 - **Passwords for the whole computer**, for whoever wants them: one locked file, also with cards, notes, codes that change, passkeys and keys for ssh. Other programs get theirs from it with Ctrl Shift Space, and it can lie in somebody's own Google Drive, OneDrive or Dropbox. [How it works, and what it does not protect against](docs/passwords.md).
-- **Themes** with drawings of our own on the home page, or a colour and a photograph of one's own. Whatever can be read in one can be read in all.
+- **Themes, and a home page of one's own.** Fifteen drawings about which everything can be changed, one's own photographs, or new ones that come by themselves from Wikimedia Commons, all of them taking turns. Whatever can be read in one theme can be read in all.
 - **Easy mode** for older people: larger letters and buttons, with words on them, and a way out of pages that do not let go.
 - **It says "no" to cookies by itself**, blocks adverts after one press, reads pages aloud and translates them on the computer itself.
 - **Firefox's extensions** work, from Mozilla's site. Many of those for Chrome work too, directly [from the Chrome Web Store](docs/webstore.md).
@@ -47,8 +49,10 @@ The first build takes about an hour:
 
 ```
 npm run build:release
-npm run package                   # program folder, zip and installer in obj-release/dist
+npm run package                   # program folder and installer in obj-release/dist
 ```
+
+A new version goes to everybody with `node scripts/release.mjs`: with the part of [CHANGELOG.md](CHANGELOG.md) about it, and only when everything that it was made of is on `main`.
 
 Updates are signed with a key that is not in this repository. Without it everything can be built, but no installed browser accepts the result as an update.
 
@@ -57,6 +61,7 @@ Updates are signed with a key that is not in this repository. Without it everyth
 | | |
 |---|---|
 | [CLAUDE.md](CLAUDE.md) | the rules, where everything is, and what is not obvious |
+| [CHANGELOG.md](CHANGELOG.md) | what is new in each version |
 | [docs/design.md](docs/design.md) | what people see, and why |
 | [docs/plan.md](docs/plan.md) | the plan |
 | [docs/webstore.md](docs/webstore.md) | extensions from the Chrome Web Store: how, and what is not allowed |

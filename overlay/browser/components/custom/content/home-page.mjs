@@ -20,6 +20,7 @@ const WORDS = {
     noPhone: 'Δεν ήρθε τίποτα από εκεί ακόμη.',
     needs: 'Δείτε τι χρειάζεται',
     justNow: 'μόλις τώρα',
+    photo: { before: 'Προηγούμενη φωτογραφία', next: 'Επόμενη φωτογραφία', refuse: 'Να μη φαίνεται ξανά', change: 'Αλλαγή εικόνας' },
     privateTitle: 'Ιδιωτικό παράθυρο',
     privateGreeting: 'Εδώ δεν κρατάμε ιστορικό',
     private: [
@@ -47,6 +48,7 @@ const WORDS = {
     noPhone: 'Nothing has come from there yet.',
     needs: 'See what is needed',
     justNow: 'just now',
+    photo: { before: 'The photograph before', next: 'Next photograph', refuse: 'Do not show this one again', change: 'Change the picture' },
     privateTitle: 'Private window',
     privateGreeting: 'No history is kept here',
     private: [
@@ -268,17 +270,65 @@ const promises = () =>
     ),
   )
 
-/* ---- */
+/* ---- The photograph behind it (home-pictures.sys.mjs), and the corner that says what it shows and leads to the next one */
 
-/* ---- The picture behind it, when it is one of theirs (home-picture.mjs) */
+const behind = byId('behind')
+/** So long the next one takes to appear (home.css). */
+const APPEARS = 800
+let photo = null
 
-let picture = null
+const leave = layers => {
+  for (const layer of layers) {
+    layer.remove()
+    URL.revokeObjectURL(layer.dataset.address)
+  }
+}
 document.addEventListener('home:picture', async ({ detail: address }) => {
   // It appears as a whole.
   const image = new Image()
   image.src = address
-  await image.decode().catch(() => {})
-  root.style.setProperty('--picture', `url("${address}")`)
+  try {
+    await image.decode()
+  } catch {
+    URL.revokeObjectURL(address)
+    return
+  }
+  const before = [...behind.children]
+  const layer = make('div')
+  layer.dataset.address = address
+  layer.style.backgroundImage = `url("${address}")`
+  behind.append(layer)
+  setTimeout(() => leave(before), APPEARS)
+})
+
+function corner(one) {
+  const { photo: words } = text
+  const button = (picture, label, press) => make('button', { type: 'button', title: label, 'aria-label': label, on: { click: press } }, icon(picture))
+  const link = (address, name) => (address ? make('a', { href: address, target: '_blank', rel: 'noopener noreferrer' }, name) : name)
+  const parts = [button('palette', words.change, () => say('look'))]
+  if (one?.isMany) parts.unshift(button('chevron-left', words.before, () => say('step', -1)), button('chevron-right', words.next, () => say('step', 1)))
+  if (one?.page) {
+    parts.splice(-1, 0, button('eye-off', words.refuse, () => say('refuse', one.id)))
+    parts.unshift(make('span', { className: 'about' }, make('strong', { title: one.title }, link(one.page, one.title)), make('span', {}, `${one.maker}  ·  `, link(one.licenceAddress, one.licence))))
+  }
+  byId('corner').toggleAttribute('photo', Boolean(one))
+  byId('corner').replaceChildren(...parts)
+}
+
+document.addEventListener('home:photo', ({ detail }) => {
+  const told = JSON.parse(detail)
+  const before = photo
+  photo = told
+  root.toggleAttribute('bare', !told)
+  behind.style.setProperty('--much', (told?.much ?? 100) / 100)
+  behind.style.setProperty('--blur', `${told?.blur ?? 0}px`)
+  behind.toggleAttribute('blurred', Boolean(told?.blur))
+  // Whoever has the keyboard on one of these buttons keeps it there.
+  const at = [...byId('corner').querySelectorAll('button')].indexOf(document.activeElement)
+  corner(told)
+  if (at >= 0) byId('corner').querySelectorAll('button')[at]?.focus()
+  if (!told) leave([...behind.children])
+  else if (told.id !== before?.id) say('picture', told.id)
 })
 
 document.addEventListener('home:hear', ({ detail }) => {
@@ -291,11 +341,6 @@ document.addEventListener('home:hear', ({ detail }) => {
     byId('below').replaceChildren(promises())
     return
   }
-  if (told.picture !== picture) {
-    picture = told.picture
-    if (picture) say('picture')
-    else root.style.removeProperty('--picture')
-  }
   document.querySelector('main > header').hidden = !told.hasClock
   const lists = []
   if (told.last.length || told.canRestore) lists.push(last(told.last, told.canRestore))
@@ -303,5 +348,6 @@ document.addEventListener('home:hear', ({ detail }) => {
   else if (told.lacksPhone) lists.push(noPhone())
   byId('below').replaceChildren(...[told.places && places(told.places), ...(lists.length > 1 ? [make('div', { className: 'two' }, ...lists)] : lists)].filter(Boolean))
 })
-document.addEventListener('visibilitychange', () => document.hidden || say('ready'))
-say('ready')
+// Whoever comes back to it sees how things are now, but no other photograph just for that.
+document.addEventListener('visibilitychange', () => document.hidden || say('ready', Boolean(photo)))
+say('ready', false)
