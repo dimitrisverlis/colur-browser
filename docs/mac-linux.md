@@ -67,12 +67,13 @@ The engine asked the system for as many pictures as it could give, in full size,
 
 ## Half an hour with somebody's Mac
 
-How much all of this helps on an old Mac can only be measured on one. For that there is a version that begins with a page of its own (`scripts/trial.mjs`, `content/trial/`). Every full build for Macs makes it: `colur-…-trial-mac-….dmg`, beside the run on GitHub.
+How much all of this helps on an old Mac can only be measured on one. For that there is a version that begins with a page of its own (`scripts/trial.mjs`, `content/trial/`). Every full build for Macs makes it, one for all of them: `colur-…-trial-mac.dmg`, beside the run on GitHub (`colur-trial-mac`).
 
-1. Open the disk image and pull the program into the folder for programs. Open it (the first time through "Open anyway").
-2. Press "Ask for it", turn on the switch for recording the screen, and let the Mac close and open the program.
-3. Plug in a laptop, close the other programs and press "Start". It takes about six minutes and opens itself again two times.
-4. It leaves a file on the desktop. It says which Mac, which card and which macOS, and the numbers. Nothing in it says whose Mac it is.
+1. Bring the disk image over on a USB stick. A Mac asks only about what came to it over the internet, so this way it opens at once. Downloaded on the Mac itself it first has to be allowed: Settings, Privacy and security, "Open anyway".
+2. Open the disk image, pull the program into the folder for programs, and open it there.
+3. Press "Ask for it", turn on the switch for recording the screen, and let the Mac close and open the program.
+4. Plug in a laptop, close the other programs and press "Start". It takes about six minutes and opens itself again two times.
+5. It leaves a file on the desktop. It says which Mac, which card and which macOS, and the numbers. Nothing in it says whose Mac it is.
 
 It plays H.264, VP9 and AV1 in two sizes, scrolls a page with and without glass over it, and shares the screen with itself as before our changes and as now. It does the first two in three ways of drawing: as usual, without the layers of the system (`gfx.webrender.compositor`), and by the processor (`gfx.webrender.software`). It runs in a tab like any website, because films and calls live in processes of their own there.
 
