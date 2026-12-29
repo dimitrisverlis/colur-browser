@@ -26,6 +26,8 @@ test('a file is made, filled, locked and opened, and says nothing openly', { ski
   assert.deepEqual(await one.ask('items'), { wrong: 'locked' })
   assert.deepEqual(await one.ask('unlock', { password: 'αχλάδι' }), { wrong: 'password' })
   assert.equal(await one.ask('unlock', { password: 'αχλάδι στη στέγη' }), true)
+  // The news about it come a moment later.
+  for (let n = 0; n < 100 && !one.news.at(-1)?.isOpen; n++) await wait(20)
   assert.equal(one.news.at(-1).isOpen, true)
   // The browser puts it on the clipboard here, because nothing of this program would be there to take it away again.
   assert.deepEqual(await one.ask('copy', { id, field: 'Password' }), { words: 'σύννεφο 🔑' })
