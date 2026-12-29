@@ -79,7 +79,9 @@ pub fn end_now() -> ! {
         if held >= 0 {
             libc::flock(held, libc::LOCK_UN);
         }
-        (0..3).for_each(|line| drop(libc::close(line)));
+        for line in 0..3 {
+            libc::close(line);
+        }
         libc::_exit(1)
     }
 }

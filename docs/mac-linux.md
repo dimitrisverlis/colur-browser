@@ -27,7 +27,6 @@ A Linux of one's own works as Windows does: `node scripts/fetch-engine.mjs`, `no
 - What GNOME does with the clipboard and with the time since the last touch can be seen without a screen: `mutter --headless --wayland --virtual-monitor 1400x900 -- <program>`, with `MOZ_ENABLE_WAYLAND=1` for the browser.
 - On Linux and on a Mac a test tells the program where its folders are (`MOZ_APP_DATA`, `tests/lib/own-folder.mjs`).
 - `browser.hands` brings a window to the front only when it was not put away. There a call for the keyboard brings a minimised one back.
-- An extension presses in a page with its own mark. On a computer that is very busy the mark can come too late, and `tests/driving-hands.test.mjs` fails.
 
 ## What people will get
 

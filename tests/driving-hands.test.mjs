@@ -181,6 +181,12 @@ test('the mouse and the keyboard of an extension', { skip, timeout: 170_000 }, a
   const UNTOUCHED = { front: 'Page one', keyboard: 'page', open: [], pages: 4, windows: 1 }
   // The person has already looked for a word in each of these pages. Only since then the engine has its field for that there.
   await run('for (const tab of gBrowser.tabs) await gBrowser.getFindBar(tab)')
+  // The engine can miss a frame that is just being loaded when the extension comes. Then the script of the extension is not in it until it is loaded once more.
+  const guard = () => inside(THIRD, `return document.documentElement.getAttribute('guard')`, '/far').catch(() => null)
+  if ((await guard()) !== 'here') {
+    await run('tabs()[2].linkedBrowser.reload()')
+    await becomes(guard, 'here')
+  }
 
   /** The pages that others have opened, and what closes them. */
   const opened = () => run(`return gBrowser.tabs.map(({ linkedBrowser }) => linkedBrowser.currentURI.pathQueryRef).filter(address => address.startsWith('/three?')).sort()`)
@@ -587,7 +593,7 @@ test('the mouse and the keyboard of an extension', { skip, timeout: 170_000 }, a
   await t.test('only the scripts of the extension itself see its mark', async () => {
     await all(THIRD, click(...inFar([60, 75]), { twist: 45 }))
     const got = await heard(THIRD, /^(pointerdown|mousedown|click)/, '/far')
-    // On slow computers this has failed three times, and nobody knows yet why. Then it says whether the script of the extension was there, and what it read.
+    // When this fails it says whether the script of the extension was there, and what it read.
     const about = await inside(THIRD, `return ['guard', 'twist'].map(name => name + ': ' + document.documentElement.getAttribute(name)).join(', ')`, '/far')
     assert.deepEqual(got, [], about)
     await all(THIRD, click(...inFar([60, 75])))
