@@ -9,6 +9,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
 import { sign } from '../scripts/lib/mar.mjs'
+import { noteOf, systemHere } from '../server/lib/systems.mjs'
 import { createServer } from '../server/server.mjs'
 import { launch } from './lib/browser.mjs'
 import { ownFolder } from './lib/own-folder.mjs'
@@ -38,12 +39,12 @@ async function shop(file) {
   const server = createServer({ data, password: 'nobody asks for this here' })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const base = `http://127.0.0.1:${server.address().port}`
-  const note = readFileSync(path.join(updates, 'update.xml'), 'utf8')
+  const note = readFileSync(path.join(updates, noteOf(systemHere)), 'utf8')
     .replace(/URL="[^"]*\.mar"/, `URL="${base}/files/new.mar"`)
     .replace(/hashValue="[^"]*" size="[^"]*"/, `hashValue="${createHash('sha512').update(file).digest('hex')}" size="${file.length}"`)
     .replace(/buildID="[^"]*"/, 'buildID="20990101000000"')
   mkdirSync(path.join(data, 'updates'), { recursive: true })
-  writeFileSync(path.join(data, 'updates', 'update.xml'), note)
+  writeFileSync(path.join(data, 'updates', noteOf(systemHere)), note)
   writeFileSync(path.join(data, 'updates', 'new.mar'), file)
   return {
     address: `${base}/update/6/%PRODUCT%/%VERSION%/%BUILD_ID%/%BUILD_TARGET%/%LOCALE%/%CHANNEL%/%OS_VERSION%/default/default/update.xml`,

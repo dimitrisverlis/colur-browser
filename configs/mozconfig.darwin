@@ -1,2 +1,6 @@
 # Only for Macs, in both builds. The disk image is made by scripts/mac.mjs, after the program has got its seal. The engine only puts the program together.
 export MOZ_PKG_FORMAT=TGZ
+
+# A Mac takes no update that was made for another system, whatever a server says.
+export MAR_CHANNEL_ID=custom-release-mac
+export ACCEPTED_MAR_CHANNEL_IDS=custom-release-mac

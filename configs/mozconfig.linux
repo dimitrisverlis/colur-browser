@@ -1,0 +1,3 @@
+# Only for Linux, in both builds. It takes no update that was made for another system, whatever a server says.
+export MAR_CHANNEL_ID=custom-release-linux
+export ACCEPTED_MAR_CHANNEL_IDS=custom-release-linux

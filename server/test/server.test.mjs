@@ -114,13 +114,18 @@ test('after 90 days everything is gone, and no address of a computer was ever wr
 
 test('a browser hears of a newer version only', async t => {
   const { base, data } = await start(t)
-  const ask = async build => (await fetch(`${base}/update/6/Colur/153.9.0/${build}/WINNT_x86_64-msvc-x64/el/release/Windows_NT/x/default/default/update.xml`)).text()
+  const ask = async (build, target = 'WINNT_x86_64-msvc-x64') => (await fetch(`${base}/update/6/Colur/153.9.0/${build}/${target}/el/release/x/default/default/update.xml`)).text()
   assert.match(await ask('20261223190317'), /<updates\/>/)
   mkdirSync(path.join(data, 'updates'), { recursive: true })
-  writeFileSync(path.join(data, 'updates', 'update.xml'), '<updates><update buildID="20270101000000"/></updates>')
+  writeFileSync(path.join(data, 'updates', 'update-win-x64.xml'), '<updates><update buildID="20270101000000"/></updates>')
   writeFileSync(path.join(data, 'updates', 'new.mar'), 'MAR1')
   assert.match(await ask('20261223190317'), /20270101000000/)
   assert.match(await ask('20270101000000'), /<updates\/>/)
+  // What is new on Windows is nothing for the others. Each of them has a note of its own.
+  for (const other of ['Darwin_aarch64-gcc3', 'Darwin_x86_64-gcc3', 'Linux_x86_64-gcc3', 'Haiku_x86-gcc2', '%2e%2e%2fupdate-win-x64']) assert.match(await ask('20261223190317', other), /<updates\/>/, other)
+  writeFileSync(path.join(data, 'updates', 'update-linux-x64.xml'), '<updates><update buildID="20270202000000"/></updates>')
+  assert.match(await ask('20261223190317', 'Linux_x86_64-gcc3'), /20270202000000/)
+  assert.match(await ask('20261223190317'), /20270101000000/)
   assert.equal(await (await fetch(`${base}/files/new.mar`)).text(), 'MAR1')
 })
 

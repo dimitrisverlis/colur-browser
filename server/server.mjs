@@ -9,6 +9,7 @@ import { readCrash } from './lib/crash.mjs'
 import { sendFile } from './lib/file.mjs'
 import { privatePage } from './lib/page.mjs'
 import { openStore } from './lib/store.mjs'
+import { noteOf, systemOf } from './lib/systems.mjs'
 
 const MB = 2 ** 20
 const LARGEST = { crash: 2 * MB, report: 12 * MB, form: 10_000 }
@@ -144,11 +145,12 @@ export function createServer({ data, password, now = Date.now }) {
   }
   const PRIVATE = ['GET /', 'POST /fixed', 'POST /done']
 
-  /** /update/6/<name>/<version>/<build>/…/update.xml, asked by every browser once a day. */
-  function update(build) {
-    const file = path.join(updates, 'update.xml')
+  /** /update/6/<name>/<version>/<build>/<system>/…/update.xml, asked by every browser once a day. */
+  function update(build, target) {
     const nothing = '<?xml version="1.0" encoding="UTF-8"?>\n<updates/>\n'
-    if (!existsSync(file)) return nothing
+    const system = systemOf(target)
+    const file = system && path.join(updates, noteOf(system))
+    if (!file || !existsSync(file)) return nothing
     const note = readFileSync(file, 'utf8')
     const [, newest] = /buildID="(\d{14})"/.exec(note) ?? []
     return newest > build ? note : nothing
@@ -158,8 +160,8 @@ export function createServer({ data, password, now = Date.now }) {
     const { pathname } = new URL(request.url, 'http://server')
     const name = `${request.method} ${pathname}`
 
-    const [, build] = /^GET \/update\/6\/[^/]+\/[^/]+\/(\d{14})\/.*update\.xml$/.exec(name) ?? []
-    if (build) return { type: 'text/xml; charset=utf-8', body: update(build) }
+    const [, build, target] = /^GET \/update\/6\/[^/]+\/[^/]+\/(\d{14})\/([^/]+)\/.*update\.xml$/.exec(name) ?? []
+    if (build) return { type: 'text/xml; charset=utf-8', body: update(build, target) }
 
     const [, file] = /^(?:GET|HEAD) \/files\/([\w.-]+\.mar)$/.exec(name) ?? []
     if (file && existsSync(path.join(updates, file))) {

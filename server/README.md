@@ -55,9 +55,9 @@ Then open http://127.0.0.1:8787. The name can be anything, the password is yours
 
 ## Giving out a new version
 
-`node scripts/make-update.mjs https://<your address>/files/` makes two files in `obj-release/dist/update/`. Copy the large one first, then `update.xml`, both to `updates/` in the data folder (make it once: `mkdir /var/lib/browser-server/updates`). From that moment every browser fetches it within a day.
+`node scripts/make-update.mjs https://<your address>/files/` makes two files in `obj-release/dist/update/`, for the system on which it runs: Windows, Linux and each kind of Mac have their own. Copy the large one first, then the note (`update-win-x64.xml` for Windows), both to `updates/` in the data folder (make it once: `mkdir /var/lib/browser-server/updates`). From that moment every browser on that system fetches it within a day.
 
-To take a version back, delete `update.xml`. Browsers that have it already keep it.
+To take a version back, delete its note. Browsers that have it already keep it.
 
 ## Tests
 

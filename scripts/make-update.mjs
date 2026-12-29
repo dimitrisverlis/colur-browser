@@ -1,26 +1,31 @@
-// Makes the update that installed browsers fetch, out of what `package.mjs` packed: one signed file, and the note
-// (update.xml) that says where it is. Nothing is sent anywhere.
+// Makes the update that installed browsers fetch, out of what `package.mjs` packed: one signed file, and the note for browsers on the same system that
+// says where it is (server/lib/systems.mjs). Nothing is sent anywhere.
 // Usage: node scripts/make-update.mjs [<address of the folder it will lie in>]
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { noteOf, systemHere } from '../server/lib/systems.mjs'
 import { brand } from './lib/brand.mjs'
 import { isSignedBy, sign } from './lib/mar.mjs'
 import { moz, root } from './moz.mjs'
 
 const dist = path.join(root, 'obj-release', 'dist')
-const program = path.join(dist, brand.exe)
+// On a Mac the program is a folder of its own, with everything but the programs themselves in one part of it.
+const isMac = process.platform === 'darwin'
+const program = path.join(dist, brand.exe, isMac ? `${brand.fullName}.app` : '')
+const facts = path.join(program, isMac ? 'Contents/Resources' : '', 'application.ini')
 const keyFile = path.join(root, 'secrets', 'update-primary.key')
-for (const needed of [path.join(program, 'application.ini'), keyFile]) {
+for (const needed of [facts, keyFile]) {
   if (existsSync(needed)) continue
   console.error(`Missing: ${needed}`)
   process.exit(2)
 }
 
-const about = Object.fromEntries([...readFileSync(path.join(program, 'application.ini'), 'utf8').matchAll(/^(\w+)=(.*)$/gm)].map(([, name, value]) => [name, value.trim()]))
-const [, channel] = /MAR_CHANNEL_ID=(\S+)/.exec(readFileSync(path.join(root, 'configs', 'mozconfig.release'), 'utf8'))
+const about = Object.fromEntries([...readFileSync(facts, 'utf8').matchAll(/^(\w+)=(.*)$/gm)].map(([, name, value]) => [name, value.trim()]))
+// The last word about it counts: that of the system (configs/mozconfig.*).
+const [, channel] = [...readFileSync(path.join(root, 'generated', 'mozconfig.release'), 'utf8').matchAll(/^export MAR_CHANNEL_ID=(\S+)/gm)].at(-1)
 const folder = path.join(dist, 'update')
-const name = `${brand.exe}-${about.DisplayVersion}-${about.BuildID}.mar`
+const name = `${brand.exe}-${about.DisplayVersion}-${systemHere}-${about.BuildID}.mar`
 const file = path.join(folder, name)
 const where = process.argv[2] ?? `https://${brand.updateHost}/files/`
 
@@ -28,7 +33,7 @@ rmSync(folder, { recursive: true, force: true })
 mkdirSync(folder, { recursive: true })
 const unix = text => text.replaceAll('\\', '/')
 const status = moz(`tools/update-packaging/make_full_update.sh -q "${unix(file)}" "${unix(program)}"`, {
-  env: { MAR: unix(path.join(dist, 'host', 'bin', 'mar.exe')), MOZ_PRODUCT_VERSION: about.Version, MAR_CHANNEL_ID: channel },
+  env: { MAR: unix(path.join(dist, 'host', 'bin', process.platform === 'win32' ? 'mar.exe' : 'mar')), MOZ_PRODUCT_VERSION: about.Version, MAR_CHANNEL_ID: channel },
   stdio: ['ignore', 'ignore', 'inherit'],
 })
 if (status !== 0) process.exit(status)
@@ -40,7 +45,7 @@ writeFileSync(file, signed)
 
 // The engine compares its own versions, and the number of the build when those are the same.
 writeFileSync(
-  path.join(folder, 'update.xml'),
+  path.join(folder, noteOf(systemHere)),
   `<?xml version="1.0" encoding="UTF-8"?>
 <updates>
   <update type="minor" displayVersion="${about.DisplayVersion}" appVersion="${about.Version}" platformVersion="${about.Version}" buildID="${about.BuildID}" detailsURL="${brand.website}">
