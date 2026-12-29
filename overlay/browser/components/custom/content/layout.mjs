@@ -9,12 +9,14 @@
 /** At the left and at the right parts stand in lines below each other. Everywhere else there is only one line. The bar is the one right above the
  * page, `top` lies above that and is as wide as the window, and `float` lies over the page. */
 export const EDGES = ['top', 'bar', 'left', 'right', 'bottom', 'float']
-export const isColumn = edge => edge === 'left' || edge === 'right'
+/** The home page is one more, with a description of its own (home-layout.mjs). Its parts can stand nowhere else, and nothing else can stand there. */
+export const HOME = 'home'
+export const isColumn = edge => edge === 'left' || edge === 'right' || edge === HOME
 
 /** The list of open pages belongs to the engine, which can only keep it in these places. It is always somewhere. */
 export const PAGES = 'pages'
 export const PAGE_EDGES = ['left', 'right', 'top', 'bottom']
-export const mayStand = (id, edge) => id !== PAGES || PAGE_EDGES.includes(edge)
+export const mayStand = (id, edge) => id.startsWith(`${HOME}:`) === (edge === HOME) && (id !== PAGES || PAGE_EDGES.includes(edge))
 
 /** In a column these need the whole width, and as much height as there is in them. */
 export const isBlock = id => id === PAGES || id === 'windows' || id === 'favourites' || id.startsWith('kept:')
@@ -118,8 +120,8 @@ function apart(line) {
 }
 
 /** Puts a part into a line, before the one that stands `at` that place there, or with `isNew` into a line of its own before this one. It is taken
- * away from where it stood. The place is meant as somebody sees it, with the part still where it was. */
-export function put(layout, id, { edge, row = 0, at = 0, isNew = false }) {
+ * away from where it stood. The place is meant as somebody sees it, with the part still where it was. `tidyUp` knows what makes sense there. */
+export function put(layout, id, { edge, row = 0, at = 0, isNew = false }, tidyUp = tidy) {
   if (!mayStand(id, edge)) return layout
   const next = copy(layout)
   // A hole stays there until the end, so that the numbers still mean what they meant.
@@ -128,15 +130,15 @@ export function put(layout, id, { edge, row = 0, at = 0, isNew = false }) {
   if (isColumn(edge) && (isNew || !lines[row])) lines.splice(row, 0, [id])
   else if (lines[0]) lines[isColumn(edge) ? row : 0].splice(at, 0, id)
   else lines.push([id])
-  return tidy(next)
+  return tidyUp(next)
 }
 
 /** Without this part. The list of pages stays. */
-export function takeOut(layout, id) {
+export function takeOut(layout, id, tidyUp = tidy) {
   if (id === PAGES) return layout
   const next = copy(layout)
   for (const lines of Object.values(next.edges)) for (const line of lines) if (line.includes(id)) line.splice(line.indexOf(id), 1)
-  return tidy(next)
+  return tidyUp(next)
 }
 
 /** Where something goes of which nobody has said it: into the bar, behind everything that belongs to the page. Without a bar it goes to the pages,
@@ -209,6 +211,16 @@ const isName = id => typeof id === 'string' && id.length <= MOST_LETTERS && /^[a
 const isPlain = value => ['string', 'number', 'boolean'].includes(typeof value) && String(value).length <= MOST_LETTERS
 const plainOnly = object => Object.fromEntries(Object.entries(Object(object)).filter(([name, value]) => /^[a-z]+$/i.test(name) && isPlain(value)))
 
+/** What somebody has said about each part, without whatever makes no sense. */
+export const readWays = ways =>
+  Object.fromEntries(
+    Object.entries(Object(ways))
+      .filter(([id]) => isName(id))
+      .slice(0, MOST_PARTS)
+      .map(([id, way]) => [id, plainOnly(way)])
+      .filter(([, way]) => Object.keys(way).length),
+  )
+
 /** What somebody has written down, or null when it is no description. Whatever in it makes no sense is left out. */
 export function read(text) {
   let found
@@ -223,13 +235,7 @@ export function read(text) {
   if (Object.values(edges).flat(2).length > MOST_PARTS) return null
   const sizes = Object.fromEntries(Object.entries(Object(found.sizes)).filter(([edge, size]) => EDGES.includes(edge) && Number.isFinite(size) && size > 0 && size < 2000))
   const hides = (Array.isArray(found.hides) ? found.hides : []).filter(edge => EDGES.includes(edge))
-  const ways = Object.fromEntries(
-    Object.entries(Object(found.ways))
-      .filter(([id]) => isName(id))
-      .slice(0, MOST_PARTS)
-      .map(([id, way]) => [id, plainOnly(way)])
-      .filter(([, way]) => Object.keys(way).length),
-  )
+  const ways = readWays(found.ways)
   const some = object => Object.keys(object).length > 0
   return tidy({ edges, ...(some(sizes) && { sizes }), ...(hides.length && { hides }), ...(some(ways) && { ways }) })
 }
