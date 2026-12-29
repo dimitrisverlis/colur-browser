@@ -87,6 +87,10 @@
   border-radius: 0;
   cursor: default;
 
+  &[data-arrange-edge="float"] {
+    border-radius: 14px;
+  }
+
   &[empty] {
     display: grid;
     place-items: center;

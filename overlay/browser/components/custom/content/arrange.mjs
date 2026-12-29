@@ -264,7 +264,7 @@ function fill(win) {
         type: 'button',
         className: 'arrange-edge',
         dataset: { arrangeEdge: edge },
-        on: { click: event => openSize(event.currentTarget, edge), contextmenu: event => (event.preventDefault(), openSize(event.currentTarget, edge)) },
+        on: { click: event => openEdge(event.currentTarget, edge), contextmenu: event => (event.preventDefault(), openEdge(event.currentTarget, edge)) },
       })
     frame.setAttribute('style', lay(rect))
     frame.title = frame.ariaLabel = words.edges[edge]
@@ -283,7 +283,7 @@ function fill(win) {
     const all = [
       ...edges.map(one => edgeFrame(one, known.get(one.edge))),
       ...edges.flatMap(({ lines }) => lines.flatMap(({ parts }) => parts.map(one => partFrame(one, known.get(one.id))))),
-      ...edges.filter(({ edge, lines }) => lines.length && !isFolded(edge)).map(sizeHandle),
+      ...edges.filter(({ edge, lines }) => lines.length && edge !== 'float' && !isFolded(edge)).map(sizeHandle),
     ]
     const used = frames.contains(document.activeElement) ? document.activeElement : null
     const isHere = new Set(all)
@@ -448,20 +448,38 @@ function fill(win) {
     })
   }
 
-  function openSize(button, edge) {
-    // An empty one has nothing that could be larger.
-    if (!partsAt(layout, edge).length || isFolded(edge)) return
+  function openEdge(button, edge) {
+    // About an empty one there is nothing to say.
+    if (!partsAt(layout, edge).length) return
+    const { hides = [], sizes } = layout
     togglePopup(button, {
       id: 'arrange-ways',
       label: words.edges[edge],
       fill() {
-        const { rect } = edges.find(one => one.edge === edge)
-        const row = stepsRow(about(isColumn(edge) ? 'move-horizontal' : 'move-vertical', words.size[isColumn(edge) ? 'column' : 'line']), sizesOf(edge), size => {
-          setSize(edge, size)
-          row.show(size)
-        })
-        row.show(Math.round(isColumn(edge) ? rect.right - rect.left : rect.bottom - rect.top))
-        return [make('header', { className: 'popup-head' }, make('h2', {}, words.edges[edge])), make('div', { className: 'set-panel' }, row.element), wordButton(words.usualSize, () => (closePopup(), setSize(edge, null)))]
+        const rows = []
+        if (edge !== 'float' && !isFolded(edge)) {
+          const { rect } = edges.find(one => one.edge === edge)
+          const row = stepsRow(about(isColumn(edge) ? 'move-horizontal' : 'move-vertical', words.size[isColumn(edge) ? 'column' : 'line']), sizesOf(edge), size => {
+            setSize(edge, size)
+            row.show(size)
+          })
+          row.show(Math.round(isColumn(edge) ? rect.right - rect.left : rect.bottom - rect.top))
+          rows.push(row.element)
+        }
+        const { title, options } = words.hides
+        const when = choiceRow(null, Object.entries(options).map(([value, name]) => ({ value, title: name })), value => {
+          change(() => keepOwn({ ...layout, hides: [...(layout.hides ?? []).filter(one => one !== edge), ...(value === 'near' ? [edge] : [])] }))
+          when.show(value)
+        }, { label: title })
+        when.element.prepend(make('strong', {}, title))
+        when.show(hides.includes(edge) ? 'near' : 'always')
+        rows.push(when.element)
+        const isResized = isColumn(edge) && hasPages(edge) ? prefs.isSet(WIDTH) : Boolean(sizes?.[edge])
+        return [
+          make('header', { className: 'popup-head' }, make('h2', {}, words.edges[edge])),
+          make('div', { className: 'set-panel' }, ...rows),
+          isResized ? wordButton(words.usualSize, () => (closePopup(), setSize(edge, null))) : null,
+        ].filter(Boolean)
       },
     })
   }

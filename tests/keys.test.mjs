@@ -39,6 +39,8 @@ const KEYS = [
   ['Report a problem', 'I', altShift, 'key_report'],
   ['What waits for an answer', 'A', altShift, 'key_waiting'],
   ['Two pages beside each other', 'N', altShift, 'key_beside'],
+  // Chrome has nothing like it.
+  ['Only the page', 'H', altShift, 'key_only'],
   ['Search among the open pages', 'A', ctrlShift, 'key_openPages'],
   ['The address', 'l', ctrl, 'Browser:OpenLocation'],
   ['The address too', 'd', alt, 'Browser:OpenLocation'],

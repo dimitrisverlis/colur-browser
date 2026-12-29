@@ -1,9 +1,9 @@
 /* Settings: how the window is arranged. What can stand where says layout.mjs, and edges.mjs puts it there. It is a part of «Εμφάνιση»
  * (setting-look.mjs). */
 
-import { AT_LEFT, AT_SIDE, LAYOUT } from './edges.mjs'
+import { AT_LEFT, AT_SIDE, LAYOUT, ONLY } from './edges.mjs'
 import { isColumn, layoutFor, pagesAt, read, READY, write } from './layout.mjs'
-import { cards, prefs, UNCHANGED } from './setting-kinds.mjs'
+import { cards, onOff, prefs, UNCHANGED } from './setting-kinds.mjs'
 
 /** The one that somebody had made last. It is still there when they try another one. */
 export const OWN = 'custom.layout.own'
@@ -62,7 +62,7 @@ export const settings = {
       const own = read(prefs.get(OWN, ''))
       const isKept = own && kept.some(({ layout }) => write(layout) === write(own))
       return [
-        ...['usual', 'side', 'top', 'line', 'right'].map(value => ({ value, layout: layoutFor({ chosen: value, place: WITH_PAGES_AT[value] }) })),
+        ...['usual', 'side', 'top', 'line', 'right', 'page'].map(value => ({ value, layout: layoutFor({ chosen: value, place: WITH_PAGES_AT[value] }) })),
         ...kept.map(({ name, layout }) => ({ value: NAMED + name, title: name, layout })),
         ...(own && !isKept ? [{ value: 'own', layout: own }] : []),
       ]
@@ -89,6 +89,7 @@ export const settings = {
     changed: () => prefs.isSet(LAYOUT),
     reset: () => prefs.reset(LAYOUT),
   },
+  onlyPage: { icon: 'maximize', ...onOff(ONLY) },
   pagesPlace: cards(['side', 'right', 'top'], {
     icon: 'panel-left',
     isRare: true,
@@ -104,9 +105,14 @@ export const words = {
     arrangement: {
       title: 'Στήσιμο',
       hint: 'Πού στέκεται κάθε κομμάτι του browser. Όλα αλλάζουν θέση με σύρσιμο.',
-      options: { usual: 'Το συνηθισμένο', side: 'Όλα στο πλάι', top: 'Όλα επάνω', line: 'Μία γραμμή', right: 'Από δεξιά', own: 'Δικό σας' },
+      options: { usual: 'Το συνηθισμένο', side: 'Όλα στο πλάι', top: 'Όλα επάνω', line: 'Μία γραμμή', right: 'Από δεξιά', page: 'Μόνο η σελίδα', own: 'Δικό σας' },
       byHand: 'Αλλαγή με το ποντίκι',
       words: 'διάταξη θέση κουμπιά μπάρα πλαϊνό διεύθυνση σύρσιμο layout toolbar sidebar customize drag',
+    },
+    onlyPage: {
+      title: 'Να κρύβονται όσα είναι γύρω από τη σελίδα',
+      hint: 'Έρχονται όταν πηγαίνετε το ποντίκι στην άκρη του παραθύρου.',
+      words: 'κρύψιμο απόκρυψη πλήρης συμπαγές compact hide',
     },
     pagesPlace: {
       title: 'Πού είναι οι ανοιχτές σελίδες',
@@ -119,9 +125,14 @@ export const words = {
     arrangement: {
       title: 'Arrangement',
       hint: 'Where each part of the browser stands. All of them can be dragged elsewhere.',
-      options: { usual: 'The usual one', side: 'All at the side', top: 'All at the top', line: 'One line', right: 'From the right', own: 'Your own' },
+      options: { usual: 'The usual one', side: 'All at the side', top: 'All at the top', line: 'One line', right: 'From the right', page: 'Only the page', own: 'Your own' },
       byHand: 'Change it with the mouse',
       words: 'layout place buttons toolbar sidebar address customize drag move',
+    },
+    onlyPage: {
+      title: 'Hide what stands around the page',
+      hint: 'It comes when you move the mouse to the side of the window.',
+      words: 'compact autohide toolbar sidebar',
     },
     pagesPlace: {
       title: 'Where your open pages are',

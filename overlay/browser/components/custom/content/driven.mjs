@@ -1,6 +1,7 @@
 /* The sign that an extension uses a page now, in every window: in the bar, around that page, on its entry in the list, and over whatever
  * fills the whole screen. One press on it stops the extension everywhere (driving/drivers.sys.mjs). */
 
+import { EDGES_MOVED } from './edge-hide.mjs'
 import { ARRANGED } from './edges.mjs'
 import { icon, make, stay } from './make.mjs'
 import { isInSight } from './parts.mjs'
@@ -134,6 +135,7 @@ export function buildDriven() {
   const arranged = where => where === window && place()
   Services.obs.addObserver(arranged, ARRANGED)
   window.addEventListener('unload', () => Services.obs.removeObserver(arranged, ARRANGED))
+  window.addEventListener(EDGES_MOVED, place)
 
   /** Its button on the entry of a page. The engine turns to a page as soon as the mouse goes down on its entry. */
   function buttonOn(tab) {

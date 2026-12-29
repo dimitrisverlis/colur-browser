@@ -65,7 +65,12 @@ const SIDE = isEasy => ({
 const LINE = isEasy => ({ top: [words(`menu back forward reload address reading star ${isEasy ? 'here leave' : 'here'} ${PAGES} windows downloads settings forget addons controls`)] })
 
 /** The names of those that are not the usual one. */
-export const READY = { side: SIDE, line: LINE }
+export const READY = {
+  side: isEasy => ({ edges: SIDE(isEasy) }),
+  line: isEasy => ({ edges: LINE(isEasy) }),
+  // All of that is there once the mouse comes to the side.
+  page: isEasy => ({ edges: SIDE(isEasy), hides: ['left'] }),
+}
 
 /* ---- Looking at one */
 
@@ -238,7 +243,7 @@ export function layoutFor({ chosen = '', place = 'left', isEasy = false, isSmall
   if (isSmall) return withPagesAt(tidy({ edges: SMALL(isEasy) }), isColumn(place) ? place : 'left')
   const own = chosen.startsWith('{') ? read(chosen) : null
   if (own) return withPagesAt(own, place === 'top' && pagesAt(own) === 'bottom' ? 'bottom' : place)
-  if (Object.hasOwn(READY, chosen)) return withPagesAt(tidy({ edges: READY[chosen](isEasy) }), place)
+  if (Object.hasOwn(READY, chosen)) return withPagesAt(tidy(READY[chosen](isEasy)), place)
   const isLine = !isColumn(place)
   return withPagesAt(tidy({ edges: USUAL[isLine ? 'top' : 'left'](isEasy) }), place)
 }

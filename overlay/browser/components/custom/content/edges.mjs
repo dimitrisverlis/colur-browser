@@ -24,6 +24,8 @@ export const ARRANGED = 'custom-window-arranged'
 export const AT_SIDE = 'sidebar.verticalTabs'
 export const AT_LEFT = 'sidebar.position_start'
 const EASY = 'custom.easy'
+/** Everything around the page waits for the mouse, whatever the description says. */
+export const ONLY = 'custom.layout.only'
 
 /** Where the engine has the pages now. Whether a line of them stands above or below the page it does not know (layoutFor). */
 const placeNow = () => (!prefs.getBoolPref(AT_SIDE) ? 'top' : prefs.getBoolPref(AT_LEFT, true) ? 'left' : 'right')
@@ -40,7 +42,7 @@ const EMPTY = 64
 
 /* ---- The edges */
 
-const ours = Object.fromEntries(['top', 'left', 'right', 'bottom'].map(edge => [edge, make('div', { id: `edge-${edge}`, className: 'edge', hidden: true, dataset: { edge } })]))
+const ours = Object.fromEntries(['top', 'left', 'right', 'bottom', 'float'].map(edge => [edge, make('div', { id: `edge-${edge}`, className: 'edge', hidden: true, dataset: { edge } })]))
 
 /** The element of an edge, and what holds the pages in it: from the first of these parts to the last one. */
 function placeOf(edge, hasPages) {
@@ -59,9 +61,17 @@ const EASY_BAR = 60
 
 /** Somebody can have put the buttons of the window away. Then they lie in the corner where every window has them, and come when the mouse is there. */
 const corner = make('div', { id: 'corner', className: 'own', hidden: true })
+/** They stand at an edge that has slid away (edge-hide.mjs). */
+let areGone = false
 /** Windows remembers where they were seen last, and would go on taking a press there for one on them. These take their names over, in a place where
  * nobody presses (edges.css). */
 const standIns = make('div', { id: 'stand-ins', 'aria-hidden': 'true', hidden: true }, ...['min', 'max', 'close'].map(which => make('i', { dataset: { which } })))
+
+const showStandIns = () => (standIns.hidden = !(areGone || (!corner.hidden && !corner.hasAttribute('shown'))))
+export function setButtonsGone(value) {
+  areGone = value
+  showStandIns()
+}
 
 /* ---- The buttons of extensions belong to the engine, which makes them, takes them away and puts them into its bar again. */
 
@@ -114,7 +124,8 @@ export function refill() {
   const buttons = partOf('controls')
   const areAway = !used.has(buttons)
   if (areAway) move(buttons, corner)
-  corner.hidden = standIns.hidden = !areAway
+  corner.hidden = !areAway
+  showStandIns()
   putAway(used.add(buttons))
   for (const { button } of extensions) button.toggleAttribute('unplaced', !used.has(button))
   // The engine has taken one off its bar, but only looks for it there.
@@ -161,6 +172,8 @@ function mark({ edges, sizes = {}, ways = {} }, place) {
   root.toggleAttribute('arranging', isOpen)
   root.toggleAttribute('columns', isOpen || Boolean(edges.left ?? edges.right))
   root.toggleAttribute('no-bar', !edges.bar && !isOpen)
+  const hides = hidesNow()
+  root.setAttribute('hides', hides.join(' '))
   for (const edge of ['left', 'right']) {
     const all = edges[edge]
     const isOurs = edge !== place && (all || isOpen)
@@ -174,7 +187,7 @@ function mark({ edges, sizes = {}, ways = {} }, place) {
   for (const name of ['high', 'close', 'lines']) gBrowser.tabContainer.dataset[name] = ways.pages?.[name] ?? ''
   // Under the bar runs a line while a page loads. Without a bar it runs above the page.
   const loading = byId('page-line')
-  const over = edges.bar ? byId('nav-bar') : byId('tabbrowser-tabbox')
+  const over = edges.bar && !hides.includes('bar') ? byId('nav-bar') : byId('tabbrowser-tabbox')
   if (loading.parentNode !== over) over.append(loading)
 }
 
@@ -183,17 +196,27 @@ let now = ''
 /** The edge at which a part belongs now, or nothing when it stands nowhere. */
 export const edgeOf = id => (shown ? whereIs(shown, id)?.edge : undefined)
 
+/** The edges that wait for the mouse now. While somebody arranges the window all of them are there, and on the whole screen the engine has its own
+ * way for all of them together. */
+export function hidesNow() {
+  if (isOpen || isSmall || !shown || root.hasAttribute('inFullscreen')) return []
+  const { edges, hides = [] } = shown
+  return EDGES.filter(edge => edges[edge] && (hides.includes(edge) || (prefs.getBoolPref(ONLY, false) && edge !== 'float')))
+}
+/** The element of an edge as it is now. */
+export const hostOf = edge => placeOf(edge, edge === pagesAt(shown)).host
+
 /** Puts the window together anew, but only when something in the description has changed. */
 function lay() {
   const layout = layoutNow()
-  const words = `${chosen() ? 'own' : 'usual'} ${isOpen} ${write(layout)}`
+  const words = [chosen() ? 'own' : 'usual', isOpen, prefs.getBoolPref(ONLY, false), root.hasAttribute('inFullscreen'), write(layout)].join(' ')
   if (words === now) return
   now = words
   shown = layout
   const before = lines.map(({ line }) => line).filter(line => line.id !== 'nav-bar-customization-target')
   const place = pagesAt(layout)
   lines = []
-  for (const edge of EDGES) if (edge !== 'float') layEdge(edge, layout.edges[edge] ?? [], edge === place)
+  for (const edge of EDGES) layEdge(edge, layout.edges[edge] ?? [], edge === place)
   // There the engine has a place of its own now.
   ours[place].hidden = true
   refill()
@@ -225,7 +248,8 @@ export function measure(layout) {
   const place = pagesAt(layout)
   const extensions = extensionButtons()
   const isThere = ({ left, top, right, bottom }) => right > left && bottom > top
-  return ['top', 'bar', 'left', 'right', 'bottom'].flatMap(edge => {
+  // The one that lies over the page comes first, because it lies over the others too.
+  return ['float', 'top', 'bar', 'left', 'right', 'bottom'].flatMap(edge => {
     const { host, first, last } = placeOf(edge, edge === place)
     const rect = host.getBoundingClientRect()
     if (!isThere(rect)) return []
@@ -267,7 +291,7 @@ function followCorner() {
   const show = value => {
     isShown = value
     corner.toggleAttribute('shown', value)
-    standIns.hidden = corner.hidden || value
+    showStandIns()
   }
   const listener = {
     getMouseTargetRect() {
@@ -291,6 +315,7 @@ export function buildEdges() {
   space.prepend(ours.left)
   space.append(ours.right)
   space.after(ours.bottom)
+  byId('tabbrowser-tabbox').append(ours.float)
   document.body.append(corner, standIns)
 
   addPart('back', byId('back-button'))
@@ -314,8 +339,10 @@ export function buildEdges() {
   hearPresses()
   followCorner()
 
-  for (const name of [LAYOUT, AT_LEFT, EASY]) prefs.addObserver(name, lay)
+  for (const name of [LAYOUT, AT_LEFT, EASY, ONLY]) prefs.addObserver(name, lay)
   Services.obs.addObserver(lay, 'tabstrip-orientation-change')
+  // The engine is about to measure the bars, and then moves them out of sight.
+  for (const type of ['willenterfullscreen', 'willexitfullscreen']) window.addEventListener(type, lay)
   const engine = {
     onWidgetAfterDOMChange(button, _next, _container, wasRemoved) {
       if (button.ownerDocument === document && !wasRemoved && button.classList.contains('unified-extensions-item')) refill()
@@ -327,7 +354,7 @@ export function buildEdges() {
   }
   CustomizableUI.addListener(engine)
   window.addEventListener('unload', () => {
-    for (const name of [LAYOUT, AT_LEFT, EASY]) prefs.removeObserver(name, lay)
+    for (const name of [LAYOUT, AT_LEFT, EASY, ONLY]) prefs.removeObserver(name, lay)
     Services.obs.removeObserver(lay, 'tabstrip-orientation-change')
     CustomizableUI.removeListener(engine)
   })

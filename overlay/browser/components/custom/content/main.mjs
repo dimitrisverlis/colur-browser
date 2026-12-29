@@ -6,6 +6,8 @@ import { buildBridge } from './bridge.mjs'
 import { buildAddonsButton } from './addons-button.mjs'
 import { buildDriven } from './driven.mjs'
 import { buildFit } from './edge-fit.mjs'
+import { buildFloat } from './edge-float.mjs'
+import { buildHiding } from './edge-hide.mjs'
 import { buildEdges } from './edges.mjs'
 import { buildBackList } from './back-list.mjs'
 import { buildBox, openBox, restBox } from './box.mjs'
@@ -185,6 +187,8 @@ function build() {
   // Every part is made by now, and each goes to its place.
   buildEdges()
   buildFit()
+  buildFloat()
+  buildHiding()
   buildWhose()
   leadToOurs({ downloads, history, bookmarks, here })
 

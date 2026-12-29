@@ -72,10 +72,11 @@ export function stepFrom({ edges }, { edge, row, at }, key, isSeen) {
 /** Which edges lie in the direction of an arrow, the nearest one first. */
 const BEYOND = {
   top: { ArrowDown: ['bar', 'bottom'] },
-  bar: { ArrowUp: ['top'], ArrowLeft: ['left'], ArrowRight: ['right'], ArrowDown: ['bottom'] },
+  bar: { ArrowUp: ['top'], ArrowLeft: ['left'], ArrowRight: ['right'], ArrowDown: ['float', 'bottom'] },
   left: { ArrowRight: ['bar', 'right'], ArrowUp: ['top'], ArrowDown: ['bottom'] },
   right: { ArrowLeft: ['bar', 'left'], ArrowUp: ['top'], ArrowDown: ['bottom'] },
-  bottom: { ArrowUp: ['bar', 'top'], ArrowLeft: ['left'], ArrowRight: ['right'] },
+  bottom: { ArrowUp: ['float', 'top'], ArrowLeft: ['left'], ArrowRight: ['right'] },
+  float: { ArrowUp: ['bar'], ArrowDown: ['bottom'], ArrowLeft: ['left'], ArrowRight: ['right'] },
 }
 
 /** Where a part goes at the end of its edge: into the next one that can have it, at the side from which it comes. */

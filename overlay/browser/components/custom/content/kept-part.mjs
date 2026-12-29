@@ -464,7 +464,7 @@ export function buildKeptParts(orderKeys) {
   gBrowser.tabContainer.addEventListener('SSTabRestored', () => (settle(), lookAll()))
 
   // While somebody pulls a page out of the list an empty part shows where it is.
-  gBrowser.tabContainer.addEventListener('dragstart', () => root.toggleAttribute('pulls', true))
+  gBrowser.tabContainer.addEventListener('dragstart', ({ target }) => target.closest?.('.tabbrowser-tab') && root.toggleAttribute('pulls', true))
   for (const type of ['dragend', 'drop']) window.addEventListener(type, () => root.removeAttribute('pulls'), true)
   takeOntoList()
 

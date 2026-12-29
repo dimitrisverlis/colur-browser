@@ -4,6 +4,7 @@
 
 import { ask } from './at-field.mjs'
 import { openBox } from './box.mjs'
+import { EDGES_MOVED } from './edge-hide.mjs'
 import { ARRANGED } from './edges.mjs'
 import { icon, make, stay } from './make.mjs'
 import { safety, USES, whose, whoseParts } from './page-bar.mjs'
@@ -84,6 +85,7 @@ export function buildWhose() {
 
   // It can also give way to other things in its line.
   new ResizeObserver(() => show()).observe(document.querySelector('#page-name > .page-site'))
+  window.addEventListener(EDGES_MOVED, () => show())
   const arranged = where => where === window && show()
   Services.obs.addObserver(arranged, ARRANGED)
   window.addEventListener('unload', () => Services.obs.removeObserver(arranged, ARRANGED))

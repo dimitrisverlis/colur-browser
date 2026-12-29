@@ -8,7 +8,10 @@ import { setShape, shapeOf } from './pages.mjs'
 import { canPeople, openPeople } from './people.mjs'
 import { pressMenu } from './rail.mjs'
 import { canReport, openReport } from './report.mjs'
+import { canArrange } from './setting-arrange.mjs'
+import { change, SETTINGS, settingWords } from './setting-list.mjs'
 import { openSettings } from './settings.mjs'
+import { say } from './toast.mjs'
 
 const isSeen = one => one.checkVisibility({ visibilityProperty: true })
 
@@ -35,6 +38,14 @@ function goToWaiting() {
 function toggleBeside() {
   const { selectedTab: tab } = gBrowser
   setShape(tab, shapeOf(tab) === 'full' ? 'left' : 'full')
+}
+
+/** Everything around the page goes, or comes back. Whoever has pressed this by mistake hears where it is. */
+async function toggleOnly() {
+  const { onlyPage } = SETTINGS
+  const isOn = !onlyPage.read()
+  await change(onlyPage, isOn)
+  if (isOn) say(settingWords.onlyPage.hint, { picture: 'maximize', undo: () => change(onlyPage, false) })
 }
 
 const BY_SYSTEM = 'print.prefer_system_dialog'
@@ -64,4 +75,5 @@ export const chromeKeys = {
   key_waiting: goToWaiting,
   key_report: () => canReport() && openReport(),
   key_page: () => gBrowser.selectedBrowser.focus(),
+  key_only: () => canArrange() && toggleOnly(),
 }

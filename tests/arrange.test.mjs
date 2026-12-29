@@ -24,7 +24,7 @@ const HELP = `
   const partFor = id => $('.line > [data-part="' + id + '"]')
   const near = (a, b) => ['left', 'top', 'right', 'bottom'].every(side => Math.abs(a[side] - b[side]) < 1.5)
   const under = one => { const [x, y] = middle(one); return [x, box(one).bottom + 3] }
-  const page = () => { const { left, top, width } = box($('#tabbrowser-tabbox')); return [left + width / 2, top + 60] }
+  const page = () => { const { left, top } = box($('#tabbrowser-tabbox')); return [left + 90, top + 180] }
 `
 
 /** How often the first page has been loaded. Whoever moves the list of pages about must not load any of them anew. */
@@ -47,7 +47,7 @@ test('with the mouse', { timeout: 200_000 }, async t => {
       const wrong = all('[data-arrange]').filter(one => one.dataset.arrange !== 'pages' && !near(box(one), box(partFor(one.dataset.arrange)))).map(one => one.dataset.arrange)
       const parts = all('.line > [data-part]').filter(one => one.checkVisibility()).map(one => one.dataset.part)
       return { wrong, missing: parts.filter(id => !frame(id)), pages: Boolean(frame('pages')), empty: all('.arrange-edge[empty]').map(one => one.dataset.arrangeEdge).join(' '), chosen: chosen(), small: ['top', 'bar', 'left', 'right', 'bottom'].filter(name => box(edge(name)).width < 40 || box(edge(name)).height < 30) }`)
-    assert.deepEqual(seen, { wrong: [], missing: [], pages: true, empty: 'top right bottom', chosen: '', small: [] })
+    assert.deepEqual(seen, { wrong: [], missing: [], pages: true, empty: 'float top right bottom', chosen: '', small: [] })
   })
 
   await t.test('a part goes from the bar into the column, and the mark says where', async () => {
@@ -215,7 +215,7 @@ test('with the keyboard alone, and in other windows', { timeout: 200_000 }, asyn
       await key('KEY_ArrowLeft'); said.push(at('reload'), layout().edges.left[0].join())
       await key('KEY_ArrowDown'); said.push(layout().edges.left.slice(0, 3).join())
       return { said, told, keeps: document.activeElement === frame('reload') }`)
-    assert.deepEqual(seen, { said: ['back reload forward', 'back forward address reload', 'bottom', 'bar', 'left', 'reload', 'menu,reload,search'], told: 'Reload: Bar, 4 of 9', keeps: true })
+    assert.deepEqual(seen, { said: ['back reload forward', 'back forward address reload', 'float', 'bar', 'left', 'reload', 'menu,reload,search'], told: 'Reload: Bar, 4 of 9', keeps: true })
   })
 
   await t.test('Delete takes it out, Enter in the drawer puts it back, and the keyboard goes along', async () => {
@@ -267,7 +267,7 @@ test('with the keyboard alone, and in other windows', { timeout: 200_000 }, asyn
       said.push(all('#box-list [role="option"]').filter(one => /My work/.test(one.textContent)).length)
       await key('KEY_Escape'); await wait(200)
       return said`)
-    assert.deepEqual(seen, ['usual, side, top, line, right, kept:My work!', 'usual, side!, top, line, right, kept:My work', 'left', 'side', 'usual, side, top, line, right, kept:My work!', 'bar', 1])
+    assert.deepEqual(seen, ['usual, side, top, line, right, page, kept:My work!', 'usual, side!, top, line, right, page, kept:My work', 'left', 'side', 'usual, side, top, line, right, page, kept:My work!', 'bar', 1])
   })
 
   await t.test('each page in the list can be lower or higher, with two lines for its name, and with its button always there', async () => {

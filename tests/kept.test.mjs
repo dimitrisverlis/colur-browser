@@ -139,7 +139,7 @@ test('pulling them about, folders, and other windows', { timeout: 200_000 }, asy
 
   await t.test('while a page is in somebody’s hand the empty places show where they are, and it can be let go there', async () => {
     const seen = await run(`
-      gBrowser.tabContainer.dispatchEvent(new DragEvent('dragstart', { bubbles: true })); await wait(100)
+      tabs()[1].dispatchEvent(new CustomEvent('dragstart', { bubbles: true })); await wait(100)
       const drops = all('.kept-drop').filter(one => one.checkVisibility()).map(one => [one.textContent, box(one).width > 80]), over = box(all('.kept-drop')[0]).right <= box(all('.kept-drop')[1]).left
       window.dispatchEvent(new DragEvent('dragend', { bubbles: true })); await wait(100)
       const count = tabs().length

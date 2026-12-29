@@ -12,7 +12,7 @@ import { icon, make, pictureButton, stay } from './make.mjs'
 import { addPart } from './parts.mjs'
 import { faceOf, followMe } from './people.mjs'
 import { arrangeByHand, canArrange } from './setting-arrange.mjs'
-import { change, SETTINGS } from './setting-list.mjs'
+import { change, SETTINGS, settingWords } from './setting-list.mjs'
 import { KEYS_CHANGED, keysOf } from './shown-keys.mjs'
 import { brand, text } from './texts.mjs'
 
@@ -143,6 +143,7 @@ function listOfRoom({ newPage, openSettings }) {
       lines: [
         { icon: atSide ? 'panel-top' : 'panel-left', words: atSide ? text.pagesToTop : text.pagesToSide, press: () => change(SETTINGS.pagesPlace, atSide ? 'top' : isAtRight() ? 'right' : 'side') },
         atSide && { icon: foldPicture(), words: isNarrow() ? text.unfoldRail : text.foldRail, press: fold },
+        canArrange() && { icon: 'maximize', words: settingWords.onlyPage.title, checked: SETTINGS.onlyPage.read(), press: () => change(SETTINGS.onlyPage, !SETTINGS.onlyPage.read()) },
         canArrange() && { icon: 'layout-grid', words: arranging.open, press: arrangeByHand },
         { icon: 'settings', words: text.settings, press: () => openSettings() },
       ],

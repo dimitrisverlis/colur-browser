@@ -257,6 +257,182 @@
   border-top: 1px solid var(--look-rule);
 }
 
+/* ---- Edges that wait for the mouse (edge-hide.mjs). The page has their room, and they lie over it while they are there. They slide with their
+ * margins: whatever else moves them would also move the place where Windows looks for the buttons of the window. */
+
+:root[hides~="left"] {
+  --left-now: 0px !important;
+}
+:root[hides~="right"] {
+  --right-now: 0px !important;
+}
+:root[hides~="bar"] {
+  --bar-now: 0px !important;
+}
+
+:root[hides~="left"] #browser > [data-edge="left"]:not([hidden]),
+:root[hides~="right"] #browser > [data-edge="right"]:not([hidden]) {
+  --look-titlebar: var(--theme-side-solid, light-dark(#e2e8f1, #0a1017));
+  --wide: var(--look-rail-now);
+
+  position: absolute;
+  z-index: 3;
+  inset-block: var(--bar-now) 0;
+  box-shadow: var(--look-float-shadow);
+  transition: margin 170ms ease-out;
+}
+
+#edge-left {
+  --wide: var(--left-own) !important;
+}
+#edge-right {
+  --wide: var(--right-own) !important;
+}
+
+:root[hides~="left"] #browser > [data-edge="left"] {
+  inset-inline-start: 0;
+
+  &[gone] {
+    margin-inline-start: calc(-1 * var(--wide) - 24px);
+  }
+}
+
+:root[hides~="right"] #browser > [data-edge="right"] {
+  inset-inline-end: 0;
+
+  &[gone] {
+    margin-inline-end: calc(-1 * var(--wide) - 24px);
+  }
+}
+
+:root[hides~="bar"] #nav-bar {
+  --look-bar: var(--look-bar-solid);
+
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  box-shadow: var(--look-float-shadow);
+  transition: margin 170ms ease-out;
+
+  &[gone] {
+    margin-block-start: calc(-1 * var(--look-bar-height) - 24px);
+  }
+}
+
+:root[hides~="top"] :is(#edge-top, #TabsToolbar[data-edge="top"]) {
+  --look-titlebar: var(--theme-side-solid, light-dark(#e2e8f1, #0a1017));
+
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 auto;
+  box-shadow: var(--look-float-shadow);
+  transition: margin 170ms ease-out;
+
+  &[gone] {
+    margin-block-start: calc(-1 * var(--top-own, var(--strip-now)) - 24px);
+  }
+}
+
+/* Both come together, one below the other. */
+:root[hides~="top"][hides~="bar"] #nav-bar {
+  inset-block-start: var(--top-own, var(--strip-now));
+
+  &[gone] {
+    margin-block-start: calc(-1 * var(--look-bar-height) - var(--top-own, var(--strip-now)) - 24px);
+  }
+}
+
+:root[hides~="bottom"] {
+  :is(#edge-bottom, #TabsToolbar[data-edge="bottom"]) {
+    --look-titlebar: var(--theme-side-solid, light-dark(#e2e8f1, #0a1017));
+
+    position: absolute;
+    inset: auto 0 0;
+    box-shadow: var(--look-float-shadow);
+    transition: margin 170ms ease-out;
+
+    &[gone] {
+      margin-block-end: calc(-1 * var(--bottom-own, var(--strip-now)) - 24px);
+    }
+  }
+
+  #browser {
+    margin-block-end: 0 !important;
+  }
+}
+
+[data-edge][gone] {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion) {
+  :root[hides] [data-edge] {
+    transition: none !important;
+  }
+}
+
+/* ---- One that lies over the page, wherever somebody has put it (edge-float.mjs) */
+
+#edge-float {
+  position: absolute;
+  z-index: 2147483640;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: calc(100% - 24px);
+  border: 1px solid var(--look-rule-strong);
+  border-radius: 14px;
+  background: var(--look-float);
+  backdrop-filter: var(--look-float-blur);
+  box-shadow: var(--look-float-shadow);
+  transition: opacity 150ms;
+  -moz-window-dragging: no-drag;
+
+  &[hidden] {
+    display: none;
+  }
+
+  > .float-grip {
+    flex: none;
+    align-self: stretch;
+    width: 14px;
+    margin-inline-start: 4px;
+    cursor: grab;
+    touch-action: none;
+    background: radial-gradient(circle, var(--look-ink-soft) 1.3px, transparent 1.6px) center / 5px 6px;
+    background-clip: content-box;
+    padding-block: 13px;
+    opacity: 0.7;
+
+    &:active {
+      cursor: grabbing;
+    }
+  }
+
+  > .line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    min-height: 44px;
+    padding: 3px 8px 3px 4px;
+
+    :root[easy] & {
+      min-height: 54px;
+    }
+  }
+
+  &[gone] {
+    opacity: 0;
+  }
+
+  :root[arranging] & {
+    min-width: 230px;
+    min-height: 46px;
+  }
+}
+
 /* ---- What keeps things apart */
 
 .part-space {
