@@ -17,8 +17,8 @@ const HELP = `
   const state = () => A.accountState()
   const isThere = () => [...gBrowser.tabs].find(({ linkedBrowser }) => /entrypoint=/.test(linkedBrowser.currentURI.query) && !linkedBrowser.webProgress.isLoadingDocument)
   const beginSignIn = async (words = 'Sign in') => { await openIt(); await push(words, account()); await until(isThere) }
-  /** Everything that is to come or to go has come and gone. */
-  const settle = async () => { await until(async () => (await state()).kind === 'on' && (await state()).last); await Weave.Service.promiseInitialized; for (let left = 2; left; left--) await Weave.Service.sync({ why: 'test' }) }
+  /** Everything that is to come or to go has come and gone. The engine also begins by itself, and whoever asks it in the middle of that gets nothing and does not hear of it. */
+  const settle = async () => { await until(async () => (await state()).kind === 'on' && (await state()).last); await Weave.Service.promiseInitialized; for (let left = 2; left; left--) { await until(() => !Weave.Service.locked, 30000); await Weave.Service.sync({ why: 'test' }) } }
   const { fxAccounts } = { fxAccounts: ChromeUtils.importESModule('resource://gre/modules/FxAccounts.sys.mjs').getFxAccountsSingleton() }
   const password = (origin, name, words) => { const one = Cc['@mozilla.org/login-manager/loginInfo;1'].createInstance(Ci.nsILoginInfo); one.init(origin, origin, null, name, words, '', ''); return Services.logins.addLoginAsync(one) }
 `
