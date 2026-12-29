@@ -97,7 +97,8 @@ export async function trial(t, { settings = {}, pages = {}, args = [], web: know
 
 // A page that is left before its letters have arrived stops loading them (NS_BINDING_ABORTED), and one that is left while it is still being drawn
 // has its script stopped (ProcessHangMonitor.cpp). Nothing is wrong then.
-const LEFT_EARLY = ['status=2152398850', 'Script terminated by timeout']
+// An error page can also be left before its parts have come: at its start the engine sometimes takes the size of the window for an address (trial).
+const LEFT_EARLY = ['status=2152398850', 'Script terminated by timeout', 'Loading failed for the module with source “chrome://custom/content/error-']
 
 /** What our own code complained about. Nothing is what it should be. For extensions out of Chrome's store the engine writes down
  * every refusal that is meant to be so, with the names of our modules in it (webstore-*). */

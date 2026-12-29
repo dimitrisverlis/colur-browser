@@ -1,5 +1,5 @@
-/* The list under a field of a page: what was typed there before, saved names with their passwords, a new password,
- * addresses, and what the page itself suggests. Firefox finds all this and fills it in. From us come the lines, a
+/* The list under a field of a page: what was typed there before, saved names with their passwords, a new password, one-time codes,
+ * cards and addresses, and what the page itself suggests. Firefox finds all this and fills it in. From us come the lines, a
  * sentence above them that says what they are and what will happen, and a way to get rid of one of them. */
 
 import { ask, fitTo } from './at-field.mjs'
@@ -12,7 +12,10 @@ const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
   FormHistory: 'resource://gre/modules/FormHistory.sys.mjs',
   LoginHelper: 'resource://gre/modules/LoginHelper.sys.mjs',
+  notePress: 'resource://custom/offers.sys.mjs',
+  offerAt: 'resource://custom/offers.sys.mjs',
   PlacesUtils: 'resource://gre/modules/PlacesUtils.sys.mjs',
+  wordIn: 'resource://custom/offers.sys.mjs',
 })
 
 const WORDS = {
@@ -28,6 +31,11 @@ const WORDS = {
     from: site => `για το ${site}`,
     allPasswords: 'Όλοι οι κωδικοί σας',
     unlock: 'Ξεκλείδωμα κωδικών',
+    unlockForms: { card: 'Ξεκλείδωμα, για τις κάρτες σας', address: 'Ξεκλείδωμα, για τις διευθύνσεις σας' },
+    code: 'Κωδικός μίας χρήσης',
+    codeFor: name => `για το ${name}`,
+    gives: { 'cc-number': 'τον αριθμό', 'cc-csc': 'τα ψηφία πίσω από την κάρτα' },
+    writes: list => `γράφει ${list.join(' και ')}`,
     newPassword: 'Νέος δυνατός κωδικός',
     remembered: 'Δεν χρειάζεται να τον θυμάστε. Ο browser τον κρατά σε αυτόν τον υπολογιστή και τον συμπληρώνει μόνος του.',
     willAsk: 'Ο browser θα σας ρωτήσει αν θέλετε να τον κρατήσει, για να μη χρειάζεται να τον θυμάστε.',
@@ -57,6 +65,11 @@ const WORDS = {
     from: site => `for ${site}`,
     allPasswords: 'All your passwords',
     unlock: 'Unlock your passwords',
+    unlockForms: { card: 'Unlock, for your cards', address: 'Unlock, for your addresses' },
+    code: 'One-time code',
+    codeFor: name => `for ${name}`,
+    gives: { 'cc-number': 'the number', 'cc-csc': 'the digits on its back' },
+    writes: list => `writes ${list.join(' and ')}`,
     newPassword: 'New strong password',
     remembered: 'You do not have to remember it. The browser keeps it on this computer and fills it in by itself.',
     willAsk: 'The browser will ask whether to keep it, so that you do not have to remember it.',
@@ -98,6 +111,22 @@ function pictureOf(origin) {
   return tile
 }
 
+const cardPicture = src => make('img', { className: 'field-card', src, alt: '' })
+const inALine = (...parts) => parts.filter(Boolean).join('  ·  ')
+
+/** What lies in the locked file, in our own words: those of the page's side could say anything (offers.sys.mjs). */
+const OFFERS = {
+  unlock: ({ of }) => ({ group: 'new', picture: iconTile('lock'), title: of ? words.unlockForms[of] : words.unlock }),
+  code: ({ name, site }) => ({ group: 'codes', picture: iconTile('key-round'), title: words.code, note: inALine(name ? words.codeFor(name) : null, site) }),
+  card: ({ image, last, title, expiry, gives }) => ({
+    group: 'cards',
+    picture: image ? cardPicture(image) : iconTile('credit-card'),
+    title: `•••• ${last}`,
+    note: inALine(title, expiry, gives.length ? words.writes(gives.map(name => words.gives[name])) : null),
+  }),
+  address: ({ title, note }) => ({ group: 'addresses', picture: iconTile('map-pin'), title, note }),
+}
+
 const KINDS = {
   fromhistory: ({ label }) => ({ group: 'typedBefore', title: label, canForget: true }),
 
@@ -127,8 +156,6 @@ const KINDS = {
 
   /** Signing in without a password: one line for each name that is known, and a last one for everything else. */
   generic({ label, about, isFirst }) {
-    // They lie in the locked file (vault-logins.sys.mjs).
-    if (about.fillMessageName === 'PasswordManager:unlock') return { group: 'new', picture: iconTile('lock'), title: words.unlock }
     const isKnown = Boolean(about.fillMessageData?.selection?.credentialId)
     return { group: 'new', picture: iconTile('fingerprint'), title: isKnown ? label : words.noPassword[isFirst ? 0 : 1], note: isKnown ? words.withPasskey : isFirst ? words.passkey : null }
   },
@@ -139,12 +166,7 @@ const KINDS = {
 
   autofill({ label, image, about }) {
     const isCard = Boolean(about.fillMessageData?.profile?.['cc-number'])
-    return {
-      group: isCard ? 'cards' : 'addresses',
-      picture: isCard && image ? make('img', { className: 'field-card', src: image, alt: '' }) : iconTile(isCard ? 'credit-card' : 'map-pin'),
-      title: label,
-      note: about.secondary,
-    }
+    return { group: isCard ? 'cards' : 'addresses', picture: isCard && image?.startsWith('chrome:') ? cardPicture(image) : iconTile(isCard ? 'credit-card' : 'map-pin'), title: label, note: about.secondary }
   },
 
   action({ label, about }) {
@@ -161,15 +183,30 @@ const KINDS = {
   insecureWarning: () => ({ group: 'unsafe', small: 'triangle-alert', title: words.unsafe, isNote: true }),
 }
 
-function describe(results, index) {
+/** What the page's side has written down beside a line. */
+function aboutOf(comment) {
+  try {
+    return comment.startsWith('{') ? JSON.parse(comment) : {}
+  } catch {
+    return {}
+  }
+}
+
+function describe(results, index, page) {
   const style = results.getStyleAt(index)
-  const comment = results.getCommentAt(index)
+  const about = aboutOf(results.getCommentAt(index))
+  const word = lazy.wordIn(about)
+  if (word) {
+    const offer = lazy.offerAt(page, word)
+    // Without one the page's side has made it up. Nothing would come of it.
+    return offer ? { ...OFFERS[offer.kind](offer), lead: { word, isHarmless: Boolean(offer.isHarmless) } } : null
+  }
   const kind = Object.hasOwn(KINDS, style) ? KINDS[style] : KINDS.page
   return kind({
     label: results.getLabelAt(index),
     value: results.getValueAt(index),
     image: results.getImageAt(index),
-    about: comment.startsWith('{') ? JSON.parse(comment) : {},
+    about,
     isFirst: !index || results.getStyleAt(index - 1) !== style,
   })
 }
@@ -199,6 +236,44 @@ async function markTyped(popup) {
 
 /* ---- The list */
 
+/** The list that stands there now: { page, rows }. Rows that an earlier one has left behind, or one of another page, lead nowhere any more. */
+let drawing = null
+
+/** For each row to something out of the locked file: its `word` (offers.sys.mjs), in which list it is, `since` when, and since when it has been `still`, in the same `place` on
+ * the screen. */
+const leads = new WeakMap()
+
+/** Where the arrows have led, as it is counted here: to which line, `when` somebody has pressed the last of them, and `since` when the light has been there. The page's side
+ * moves the light, and could bring it to any line. */
+const keys = { goal: -1, when: -Infinity, since: Infinity, isOnTheWay: false, haveLed: false }
+/** Whoever sees the light later than that after the arrow may have given up on it. So it has to stand there as long first. */
+const LATE = 500
+const forgetKeys = () => Object.assign(keys, { isOnTheWay: false, haveLed: false, when: -Infinity })
+/** Whether somebody means the line with the light when they press Enter. */
+const isMeant = () => keys.haveLed && (keys.since - keys.when < LATE || ChromeUtils.now() - keys.since >= LATE)
+
+const placeOf = row => {
+  const { left, top, width, height } = row.getBoundingClientRect()
+  return [mozInnerScreenX + left, mozInnerScreenY + top, width, height].map(Math.round).join()
+}
+
+/** So often somebody looks whether these rows are where they were. */
+const OFTEN = 50
+/** The page's side can bring one of them under a mouse that is just pressing another line: with the light, with bold letters that need a line more, with a list
+ * in another place. */
+function watchPlaces(popup, mine) {
+  const look = () => {
+    if (drawing !== mine || !popup.popupOpen) return clearInterval(watching)
+    for (const row of mine.rows) {
+      const lead = leads.get(row)
+      const place = placeOf(row)
+      if (place !== lead.place) Object.assign(lead, { place, still: ChromeUtils.now() })
+    }
+    return undefined
+  }
+  const watching = setInterval(look, OFTEN)
+}
+
 function rowOf(entry, popup) {
   const row = document.createXULElement('richlistitem')
   row.className = 'field-row own'
@@ -209,7 +284,11 @@ function rowOf(entry, popup) {
     row.hidden = true
     return row
   }
-  const { group, picture, small, title, code, note, end, isNote, canForget } = entry
+  const { group, picture, small, title, code, note, end, isNote, canForget, lead } = entry
+  if (lead) {
+    leads.set(row, { ...lead, drawing, since: ChromeUtils.now(), place: '', still: Infinity })
+    drawing.rows.push(row)
+  }
   const isFound = FOUND.includes(group)
   row.dataset.group = group
   row.toggleAttribute('note', Boolean(isNote))
@@ -260,20 +339,23 @@ const TITLES = {
 
 /** A page can suggest thousands. So many are there at once, and the others follow without keeping anybody waiting. */
 const AT_ONCE = 100
-let drawing
 
 async function draw(popup) {
-  const mine = (drawing = {})
   const { richlistbox: list, selectedIndex, matchCount } = popup
   const { controller: results, currentActor } = popup.mInput
+  const mine = (drawing = { page: currentActor?.manager, rows: [] })
+  const wasLocked = Boolean(list.querySelector('.field-row[disabled]:not([note])'))
+  // First of all: when the page's side has written something that nobody can draw, nothing may be left of the list before.
+  list.replaceChildren()
+  forgetKeys()
   const places = [...Array(matchCount).keys()]
-  const entries = places.map(index => describe(results, index))
+  const entries = places.map(index => describe(results, index, mine.page))
   // Of all lines only the last one of a sign-in page says what kind of field this is.
   const last = places.find(index => results.getStyleAt(index) === 'loginsFooter')
   const isPassword = last !== undefined && JSON.parse(results.getCommentAt(last)).telemetryEventData.typeWasPassword
   // Cards cannot be pressed for a moment, because a page could lure somebody to press just where they appear. That
-  // counts for new lines too (AutoCompleteParent.sys.mjs).
-  const isLocked = Boolean(list.querySelector('.field-row[disabled]:not([note])'))
+  // counts for new lines too (AutoCompleteParent.sys.mjs), and for everything out of the locked file.
+  const isLocked = wasLocked || entries.some(entry => entry?.lead && !entry.lead.isHarmless)
 
   let before = null
   const linesOf = entry => {
@@ -289,6 +371,7 @@ async function draw(popup) {
   list.replaceChildren(...entries.slice(0, AT_ONCE).flatMap(linesOf))
   if (selectedIndex >= 0) popup.selectedIndex = Math.min(selectedIndex, matchCount - 1)
   if (isLocked) currentActor.delayPopupInput()
+  if (entries.some(entry => entry?.lead)) watchPlaces(popup, mine)
   markTyped(popup).catch(() => {})
 
   // Some pages ask for the name first and for the password on the next page.
@@ -321,14 +404,62 @@ export function buildSuggestions() {
     return openPopupAtScreenRect.call(popup, place, left, top, width, ...more)
   }
 
-  // The keyboard stays in the field of the page. Without this the list would close at once.
-  popup.addEventListener('mousedown', event => event.preventDefault(), true)
+  // What comes out of the locked file goes to a page only after a press on its line (offers.sys.mjs). A line that has only just come, or that has just moved, is none that
+  // somebody means.
+  const canBeTaken = (row, isByMouse) => {
+    const lead = leads.get(row)
+    if (!lead || row.disabled || lead.drawing !== drawing || drawing.page !== popup.mInput.currentActor?.manager) return false
+    const isRipe = since => ChromeUtils.now() - since >= Services.prefs.getIntPref('security.notification_enable_delay')
+    return lead.isHarmless || (isRipe(lead.since) && (!isByMouse || (isRipe(lead.still) && lead.place === placeOf(row))))
+  }
+  const take = row => lazy.notePress(window, drawing.page, leads.get(row).word)
+  popup.addEventListener('popuphidden', ({ target }) => target === popup && (drawing = null))
+  let held = null
+  popup.addEventListener(
+    'mousedown',
+    event => {
+      // The keyboard stays in the field of the page. Without this the list would close at once.
+      event.preventDefault()
+      const row = event.target.closest('.field-row')
+      held = event.button === 0 && canBeTaken(row, true) ? row : null
+    },
+    true,
+  )
+  popup.addEventListener(
+    'mouseup',
+    event => {
+      const row = event.target.closest('.field-row')
+      const isTaken = Boolean(row) && row === held && canBeTaken(row, true)
+      held = null
+      if (!leads.has(row)) return
+      // A press that does not count leaves the list open, and the next one can.
+      if (!isTaken) return event.stopPropagation()
+      // Whoever is quick presses before the light is there.
+      popup.selectedIndex = popup.richlistbox.getIndexOfItem(row)
+      take(row)
+    },
+    true,
+  )
 
   // The line under the mouse is lit, and a press takes it. The keys have nothing to do with it: whoever goes on typing
   // and presses Enter, Tab or Delete would otherwise send, or lose, something they never chose. A list that opens under
   // a mouse that lies still has not even been pointed at.
   let mouse = null
   let isPointed = false
+  // Enter takes nothing from a line on which the light is for another reason than the arrows.
+  const goOn = key => {
+    const now = ChromeUtils.now()
+    // Several arrows can be on their way at once. One that has led nowhere is forgotten after a while.
+    const from = keys.isOnTheWay && now - keys.when < LATE ? keys.goal : popup.selectedIndex
+    const goal = popup.getNextIndex(key.endsWith('Up'), key.startsWith('Page') ? 5 : 1, from, popup.matchCount - 1)
+    Object.assign(keys, { goal, when: now, isOnTheWay: true })
+  }
+  const arrive = () => {
+    const isThere = keys.isOnTheWay && popup.selectedIndex === keys.goal
+    Object.assign(keys, { haveLed: isThere && !isPointed, since: ChromeUtils.now(), isOnTheWay: keys.isOnTheWay && !isThere })
+  }
+  /** Somebody has chosen with the arrows and presses Enter a moment too early for it to count. The page would take that for its own, and maybe send the form. */
+  const isTooEarly = () => keys.when > -Infinity && Boolean(drawing?.rows.length) && (drawing.rows.some(row => row.disabled) || leads.has(popup.richlistbox.selectedItem))
   const lift = () => {
     isPointed = false
     popup.mInput.currentActor?.clearAutoCompletePreview()
@@ -348,8 +479,17 @@ export function buildSuggestions() {
   const pressKey = event => {
     if (!popup.popupOpen) return
     const { key } = event
-    if (MOVES.includes(key)) isPointed = false
-    else if (isPointed || key.length === 1 || key === 'Backspace') lift()
+    if (MOVES.includes(key)) {
+      isPointed = false
+      goOn(key)
+    } else if (isPointed || key.length === 1 || key === 'Backspace') lift()
+    const { selectedItem: lit } = popup.richlistbox
+    if (['Enter', 'Tab'].includes(key) && isMeant() && canBeTaken(lit)) take(lit)
+    else if (key === 'Enter' && isTooEarly()) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     if (key !== 'Delete') return
     // It works as the cross does, and can be taken back in the same way.
     const row = popup.richlistbox.selectedItem
@@ -374,11 +514,16 @@ export function buildSuggestions() {
     true,
   )
 
-  // An address shows itself in all its fields before it is chosen.
-  popup.addEventListener('select', () => popup.mInput.currentActor?.previewAutoCompleteEntry())
+  // An address of the engine's own shows itself in all its fields before it is chosen.
+  popup.addEventListener('select', () => {
+    arrive()
+    popup.mInput.currentActor?.previewAutoCompleteEntry()
+  })
   popup.addEventListener('popupshowing', ({ target }) => {
     if (target !== popup) return
     mouse = null
+    held = null
+    forgetKeys()
     // In the question whether a password should be kept it belongs to a field of our own window.
     if (popup.anchorNode) {
       const { left, width } = popup.anchorNode.getBoundingClientRect()

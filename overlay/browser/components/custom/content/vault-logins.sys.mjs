@@ -5,6 +5,7 @@
  * Its own store stays for whatever is not about a page: the account at Mozilla, whose key it keeps there as if it were a password, and sign-ins such
  * as the one for the network of an office, which is needed before anybody has opened anything. What nobody can read as an address stays there, too. */
 
+import { offer, pressed, UNLOCK } from './offers.sys.mjs'
 import { ask, CHANGED, isOn, isOpen, items, open } from './vault.sys.mjs'
 
 const lazy = {}
@@ -13,10 +14,20 @@ ChromeUtils.defineESModuleGetters(lazy, {
   JSONFile: 'resource://gre/modules/JSONFile.sys.mjs',
   LoginHelper: 'resource://gre/modules/LoginHelper.sys.mjs',
   LoginManagerParent: 'resource://gre/modules/LoginManagerParent.sys.mjs',
+  useCodes: 'resource://custom/vault-codes.sys.mjs',
+  useForms: 'resource://custom/vault-forms.sys.mjs',
 })
 
 /** When each was used last and how often. It would be too much to write the locked file for that, and too little to lock it. */
 const used = new lazy.JSONFile({ path: PathUtils.join(PathUtils.profileDir, 'passwords-used.json'), dataPostProcessor: data => ({ items: {}, ...data }) })
+
+/** How often and when: [times, last], or nothing. */
+export const usedOf = id => (used.dataReady ? used.data.items[id] : undefined)
+export function noteUse(id) {
+  if (!used.dataReady) return
+  used.data.items[id] = [(usedOf(id)?.[0] ?? 0) + 1, Date.now()]
+  used.saveSoon()
+}
 
 /** An address as somebody has written it in any program, for the engine: `shop.test/login` is `https://shop.test`. With Greek letters in it it is what
  * stands for them on the line, `https://xn--…`. For its pages the engine writes the same. For its own windows that ask for a name and a password it writes
@@ -53,7 +64,7 @@ function loginOf({ item, guid, origin, realm }, { user = item.user, password = '
   const login = Cc['@mozilla.org/login-manager/loginInfo;1'].createInstance(Ci.nsILoginInfo)
   login.init(origin, realm === null ? form : null, realm, user, password, userField, passwordField)
   login.QueryInterface(Ci.nsILoginMetaInfo)
-  const [times, last] = used.data?.items[item.id] ?? [1, item.changed * 1000]
+  const [times, last] = usedOf(item.id) ?? [1, item.changed * 1000]
   return Object.assign(login, { guid, timeCreated: item.created * 1000, timeLastUsed: last, timePasswordChanged: changed ?? item.changed * 1000, timesUsed: times })
 }
 
@@ -268,10 +279,8 @@ export class VaultStorage {
     if (staysThere(login)) return this.old.recordPasswordUseAsync(login, ...more)
     // It was there as it is, so that is true too.
     whoAsks()?.({ isKept: true })
-    const [id] = login.QueryInterface(Ci.nsILoginMetaInfo).guid.split('.')
-    const [times] = used.data.items[id] ?? [0]
-    used.data.items[id] = [times + 1, Date.now()]
-    return used.saveSoon()
+    noteUse(login.QueryInterface(Ci.nsILoginMetaInfo).guid.split('.')[0])
+    return undefined
   }
 
   /** Nobody deletes a whole file with passwords by clearing something in the browser. */
@@ -299,8 +308,6 @@ const manager = () => Services.logins.QueryInterface(Ci.nsIInterfaceRequestor).g
 /** The engine's own one, also while it asks here. */
 export const engineStore = () => manager()._storage.old ?? manager()._storage
 
-/** What a line in the list under a field is called that opens the locked file (suggestions.mjs). */
-export const UNLOCK = 'PasswordManager:unlock'
 let isOffered = false
 
 /** While the file is locked nothing would open at a field for a password, and nobody would know why. */
@@ -312,11 +319,12 @@ function offerToOpen() {
   actor.doAutocompleteSearch = async function (...how) {
     const found = await search.apply(this, how)
     if (!isOn() || isOpen()) return found
-    return { ...found, autocompleteItems: [...(found.autocompleteItems ?? []), { image: '', label: 'unlock', secondary: '', fillMessageName: UNLOCK, fillMessageData: {} }] }
+    const [id] = offer(this.manager, [{ what: UNLOCK, kind: 'unlock', isHarmless: true }])
+    return { ...found, autocompleteItems: [...(found.autocompleteItems ?? []), { image: '', label: 'unlock', secondary: '', fillMessageName: UNLOCK, fillMessageData: { id } }] }
   }
   actor.onAutoCompleteEntrySelected = async function (what, more) {
     if (what !== UNLOCK) return take.call(this, what, more)
-    if (!(await open())) return null
+    if (!pressed(this, UNLOCK, more?.id) || !(await open())) return null
     // The list opens again, now with the passwords in it.
     this.getRootBrowser().focus()
     return this.sendAsyncMessage('PasswordManager:repopulateAutocompletePopup')
@@ -348,6 +356,8 @@ function guard() {
 export function useVault(isWanted) {
   const old = engineStore()
   manager()._storage = isWanted ? new VaultStorage(old) : old
+  lazy.useForms(isWanted).catch(console.error)
+  lazy.useCodes(isWanted)
   if (!isWanted) return
   offerToOpen()
   guard()

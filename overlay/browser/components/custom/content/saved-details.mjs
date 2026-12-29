@@ -1,13 +1,15 @@
 /* The addresses and the cards that the browser fills in. It asks to keep them when they are typed into a page. In this
- * window they can be seen and deleted. */
+ * window they can be seen and deleted. Whoever has the locked file finds them there, with everything else (vault.mjs). */
 
 import { icon, iconTile, make } from './make.mjs'
 import { sureButton } from './setting-rows.mjs'
 import { language } from './texts.mjs'
+import { isVaultOn, openVault } from './vault.mjs'
 import { openWindow } from './windows.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
+  areInEngine: 'resource://custom/vault-forms.sys.mjs',
   CreditCard: 'resource://gre/modules/CreditCard.sys.mjs',
   formAutofillStorage: 'resource://autofill/FormAutofillStorage.sys.mjs',
 })
@@ -65,8 +67,13 @@ async function fill({ body, closed: { signal } }, kind) {
   show()
 }
 
-/** The names under which Firefox asks for them (FormAutofillPreferences.sys.mjs). */
-const PARTS = { 'privacy-address-autofill': ['addresses', 'map-pin'], 'privacy-payment-methods-autofill': ['creditCards', 'credit-card'] }
+/** The names under which Firefox asks for them (FormAutofillPreferences.sys.mjs), and how the locked file calls them. */
+const PARTS = { 'privacy-address-autofill': ['addresses', 'map-pin', 'address'], 'privacy-payment-methods-autofill': ['creditCards', 'credit-card', 'card'] }
+
+async function openDetails([kind, picture, group]) {
+  if (isVaultOn() && !(await lazy.areInEngine(kind))) return openVault({ group })
+  return openWindow({ id: kind, title: words[kind].title, icon: picture, fill: win => fill(win, kind) })
+}
 
 export function buildSavedDetails() {
   // By then the way to our settings is laid (lead.mjs).
@@ -75,9 +82,7 @@ export function buildSavedDetails() {
     () => {
       const { openPreferences } = window
       window.openPreferences = part => {
-        if (!Object.hasOwn(PARTS, part)) return openPreferences(part)
-        const [kind, picture] = PARTS[part]
-        return openWindow({ id: kind, title: words[kind].title, icon: picture, fill: win => fill(win, kind) })
+        return Object.hasOwn(PARTS, part) ? openDetails(PARTS[part]).catch(console.error) : openPreferences(part)
       }
     },
     { once: true },
