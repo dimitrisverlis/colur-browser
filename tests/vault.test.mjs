@@ -18,7 +18,7 @@ test('somebody begins with six words, and what the browser had comes along', { s
     `await Services.logins.addLogins([login(args[0], 'maria', 'first secret'), login('https://other.test', 'nikos', 'second secret')])
      const card = await begin(); const words = card.querySelector('.vault-words').textContent; await push('Other words', card); await until(() => card.querySelector('.vault-words').textContent !== words)
      const now = card.querySelector('.vault-words').textContent; const again = [...card.querySelectorAll('input')].find(one => one.checkVisibility()); again.value = 'something else'; await push('Done', card); const wrong = card.querySelector('.set-wrong').textContent
-     again.value = '  ' + now.toUpperCase().replace(/ /g, '  ') + ' '; const count = [...card.querySelectorAll('.set-hint')].at(-1).textContent; await wait(1100); await push('Done', card); const names = await until(() => $('#vault .vault-row'), 15000) && all('#vault .vault-row .glass-title').map(one => one.textContent)
+     again.value = '  ' + now.toUpperCase().replace(/ /g, '  ') + ' '; const count = [...card.querySelectorAll('.set-hint')].at(-2).textContent; await wait(1100); await push('Done', card); const names = await until(() => $('#vault .vault-row'), 15000) && all('#vault .vault-row .glass-title').map(one => one.textContent)
      const { file } = await vault.ask('state'); const { engineStore } = ChromeUtils.importESModule('resource://custom/vault-logins.sys.mjs')
      return { count: now.split(' ').length, wrong, hint: count, names, said: said(), file, left: (await engineStore().getAllLogins()).length, found: (await Services.logins.searchLoginsAsync({ origin: args[0] })).map(({ username, password }) => username + ' ' + password), fills: Services.prefs.getBoolPref('signon.autofillForms') }`,
     site,
@@ -150,7 +150,7 @@ test('and all of them go back into the browser', { skip, timeout: 90_000 }, asyn
   const { home, run, sound } = await begin(t, { pages: PAGES })
   const seen = await run(
     `await Services.logins.addLogins([login('https://one.test', 'maria', 'first'), login('https://two.test', 'nikos', 'second')]); ${MADE}
-     await Services.logins.addLogins([login('https://three.test', 'eleni', 'third')]); const { file } = await vault.ask('state'); const { endVault } = await import('chrome://custom/content/vault-open.mjs'); await endVault()
+     await Services.logins.addLogins([login('https://three.test', 'eleni', 'third')]); const { file } = await vault.ask('state'); const { endVault } = await import('chrome://custom/content/vault-open.mjs'); const over = endVault(), card = await until(() => $('#vault-ask')); card.querySelector('input').value = args[1]; await push('Go back', card); await over
      return { on: vault.isOn(), all: (await Services.logins.getAllLogins()).map(({ origin, username, password }) => [origin, username, password].join(' ')).sort(), isThere: await IOUtils.exists(file), fills: Services.prefs.getBoolPref('signon.autofillForms'), state: (await vault.ask('state')).hasFile }`,
     home,
     PASSWORD,

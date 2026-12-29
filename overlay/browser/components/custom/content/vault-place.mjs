@@ -5,7 +5,8 @@ import { icon, make, wordButton } from './make.mjs'
 import { onceRead, pressOnce } from './setting-rows.mjs'
 import { brand, language } from './texts.mjs'
 import { say } from './toast.mjs'
-import { askOther, askToOpen, chooseFile, sayBack } from './vault-open.mjs'
+import { askOther, askToOpen, chooseFile, sayBack, showCopyBefore } from './vault-open.mjs'
+import { words as vaultWords } from './vault-words.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
@@ -89,23 +90,34 @@ function rowFor(trouble, file) {
   return make('div', { className: 'set-row' }, icon('triangle-alert'), make('div', { className: 'set-words' }, make('strong', {}, title), make('span', { className: 'set-hint' }, `${hint(file)} ${words.here}`)), make('span', { className: 'set-actions' }, ...buttons))
 }
 
+/** Somebody has chosen another main password with nothing but what opens Windows, and it can have been somebody else (keys/src/desk.rs). */
+function rowForRenewed(when, hasCopy) {
+  const { title, hint, copyHint, copy } = vaultWords.renewed
+  const show = hasCopy ? make('span', { className: 'set-actions' }, wordButton(copy, () => showCopyBefore().catch(console.error))) : null
+  return make('div', { className: 'set-row' }, icon('triangle-alert'), make('div', { className: 'set-words' }, make('strong', {}, title(when)), make('span', { className: 'set-hint' }, hasCopy ? `${hint} ${copyHint}` : hint)), show)
+}
+
 /** For the top of a window: there as long as something is wrong. */
 export function placeBar(signal) {
   const { CHANGED, state } = lazy.vault
   const bar = pressOnce(make('div', { className: 'set-panel vault-place', role: 'status', hidden: true }), signal)
-  let last = null
+  let last = ''
   const hear = () => {
-    const { trouble, file } = state() ?? {}
-    if (last === (trouble ?? null)) return
-    last = trouble ?? null
-    bar.hidden = !last
-    bar.replaceChildren(...(last ? [rowFor(last, file)] : []))
+    const { trouble, file, renewed, hasCopyBefore } = state() ?? {}
+    const now = [trouble, renewed, hasCopyBefore].join()
+    if (last === now) return
+    last = now
+    bar.hidden = !trouble && !renewed
+    bar.replaceChildren(...(trouble ? [rowFor(trouble, file)] : []), ...(renewed ? [rowForRenewed(renewed, hasCopyBefore)] : []))
   }
   Services.obs.addObserver(hear, CHANGED)
   signal.addEventListener('abort', () => Services.obs.removeObserver(hear, CHANGED))
   hear()
   return bar
 }
+
+/** Also those hear it who open their passwords and never look into that window. */
+export const sayRenewed = (when, open) => say(vaultWords.renewed.title(when), { picture: 'triangle-alert', stays: true, isUnasked: true, button: [words.look, open] })
 
 /** Whoever is doing something else hears it once, and `open` leads to that bar. */
 export const sayTrouble = (trouble, open) => say(words[trouble].title, { picture: 'triangle-alert', stays: true, isUnasked: true, button: [words.look, open] })

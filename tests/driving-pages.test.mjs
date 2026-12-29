@@ -1089,7 +1089,7 @@ test('a page that goes on behind another one', { skip, timeout: 110_000 }, async
     await go('/moves')
     await whole()
     await detach()
-    assert.equal((await state())[0], 'hidden')
+    assert.deepEqual([await rests(), (await state())[0]], [true, 'hidden'])
     // The person comes to it and goes away again.
     await within('page.told.length = 0')
     assert.equal(await change(1), true)

@@ -89,7 +89,11 @@ export async function compileKeys(bin) {
   const target = path.join(out, 'target')
   // Nothing of Microsoft's own libraries has to be on the computer for it, and nothing is loaded from the folder in which it lies. The packages
   // that it is made of are kept apart from the user's own, as in build.mjs.
-  const env = { ...process.env, CARGO: compiler.CARGO, CARGO_HOME: path.join(os.homedir(), '.mozbuild', 'cargo'), RUSTC: compiler.RUSTC, CARGO_TARGET_DIR: target, RUSTFLAGS: '-C target-feature=+crt-static -C control-flow-guard=yes', KEYS_NAME: brand.name, KEYS_FOLDER: brand.dataFolder }
+  const packages = path.join(os.homedir(), '.mozbuild', 'cargo')
+  // Whoever reads the program would find in it where these lie, and with that the name of whoever has built it.
+  const unnamed = [[packages, 'packages'], [root, 'colur'], [os.homedir(), 'home']].map(([from, to]) => `--remap-path-prefix=${from}=${to}`)
+  const flags = ['-C', 'target-feature=+crt-static', '-C', 'control-flow-guard=yes', ...unnamed].join('\x1f')
+  const env = { ...process.env, CARGO: compiler.CARGO, CARGO_HOME: packages, RUSTC: compiler.RUSTC, CARGO_TARGET_DIR: target, CARGO_ENCODED_RUSTFLAGS: flags, KEYS_NAME: brand.name, KEYS_FOLDER: brand.dataFolder }
   execFileSync(compiler.CARGO, ['rustc', '--quiet', '--release', '--locked', '--bin', 'keys', '--', '-C', `link-arg=${made}`, '-C', 'link-arg=/MANIFEST:NO', '-C', 'link-arg=/DEPENDENTLOADFLAG:0x800'], {
     cwd: path.join(root, 'keys'),
     env,

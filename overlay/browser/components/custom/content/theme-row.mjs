@@ -2,24 +2,24 @@
  * menu and in the box, there are only dots. */
 
 import { make } from './make.mjs'
-import { drawingOf } from './theme-art.mjs'
-import { coloursOf, ownTheme, THEMES, tonesOf, usual } from './theme-colours.mjs'
+import { drawingsOf } from './theme-art.mjs'
+import { coloursOf, ownTheme, THEMES, usual } from './theme-colours.mjs'
 
 const NAMES = Object.keys(THEMES)
 const both = ([day, night]) => `light-dark(${day}, ${night})`
 
 /** What the small window is drawn with (settings.css). */
-function dress(element, name, own) {
+export function dress(element, name, own) {
   const theme = name === 'own' ? ownTheme(own) : THEMES[name]
   const colours = theme ? coloursOf(theme) : usual
   const all = { page: 'canvas', side: 'side-solid', bar: 'bar-solid', line: 'rule-strong', mark: 'mark', deep: 'primary' }
   for (const [part, from] of Object.entries(all)) element.style.setProperty(`--${part}`, both(colours[from]))
-  const drawings = theme ? tonesOf(theme).map(({ tones, light }) => drawingOf(name, tones, light)) : ['none', 'none']
+  const drawings = drawingsOf(name, theme)
   ;['--drawing-day', '--drawing-night'].forEach((part, at) => element.style.setProperty(part, drawings[at]))
 }
 
 /** All hues beside each other, as strong as somebody has them now. */
-const rainbow = much => `linear-gradient(to right, ${Array.from({ length: 13 }, (_, at) => coloursOf(ownTheme(`${at * 30} ${Math.max(35, much)}`)).primary[0]).join(', ')})`
+export const rainbow = much => `linear-gradient(to right, ${Array.from({ length: 13 }, (_, at) => coloursOf(ownTheme(`${at * 30} ${Math.max(35, much)}`)).primary[0]).join(', ')})`
 
 /** `set(value)` gets the name of a theme, or "own" with a hue and how strong it is. `lastOwn()` is the one that somebody had made last. */
 export function themeRow(parts, { title, options, rules }, set, { small, lastOwn }) {

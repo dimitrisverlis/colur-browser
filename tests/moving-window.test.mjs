@@ -432,12 +432,12 @@ test('moving in as a question of the guide', { timeout: 60_000 }, async t => {
       await push('Back', guide()); await until(() => guide().querySelector('.guide-page').dataset.step === 'moving'); const isBack = Boolean(going.work)
       await came(guide()); await wait(300)
       return { during, next, isBack, heading: heading(guide()), main: mains(), first: lines(guide())[0][0] }`)
-    assert.deepEqual(seen, { during: [['Continue'], 'Continue'], next: 'look', isBack: true, heading: 'Your things are here', main: ['Continue'], first: '2 favourites and 6,009 visits to pages came over' })
+    assert.deepEqual(seen, { during: [['Continue'], 'Continue'], next: 'theme', isBack: true, heading: 'Your things are here', main: ['Continue'], first: '2 favourites and 6,009 visits to pages came over' })
   })
 
   await t.test('whoever comes back later finds the same there, and Enter goes on', async () => {
     const seen = await run(`${MAINS} await push('Continue', guide()); await wait(300); await push('Back', guide()); await until(() => guide().querySelector('.moving .set-panel')); await wait(300); const first = lines(guide())[0][0]; guide().querySelector('.guide-foot .primary').focus(); await key('VK_RETURN'); await wait(300); return { first, main: mains(), step: guide().querySelector('.guide-page').dataset.step }`)
-    assert.deepEqual(seen, { first: '2 favourites and 6,009 visits to pages came over', main: ['Continue'], step: 'look' })
+    assert.deepEqual(seen, { first: '2 favourites and 6,009 visits to pages came over', main: ['Continue'], step: 'theme' })
   })
 
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))

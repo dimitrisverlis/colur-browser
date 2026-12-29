@@ -75,9 +75,20 @@
     color: var(--look-ink-soft);
   }
 
-  /* Answers without a name of their own begin at the edge. */
-  .set-row > .set-choices:first-child {
+  /* Answers without a name of their own begin at the edge, and so does what belongs to them. */
+  .set-row > .set-choices:first-child,
+  .set-row > .set-choices:first-child ~ * {
     padding-inline-start: 0;
+  }
+
+  /* All themes fit without moving the page: thirteen of them in three rows. */
+  [data-look="themes"] > .set-choices:first-child {
+    grid-template-columns: repeat(auto-fill, minmax(max(104px, (100% - 32px) / 5), 1fr));
+  }
+
+  &[data-step="picture"] .set-picture,
+  &[data-step="pages"] .set-picture {
+    height: 96px;
   }
 
   &[data-step="welcome"] {

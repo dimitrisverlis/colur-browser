@@ -1,12 +1,15 @@
 /* Settings: how the browser and the pages look. */
 
 import { AppConstants } from 'resource://gre/modules/AppConstants.sys.mjs'
-import { choosePicture, hasPicture } from './home-picture.mjs'
+import { backdropWords } from './backdrop-words.mjs'
+import { KINDS, LOOKS, lookWords, setLookWords } from './home-look.mjs'
+import { fetchMore } from './home-net.mjs'
+import { choosePictures } from './home-picture.mjs'
 import { cards, list, onOff, pref, prefs, UNCHANGED } from './setting-kinds.mjs'
 import { language } from './texts.mjs'
 
 const lazy = {}
-ChromeUtils.defineESModuleGetters(lazy, { ZoomUI: 'resource:///modules/ZoomUI.sys.mjs' })
+ChromeUtils.defineESModuleGetters(lazy, { albums: 'resource://custom/home-pictures.sys.mjs', ZoomUI: 'resource:///modules/ZoomUI.sys.mjs' })
 
 const DARK = 'ui.systemUsesDarkTheme'
 const STILL = 'ui.prefersReducedMotion'
@@ -45,8 +48,6 @@ const setSize = value =>
 
 const THEME = 'custom.theme'
 const OWN_COLOUR = 'custom.theme.own'
-const PICTURE = 'custom.home.picture'
-const choose = () => choosePicture(words[language].homePicture)
 
 export const settings = {
   theme: {
@@ -56,15 +57,18 @@ export const settings = {
       prefs.set(THEME, value)
     },
   },
+  /** Its value says everything about it (home-look.mjs). */
   homePicture: {
-    ...pref(PICTURE, { icon: 'image', kind: 'picture', options: ['theme', 'none', 'own'] }),
+    icon: 'wallpaper',
+    kind: 'backdrop',
+    options: KINDS,
+    prefs: LOOKS,
+    read: () => lookWords(),
     async write(value) {
-      if (value === 'own' && !(await hasPicture()) && !(await choose())) return UNCHANGED
-      return prefs.set(PICTURE, value)
-    },
-    /** Another one in the place of the one that is there. The home page notices it by itself (home.mjs). */
-    async choose() {
-      if (await choose()) Services.obs.notifyObservers(null, 'custom-home-picture')
+      const [kind] = value.split('\n')
+      if (kind === 'own' && !(await lazy.albums.own.all()).length && !(await choosePictures())) return UNCHANGED
+      setLookWords(value)
+      if (kind === 'net') fetchMore()
     },
   },
   colours: cards(['auto', 'light', 'dark'], {
@@ -138,17 +142,15 @@ export const words = {
     theme: {
       title: 'Θέμα',
       hint: 'Τα χρώματα όλου του browser, και μια ζωγραφιά στην αρχική σελίδα.',
-      options: { blue: 'Μπλε', sea: 'Θάλασσα', forest: 'Δάσος', olive: 'Ελιά', sun: 'Μέλι', sunset: 'Ηλιοβασίλεμα', cherry: 'Κεράσι', rose: 'Τριαντάφυλλο', lavender: 'Λεβάντα', night: 'Μεσάνυχτα', coffee: 'Καφές', stone: 'Πέτρα', own: 'Δικό σας' },
+      options: { blue: 'Ουρανός', sea: 'Θάλασσα', forest: 'Δάσος', olive: 'Ελιά', sun: 'Μέλι', sunset: 'Ηλιοβασίλεμα', cherry: 'Κεράσι', rose: 'Τριαντάφυλλο', lavender: 'Λεβάντα', night: 'Μεσάνυχτα', coffee: 'Καφές', stone: 'Πέτρα', own: 'Δικό σας' },
       rules: { hue: 'Χρώμα', much: 'Ένταση' },
-      words: 'θέματα χρώματα χρώμα εμφάνιση ντύσιμο theme themes skin colours',
+      words: 'θέματα χρώματα χρώμα εμφάνιση ντύσιμο μπλε theme themes skin colours',
     },
     homePicture: {
-      title: 'Εικόνα στην αρχική',
-      hint: 'Η ζωγραφιά του θέματος, ή μια δική σας φωτογραφία.',
-      options: { theme: 'Του θέματος', none: 'Καμία', own: 'Δική σας' },
-      another: 'Άλλη εικόνα',
-      failed: 'Αυτή η εικόνα δεν ανοίγει. Δοκιμάστε μια άλλη.',
-      words: 'φόντο φωτογραφία ταπετσαρία νέα σελίδα background wallpaper photo',
+      title: backdropWords.title,
+      hint: 'Μια ζωγραφιά που την αλλάζετε όπως θέλετε, δικές σας φωτογραφίες, ή καινούριες από το διαδίκτυο που έρχονται μόνες τους.',
+      options: backdropWords.kinds,
+      words: 'φόντο ταπετσαρία νέα σελίδα εναλλαγή σύννεφα αερόστατα background wallpaper photo carousel slideshow',
     },
     colours: {
       title: 'Φωτεινό ή σκούρο',
@@ -233,17 +235,15 @@ export const words = {
     theme: {
       title: 'Theme',
       hint: 'The colours of the whole browser, and a drawing on the home page.',
-      options: { blue: 'Blue', sea: 'Sea', forest: 'Forest', olive: 'Olive', sun: 'Honey', sunset: 'Sunset', cherry: 'Cherry', rose: 'Rose', lavender: 'Lavender', night: 'Midnight', coffee: 'Coffee', stone: 'Stone', own: 'Your own' },
+      options: { blue: 'Sky', sea: 'Sea', forest: 'Forest', olive: 'Olive', sun: 'Honey', sunset: 'Sunset', cherry: 'Cherry', rose: 'Rose', lavender: 'Lavender', night: 'Midnight', coffee: 'Coffee', stone: 'Stone', own: 'Your own' },
       rules: { hue: 'Colour', much: 'Strength' },
-      words: 'themes colours colors look skin',
+      words: 'themes colours colors look skin blue',
     },
     homePicture: {
-      title: 'Picture on the home page',
-      hint: 'The drawing of the theme, or a photograph of your own.',
-      options: { theme: 'Of the theme', none: 'None', own: 'Your own' },
-      another: 'Another picture',
-      failed: 'This picture does not open. Try another one.',
-      words: 'background wallpaper photo new tab',
+      title: backdropWords.title,
+      hint: 'A drawing that you change as you like, photographs of your own, or new ones from the internet that come by themselves.',
+      options: backdropWords.kinds,
+      words: 'background wallpaper photo new tab carousel slideshow clouds balloons',
     },
     colours: {
       title: 'Light or dark',

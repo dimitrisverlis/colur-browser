@@ -154,14 +154,7 @@
 :root:not([solid]):has(.popup, #update:not([hidden]), #window-modal-dialog[open]) body {
   opacity: 0.999;
   will-change: opacity;
-
-  &::before {
-    content: "";
-    position: fixed;
-    z-index: -1;
-    inset: 0;
-    background: light-dark(#f3f3f3, #202020);
-  }
+  background: light-dark(#f3f3f3, #202020);
 }
 
 .menu-lines {

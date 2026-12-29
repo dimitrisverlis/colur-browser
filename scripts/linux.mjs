@@ -1,7 +1,7 @@
 // Makes what people with Linux get out of the program that the engine has put together: an archive that runs anywhere, and a package for Debian, Ubuntu and
 // Mint, which the system installs and removes like all others. Only a Linux with dpkg-deb can do this. package.mjs calls it.
 import { execFileSync } from 'node:child_process'
-import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { brand } from './lib/brand.mjs'
@@ -150,11 +150,12 @@ export function packDeb(program, folder) {
   }
 }
 
-/** The engine calls its archive by its own version. */
-export function nameArchive(folder) {
-  const made = readdirSync(folder).find(one => one.endsWith('.tar.xz'))
+/** Gives back the way to the archive. Whoever opens it has one folder with everything in it. */
+export function packArchive(program, folder) {
   const file = path.join(folder, `${exe}-${version}-linux-${process.arch}.tar.xz`)
-  renameSync(path.join(folder, made), file)
+  rmSync(file, { force: true })
+  const line = ['--create', '--xz', '--sort=name', '--owner=0', '--group=0', '--numeric-owner', '--file', file, '--directory', path.dirname(program), path.basename(program)]
+  execFileSync('tar', line, { env: { ...process.env, XZ_OPT: '-T0 -6' }, stdio: ['ignore', 'ignore', 'inherit'] })
   return file
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "Colur",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "fullName": "Colur",
   "vendor": "Colur",
   "exe": "colur",
@@ -8,7 +8,8 @@
   "distributionId": "invalid.colur",
   "accent": "#0057f5",
   "privateAccent": "#4b2e83",
-  "website": "https://website.invalid",
+  "website": "https://github.com/dimitrisverlis/colur-browser",
+  "downloadPage": "https://github.com/dimitrisverlis/colur-browser/releases/latest",
   "crashUrl": "https://crash.invalid",
   "updateHost": "updates.invalid",
   "reportUrl": "https://reports.invalid",
