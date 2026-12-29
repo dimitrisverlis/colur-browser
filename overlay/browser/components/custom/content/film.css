@@ -135,7 +135,8 @@ button > span {
   opacity: 0;
   scale: 0.9;
   visibility: hidden;
-  /* It is gone at once, but for a moment it still catches the second press of whoever presses everything twice. */
+  /* It is gone at once, but for a moment it still catches the second press of whoever presses everything twice. Whoever is slower than that lands on the film, which
+   * knows of it (film.js). */
   transition: opacity 140ms, scale 140ms, visibility 0s 500ms, background-color 120ms;
 
   &:hover {

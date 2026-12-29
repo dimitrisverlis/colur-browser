@@ -139,13 +139,14 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
   const placeOf = (id, x = 0.5) => inside('const r = part(args[0]).getBoundingClientRect(); return [r.left + r.width * args[1], r.top + r.height / 2]', id, x)
   /** The mouse comes first, and with it the controls. */
   const press = async (id, x) => run(`mouse('mousemove', inPage(args[0])); await wait(150); await press(inPage(args[0]))`, await placeOf(id, x))
-  /** Many people press everything twice, and that has to do the same as once. */
-  const pressTwice = async id =>
+  /** Many people press everything twice, and that has to do the same as once. Some are slower than others. */
+  const pressTwice = async (id, between = 150) =>
     run(
       `const at = inPage(args[0])
        mouse('mousemove', at); await wait(150)
-       for (const clickCount of [1, 2]) { mouse('mousedown', at, { clickCount }); mouse('mouseup', at, { clickCount }); await wait(150) }`,
+       for (const clickCount of [1, 2]) { mouse('mousedown', at, { clickCount }); mouse('mouseup', at, { clickCount }); await wait(args[1]) }`,
       await placeOf(id),
+      between,
     )
   /** Here the mouse lies when it has nothing to do. */
   const REST = [900, 600]
@@ -172,7 +173,13 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
       ['Play', '10 seconds back', '10 seconds forward', 'This video has no sound', 'Subtitles', 'In a small window', 'Whole screen'],
     )
     await pressTwice('clickToPlay')
-    await sees(`return [film.paused, seen('clickToPlay'), words('play'), Boolean(document.fullscreenElement)]`, [false, false, 'Pause', false])
+    const PLAYS = [`return [film.paused, seen('clickToPlay'), words('play'), Boolean(document.fullscreenElement)]`, [false, false, 'Pause', false]]
+    await sees(...PLAYS)
+    // The large button goes soon after the video plays. In a system with a slow double click the second press lands on the video itself, where two of them mean the whole screen.
+    await open('film')
+    await pressTwice('clickToPlay', 700)
+    await wait(300)
+    await sees(...PLAYS)
     // The keys belong to the video now.
     await key(' ')
     await sees('return film.paused', true)

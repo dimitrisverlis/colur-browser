@@ -269,6 +269,9 @@
     #isWaking = false
     #isStalled = false
     #wasResting = false
+    /** The first of several quick presses was on a button. That can be gone a moment later, and then the others land on the film. How quick they have to be
+     * is up to the system, and some people have set it very slow. */
+    #isOnButton = false
 
     constructor(widget) {
       super(widget, CONTROLS)
@@ -305,13 +308,21 @@
       this.hear(film, 'keypress', event => this.key(event), { capture: true })
 
       const press = (button, act) => this.hear(button, 'click', act)
-      press(this.stage, event => this.pressed(event))
-      this.hear(this.stage, 'dblclick', () => this.turnWhole())
+      press(this.stage, event => {
+        if (event.detail < 2) this.#isOnButton = false
+        if (!this.#isOnButton) this.pressed(event)
+      })
+      this.hear(this.stage, 'dblclick', () => this.#isOnButton || this.turnWhole())
       press(this.back, () => this.move(-STEP))
       press(this.forward, () => this.move(STEP))
       press(list, event => this.choose(event))
       // Many people press everything twice. The second press would take back what the first one did.
-      const pressOnce = (button, act) => press(button, event => event.detail < 2 && act(event))
+      const pressOnce = (button, act) =>
+        press(button, event => {
+          if (event.detail > 1) return
+          this.#isOnButton = true
+          act(event)
+        })
       pressOnce(this.clickToPlay, () => this.turn())
       pressOnce(this.play, () => this.turn())
       pressOnce(this.answer, () => this.again())
