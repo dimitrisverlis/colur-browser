@@ -6,6 +6,7 @@ A web browser for Windows in Greek and English, with an interface of its own. Th
 
 What it does differently:
 
+- **Everything can stand elsewhere.** Each part of the window and of the home page is dragged to where somebody wants it: all of them in one column at the side, nothing around the page until the mouse comes there, or anything in between. Six arrangements are ready. Whatever somebody does not need, passwords for example, can be switched off altogether. [How it works](docs/arrange.md)
 - **Pages as windows.** Any page can lie over another one or share the screen with it. Downloads, history, favourites and settings are windows too, so nobody leaves the page they are on.
 - **Moving in takes one press.** Favourites, history, passwords and more come from Chrome and its relatives, or from Firefox. Whoever keeps Chrome on their phone finds here what they open there, and can have the same favourites on both. With Firefox on the phone an account at Mozilla does all of that.
 - **A browser for everybody** on the same computer, or for each of somebody's accounts.
@@ -64,6 +65,7 @@ Updates are signed with a key that is not in this repository. Without it everyth
 | [CHANGELOG.md](CHANGELOG.md) | what is new in each version |
 | [docs/design.md](docs/design.md) | what people see, and why |
 | [docs/plan.md](docs/plan.md) | the plan |
+| [docs/arrange.md](docs/arrange.md) | the window as somebody wants it: how it is described and put together, and what always has to hold |
 | [docs/webstore.md](docs/webstore.md) | extensions from the Chrome Web Store: how, and what is not allowed |
 | [docs/google-link.md](docs/google-link.md) | the link to an account at Google: how to get a key for it, and what is not known yet |
 | [docs/bridge.md](docs/bridge.md) | the same favourites here and in Chrome: the extension, how to try it by hand, and what its place in Chrome's store needs |
