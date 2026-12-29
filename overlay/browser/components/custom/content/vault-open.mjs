@@ -67,7 +67,7 @@ async function asTyped(password, work) {
 const TYPING = 700
 
 /** `done` hears whether it is open when the window goes. */
-function fillLock(win, done) {
+function fillLock(win, done, head) {
   const { ask, isOpen, state } = lazy.vault
   const { unlock } = words
   const wrong = wrongLine()
@@ -166,6 +166,7 @@ function fillLock(win, done) {
     // That button is about the password from before, and this line about the one of today, which they have just typed.
     lost.hidden = true
     row.querySelector('strong').textContent = field.placeholder = field.ariaLabel = unlock.earlier
+    row.querySelector('.set-hint:not(.set-wrong)')?.remove()
     field.value = ''
     usual(unlock.earlierHint, true)
     field.focus()
@@ -197,12 +198,13 @@ function fillLock(win, done) {
   if (canHello) others = [wordButton(unlock.hello, hello)]
   onEnter(field, () => go.click())
   usual()
-  const row = fieldRow(about('key-round', unlock.field), wrong, asField(field))
+  // Whoever had another program for this has a main password there too.
+  const row = fieldRow(about('key-round', unlock.field, unlock.ours), wrong, asField(field))
   const lost = make('button', { type: 'button', className: 'set-rarer vault-lost', on: { click: openForgotten } }, words.forgotten.ask)
   // Whoever types the main password that they have always had, and hears that it is another one, finds the reason here.
   const { renewed } = state() ?? {}
   win.body.classList.add('moving-body')
-  win.body.append(headOf('lock', unlock.head), make('div', { className: 'moving' }, panel(row), renewed ? make('p', { className: 'set-hint vault-renewed' }, words.renewed.title(renewed)) : '', lost, foot))
+  win.body.append(headOf('lock', head ?? unlock.head), make('div', { className: 'moving' }, panel(row), renewed ? make('p', { className: 'set-hint vault-renewed' }, words.renewed.title(renewed)) : '', lost, foot))
   // Whoever has chosen that wants it at once, without a press.
   if (canHello) hello()
   // It can also be opened elsewhere meanwhile, for example from the picture beside the clock.
@@ -214,10 +216,11 @@ function fillLock(win, done) {
   })
 }
 
-/** Asks for the main password. Resolves with whether the passwords are open afterwards. */
-export const askToOpen = () =>
+/** Asks for the main password. Resolves with whether the passwords are open afterwards. `head` stands at the top in the place of the usual words. */
+export const askToOpen = head =>
   new Promise(resolve => {
-    openWindow({ id: 'vault-lock', title: words.unlock.title, icon: 'lock', size: { width: 480, height: lazy.vault.state()?.renewed ? 440 : 390 }, place: inTheMiddle, isSimple: true, fill: win => fillLock(win, resolve) }, { anew: true })
+    const height = 410 + (lazy.vault.state()?.renewed ? 50 : 0) + (head ? 40 : 0)
+    openWindow({ id: 'vault-lock', title: words.unlock.title, icon: 'lock', size: { width: 480, height }, place: inTheMiddle, isSimple: true, fill: win => fillLock(win, resolve, head) }, { anew: true })
   })
 
 /* ---- Nobody remembers the main password */

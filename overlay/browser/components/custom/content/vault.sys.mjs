@@ -361,13 +361,14 @@ export const setAsker = (window, asker) => askers.set(window, asker)
 
 let asking = null
 
-/** Whether it is open, or somebody has opened it now. Several who need it at once share one question. */
-export function open() {
+/** Whether it is open, or somebody has opened it now. Several who need it at once share one question. `head` says there what it is about, as [title, hint],
+ * when somebody could take it for the password of something else. */
+export function open(head) {
   if (isOpen()) return Promise.resolve(true)
   // Nobody has to type a password for which there is no program.
   if (isMissing()) return Promise.resolve(false)
   const window = lazy.BrowserWindowTracker.getTopWindow()
   const asker = window && askers.get(window)
   if (!asker) return Promise.resolve(false)
-  return (asking ??= Promise.resolve(asker()).finally(() => (asking = null)))
+  return (asking ??= Promise.resolve(asker(head)).finally(() => (asking = null)))
 }
