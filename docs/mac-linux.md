@@ -23,7 +23,8 @@ A Linux of one's own works as Windows does: `node scripts/fetch-engine.mjs`, `no
 
 ### Tests
 
-- Windows of a test open on a screen in memory (Xvfb) on Linux, and on the real screen of a Mac. So no test runs on a Mac on which somebody works.
+- Windows of a test open on a screen in memory (Xvfb) on Linux, and on the real screen of a Mac. So no test runs on a Mac on which somebody works. All browsers of one test file share that screen, and only one of them can be in front: whichever opens takes the keyboard from the others, and whatever closes then has closed for that reason.
+- What GNOME does with the clipboard and with the time since the last touch can be seen without a screen: `mutter --headless --wayland --virtual-monitor 1400x900 -- <program>`, with `MOZ_ENABLE_WAYLAND=1` for the browser.
 - On Linux and on a Mac a test tells the program where its folders are (`MOZ_APP_DATA`, `tests/lib/own-folder.mjs`).
 - `browser.hands` brings a window to the front only when it was not put away. There a call for the keyboard brings a minimised one back.
 - An extension presses in a page with its own mark. On a computer that is very busy the mark can come too late, and `tests/driving-hands.test.mjs` fails.
@@ -81,7 +82,7 @@ It plays H.264, VP9 and AV1 in two sizes, scrolls a page with and without glass 
 
 - The same favourites here and in Chrome (`bridge.sys.mjs` needs the registry), opening Chrome or another browser from here, and sharing with a program of the system.
 - Starting together with the computer, and the logos of downloaded programs (`.exe`).
-- The locked file for passwords, passkeys, ssh and Git, and passwords in other programs. Elsewhere there is the usual store of the engine, and the interface hides the rest.
+- Whatever needs our program for passwords when the browser is closed: passwords in other programs, keys for ssh and Git, and opening the locked file with a finger. The file itself is the same everywhere, but elsewhere the program lives only as long as the browser ([passwords.md](passwords.md#on-a-mac-and-on-linux)). Passkeys in it have not been seen working there yet.
 - Finding the right person after a crash (`patches/people.patch`).
 
 ## Keys, lists and the menu

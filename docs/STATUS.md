@@ -58,6 +58,22 @@ Only things that were run and seen are marked as working. "Quick" is the build w
 | Logos of programs inside macOS disk images | packed | 2026-12-24: the right one for all 46 real images that hold a program with a logo, from 2002 to today, each read in about a tenth of a second or less. Twelve of them were tried in the browser, the others with the same code outside of it (`tests/disk-image.test.mjs` makes small ones of its own) |
 | It talks only with those that it needs | packed | 2026-12-23: nine names in the first minute, all of them explained in `tests/quiet.test.mjs`. 2026-12-24: Google now hands out the part for locked films under its main name too |
 
+## Weak computers, Linux and Mac
+
+How it gets there without a Mac or a Linux at hand stands in [mac-linux.md](mac-linux.md).
+
+| Check | Result | Notes |
+|---|---|---|
+| A weak computer gets less to do | packed | 2026-12-29: no glass where no graphics card draws, films and calls in a form that is easier, and a lighter film after one has lost pictures, on Windows and on Linux, with computers that the test makes up (`tests/weak.test.mjs`). Not tried: on one that is really old |
+| Sharing the screen costs less | packed | 2026-12-29: while nothing moves about one picture a second goes out, otherwise as many as were asked for, and none is larger than it may be: of a window of the browser on Windows, and of the whole screen on Linux (`tests/share.test.mjs`). Not tried: a real call with somebody |
+| Linux: everything that our tests look at | quick | 2026-12-29: on Ubuntu 24.04, on a computer of GitHub and in a container here, on a screen in memory. Nobody has sat in front of a real one yet |
+| Linux: the package | packed | 2026-12-29: the `.deb` was installed, opened a page and was removed again on Ubuntu 22.04, 24.04 and 26.04 and on Debian 12 and 13, on which nothing had been installed before (`.github/clean.sh`) |
+| Linux: a new version | quick | 2026-12-29: made, signed, found, fetched, checked and put in, and one that somebody else has signed was refused, with a key made up for that (`tests/update.test.mjs`) |
+| Linux: the locked file for passwords | quick | 2026-12-29: all that the tests about it look at. In a real GNOME without a screen (Mutter 46) what was copied left the clipboard after its time, and it locked 72 seconds after the last touch with a setting of one minute. Not tried: KDE, and passkeys |
+| A Mac with a processor of Apple's | quick | 2026-12-29: our window, its lists and its menu, keys, what lies beside each other and films, on a Mac of GitHub without a graphics card (macOS 15). Compiled and packed too, but the packed one has not been through its tests yet. Nobody has sat in front of one |
+| A Mac with one of Intel's | quick | 2026-12-29: films and the settings for weak computers, on a Mac of GitHub (macOS 15). Compiled and packed too |
+| An old Mac | not tested | needs half an hour in front of three of them |
+
 ## Firefox's own parts that ours replaced
 
 Look at the originals after every new Firefox version.
