@@ -153,10 +153,13 @@ const FOLLOW = `
 const [COMING, PREPARING, READY, FAILED] = ['A new version is on its way', 'The new version is being prepared', 'There is a new version', 'The new version did not arrive']
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
-/** An older copy of the program for several starts, and a GitHub that has `file`. It looks every two seconds, and nobody presses anything. */
-async function stay(t, file, pace) {
+/** An older copy of the program for several starts, and a GitHub that has `file`. It looks every two seconds, and nobody presses anything. One that `isFixed` lies
+ * where only the system may write. */
+async function stay(t, file, { pace, isFixed = false } = {}) {
   const server = await shop(file, SOON, pace)
   const { folder, copy } = oldCopy(server.address)
+  const allow = rights => execFileSync('chmod', ['-R', rights, folder])
+  if (isFixed) allow('a-w')
   const own = ownFolder({ program: path.join(copy, path.relative(whole, program)) })
   const profile = mkdtempSync(path.join(os.tmpdir(), 'browser-test-'))
   const open = new Set()
@@ -165,6 +168,7 @@ async function stay(t, file, pace) {
     for (const one of open) await one.close()
     await server.close()
     own.forget()
+    if (isFixed) allow('u+w')
     for (const one of [folder, profile]) rmSync(one, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 })
     forgetPlace(place, folder)
   })
@@ -214,7 +218,7 @@ const signedByOthers = () => sign(unsigned(file()), generateKeyPairSync('rsa', {
 
 // Two people have the same program open, and nobody asks for anything.
 test('it is found by itself, every open browser says so, and one press changes over', byItself, async t => {
-  const { copy, start } = await stay(t, file(), 20)
+  const { copy, start } = await stay(t, file(), { pace: 20 })
   const browsers = await Promise.all([start(), start({ isOther: true })])
   const all = await Promise.all(browsers.map(one => one.until(READY)))
   // One of them has fetched it, and the other one only hears that it is there.
@@ -304,6 +308,17 @@ test('one that never comes in goes away again, and people hear where to get it',
   const before = fetched()
   await wait(6000)
   assert.equal(fetched(), before)
+})
+
+const onLinux = { ...byItself, skip: byItself.skip || (process.platform !== 'linux' && 'only a package for Linux is installed like that') }
+test('where only the system may change the program people hear of a new version all the same, and where to get it', onLinux, async t => {
+  const { fetched, isOld, start } = await stay(t, file(), { isFixed: true })
+  const browser = await start()
+  assert.deepEqual((await browser.until(READY)).map(({ words }) => words), [READY])
+  assert.equal(await browser.hint(), 'It cannot come in by itself here. Get it from our page.')
+  await wait(5000)
+  assert.deepEqual([fetched(), isOld()], [0, true])
+  await browser.leave()
 })
 
 test('one that is refused is not fetched again and again, and the next one comes at once', byItself, async t => {
