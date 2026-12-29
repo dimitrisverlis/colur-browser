@@ -25,6 +25,9 @@ export async function chromium(t, { extensions = [], language = 'en-US', args = 
   const child = spawn('powershell', script('hidden', '-Program', chromiumPath(), '-Line', line.map(part => (/\s/.test(part) ? `"${part}"` : part)).join(' ')), { stdio: 'ignore', windowsHide: true })
   t.after(async () => {
     if (child.exitCode === null) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    // One of its processes can stand beside the others, and would keep the folder. Only this one has its name.
+    const left = `Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object CommandLine -Match '${path.basename(folder)}' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }`
+    spawnSync('powershell', ['-NoProfile', '-Command', left], { stdio: 'ignore', windowsHide: true })
     await wait(500)
     rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 })
   })
