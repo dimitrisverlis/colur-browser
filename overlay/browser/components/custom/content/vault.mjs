@@ -1,4 +1,4 @@
-/* The window with everything that somebody keeps in the locked file: passwords for pages and programs, cards and notes. On the left what kind,
+/* The window with everything that somebody keeps in the locked file: passwords for pages and programs, cards, addresses and notes. On the left what kind,
  * in the middle the list, and beside it one thing with all that belongs to it. Whatever is secret is fetched only when somebody wants to see
  * it, and what is copied never comes here at all. */
 
@@ -8,9 +8,10 @@ import { sureButton } from './setting-rows.mjs'
 import { openUnder, part } from './list.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
+import { countryName } from './vault-countries.mjs'
 import { fillEdit } from './vault-edit.mjs'
 import { askToOpen, openBegin } from './vault-open.mjs'
-import { placeBar, sayRenewed, sayTrouble } from './vault-place.mjs'
+import { placeBar, sayRenewed, sayTrouble, sayTwins } from './vault-place.mjs'
 import { why, words } from './vault-words.mjs'
 import { hearLate, isUsedLast, openWindow } from './windows.mjs'
 import { matches } from './words.mjs'
@@ -27,9 +28,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
   watchOver: 'resource://custom/vault-watch.sys.mjs',
 })
 
-const GROUPS = { all: 'layout-grid', login: 'globe', card: 'credit-card', note: 'file-text', ssh: 'file-lock', watch: 'triangle-alert', gone: 'trash-2' }
-const KINDS = { login: 'key-round', card: 'credit-card', note: 'file-text', ssh: 'file-lock' }
+const GROUPS = { all: 'layout-grid', star: 'star', login: 'globe', card: 'credit-card', address: 'map-pin', note: 'file-text', ssh: 'file-lock', watch: 'triangle-alert', gone: 'trash-2' }
+const KINDS = { login: 'key-round', card: 'credit-card', address: 'map-pin', note: 'file-text', ssh: 'file-lock' }
 const day = new Intl.DateTimeFormat(language, { dateStyle: 'long' })
+
+const showSettings = async () => (await import('./settings.mjs')).openSettings('passwords')
 
 /** What was not kept, because nobody has opened the file, as long as the message about it stands there. */
 const unkept = new Set()
@@ -74,7 +77,8 @@ function sayUnkept() {
     }
     return unkept.size ? sayUnkept() : sayKept(...last)
   }
-  const sentence = isMissing() ? words.missing.title : isOpen() ? words.notWritten(all.length) : words.notKept(all.length)
+  const isThing = all.every(one => one.isThing)
+  const sentence = isMissing() ? words.missing.title : isOpen() ? (isThing ? words.notWrittenThing : words.notWritten(all.length)) : isThing ? words.notKeptThing : words.notKept(all.length)
   say(sentence, { picture: 'triangle-alert', stays: true, button: [words.keepAgain, keepAll], gone: () => unkept.clear() })
   // This message has taken the place of the one before.
   for (const one of all) unkept.add(one)
@@ -95,11 +99,16 @@ function pictureOf({ kind, sites }) {
   return origin ? make('img', { className: 'vault-picture', src: `page-icon:${origin}`, alt: '', width: 22, height: 22 }) : iconTile(KINDS[kind])
 }
 
-const nameOf = ({ title, sites }) => title || siteOf(sites[0] ?? '') || sites[0] || words.unnamed
+export const nameOf = ({ title, sites }) => title || siteOf(sites[0] ?? '') || sites[0] || words.unnamed
+
+const isStar = item => Boolean(item.ours?.isStar)
 
 const bring = async () => (await import('./vault-bring.mjs')).openBring()
 
 const openSsh = async () => (await import('./vault-ssh.mjs')).openSsh()
+const openCopies = async () => (await import('./vault-past.mjs')).openPast()
+const openExport = async () => (await import('./vault-give.mjs')).openExport()
+const openShare = async item => (await import('./vault-give.mjs')).openShare(item)
 /** What somebody can add. Keys for ssh are of no use where nothing gives them to it, and their files would go from where it looks for them. */
 const kindsHere = () => Object.entries(words.kinds).filter(([kind]) => kind !== 'ssh' || lazy.vault.stays)
 const sayCopied = () => say(lazy.vault.reachesOnlyInFront() ? words.copiedHere : words.copied, { picture: 'copy' })
@@ -110,11 +119,12 @@ const backButton = leave => pictureButton('arrow-left', words.back, leave, { cla
 /* ---- One thing with everything that belongs to it */
 
 /** Fields that this window has a name for. All others show under the name that somebody has given them. */
-const ORDER = ['UserName', 'Password', 'otp', 'Number', 'Expiry', 'CVV', 'PIN']
+const ORDER = ['UserName', 'Password', 'otp', 'Number', 'Expiry', 'CVV', 'PIN', 'Organization', 'Street', 'District', 'PostalCode', 'City', 'State', 'Country', 'Phone', 'Email']
 const HIDDEN = '••••••••••'
 /** All of it is written anew with each change, and goes to a phone, too. */
 const LARGEST = 5 * 1024 * 1024
-const labelOf = (name, kind) => words.fields[kind === 'card' && name === 'UserName' ? 'holder' : name] ?? name
+/** The name of a field, for a kind of thing in which it means something else. */
+export const labelOf = (name, kind) => words.fields[name === 'UserName' ? ({ card: 'holder', address: 'person' }[kind] ?? name) : name] ?? name
 
 /** What hardly anybody ever needs: only its name, until somebody opens it. */
 function folded(label, lines, hint) {
@@ -152,7 +162,7 @@ function watchRow(item, { same, isWeak, stolen }, nameById) {
   )
 }
 
-function fillThing(place, item, { signal, change, leave, watched, nameById }) {
+function fillThing(place, item, { signal, change, leave, watched, nameById, find }) {
   const { ask, copySecret } = lazy.vault
   const copy = async field => ((await copySecret({ id: item.id, field })) ? sayCopied() : null)
   const line = (label, value, ...buttons) => make('div', { className: 'vault-line' }, make('span', { className: 'vault-label' }, label), value, make('span', { className: 'glass-actions' }, ...buttons.filter(Boolean)))
@@ -160,7 +170,7 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
 
   function plainLine(name, value) {
     const label = labelOf(name, item.kind)
-    return line(label, make('span', { className: 'vault-value' }, value), copyButton(name, label))
+    return line(label, make('span', { className: 'vault-value' }, item.kind === 'address' && name === 'Country' ? countryName(value) : value), copyButton(name, label))
   }
 
   function secretLine(name) {
@@ -243,12 +253,14 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
     await IOUtils.write(picker.file.path, Uint8Array.fromBase64(await ask('file', { id: item.id, name })))
   }
 
+  const star = () => ask('change', { all: [[item.id, { ours: { ...item.ours, isStar: !isStar(item) } }]] }).catch(failed)
   const top = make(
     'header',
     { className: 'vault-head' },
     backButton(leave),
     pictureOf(item),
     make('h3', { tabindex: '-1' }, nameOf(item)),
+    item.isGone ? null : pictureButton(isStar(item) ? 'star-full' : 'star', isStar(item) ? words.unstar : words.star, star, { className: 'glass-control vault-star', 'aria-pressed': String(isStar(item)) }),
     item.isGone
       ? wordButton(words.bringBack, () => ask('bringBack', { ids: [item.id] }).catch(failed))
       : wordButton(words.edit, () => change(item)),
@@ -260,6 +272,7 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
     { className: 'vault-foot' },
     make('span', { className: 'set-hint' }, words.changedOn(day.format(item.changed * 1000))),
     item.isGone ? '' : wordButton(words.addFile, () => addFile().catch(failed)),
+    item.isGone ? '' : wordButton(words.share, () => openShare(item).catch(failed)),
     item.isGone
       ? sureButton(words.erase, words.eraseSure, () => ask('erase', { ids: [item.id] }))
       : wordButton(words.remove, async () => {
@@ -294,7 +307,9 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
         const remove = item.isGone ? null : sureButton(words.remove, words.eraseSure, () => ask('detach', { id: item.id, name }))
         return line(at ? '' : words.files, make('span', { className: 'vault-value' }, name), pictureButton('download', `${words.saveFile}: ${name}`, () => saveFile(name).catch(failed)), remove)
       }),
-      ...(item.tags.length ? [line(words.tags, make('span', { className: 'vault-value' }, item.tags.join(', ')))] : []),
+      ...(item.tags.length ? [line(words.tags, make('span', { className: 'vault-value vault-tags' }, ...item.tags.map(tag => make('button', { type: 'button', title: words.withTag(tag), on: { click: () => find(tag) } }, tag))))] : []),
+      // Only for whoever has made folders in another program.
+      ...(item.folder.length && !item.isGone ? [line(words.folder, make('span', { className: 'vault-value' }, item.folder.join(' › ')))] : []),
     )
     const old = before.map(({ when, fields: then }, at) => ({ when, at, password: then.Password?.value })).filter(({ password }, at, all) => password && password !== has('Password') && all.findIndex(one => one.password === password) === at)
     const oldLine = ({ when, at, password }) => {
@@ -314,15 +329,17 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
 
 /* ---- The window */
 
-function fillVault(win) {
+function fillVault(win, wanted) {
   const { ask, CHANGED, isOpen, items } = lazy.vault
   const { signal } = win.closed
-  const search = make('input', { type: 'text', placeholder: words.search, 'aria-label': words.search, autofocus: true })
+  const search = make('input', { type: 'text', placeholder: text.search, 'aria-label': words.search, autofocus: true })
   const list = make('ul', { className: 'glass-list vault-list', role: 'listbox', 'aria-label': words.title })
   const place = make('section', { className: 'vault-thing' })
-  let group = 'all'
+  let group = wanted in GROUPS ? wanted : 'all'
   let chosen = null
   let all = []
+  /** Those in whose notes, files and own fields the program has found what somebody looks for. */
+  let inside = new Set()
   let watched = new Map()
   let shown = new AbortController()
   signal.addEventListener('abort', () => shown.abort())
@@ -343,6 +360,20 @@ function fillVault(win) {
       part({ id: 'elsewhere', lines: [{ icon: 'download', words: words.bring, press: bring }] }),
     ]),
   )
+  const more = pictureButton('ellipsis', words.more, () =>
+    openUnder(more, [
+      part({
+        id: 'more',
+        lines: [
+          { icon: 'history', words: words.copies, press: openCopies },
+          { icon: 'file-output', words: words.export, press: openExport },
+          { icon: 'settings', words: text.settings, press: showSettings },
+        ],
+      }),
+    ]),
+  )
+  /** Everything that lies in the bin goes for good. */
+  const emptying = make('div', { className: 'vault-emptying', hidden: true }, sureButton(words.emptyBin, words.emptyBinSure, () => ask('erase', { ids: all.filter(item => item.isGone).map(({ id }) => id) }).catch(failed)))
   const nav = make(
     'nav',
     { className: 'set-nav' },
@@ -353,7 +384,7 @@ function fillVault(win) {
     ),
     make('button', { type: 'button', className: 'glass-button vault-lock', title: words.lock, on: { click: () => ask('lock').catch(failed) } }, icon('lock'), make('span', {}, words.lock)),
   )
-  const board = make('div', { className: 'vault-board' }, make('div', { className: 'vault-side' }, make('div', { className: 'vault-find' }, make('label', { className: 'glass-search' }, icon('search'), search), add), list), place)
+  const board = make('div', { className: 'vault-board' }, make('div', { className: 'vault-side' }, make('div', { className: 'vault-find' }, make('label', { className: 'glass-search' }, icon('search'), search), add, more), emptying, list), place)
   win.body.classList.add('set-body', 'vault-body')
   win.body.append(nav, make('div', { className: 'vault-main' }, placeBar(signal), board))
 
@@ -365,19 +396,42 @@ function fillVault(win) {
     return shown.signal
   }
 
-  const isIn = item => (group === 'gone' ? item.isGone : !item.isGone && (group === 'all' || item.kind === group || (group === 'watch' && watched.has(item.id))))
+  const isIn = item => (group === 'gone' ? item.isGone : !item.isGone && (group === 'all' || item.kind === group || (group === 'star' && isStar(item)) || (group === 'watch' && watched.has(item.id))))
+  const isFound = item => matches(search.value, [item.title, item.user, ...item.sites, ...item.tags].join(' ')) || inside.has(item.id)
+
+  /** Notes and the like never come here, so the program looks through them. */
+  let asked = 0
+  async function lookInside() {
+    const words_ = search.value.trim()
+    const mine = ++asked
+    const found = new Set(words_.length > 1 ? await ask('search', { words: words_ }).catch(() => []) : [])
+    if (mine !== asked || signal.aborted) return
+    const isSame = found.size === inside.size && [...found].every(id => inside.has(id))
+    inside = found
+    if (!isSame) draw()
+  }
+
+  /** Somebody has pressed on a tag. */
+  function findTag(tag) {
+    search.value = tag
+    group = 'all'
+    draw()
+    search.focus()
+  }
 
   function draw() {
-    const found = all.filter(isIn).filter(item => matches(search.value, [item.title, item.user, ...item.sites, ...item.tags].join(' ')))
-    found.sort((a, b) => nameOf(a).localeCompare(nameOf(b), language))
+    const found = all.filter(isIn).filter(isFound)
+    found.sort((a, b) => Number(isStar(b)) - Number(isStar(a)) || nameOf(a).localeCompare(nameOf(b), language))
     for (const tab of nav.querySelectorAll('[role="tab"]')) {
       const { group: id } = tab.dataset
       tab.ariaSelected = String(id === group)
       // Whoever has no key and nothing in the bin does not have to see these.
-      const count = { gone: () => all.filter(item => item.isGone).length, ssh: () => all.filter(item => item.kind === 'ssh' && !item.isGone).length, watch: () => watched.size }[id]?.()
+      const living = which => () => all.filter(item => !item.isGone && which(item)).length
+      const count = { gone: () => all.filter(item => item.isGone).length, star: living(isStar), ssh: living(({ kind }) => kind === 'ssh'), address: living(({ kind }) => kind === 'address'), watch: () => watched.size }[id]?.()
       tab.hidden = count === 0 && id !== group
       if (id === 'watch') tab.dataset.count = count || ''
     }
+    emptying.hidden = group !== 'gone' || !all.some(item => item.isGone)
     list.replaceChildren(
       ...found.map(item =>
         make(
@@ -385,6 +439,7 @@ function fillVault(win) {
           { className: 'glass-row vault-row', role: 'option', tabindex: item.id === (chosen ?? found[0].id) ? '0' : '-1', 'aria-selected': String(item.id === chosen), dataset: { id: item.id }, on: { click: () => whenFree(() => choose(item.id)) } },
           pictureOf(item),
           make('div', { className: 'glass-text' }, make('span', { className: 'glass-title' }, nameOf(item)), make('span', { className: 'glass-note' }, item.user || (item.kind === 'login' ? siteOf(item.sites[0] ?? '') : words.kinds[item.kind] ?? words.groups[item.kind]))),
+          isStar(item) ? icon('star-full') : null,
         ),
       ),
     )
@@ -414,7 +469,7 @@ function fillVault(win) {
       return other && nameOf(other)
     }
     thing = null
-    if (item) thing = fillThing(place, item, { signal: mine, change, leave: () => choose(null), watched: watched.get(item.id), nameById })
+    if (item) thing = fillThing(place, item, { signal: mine, change, leave: () => choose(null), watched: watched.get(item.id), nameById, find: tag => whenFree(() => findTag(tag)) })
     else place.replaceChildren(nothing('key-round', words.choose))
   }
 
@@ -477,7 +532,10 @@ function fillVault(win) {
       list.querySelector(`[data-id="${next.dataset.id}"]`)?.focus()
     })
   })
-  search.addEventListener('input', draw)
+  search.addEventListener('input', () => {
+    draw()
+    lookInside().catch(console.error)
+  })
   search.addEventListener('keydown', ({ key }) => {
     const first = list.querySelector('.vault-row')
     if (key === 'ArrowDown' && first) list.querySelector('[tabindex="0"]')?.focus()
@@ -529,6 +587,7 @@ export function buildVault() {
   lazy.vault.setAsker(window, askToOpen)
   Services.prefs.addObserver(lazy.vault.ON, forgetLeft)
   window.addEventListener('unload', () => Services.prefs.removeObserver(lazy.vault.ON, forgetLeft))
+  hearOfForms()
   delayedStartupPromise.then(() => {
     lazy.vault.wake()
     buildPasskeys()
@@ -539,24 +598,38 @@ export function buildVault() {
   })
 }
 
+/** What the forms of pages have to say (vault-forms.sys.mjs): a card or an address that was not kept after all, and that those of the browser lie here now. */
+function hearOfForms() {
+  const hearUnkept = ({ wrappedJSObject: { kind, again } }) => {
+    if (!isUsedLast()) return
+    unkept.add({ again: async () => (await again(), {}), sentence: words.kept[kind], isThing: true })
+    sayUnkept()
+  }
+  const hearCarried = ({ wrappedJSObject: { count } }) => count && isUsedLast() && say(words.carried, { picture: 'file-lock', stays: true, isUnasked: true, button: [words.look, openVault] })
+  const topics = { 'custom-vault-unkept': hearUnkept, 'custom-vault-carried': hearCarried }
+  for (const [topic, hear] of Object.entries(topics)) Services.obs.addObserver(hear, topic)
+  window.addEventListener('unload', () => Object.entries(topics).forEach(([topic, hear]) => Services.obs.removeObserver(hear, topic)))
+}
+
 /** Something has happened to the file. Only the window that was used last says it, and only once for each opening. When it is over nobody has to read
  * it any more. */
-const told = { mended: '', trouble: '', opening: '' }
+const told = { mended: '', trouble: '', opening: '', twins: '' }
 let takeBack = null
 /** For so many seconds each opening says that the main password was changed without the old one. Afterwards only the window with the passwords does. */
 const WEEK = 7 * 24 * 60 * 60
 function sayWhatIsWrong() {
   const { CHANGED, state } = lazy.vault
   const hear = () => {
-    const { isMended, isOpen, opening, renewed, trouble } = state() ?? {}
-    const now = { mended: isMended ? opening : '', trouble: trouble ? `${trouble} ${opening}` : '', opening: isOpen ? opening : told.opening }
+    const { isMended, isOpen, opening, renewed, trouble, twins = [] } = state() ?? {}
+    const now = { twins: twins.join(), mended: isMended ? opening : '', trouble: trouble ? `${trouble} ${opening}` : '', opening: isOpen ? opening : told.opening }
     const isNew = name => now[name] && now[name] !== told[name]
-    const [wasMended, isWrong, isOpened] = [isNew('mended'), isNew('trouble'), isNew('opening')]
+    const [wasMended, isWrong, isOpened, hasTwins] = [isNew('mended'), isNew('trouble'), isNew('opening'), isNew('twins')]
     if (now.trouble !== told.trouble) takeBack?.()
     Object.assign(told, now)
     if (!isUsedLast()) return
     if (isOpened && renewed && Date.now() / 1000 - renewed < WEEK) sayRenewed(renewed, openVault)
     if (wasMended) say(words.unlock.mended, { picture: 'file-lock', stays: true })
+    if (hasTwins && !document.getElementById('vault')) sayTwins(openVault)
     // The window with the passwords says it by itself, and opens a moment after they were unlocked.
     if (isWrong) setTimeout(() => (takeBack = state()?.trouble === trouble && !document.getElementById('vault') ? sayTrouble(trouble, openVault) : null), 1200)
   }
@@ -581,18 +654,22 @@ function buildPasskeys() {
 /** Whether passwords lie there at all, and not in the engine's own store. */
 export const isVaultOn = () => lazy.vault.isOn() && lazy.vault.isThere()
 
+/** Somebody could begin with it on this computer, and has not. */
+export const canHaveVault = () => lazy.vault.isThere() && !lazy.vault.isOn()
+
 const WAITS = 'custom.vault.waits'
 /** They do, but the program that opens them is not on this computer any more. */
 export const isVaultMissing = () => lazy.vault.isMissing()
 /** The same, or a copy of everything has brought such a file along, and it only waits for its password. */
 export const hasVault = () => isVaultOn() || (lazy.vault.isThere() && Services.prefs.prefHasUserValue(WAITS))
 
-const vault = { id: 'vault', title: words.title, icon: 'key-round', size: { width: 1000, height: 660 }, place: inTheMiddle, fill: fillVault }
+const vault = { id: 'vault', title: words.title, icon: 'key-round', size: { width: 1000, height: 660 }, place: inTheMiddle }
 
 /** Whoever has no such file yet begins with one, and a locked one is opened first. */
-export async function openVault() {
-  if (lazy.vault.isMissing()) return say(words.missing.title, { picture: 'triangle-alert', stays: true, button: [text.settings, () => openPreferences('passwords')] })
+export async function openVault({ group } = {}) {
+  if (lazy.vault.isMissing()) return say(words.missing.title, { picture: 'triangle-alert', stays: true, button: [text.settings, showSettings] })
   if (!lazy.vault.isOn()) return openBegin()
   await lazy.vault.ask('state').catch(() => {})
-  return (await lazy.vault.open()) ? openWindow(vault) : null
+  // Somebody can want another part of it than the one that is open.
+  return (await lazy.vault.open()) ? openWindow({ ...vault, fill: win => fillVault(win, group) }, { anew: Boolean(group) }) : null
 }

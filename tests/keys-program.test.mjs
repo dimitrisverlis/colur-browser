@@ -1,6 +1,7 @@
 // The program that keeps the passwords, from outside: it stays when whoever has started it goes, answers several at once, and lets nobody in who
 // is not the browser. What it does with the file itself is tried where it is written (keys/tests).
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -76,6 +77,25 @@ test('large files go through, and nonsense ends nothing', { skip, timeout: 60_00
   for (const what of ['nothing', '', '__proto__']) assert.deepEqual(await one.ask(what), { wrong: 'unknown' })
   one.child.stdin.write('this is no JSON\n\n[]\n')
   assert.equal((await one.ask('state')).isOpen, true)
+})
+
+test('it reads the square code in a picture, and a broken one ends it without a word', { skip, timeout: 60_000 }, () => {
+  const rows = readFileSync(new URL('../keys/tests/files/square.txt', import.meta.url), 'utf8').split(/\r?\n/).filter(Boolean)
+  const [size, edge] = [4, 4]
+  const width = (rows.length + 2 * edge) * size
+  const paper = Buffer.alloc(width * width, 255)
+  const drawn = paper.map((_, at) => (rows[Math.floor(at / width / size) - edge]?.[Math.floor((at % width) / size) - edge] === '#' ? 0 : 255))
+  const read = (wide, high, grey) => {
+    const sides = Buffer.alloc(8)
+    sides.writeUInt32LE(wide)
+    sides.writeUInt32LE(high, 4)
+    const { status, stdout } = spawnSync(keysPath(), ['--read-square'], { input: Buffer.concat([sides, grey]), encoding: 'utf8', timeout: 20_000 })
+    return [status, stdout.trim()]
+  }
+  assert.deepEqual(read(width, width, drawn), [0, '["otpauth://totp/Shop:maria?secret=JBSWY3DPEHPK3PXP&issuer=Shop"]'])
+  assert.deepEqual(read(width, width, paper), [0, '[]'])
+  assert.deepEqual(read(width, width, drawn.subarray(0, 1000)), [1, ''])
+  assert.deepEqual(read(0xffff_ffff, 0xffff_ffff, drawn), [1, ''])
 })
 
 test('whoever is not the browser gets no answer', { skip, timeout: 30_000 }, async t => {

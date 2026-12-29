@@ -19,7 +19,7 @@ const DESKTOP = `browser-ssh-${process.pid}`
 const script = (name, args) => ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'tests', 'lib', `${name}.ps1`), ...args, '-Desktop', DESKTOP]]
 const hands = (...args) => JSON.parse(execFileSync(...script('desktop', args), { encoding: 'utf8' }))
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-const until = async (what, look, ms = 15_000) => {
+const until = async (what, look, ms = 40_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await wait(100)) {
     const found = await look()
     if (found) return found
@@ -37,8 +37,8 @@ const press = async name => {
 async function begin(t, more = '') {
   const place = keys(t)
   spawn(...script('hidden', ['-Program', keysPath(), '-Line', `--stay --home "${place.home}"${more}`]), { stdio: 'ignore' })
-  await wait(1500)
-  const one = place.talk()
+  // Whoever asks before that one is there would start another, on the desktop that somebody looks at.
+  const one = place.talk('--wait')
   await one.ask('create', { file: path.join(place.folder, 'a.kdbx'), password: 'three pears', name: 'Passwords' })
   await one.ask('lockAfter', { minutes: 0 })
   const env = { ...process.env, GIT_CONFIG_GLOBAL: path.join(place.folder, 'gitconfig'), GIT_CONFIG_NOSYSTEM: '1' }

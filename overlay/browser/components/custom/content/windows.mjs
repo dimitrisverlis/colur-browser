@@ -205,7 +205,9 @@ export const windowOf = part => windows.get(part.closest('.glass-window')?.id)
  * something else each time. Without focus it does not take the keyboard away from whoever is typing. */
 export function openWindow(options, { focus, anew = false } = {}) {
   const known = windows.get(options.id)
-  if (known && anew) known.fill(options.fill)
+  const fill = () => known.fill(options.fill)
+  // Whatever somebody is just writing in it is asked about first.
+  if (known && anew && !known.beforeClose?.(fill)) fill()
   const win = known ?? new GlassWindow(options)
   win.show({ focus })
   return win

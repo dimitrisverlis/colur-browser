@@ -10,6 +10,7 @@ import { about, choiceRow, settingRow, switchRow, watch } from './setting-rows.m
 import { addIcon, chooseBrowser, howLinksCome, lacksIcon, opensLinks } from './system.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
+import { canHaveVault, openVault } from './vault.mjs'
 import { openWindow } from './windows.mjs'
 
 const { prefs } = Services
@@ -81,6 +82,24 @@ const STEPS = [
       const { element, ready } = movingParts(signal, { header, next })
       await ready
       return { parts: [element] }
+    },
+  },
+  {
+    id: 'passwords',
+    icon: 'key-round',
+    ready: async () => canHaveVault(),
+    fill({ answers }) {
+      const row = choiceRow(
+        null,
+        ['browser', 'vault'].map(value => ({ value, title: words.passwords[value][0], note: words.passwords[value][1] })),
+        value => {
+          answers.passwords = value
+          row.show(value)
+        },
+        { look: 'cards', label: words.steps.passwords.title },
+      )
+      row.show(answers.passwords)
+      return { parts: [panel(row.element)] }
     },
   },
   { id: 'theme', icon: 'palette', fill: ({ signal }) => ({ parts: [asked('theme', signal), panel(settingRow(SETTINGS.colours, signal, { small: true }))] }) },
@@ -166,8 +185,8 @@ function answer(answers, name, picture, title, hint) {
 
 async function firstAnswers(isFirst) {
   // The first time these are on, for the person to turn off. Later they show how things are.
-  if (isFirst) return { adverts: true, crashes: true, icon: true }
-  return { adverts: await SETTINGS.adverts.read(), crashes: SETTINGS.crashReports.read(), icon: false }
+  if (isFirst) return { adverts: true, crashes: true, icon: true, passwords: 'browser' }
+  return { adverts: await SETTINGS.adverts.read(), crashes: SETTINGS.crashReports.read(), icon: false, passwords: 'browser' }
 }
 
 /** Whatever was answered here is the last word, also about the things from another browser. */
@@ -264,6 +283,8 @@ async function fillGuide(win) {
   }
 
   signal.addEventListener('abort', () => {
+    // It has questions of its own, so it comes when nobody is in the middle of these.
+    if (facts.answers.passwords === 'vault' && signal.reason !== 'unload') openVault()
     if (prefs.getBoolPref(DONE, false) || signal.reason === 'unload') return
     end()
     say(words.later, { picture: 'compass', button: [text.open, openGuide] })

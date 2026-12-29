@@ -79,6 +79,50 @@
   }
 }
 
+/* Whatever somebody has given a star stands at the top, and says so. */
+.vault-row > .glass-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-inline: auto 4px;
+  color: var(--look-accent);
+}
+
+.vault-star[aria-pressed="true"] {
+  color: var(--look-accent);
+}
+
+/* The way to an empty bin, above what lies there. */
+.vault-emptying {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 14px 10px;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.vault-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  user-select: none;
+
+  button {
+    padding: 2px 10px;
+    border: 1px solid var(--look-rule);
+    border-radius: 999px;
+    background: var(--look-control);
+    color: inherit;
+    font: inherit;
+
+    &:hover {
+      border-color: var(--look-accent);
+    }
+  }
+}
+
 .vault-picture {
   flex: none;
   margin: 4px;
@@ -186,10 +230,15 @@
 
 .vault-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-end;
+  gap: 10px;
   margin-block-start: auto;
+
+  > .set-hint {
+    flex: 1 1 140px;
+  }
 }
 
 .vault-form {
@@ -308,6 +357,75 @@
   line-height: 1.7;
   word-spacing: 0.35em;
   user-select: text;
+}
+
+/* The older copies (vault-past.mjs): when on the left, and beside it what was otherwise then. */
+.past-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+
+  > header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 18px 22px;
+    border-block-end: 1px solid var(--look-rule);
+
+    h3,
+    p {
+      margin: 0;
+    }
+
+    h3 {
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    p {
+      margin-block-start: 2px;
+      color: var(--look-ink-soft);
+    }
+  }
+}
+
+.past-board {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.past-list {
+  margin: 0;
+  padding: 8px 10px 14px;
+  border: 0;
+  border-inline-end: 1px solid var(--look-rule);
+  border-radius: 0;
+  background: none;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.past-day {
+  padding: 12px 10px 4px;
+  font-size: 13px;
+  color: var(--look-ink-soft);
+  list-style: none;
+}
+
+.past-place {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 16px 18px;
+  overflow: auto;
+  scrollbar-width: thin;
+
+  > .glass-list {
+    margin: 0;
+  }
 }
 
 /* The part of an ssh key that others get (vault-ssh.mjs): one long word that may break anywhere. */

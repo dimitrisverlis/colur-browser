@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
+import { skip } from './lib/keys.mjs'
 import { beside as besideOld, DAY } from './lib/moving.mjs'
 import { oldBrowser, placeOf } from './lib/old-browser.mjs'
 import { complaints } from './lib/window.mjs'
@@ -409,6 +410,8 @@ test('the guide and the window beside each other', { timeout: 60_000 }, async t 
 test('moving in as a question of the guide', { timeout: 60_000 }, async t => {
   const { browser, maria, run } = await beside(t)
   maria.visits(Array.from({ length: 6000 }, (_, at) => ({ address: `https://many-${at % 900}.test/`, title: 'Many', time: now - 9 * DAY + at * 1000 })))
+  // Without the program for passwords nobody is asked where these shall stay.
+  const AFTER = skip ? 'theme' : 'passwords'
   const MAINS = `const mains = () => [...guide().querySelectorAll('.primary')].map(one => one.textContent);`
 
   await t.test('it comes third, its own button is the main one, and whoever presses Enter again and again does not begin it unread', async () => {
@@ -432,12 +435,12 @@ test('moving in as a question of the guide', { timeout: 60_000 }, async t => {
       await push('Back', guide()); await until(() => guide().querySelector('.guide-page').dataset.step === 'moving'); const isBack = Boolean(going.work)
       await came(guide()); await wait(300)
       return { during, next, isBack, heading: heading(guide()), main: mains(), first: lines(guide())[0][0] }`)
-    assert.deepEqual(seen, { during: [['Continue'], 'Continue'], next: 'theme', isBack: true, heading: 'Your things are here', main: ['Continue'], first: '2 favourites and 6,009 visits to pages came over' })
+    assert.deepEqual(seen, { during: [['Continue'], 'Continue'], next: AFTER, isBack: true, heading: 'Your things are here', main: ['Continue'], first: '2 favourites and 6,009 visits to pages came over' })
   })
 
   await t.test('whoever comes back later finds the same there, and Enter goes on', async () => {
     const seen = await run(`${MAINS} await push('Continue', guide()); await wait(300); await push('Back', guide()); await until(() => guide().querySelector('.moving .set-panel')); await wait(300); const first = lines(guide())[0][0]; guide().querySelector('.guide-foot .primary').focus(); await key('VK_RETURN'); await wait(300); return { first, main: mains(), step: guide().querySelector('.guide-page').dataset.step }`)
-    assert.deepEqual(seen, { first: '2 favourites and 6,009 visits to pages came over', main: ['Continue'], step: 'theme' })
+    assert.deepEqual(seen, { first: '2 favourites and 6,009 visits to pages came over', main: ['Continue'], step: AFTER })
   })
 
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))

@@ -31,10 +31,10 @@ async function measuresIn({ size, read }) {
   return null
 }
 
-/** Without a blob of its own the file itself is the picture. */
-async function look(path, kind) {
-  const { size } = await IOUtils.stat(path)
-  const read = (offset, maxBytes) => IOUtils.read(path, { offset, maxBytes })
+/** Without a blob of its own the file itself is the picture. What somebody has `copied` is no file. */
+async function look({ path, copied, kind }) {
+  const { size } = copied ?? (await IOUtils.stat(path))
+  const read = async (offset, maxBytes) => (copied ? new Uint8Array(await copied.slice(offset, offset + maxBytes).arrayBuffer()) : IOUtils.read(path, { offset, maxBytes }))
   if (kind === 'picture') return size <= LARGEST ? { measures: await measuresIn({ size, read }) } : null
   const found = await FINDERS[kind]({ size, read })
   if (!found) return null
@@ -42,10 +42,10 @@ async function look(path, kind) {
   return { measures: measuresOf(found.bytes), blob: new Blob([found.bytes], { type: found.type }) }
 }
 
-onmessage = async ({ data: { path, kind } }) => {
+onmessage = async ({ data }) => {
   let found = null
   try {
-    found = await look(path, kind)
+    found = await look(data)
   } catch {
     // It is gone again, or somebody else is still writing it.
   }

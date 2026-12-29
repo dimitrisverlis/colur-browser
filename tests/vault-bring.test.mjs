@@ -58,7 +58,7 @@ const FROM_1PASSWORD = [
   { kind: 'note', Title: 'Passport', ...TAGS, files: ['Passport.txt: picture'] },
   { kind: 'login', Title: 'Wi-Fi', 'base station name': 'Home', 'Password*': 'air', sites: ['http://192.168.1.1'], ...TAGS },
   { kind: 'ssh', Title: 'Server key', 'Public key': 'ssh-ed25519 AAAA', Fingerprint: 'SHA256:x', ...TAGS, files: ['id_ed25519: -----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n'] },
-  { kind: 'note', Title: 'Me', address: 'Ermou 1, Athens, 105 63, gr', email: 'maria@mail.test', ...TAGS },
+  { kind: 'address', Title: 'Me', Street: 'Ermou 1', City: 'Athens', PostalCode: '105 63', Country: 'GR', Email: 'maria@mail.test', ...TAGS },
   { kind: 'note', Title: 'Notes', Notes: 'Only words', tags: ['Work'] },
 ]
 
@@ -78,7 +78,7 @@ const PEM = `-----BEGIN PRIVATE KEY-----\n${Buffer.alloc(60, 7).toString('base64
 const FROM_BITWARDEN = [
   { kind: 'login', Title: 'Shop', UserName: 'maria', 'Password*': 'first', 'otp*': 'JBSWY3DPEHPK3PXP', 'KPEX_PASSKEY_CREDENTIAL_ID*': 'AQIDBAUGBwgJCgsMDQ4PEA', 'KPEX_PASSKEY_PRIVATE_KEY_PEM*': PEM, KPEX_PASSKEY_RELYING_PARTY: 'shop.test', KPEX_PASSKEY_USERNAME: 'maria', 'KPEX_PASSKEY_USER_HANDLE*': 'bWFyaWE', 'PIN*': '12', Shows: 'true', 'URL 2': 'no site', sites: ['https://shop.test', 'androidapp://com.shop'], tags: ['Home/Shops'] },
   { kind: 'card', Title: 'Card', UserName: 'MARIA P', 'Number*': '4111111111111111', Expiry: '04/28', 'CVV*': '123', 'Kind of card': 'Visa' },
-  { kind: 'note', Title: 'Me', 'First name': 'Maria', 'Last name': 'P', 'Social security number*': '1' },
+  { kind: 'address', Title: 'Me', UserName: 'Maria P', 'Social security number*': '1' },
   { kind: 'ssh', Title: 'Key', 'Public key': 'ssh-rsa AAAA', Fingerprint: 'SHA256:y', files: ['id_rsa: -----BEGIN OPENSSH PRIVATE KEY-----\n'] },
 ]
 
@@ -154,11 +154,11 @@ test('the window waits for the file, brings all of it once, and deletes the file
      return { first, second, count: things.length, shop: things.find(({ title }) => title === 'Shop'), found: (await Services.logins.searchLoginsAsync({ origin: 'https://shop.gr' })).map(({ password }) => password) }`,
   )
   assert.deepEqual(seen.first, [
-    ['3 passwords, 1 card, 3 notes, and 1 SSH key came over'.replace('3 passwords', '2 passwords'), 'One that you had already has got from there what it lacked.', 'These are too large and have stayed there: “Film.mp4”.', 'One link from one of them to another did not come.'],
+    ['2 passwords, 1 card, 1 address, 2 notes, and 1 SSH key came over', 'One that you had already has got from there what it lacked.', 'These are too large and have stayed there: “Film.mp4”.', 'One link from one of them to another did not come.'],
     ['You had put one of them away there', 'In the archive, or among the deleted ones. If they come they are suggested here like the others.'],
     ['Delete the file?', 'Whoever opens it sees all of your passwords. What did not come will be deleted with it.'],
   ])
-  assert.deepEqual(seen.second.map(([title]) => title), ['2 passwords, 1 card, 3 notes, and 1 SSH key came over', '1 password came over', 'Delete the file?'])
+  assert.deepEqual(seen.second.map(([title]) => title), ['2 passwords, 1 card, 1 address, 2 notes, and 1 SSH key came over', '1 password came over', 'Delete the file?'])
   assert.equal(seen.count, 9)
   assert.deepEqual([seen.shop.sites, seen.shop.has.includes('otp')], [['https://shop.test', 'https://shop.gr/in'], true])
   assert.deepEqual(seen.found, ['first 🔑'])

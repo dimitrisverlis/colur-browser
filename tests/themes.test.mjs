@@ -6,6 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
 import { launch } from './lib/browser.mjs'
+import { skip } from './lib/keys.mjs'
 import { complaints, trial } from './lib/window.mjs'
 
 const content = path.join(root, 'overlay', 'browser', 'components', 'custom', 'content')
@@ -267,6 +268,6 @@ test('the guide asks for the theme and for the picture, and shows both at once b
     return { steps, theme: Services.prefs.getStringPref('custom.theme'), dark: Services.prefs.getIntPref('ui.systemUsesDarkTheme'), drawing: Services.prefs.getStringPref('custom.home.drawing') }`)
   // Whether there is another browser depends on the computer.
   delete seen.steps.moving
-  assert.deepEqual(seen, { steps: { welcome: 0, easy: 0, theme: 0, picture: 0, arrangement: 0 }, theme: 'sunset', dark: 1, drawing: '{"scene":"island"}' })
+  assert.deepEqual(seen, { steps: { welcome: 0, easy: 0, ...(!skip && { passwords: 0 }), theme: 0, picture: 0, arrangement: 0 }, theme: 'sunset', dark: 1, drawing: '{"scene":"island"}' })
   assert.deepEqual(await complaints(browser), [])
 })

@@ -1,6 +1,7 @@
 // A new version: it is found, fetched, checked and put in. One that somebody else has signed is refused, and so is an older one of ours.
 // It needs a packed program and its update:
 //   node scripts/package.mjs && node scripts/make-update.mjs && PROGRAM=… BUILD=release node --test tests/update.test.mjs
+// With OLD=<colur.exe of a version that is out> it begins with that one, as for somebody who has it.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync } from 'node:crypto'
@@ -57,7 +58,7 @@ async function shop(file, build = SOON) {
 function oldCopy(address) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'browser-update-'))
   const copy = isMac ? path.join(folder, path.basename(whole)) : folder
-  cpSync(whole, copy, { recursive: true, verbatimSymlinks: true })
+  cpSync(process.env.OLD && !isMac ? path.dirname(process.env.OLD) : whole, copy, { recursive: true, verbatimSymlinks: true })
   writeFileSync(inside(copy, MARK), 'old')
   mkdirSync(inside(copy, 'distribution'), { recursive: true })
   writeFileSync(inside(copy, 'distribution', 'policies.json'), JSON.stringify({ policies: { AppUpdateURL: address } }))

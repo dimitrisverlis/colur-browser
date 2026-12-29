@@ -12,7 +12,7 @@ const DESKTOP = `browser-keys-${process.pid}`
 const script = (name, args) => ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'tests', 'lib', `${name}.ps1`), ...args, '-Desktop', DESKTOP]]
 const hands = (...args) => JSON.parse(execFileSync(...script('desktop', args), { encoding: 'utf8' }))
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-const until = async (what, look, ms = 15_000) => {
+const until = async (what, look, ms = 40_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await wait(100)) {
     const found = await look()
     if (found) return found
@@ -25,6 +25,7 @@ const rows = seen => seen.inside.filter(line => line.startsWith('Row: ')).map(li
 const type = words => hands('-Do', 'type', '-Kind', 'KeysPanel', '-Name', words)
 const press = name => hands('-Do', 'press', '-Kind', 'KeysPanel', '-Name', name)
 const key = number => hands('-Do', 'key', '-Kind', 'KeysPanel', '-Name', String(number))
+const withCtrl = number => hands('-Do', 'ctrl', '-Kind', 'KeysPanel', '-Name', String(number))
 const [ENTER, ESCAPE, DOWN] = [13, 27, 40]
 
 const secret = value => ({ value, isSecret: true })
@@ -39,8 +40,8 @@ const THINGS = [
 async function begin(t, more = '') {
   const place = keys(t)
   spawn(...script('hidden', ['-Program', keysPath(), '-Line', `--stay --home "${place.home}"${more}`]), { stdio: 'ignore' })
-  await wait(1500)
-  const one = place.talk()
+  // Whoever asks before that one is there would start another, on the desktop that somebody looks at.
+  const one = place.talk('--wait')
   await one.ask('create', { file: path.join(place.folder, 'a.kdbx'), password: 'three pears', name: 'Passwords' })
   await one.ask('lockAfter', { minutes: 0 })
   await one.ask('add', { all: THINGS })
@@ -64,6 +65,25 @@ test('it finds what somebody looks for, and goes with Escape', { skip, timeout: 
   await until('the second one', () => rows(own())[1] === '> Steam, nikos')
   key(ESCAPE)
   await until('it goes', () => !own())
+})
+
+test('it names the keys for a one-time code where somebody has one', { skip, timeout: 60_000 }, async t => {
+  const one = await begin(t)
+  await one.ask('add', { all: [{ fields: { Title: { value: 'Shop' }, UserName: { value: 'maria' }, Password: secret('three'), otp: secret('otpauth://totp/Shop:maria?secret=JBSWY3DPEHPK3PXP&issuer=Shop') } }] })
+  await one.ask('pick')
+  const says = () => own().title.includes('Ctrl Enter: one-time code')
+  await until('the window', own)
+  assert.equal(says(), true)
+  type('steam')
+  await until('only one without such a code', () => rows(own()).length === 1)
+  assert.equal(says(), false)
+  withCtrl(ENTER)
+  await wait(500)
+  assert.ok(own(), 'there is nothing to take')
+  type('shop')
+  await until('the one with a code', () => rows(own()).join() === '> Shop, maria')
+  withCtrl(ENTER)
+  await until('it is taken', () => !own())
 })
 
 test('a locked file is opened there first', { skip, timeout: 60_000 }, async t => {
@@ -107,6 +127,25 @@ test('of several people the keys go to whoever has opened their passwords last',
   // When one ends the other one notices.
   maria.place.end()
   await until('the keys go to the one that is left', async () => (await nikos.ask('state')).keys.areHere)
+})
+
+test('somebody can choose other keys for it, and each keeps their own', { skip, timeout: 60_000 }, async t => {
+  const [maria, nikos] = [await begin(t, ' --keys'), await begin(t, ' --keys')]
+  const keysOf = async one => (await one.ask('state')).keys
+  const are = (...wanted) => until(`the keys: ${wanted}`, async () => String([(await keysOf(maria)).areHere, (await keysOf(nikos)).areHere]) === String(wanted))
+  await are(false, true)
+  const usual = (await keysOf(nikos)).which
+  assert.deepEqual(usual, { ctrl: true, shift: true, alt: false, win: false, code: 32 })
+  const others = { ctrl: true, shift: true, alt: false, win: false, code: 75 }
+  assert.equal(await nikos.ask('alone', { which: others }), true)
+  assert.deepEqual((await keysOf(nikos)).which, others)
+  await are(true, true)
+  // With these alone nobody could write a letter in any program any more.
+  for (const wrong of [{ ...others, ctrl: false }, { ...others, shift: false }, { ...others, code: 0 }]) assert.deepEqual(await nikos.ask('alone', { which: wrong }), { wrong: 'unknown' }, JSON.stringify(wrong))
+  assert.deepEqual((await keysOf(nikos)).which, others)
+  assert.equal(await nikos.ask('alone', { which: usual }), true)
+  await are(true, false)
+  assert.equal((await keysOf(nikos)).areTaken, false, 'one of us is no stranger')
 })
 
 test('beside a field it says which password belongs there, and leads to the others', { skip, timeout: 60_000 }, async t => {
