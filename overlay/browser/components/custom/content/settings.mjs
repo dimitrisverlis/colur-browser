@@ -1,6 +1,7 @@
 /* The settings window. It lies over the page, so that every change shows at once behind it. */
 
 import { accountWords, canAccount, openAccount } from './account.mjs'
+import { FEATURES, has, prefOf } from './features.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { openGuide } from './guide.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
@@ -14,6 +15,7 @@ import { fillPasswords, fillSites } from './setting-lists.mjs'
 import { fillEngines } from './setting-engines.mjs'
 import { change, changedSettings, isHere, putBack, recentChanges, SECTIONS, SETTINGS, takeBack } from './setting-list.mjs'
 import { about, findSettings, fits, settingRow, watch, words } from './setting-rows.mjs'
+import { fillMenus } from './setting-menus.mjs'
 import { fillShortcuts } from './setting-shortcuts.mjs'
 import { chooseBrowser, opensLinks } from './system.mjs'
 import { brand, text, version } from './texts.mjs'
@@ -34,13 +36,15 @@ const FEW = 5
 const DOORS = [
   { section: 'help', icon: 'message-square-warning', title: text.report.row, hint: text.report.rowHint, words: text.commandWords.report, isHere: canReport, open: () => openReport() },
   { section: 'help', icon: 'folder-open', title: movingWords.title, hint: movingWords.about, words: text.commandWords.moving, open: () => openMoving() },
-  { section: 'help', icon: 'smartphone', title: phoneWords.title, hint: phoneWords.about, words: text.commandWords.phone, isHere: canPhone, open: () => openPhone() },
-  { section: 'help', icon: 'users', title: peopleWords.title, hint: peopleWords.about, words: text.commandWords.people, isHere: canPeople, open: () => openPeople() },
-  { section: 'help', icon: 'user-round', title: accountWords.title, hint: accountWords.about, words: text.commandWords.account, isHere: canAccount, open: ({ currentTarget }) => openAccount(windowOf(currentTarget)) },
+  { section: 'help', icon: 'smartphone', title: phoneWords.title, hint: phoneWords.about, words: text.commandWords.phone, of: 'phone', isHere: canPhone, open: () => openPhone() },
+  { section: 'help', icon: 'users', title: peopleWords.title, hint: peopleWords.about, words: text.commandWords.people, of: 'people', isHere: canPeople, open: () => openPeople() },
+  { section: 'help', icon: 'user-round', title: accountWords.title, hint: accountWords.about, words: text.commandWords.account, of: 'account', isHere: canAccount, open: ({ currentTarget }) => openAccount(windowOf(currentTarget)) },
   { section: 'help', icon: 'compass', title: text.guide.title, hint: text.guide.about, words: text.commandWords.guide, open: () => openGuide() },
   // These have no settings of their own that the search could find.
   ...SECTIONS.filter(({ id }) => ['keys', 'addons'].includes(id)).map(({ id, icon: picture }) => ({ section: id, icon: picture, title: words.sections[id], words: text.commandWords[id] })),
-].filter(({ isHere: has = () => true }) => has())
+].filter(({ isHere: isThere = () => true }) => isThere())
+/** Those of a feature that is off are not among them. */
+const doorsNow = () => DOORS.filter(({ of }) => has(of))
 
 const doorRow = ({ icon: picture, title, hint, open }) => make('div', { className: 'set-row' }, about(picture, title, hint), wordButton(text.open, open, { 'aria-label': `${text.open}: ${title}` }))
 
@@ -167,7 +171,8 @@ function fillSettings(win) {
     sites: () => [...rowsOf('sites'), fillSites(shown.signal)],
     downloads: () => [...rowsOf('downloads'), fillFiles()],
     addons: first => [fillAddons(shown.signal, first)],
-    help: () => [versionHead(shown.signal), ...rowsOf('help', ...DOORS.filter(({ section }) => section === 'help').map(doorRow))],
+    help: () => [versionHead(shown.signal), ...rowsOf('help', ...doorsNow().filter(({ section }) => section === 'help').map(doorRow))],
+    has: () => [...rowsOf('has'), fillMenus(shown.signal)],
   }
 
   /** What was there before stops following its settings. */
@@ -207,7 +212,7 @@ function fillSettings(win) {
     }
     clear()
     const settings = findSettings(wanted)
-    const doors = DOORS.filter(door => fits(wanted, door.section, door))
+    const doors = doorsNow().filter(door => fits(wanted, door.section, door))
     const rowsIn = id => [...settings.filter(({ section }) => section === id).map(setting => settingRow(setting, shown.signal)), ...doors.filter(({ section }) => section === id).map(door => doorRow({ open: () => go(id), ...door }))]
     const groups = SECTIONS.map(({ id }) => [words.sections[id], rowsIn(id)]).filter(([, rows]) => rows.length)
     show(
@@ -226,16 +231,23 @@ function fillSettings(win) {
     make(
       'div',
       { role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': text.settings },
-      ...SECTIONS.map(({ id, icon: picture }) =>
+      ...SECTIONS.map(({ id, icon: picture, of }) =>
         make(
           'button',
-          { type: 'button', role: 'tab', title: words.sections[id], dataset: { section: id }, on: { click: () => go(id) } },
+          { type: 'button', role: 'tab', title: words.sections[id], dataset: { section: id, of: of ?? '' }, on: { click: () => go(id) } },
           iconTile(picture),
           make('span', {}, words.sections[id]),
         ),
       ),
     ),
   )
+
+  // The section of a feature that is off is not there, and comes back with it.
+  const showSections = () => {
+    for (const tab of nav.querySelectorAll('[role="tab"]')) tab.hidden = !has(tab.dataset.of)
+  }
+  watch(Object.keys(FEATURES).map(prefOf), showSections, win.closed.signal)
+  showSections()
 
   win.body.classList.add('set-body')
   win.body.append(nav, pane)
@@ -248,7 +260,8 @@ export const settings = {
   id: 'settings',
   title: text.settings,
   icon: 'settings',
-  size: { width: 960, height: 660 },
+  // So high that every section is in sight.
+  size: { width: 960, height: 698 },
   place: inTheMiddle,
   fill: fillSettings,
 }

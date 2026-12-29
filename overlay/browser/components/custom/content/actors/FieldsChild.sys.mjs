@@ -22,6 +22,8 @@ const ANSWERS = {
   /** What stands in the field. Nobody has to know a password for this. */
   typed: field => (field.hasBeenTypePassword ? '' : field.value),
 
+  isSecret: field => field.hasBeenTypePassword,
+
   /** All that the page says about its field, for people and for programs. */
   isBirth: field =>
     BIRTH.test(plain([field.name, field.id, field.autocomplete, field.placeholder, field.title, field.ariaLabel, ...[...(field.labels ?? [])].map(label => label.textContent)].join(' '))),

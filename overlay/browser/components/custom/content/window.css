@@ -134,15 +134,18 @@ split-view-footer {
 
 /* ---- Window buttons */
 .titlebar-buttonbox-container {
-  order: 1000;
   flex: none;
   align-items: center;
   padding-inline: 4px 6px;
 
-  /* The upper one of the two bars has them, unless Windows draws a title bar of its own. */
-  #navigator-toolbox:not([tabs-hidden]) > #nav-bar > &,
+  /* Windows can draw a title bar of its own. */
   :root:not([customtitlebar], [inFullscreen]) & {
     display: none;
+  }
+
+  :is([data-edge="left"], [data-edge="right"]) & {
+    padding-inline: 0;
+    margin-inline-end: -4px;
   }
 }
 
@@ -155,8 +158,8 @@ split-view-footer {
   appearance: none;
   position: relative;
   box-sizing: border-box;
-  width: 32px;
-  height: 32px;
+  width: var(--look-tool);
+  height: var(--look-tool);
   margin: 0 1px;
   padding: 0;
   border: 0;
@@ -303,8 +306,57 @@ split-view-footer {
   min-height: 25px;
 }
 
+/* ---- Some room around the page, for whoever wants that (setting-shape.mjs). It lies on the window like a sheet of paper, and what stands around it
+ * has one ground and no lines. */
+:root:is([gap="small"], [gap="large"]):not([inFullscreen], [chromehidden~="toolbar"]) {
+  --page-gap: 6px;
+  --page-above: var(--page-gap);
+
+  &[gap="large"] {
+    --page-gap: 12px;
+  }
+
+  /* Under a bar there is some room anyway. */
+  &:not([no-bar], [hides~="bar"]) {
+    --page-above: 1px;
+  }
+
+  body {
+    background: var(--look-titlebar);
+  }
+
+  :is(#navigator-toolbox, #nav-bar, #TabsToolbar, #sidebar-container, .edge:not(#edge-float)) {
+    border-color: transparent;
+  }
+
+  &:not([hides~="left"]) #browser > [data-edge="left"],
+  &:not([hides~="right"]) #browser > [data-edge="right"],
+  &:not([hides~="bar"]) #nav-bar,
+  &:not([hides~="top"]) :is(#edge-top, #TabsToolbar[data-edge="top"]),
+  &:not([hides~="bottom"]) :is(#edge-bottom, #TabsToolbar[data-edge="bottom"]) {
+    background: none;
+  }
+
+  .rail-brand,
+  .line.foot,
+  .line > #window-entries {
+    border-color: transparent !important;
+  }
+
+  #tabbrowser-tabbox {
+    margin: var(--page-above) var(--page-gap) var(--page-gap);
+    border-radius: var(--look-radius-panel);
+    outline: 1px solid var(--look-rule);
+    overflow: clip;
+  }
+
+  &[columns] #tabbrowser-tabbox {
+    margin-block-start: calc(var(--bar-now) + var(--page-above));
+  }
+}
+
 /* ---- The whole screen for a video: only the page */
-:root[inDOMFullscreen] :is(#navigator-toolbox, #fullscr-toggler, #sidebar-container, #sidebar-box, #sidebar-splitter, #sidebar-launcher-splitter) {
+:root[inDOMFullscreen] :is(#navigator-toolbox, #fullscr-toggler, #sidebar-container, .edge, #sidebar-box, #sidebar-splitter, #sidebar-launcher-splitter) {
   visibility: collapse;
 }
 
@@ -329,14 +381,39 @@ split-view-footer {
     margin: 0;
   }
 
-  #sidebar-container {
+  /* They slide with their margins: whatever else moves them would also move the place where Windows looks for the buttons of the window. */
+  #browser > [data-edge] {
     z-index: 3;
-    transition: translate 300ms ease-out;
+    transition: margin 300ms ease-out;
   }
 
-  &[alone] #sidebar-container {
-    translate: -100% 0;
-    pointer-events: none;
+  #browser > [data-edge="right"] {
+    margin-inline-start: auto;
+  }
+
+  :is(#edge-bottom, #TabsToolbar[data-edge="bottom"]) {
+    position: fixed;
+    inset: auto 0 0;
+    transition: margin 300ms ease-out;
+  }
+
+  &[alone] {
+    #browser > [data-edge] {
+      pointer-events: none;
+    }
+
+    #browser > [data-edge="left"] {
+      margin-inline-start: calc(-1 * var(--left-now));
+    }
+
+    #browser > [data-edge="right"] {
+      margin-inline-end: calc(-1 * var(--right-now));
+    }
+
+    :is(#edge-bottom, #TabsToolbar[data-edge="bottom"]) {
+      margin-block-end: -80px;
+      pointer-events: none;
+    }
   }
 }
 

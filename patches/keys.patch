@@ -1,5 +1,5 @@
 diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
-index 7543a67..253d9da 100644
+index 7543a67..4436942 100644
 --- a/browser/base/content/browser-sets.inc.xhtml
 +++ b/browser/base/content/browser-sets.inc.xhtml
 @@ -167,19 +167,19 @@
@@ -119,7 +119,7 @@ index 7543a67..253d9da 100644
  
  #expand    <key id="key_selectTab1" key="1" modifiers="__NUM_SELECT_TAB_MODIFIER__"/>
  #expand    <key id="key_selectTab2" key="2" modifiers="__NUM_SELECT_TAB_MODIFIER__"/>
-@@ -432,3 +436,28 @@
+@@ -432,3 +436,29 @@
           internal="true"/>
  #endif
    </keyset>
@@ -143,6 +143,7 @@ index 7543a67..253d9da 100644
 +    <key id="key_openPages" key="A" modifiers="accel,shift"/>
 +#expand    <key id="key_printBySystem" key="P" modifiers="__SYSTEM_PRINT_MODIFIERS__"/>
 +#expand    <key id="key_beside" key="N" modifiers="__OURS_MODIFIERS__"/>
++#expand    <key id="key_only" key="H" modifiers="__OURS_MODIFIERS__"/>
 +#expand    <key id="key_bar" key="T" modifiers="__OURS_MODIFIERS__"/>
 +#expand    <key id="key_waiting" key="A" modifiers="__OURS_MODIFIERS__"/>
 +#expand    <key id="key_report" key="I" modifiers="__OURS_MODIFIERS__"/>

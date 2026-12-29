@@ -3,12 +3,14 @@
 import { openAccount } from './account.mjs'
 import { openBox } from './box.mjs'
 import { openClear } from './clear.mjs'
+import { has } from './features.mjs'
 import { toggleBar } from './favourites-bar.mjs'
 import { becomeHome, goHome, isHome } from './home.mjs'
 import { chromeKeys } from './keys.mjs'
 import { openMoving } from './moving.mjs'
 import { keep, keepPage, keepPages } from './page-bar.mjs'
 import { takePicture } from './picture.mjs'
+import { arrangeByHand, canArrange } from './setting-arrange.mjs'
 import { openSettings } from './settings.mjs'
 import { text } from './texts.mjs'
 import { say } from './toast.mjs'
@@ -17,6 +19,8 @@ import { openWindow, toggleWindow } from './windows.mjs'
 
 /** Parts of Firefox that have no place in this browser. */
 const UNUSED = ['viewGenaiChatSidebarKb', 'viewOpenTabsSidebarKb', 'Tools:AIWindow', 'Tools:ClassicWindow', 'Tools:ChatsHistory']
+/** Those that do something only while the browser has what they are for (features.mjs). */
+const OF_FEATURES = { 'View:ReaderView': 'reading' }
 
 /** The parts of Firefox's settings page, as they are named in its addresses, and where they are here. */
 const SETTINGS_PARTS = { privacy: 'safety', search: 'start', home: 'start', languages: 'language', 'general-translations': 'language' }
@@ -60,7 +64,7 @@ export function leadToOurs({ downloads, history, bookmarks, here }) {
   const showHistory = () => toggleWindow(history)
   const showBookmarks = () => toggleWindow(bookmarks)
   /** Whoever has the locked file finds all of them there (vault.mjs). */
-  const openPasswords = () => (hasVault() ? openVault() : openSettings('passwords'))
+  const openPasswords = () => (!has('passwords') ? openSettings('hasPasswords') : hasVault() ? openVault() : openSettings('passwords'))
   const openPart = part => (part === 'general-migrate' ? openMoving() : part === 'sync' ? openAccount() : openSettings(SETTINGS_PARTS[part]))
   leadPages({
     preferences: openPart,
@@ -81,7 +85,7 @@ export function leadToOurs({ downloads, history, bookmarks, here }) {
     'Tools:Downloads': () => toggleWindow(downloads),
     'Tools:Addons': () => openSettings('addons'),
     'Tools:Sanitize': openClear,
-    cmd_CustomizeToolbars: () => openSettings('look'),
+    cmd_CustomizeToolbars: () => (canArrange() ? arrangeByHand() : openSettings('look')),
     'View:PageInfo': () => toggleWindow(here),
     'Browser:AddBookmarkAs': () => keepPage(),
     'Browser:Screenshot': takePicture,
@@ -98,7 +102,8 @@ export function leadToOurs({ downloads, history, bookmarks, here }) {
   window.addEventListener(
     'command',
     event => {
-      const run = commands[event.target.id]
+      const { id } = event.target
+      const run = commands[id] ?? (has(OF_FEATURES[id]) ? null : () => {})
       if (!run) return
       event.stopImmediatePropagation()
       run()

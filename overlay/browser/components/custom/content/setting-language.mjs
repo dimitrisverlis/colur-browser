@@ -61,7 +61,7 @@ export const settings = {
     // Whoever installed it has chosen one. Neither of the two is more usual than the other.
     changed: () => false,
   }),
-  offerTranslation: { icon: 'globe', ...onOff('browser.translations.automaticallyPopup') },
+  offerTranslation: { icon: 'globe', of: 'translation', ...onOff('browser.translations.automaticallyPopup') },
   spelling: { icon: 'spell-check', ...onOff('layout.spellcheckDefault', 1, 0) },
   spellIn: {
     icon: 'pencil',
@@ -81,8 +81,8 @@ export const settings = {
     read: () => parts(Services.locale.acceptLanguages).join(' '),
     write: value => (value ? prefs.set(PAGES, parts(value).join(',')) : prefs.reset(PAGES)),
   }),
-  alwaysTranslate: several(ALWAYS, { icon: 'languages', isRare: true, options: translatable }),
-  neverTranslate: several(NEVER, { icon: 'ban', isRare: true, options: translatable }),
+  alwaysTranslate: several(ALWAYS, { icon: 'languages', of: 'translation', isRare: true, options: translatable }),
+  neverTranslate: several(NEVER, { icon: 'ban', of: 'translation', isRare: true, options: translatable }),
   voice: {
     icon: 'volume-2',
     isRare: true,

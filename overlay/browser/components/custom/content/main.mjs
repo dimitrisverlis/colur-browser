@@ -5,9 +5,13 @@ import { buildAccount } from './account.mjs'
 import { buildBridge } from './bridge.mjs'
 import { buildAddonsButton } from './addons-button.mjs'
 import { buildDriven } from './driven.mjs'
+import { buildFit } from './edge-fit.mjs'
+import { buildFloat } from './edge-float.mjs'
+import { buildHiding } from './edge-hide.mjs'
+import { buildEdges } from './edges.mjs'
 import { buildBackList } from './back-list.mjs'
 import { buildBox, openBox, restBox } from './box.mjs'
-import { commandsFor, reopenFrom } from './commands.mjs'
+import { commandsFor, everyCommand, reopenFrom } from './commands.mjs'
 import { buildCopies } from './copies.mjs'
 import { buildFavouritesBar } from './favourites-bar.mjs'
 import { fillFavourites } from './favourites.mjs'
@@ -25,6 +29,8 @@ import { buildGroups } from './groups.mjs'
 import { buildHints } from './hints.mjs'
 import { openBackdrop } from './backdrop.mjs'
 import { buildHome } from './home.mjs'
+import { buildKeptPages } from './kept-pages.mjs'
+import { buildKeptParts, folders } from './kept-part.mjs'
 import { buildKnownLines } from './known-lines.mjs'
 import { leadToOurs } from './lead.mjs'
 import { buildLeftovers } from './leftovers.mjs'
@@ -35,8 +41,10 @@ import { buildMemory } from './memory.mjs'
 import { buildMessages } from './messages.mjs'
 import { bringWished } from './moving.mjs'
 import { buildNotes } from './notes.mjs'
+import { layOwnLook } from './own-look-sheet.mjs'
 import { buildPageBar } from './page-bar.mjs'
 import { buildPages } from './pages.mjs'
+import { buildPartList } from './part-list.mjs'
 import { buildPeople } from './people.mjs'
 import { buildPhone, openPhone } from './phone.mjs'
 import { buildPrinted } from './printed.mjs'
@@ -45,6 +53,7 @@ import { buildRail } from './rail.mjs'
 import { buildReading } from './reading.mjs'
 import { askAfterCrash } from './report.mjs'
 import { buildRightClick } from './right-click.mjs'
+import { SHAPES } from './setting-shape.mjs'
 import { openSettings, settings } from './settings.mjs'
 import { buildSidePanel } from './side-panel.mjs'
 import { text } from './texts.mjs'
@@ -55,6 +64,7 @@ import { buildUpdates } from './updates.mjs'
 import { buildVault } from './vault.mjs'
 import { buildWebstore } from './webstore-page.mjs'
 import { buildWholeScreen } from './whole-screen.mjs'
+import { buildWhose } from './whose.mjs'
 import { openWindow, toggleWindow } from './windows.mjs'
 
 const downloads = { id: 'downloads', title: text.downloads, icon: 'download', fill: fillDownloads }
@@ -74,9 +84,11 @@ const MARKS = {
 
 const mark = () => {
   for (const [name, isOn] of Object.entries(MARKS)) document.documentElement.toggleAttribute(name, isOn())
+  for (const [name, pref] of Object.entries(SHAPES)) document.documentElement.setAttribute(name, prefs.getStringPref(pref, 'usual'))
 }
 ChromeUtils.importESModule('resource://custom/weak-computer.sys.mjs').spareGlass()
 mark()
+layOwnLook()
 drawOwnBar()
 prefs.addObserver('custom.', mark)
 opaque.addEventListener('change', mark)
@@ -131,8 +143,10 @@ function build() {
   // The box follows by itself (box.mjs).
   const newPage = () => BrowserCommands.openTab()
   const tools = [downloads, history, bookmarks, settings]
+  const open = { windows: tools, openWindow, openSettings }
+  const commands = () => commandsFor(open)
 
-  buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone, openLook: openBackdrop })
+  buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone, openLook: openBackdrop, folders })
   buildPhone()
   buildPeople().catch(console.error)
   buildCopies()
@@ -142,7 +156,7 @@ function build() {
   buildLink()
   buildAccount()
   buildBridge()
-  buildBox({ commands: commandsFor({ windows: tools, openWindow, openSettings }) })
+  buildBox({ commands })
   buildPages()
   buildPageBar({ openAddress: () => openBox(), openHere: () => toggleWindow(here) })
   buildFavouritesBar({ openAll: () => openWindow(bookmarks) })
@@ -179,6 +193,14 @@ function build() {
   buildSidePanel()
   buildLeftovers()
   if (AppConstants.platform === 'macosx') buildMenuBar()
+  buildPartList({ all: everyCommand(open), newPage })
+  buildKeptParts(buildKeptPages())
+  // Every part is made by now, and each goes to its place.
+  buildEdges()
+  buildFit()
+  buildFloat()
+  buildHiding()
+  buildWhose()
   leadToOurs({ downloads, history, bookmarks, here })
 
   followClosing()

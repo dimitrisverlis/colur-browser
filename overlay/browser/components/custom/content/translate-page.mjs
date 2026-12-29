@@ -1,6 +1,7 @@
 /* A whole page in the language of the person: when they ask for it, and as an offer when a page is in another
  * language. The work happens on this computer: what the page says is sent nowhere. */
 
+import { has } from './features.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 
@@ -66,6 +67,7 @@ export async function translatePage() {
 export function buildTranslationOffer() {
   const offer = async event => {
     event.stopImmediatePropagation()
+    if (!has('translation')) return
     const { target: browser } = event
     const languages = await lazy.TranslationsParent.getTranslationsActor(browser).getDetectedLanguages()
     const from = nameOf(languages.docLangTag)

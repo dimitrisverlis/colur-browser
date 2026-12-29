@@ -85,7 +85,7 @@ const STEPS = [
   },
   { id: 'theme', icon: 'palette', fill: ({ signal }) => ({ parts: [asked('theme', signal), panel(settingRow(SETTINGS.colours, signal, { small: true }))] }) },
   { id: 'picture', icon: 'wallpaper', fill: ({ signal }) => ({ parts: [asked('homePicture', signal)] }) },
-  { id: 'pages', icon: 'panel-left', fill: ({ signal }) => ({ parts: [asked('pagesPlace', signal)] }) },
+  { id: 'arrangement', icon: 'layout-grid', fill: ({ signal }) => ({ parts: [asked('arrangement', signal)] }) },
   { id: 'start', icon: 'house', fill: ({ signal }) => ({ parts: rows(['startWith', 'searchEngine'], signal) }) },
   {
     id: 'adverts',

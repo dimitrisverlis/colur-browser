@@ -2,6 +2,8 @@
  * those may reach past the edge of the window. On top stands what was pressed, then the few things that
  * people do with it as large buttons, and the rest as lines. */
 
+import { has } from './features.mjs'
+import { chosenLines } from './list-choice.mjs'
 import { make, pictureLine } from './make.mjs'
 
 const GLOBE = import.meta.resolve('./icons/globe.svg')
@@ -50,14 +52,15 @@ export function deeper(className, { icon, words }, list = xul('menupopup')) {
   return line
 }
 
-/** Turns { from, can, … } into an entry, or into nothing when it makes no sense here. `from` names the line of
- * Firefox that does the work. That one is pressed, and does not appear a second time. */
+/** Turns { from, can, of, … } into an entry, or into nothing when it makes no sense here. `from` names the line of
+ * Firefox that does the work. That one is pressed, and does not appear a second time. `of` says to which of the browser's features it belongs. */
 function build(className, options) {
   if (!options) return null
-  const { from, can, press } = options
+  const { from, can, of, press } = options
   const line = from ? lineOf(from) : null
   if (from ? !line : can && !can()) return null
   line?.setAttribute('taken', '')
+  if (!has(of)) return null
   return entry(className, {
     ...options,
     disabled: options.disabled ?? line?.hasAttribute('disabled'),
@@ -66,13 +69,17 @@ function build(className, options) {
   })
 }
 
-/** One thing that was pressed: what it is, large buttons, and lines. */
-export function part({ id, head, tiles = [], lines = [] }) {
+/** One thing that was pressed: what it is, large buttons, and lines. In a `list` with a name somebody can have put the lines into another order, or
+ * some of them away (setting-menus.mjs). */
+export function part({ id, list, head, tiles = [], lines = [] }) {
   const group = xul('menugroup', 'click-part')
   group.dataset.part = id
   const row = xul('menugroup', 'click-tiles')
   row.append(...tiles.map(options => build('click-tile', options)).filter(Boolean))
-  const rest = lines.map(options => build('click-line', options)).filter(Boolean)
+  const [chosen, others] = chosenLines(list, lines)
+  // The engine has a line of its own for some of them, and would show that instead.
+  for (const { from } of others) if (from) lineOf(from)?.setAttribute('taken', '')
+  const rest = chosen.map(options => build('click-line', options)).filter(Boolean)
   if (!row.children.length && !rest.length) return null
   if (head) group.append(head)
   if (row.children.length) group.append(row)
@@ -99,12 +106,16 @@ function listOf(parts, more) {
   return list
 }
 
+/** It hangs from the end of its button, or from its beginning when it would reach out of the window there. */
+const SO_WIDE = 260
+const hangsFrom = button => (button.getBoundingClientRect().right < SO_WIDE ? 'after_start' : 'after_end')
+
 /** Opens one under this button, also some time after it was pressed. */
 export function openUnder(button, parts) {
   const list = listOf(parts, () => {})
   // The press that closes it would open it again when it is on the same button.
   list.setAttribute('consumeoutsideclicks', 'false')
-  list.openPopup(button, 'after_end', 0, 4, false, false)
+  list.openPopup(button, hangsFrom(button), 0, 4, false, false)
   return list
 }
 
@@ -118,6 +129,6 @@ export function openList(event, parts, more = () => {}) {
     // The press that closes it would open it again when it is on the same button.
     list.setAttribute('consumeoutsideclicks', 'false')
     // Only a list at the mouse is one of the right button. In such a one the engine also takes that button for a press on a line.
-    list.openPopup(event.currentTarget, 'after_end', 0, 4, false, false, event)
+    list.openPopup(event.currentTarget, hangsFrom(event.currentTarget), 0, 4, false, false, event)
   } else list.openPopupAtScreen(event.screenX, event.screenY, true, event)
 }

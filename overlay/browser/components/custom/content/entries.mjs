@@ -11,7 +11,7 @@ import { text } from './texts.mjs'
 const { windows: words } = text
 
 /** The entries of all windows. It is a part of the list of pages, wherever that stands (rail.mjs). */
-export const entries = make('div', { id: 'window-entries', className: 'own strip-part', role: 'toolbar', 'aria-label': words.title })
+export const entries = make('div', { id: 'window-entries', className: 'own', role: 'toolbar', 'aria-label': words.title })
 
 /** What can be done with all windows at once. Pages that are windows become pages like the others again. */
 export const allWindowsPart = () =>

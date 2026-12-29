@@ -208,7 +208,7 @@
     margin: 0;
     padding: 0;
     border: 0;
-    border-radius: 4px;
+    border-radius: calc(4px * var(--look-round));
     background: url("icons/volume-2.svg") center / 15px no-repeat;
     -moz-context-properties: fill;
     fill: currentColor;
@@ -275,7 +275,7 @@
   margin-inline: 4px -4px;
   padding: 4px;
   outline: none;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--look-round));
   list-style-image: url("icons/x.svg");
   -moz-context-properties: fill;
   fill: currentColor;
@@ -287,6 +287,15 @@
   &[pinned] {
     display: none;
   }
+}
+
+/* Somebody wants to see it always, or never. The middle button and the keys close a page too. */
+#tabbrowser-tabs[data-close="always"] .tab-close-button:not([pinned]) {
+  display: flex !important;
+}
+
+#tabbrowser-tabs[data-close="never"] .tab-close-button {
+  display: none !important;
 }
 
 /* A dot on the picture of a page where something changed while nobody looked. */
@@ -367,7 +376,7 @@
   gap: 10px;
   box-sizing: border-box;
   min-width: 0;
-  height: 36px;
+  height: var(--look-row);
   padding: 0 11px 0 10px;
   border: 1px solid transparent;
   background: var(--look-control);
@@ -602,20 +611,14 @@ tab-group {
 
 /* ---- The strip at the top. Only when the pages stand there. */
 #TabsToolbar {
-  --strip-height: 44px;
-
   align-items: stretch;
   box-sizing: border-box;
   /* Firefox lets it grow, and its rule for that cannot be changed from here. */
-  min-height: var(--strip-height);
+  min-height: var(--top-own, var(--strip-now));
   padding-inline-start: 6px;
   border-bottom: 1px solid var(--look-rule-hair);
   background: var(--look-titlebar);
   -moz-window-dragging: drag;
-
-  :root[easy] & {
-    --strip-height: 54px;
-  }
 
   > .toolbar-items {
     flex: 1;
@@ -623,36 +626,68 @@ tab-group {
     min-width: 0;
   }
 
-  > :not(.toolbar-items, .titlebar-buttonbox-container, .strip-part),
+  > :not(.toolbar-items, .line, .line-rest),
   > .toolbar-items > :not(#TabsToolbar-customization-target, toolbartabstop) {
     display: none;
   }
+
+  /* Somebody can have it below the page. */
+  &[data-edge="bottom"] {
+    min-height: var(--bottom-own, var(--strip-now));
+    position: fixed;
+    inset: auto 0 0;
+    border-top: 1px solid var(--look-rule);
+    border-bottom: 0;
+
+    :root:not([inDOMFullscreen]) #navigator-toolbox:not([tabs-hidden]):has(> &) ~ #browser {
+      margin-block-end: var(--bottom-own, var(--strip-now));
+    }
+  }
 }
 
-/* Our name with the menu behind it, the windows, and our tools: what stands around the pages here. */
-.strip-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  margin-inline-end: 4px;
-}
+/* What stands around the pages here. The lines themselves take no place, so that all of it shares the room of the strip. */
+#TabsToolbar > .line {
+  display: contents;
 
-#TabsToolbar {
-  :is(.strip-head, #window-entries, .rail-tools) button {
+  > :not(.part-space, .part-gap, .part-line) {
+    align-self: center;
     -moz-window-dragging: no-drag;
   }
 
-  > :is(#window-entries, .rail-tools) {
+  > .part-line {
+    align-self: center;
+  }
+
+  /* A short line sets the windows and the tools apart from the pages. */
+  > #window-entries {
+    align-self: stretch;
     align-items: center;
     padding-inline-start: 8px;
     margin-inline-start: 8px;
-
-    /* A short line sets them apart from the pages. */
     background: linear-gradient(var(--look-rule-strong), var(--look-rule-strong)) 0 50% / 1px 20px no-repeat;
   }
 
-  /* Their names are whole until they need nearly half of the strip. */
-  > #window-entries {
+  > .tool {
+    margin-inline-start: 4px;
+
+    &:not(.tool + .tool) {
+      margin-inline-start: 16px;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: -8px;
+        width: 1px;
+        height: 20px;
+        background: var(--look-rule-strong);
+      }
+    }
+  }
+}
+
+/* The windows in a line, wherever that is. Their names are whole until they need nearly half of it. */
+[data-edge]:not([data-edge="left"], [data-edge="right"]) {
+  #window-entries {
     flex: none;
     max-width: 45%;
     gap: 4px;
@@ -662,7 +697,7 @@ tab-group {
     flex: 0 1 auto;
     min-width: 34px;
     max-width: 180px;
-    height: 32px;
+    height: var(--look-tool);
     padding: 0 9px;
     gap: 8px;
     overflow: clip;
@@ -672,10 +707,6 @@ tab-group {
       height: 42px;
       font-size: 15px;
     }
-  }
-
-  > .rail-tools {
-    flex: none;
   }
 }
 
@@ -692,8 +723,8 @@ tab-group {
 
 #tabs-newtab-button,
 #new-tab-button {
-  min-width: 32px;
-  height: 32px;
+  min-width: var(--look-tool);
+  height: var(--look-tool);
   margin-inline: 4px;
   list-style-image: url("icons/plus.svg");
 
@@ -711,7 +742,7 @@ tab-group {
 }
 
 #tabbrowser-tabs[orient="horizontal"] {
-  --tab-height: 32px;
+  --tab-height: var(--look-tool);
 
   align-self: stretch;
   align-items: center;

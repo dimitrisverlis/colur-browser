@@ -3,6 +3,7 @@
 
 import { make, pictureButton } from './make.mjs'
 import { isReading, PAGE_WORK } from './page-work.mjs'
+import { addPart } from './parts.mjs'
 import { player, readAloud } from './player.mjs'
 import { text } from './texts.mjs'
 
@@ -27,8 +28,7 @@ export function buildReading() {
   const { press } = PAGE_WORK.find(({ id }) => id === 'reading')
   const word = make('span', { className: 'page-word' }, text.work.reading)
   // Many people press everything twice, and would be back where they came from.
-  const button = pictureButton('book-open', text.work.reading, ({ detail }) => detail < 2 && press(), { id: 'page-reading', hidden: true })
-  document.getElementById('page-star').before(button)
+  const button = addPart('reading', pictureButton('book-open', text.work.reading, ({ detail }) => detail < 2 && press(), { id: 'page-reading', className: 'glass-control page-button', hidden: true }))
 
   const show = () => {
     const isOn = isReading()

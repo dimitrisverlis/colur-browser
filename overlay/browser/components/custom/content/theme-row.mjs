@@ -1,7 +1,7 @@
 /* The row for a theme: a small window in the colours of each one, and two rules to pull for a colour of one's own. Where there is little room, in the
  * menu and in the box, there are only dots. */
 
-import { make } from './make.mjs'
+import { make, wordButton } from './make.mjs'
 import { drawingsOf } from './theme-art.mjs'
 import { coloursOf, ownTheme, THEMES, usual } from './theme-colours.mjs'
 
@@ -21,7 +21,8 @@ export function dress(element, name, own) {
 /** All hues beside each other, as strong as somebody has them now. */
 export const rainbow = much => `linear-gradient(to right, ${Array.from({ length: 13 }, (_, at) => coloursOf(ownTheme(`${at * 30} ${Math.max(35, much)}`)).primary[0]).join(', ')})`
 
-/** `set(value)` gets the name of a theme, or "own" with a hue and how strong it is. `lastOwn()` is the one that somebody had made last. */
+/** `set(value)` gets the name of a theme, or "own" with a hue and how strong it is, and perhaps the same once more for what stands around the page.
+ * `lastOwn()` is the one that somebody had made last. */
 export function themeRow(parts, { title, options, rules }, set, { small, lastOwn }) {
   let own = lastOwn()
   const name = value => value.split(' ')[0]
@@ -50,17 +51,27 @@ export function themeRow(parts, { title, options, rules }, set, { small, lastOwn
 
   const rule = (id, max) => make('input', { type: 'range', min: 0, max, step: 1, 'aria-label': rules[id] })
   const [hue, much] = [rule('hue', 359), rule('much', 100)]
+  const [aroundHue, aroundMuch] = [rule('aroundHue', 359), rule('aroundMuch', 100)]
+  let hasAround = false
+  const valueNow = () => `own ${hue.value} ${much.value}${hasAround ? ` ${aroundHue.value} ${aroundMuch.value}` : ''}`
   let isWaiting = false
   const pull = () => {
     if (isWaiting) return
     isWaiting = true
     requestAnimationFrame(() => {
       isWaiting = false
-      set(`own ${hue.value} ${much.value}`)
+      set(valueNow())
     })
   }
   const line = (id, field) => make('label', {}, make('span', {}, rules[id]), field)
-  const mixer = make('div', { className: 'set-mixer', on: { input: pull } }, line('hue', hue), line('much', much))
+  /** Another colour around the page begins across from the first one, or goes again. */
+  const other = wordButton(rules.around, () => {
+    hasAround = !hasAround
+    if (hasAround) [aroundHue.value, aroundMuch.value] = [(Number(hue.value) + 160) % 360, Math.max(40, Number(much.value))]
+    set(valueNow())
+  })
+  const around = [line('aroundHue', aroundHue), line('aroundMuch', aroundMuch)]
+  const mixer = make('div', { className: 'set-mixer', on: { input: pull } }, line('hue', hue), line('much', much), other)
 
   return {
     element,
@@ -75,14 +86,24 @@ export function themeRow(parts, { title, options, rules }, set, { small, lastOwn
       own = value.slice(4)
       paint(cards.at(-1))
       if (small) return
-      const [h, m] = own.split(' ')
+      const [h, m, otherH, otherM] = own.split(' ')
+      hasAround = otherH !== undefined
       // Whoever pulls one of them now is ahead of this.
-      if (!mixer.contains(document.activeElement)) {
+      if (!document.activeElement?.matches('.set-mixer input') || !mixer.contains(document.activeElement)) {
         hue.value = h
         much.value = m
+        if (hasAround) [aroundHue.value, aroundMuch.value] = [otherH, otherM]
       }
+      const strengths = at => `linear-gradient(to right, ${[0, 50, 100].map(much => coloursOf(ownTheme(`${at} ${much}`)).primary[0]).join(', ')})`
       hue.style.setProperty('--all', rainbow(Number(m)))
-      much.style.setProperty('--all', `linear-gradient(to right, ${[0, 50, 100].map(at => coloursOf(ownTheme(`${h} ${at}`)).primary[0]).join(', ')})`)
+      much.style.setProperty('--all', strengths(h))
+      other.textContent = hasAround ? rules.oneColour : rules.around
+      if (!hasAround) for (const one of around) one.remove()
+      else {
+        if (!around[0].isConnected) mixer.append(...around)
+        aroundHue.style.setProperty('--all', rainbow(Number(otherM)))
+        aroundMuch.style.setProperty('--all', strengths(otherH))
+      }
       if (!mixer.isConnected) element.append(mixer)
     },
   }

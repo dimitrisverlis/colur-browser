@@ -6,6 +6,7 @@ import { nameOf } from './hints.mjs'
 import { isHome } from './home.mjs'
 import { leavePage } from './leave-page.mjs'
 import { icon, make, pictureButton, siteOf, stay } from './make.mjs'
+import { addPart } from './parts.mjs'
 import { takeIn } from './places.mjs'
 import { toggleShapes } from './shapes.mjs'
 import { text } from './texts.mjs'
@@ -56,7 +57,7 @@ export function whose(browser = gBrowser.selectedBrowser) {
 }
 
 /** The same in two parts. Of a long name only the end belongs to somebody, so in the bar that end is always in sight. */
-function whoseParts(browser) {
+export function whoseParts(browser) {
   const uri = maker(browser) ?? uriOf(browser)
   if (!isWeb(uri)) return [make('b', {}, whose(browser))]
   const { before, owned } = nameOf(uri)
@@ -120,7 +121,7 @@ export async function keepPages(tabs) {
 }
 
 /** What the page in front uses now, by the engine's names for it. */
-const USES = { camera: 'video', microphone: 'mic', screen: 'monitor' }
+export const USES = { camera: 'video', microphone: 'mic', screen: 'monitor' }
 
 export function buildPageBar({ openAddress, openHere }) {
   const lock = make('span', { className: 'page-lock' })
@@ -138,16 +139,18 @@ export function buildPageBar({ openAddress, openHere }) {
     site,
   )
   const word = make('span', { className: 'page-word' }, text.keep)
-  const star = pictureButton('star', text.keepPage, () => keepPage(), { id: 'page-star' })
-  const here = pictureButton('sliders-horizontal', text.here, openHere, { id: 'open-here', on: stay })
-  const shape = pictureButton('picture-in-picture-2', text.shapeTitle, () => toggleShapes(shape), { id: 'page-shape', 'aria-haspopup': 'dialog' })
-  // Only in Easy mode does it stand here all the time (bar.css).
-  const leave = pictureButton('log-out', text.work.leave, () => leavePage(), { id: 'page-leave' })
+  const button = (id, picture, title, press, more) => pictureButton(picture, title, press, { id, className: 'glass-control page-button', ...more })
+  const star = button('page-star', 'star', text.keepPage, () => keepPage())
+  const here = button('open-here', 'sliders-horizontal', text.here, openHere, { on: stay })
+  const shape = button('page-shape', 'picture-in-picture-2', text.shapeTitle, () => toggleShapes(shape), { 'aria-haspopup': 'dialog' })
+  const leave = button('page-leave', 'log-out', text.work.leave, () => leavePage())
   star.append(word)
   shape.append(make('span', { className: 'page-word' }, text.shape))
   here.append(make('span', { className: 'page-word' }, text.here))
   leave.append(make('span', { className: 'page-word' }, text.leave))
-  document.getElementById('urlbar-container').prepend(make('div', { id: 'page-bar', className: 'own' }, name, star, shape, here, leave))
+  // The sign that an extension uses the page stands in there too (driven.mjs).
+  addPart('address', make('div', { id: 'page-bar', className: 'own' }, name))
+  for (const [id, part] of Object.entries({ star, shape, here, leave })) addPart(id, part)
   const line = make('div', { id: 'page-line' })
   document.getElementById('nav-bar').append(line)
 

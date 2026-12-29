@@ -91,7 +91,7 @@ panel.autoscroller {
 tooltip {
   padding: 6px 10px;
   border: 1px solid var(--panel-border-color);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--look-round));
   background: var(--panel-background-color);
   font-weight: 500;
   font-size: 13px;
@@ -122,7 +122,7 @@ tooltip {
     height: 26px;
     margin-block: -3px;
     padding: 5px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--look-round));
     background: color-mix(in oklab, var(--tone) 15%, transparent);
     fill: var(--tone);
   }
@@ -200,7 +200,7 @@ menuseparator {
 }
 
 .click-list {
-  --panel-border-radius: 14px;
+  --panel-border-radius: calc(14px * var(--look-round));
   --panel-padding: 10px;
 
   > menupopup {
@@ -306,7 +306,7 @@ menuseparator {
     height: 34px;
     margin: 0;
     padding: 8px;
-    border-radius: 9px;
+    border-radius: calc(9px * var(--look-round));
   }
 
   > .menu-text {

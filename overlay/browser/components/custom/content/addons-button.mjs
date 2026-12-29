@@ -21,6 +21,7 @@ import {
   worksHere,
 } from './addons.mjs'
 import { stopOf } from './driven.mjs'
+import { has } from './features.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
 import { closePopup, togglePopup } from './popup.mjs'
 import { text } from './texts.mjs'
@@ -141,7 +142,7 @@ function contents(addons, offered, openSettings) {
   const notHere = active.filter(addon => !worksHere(addon))
   const known = new Set(addons.map(({ id }) => id))
   // Whoever has a few of them knows the way. Until then there is something to begin with.
-  const suggestions = active.length < 3 ? SUGGESTIONS.filter(({ id }) => !known.has(id)).slice(0, active.length ? 2 : 4) : []
+  const suggestions = has('proposals') && active.length < 3 ? SUGGESTIONS.filter(({ id }) => !known.has(id)).slice(0, active.length ? 2 : 4) : []
   return [
     make('header', { className: 'popup-head' }, iconTile('puzzle'), make('h2', {}, text.addons), pictureButton('settings', text.addon.all, closing(() => openSettings('addons')))),
     group([offered].filter(Boolean)),
@@ -198,8 +199,20 @@ export function buildAddonsButton({ openSettings }) {
     else await toggle()
   }
 
-  document.getElementById('nav-bar').addEventListener('contextmenu', async event => {
-    const id = event.target.closest('.unified-extensions-item')?.dataset.extensionid
+  // The engine opens the small window of an extension below its button. From a column it goes beside it, and from the lower edge above it.
+  const BESIDE = { left: 'topright topleft', right: 'topleft topright', bottom: 'topright bottomright' }
+  document.addEventListener(
+    'popupshowing',
+    ({ target }) => {
+      if (target.id !== 'customizationui-widget-panel') return
+      const place = BESIDE[target.anchorNode?.closest('[data-edge]')?.dataset.edge]
+      if (place) target.moveToAnchor(target.anchorNode, place)
+    },
+    true,
+  )
+
+  document.addEventListener('contextmenu', async event => {
+    const id = event.target.closest?.('[data-edge] .unified-extensions-item')?.dataset.extensionid
     if (!id) return
     event.preventDefault()
     openAddonList(event, await lazy.AddonManager.getAddonByID(id))

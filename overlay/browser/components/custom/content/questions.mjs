@@ -4,11 +4,12 @@
 
 import { make } from './make.mjs'
 import { text } from './texts.mjs'
+import { isAddressInSight, signFor } from './whose.mjs'
 
-/** Next to the name of the page that asks: in the bar, or on its own window. */
+/** Next to the name of the page that asks: where the address stands, or on its own window. */
 function anchor() {
   const panel = document.getElementById(gBrowser.selectedTab.linkedPanel)
-  return panel?.querySelector('.page-window-parts .glass-bar h2') ?? document.getElementById('page-name')
+  return panel?.querySelector('.page-window-parts .glass-bar h2') ?? (isAddressInSight() ? document.getElementById('page-name') : signFor())
 }
 
 /** One from the Chrome Web Store: where it comes from, and what it needs that only Chrome has. */

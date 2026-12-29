@@ -51,7 +51,8 @@ test('the page shows through whatever floats above it', { timeout: 90_000 }, asy
 
   await step('downloads', `await press('#open-downloads')`, `$('#downloads')`, 3, shut)
   await step('history', `await press('#open-history')`, `$('#history')`, 3, shut)
-  await step('settings', `await press('#open-settings')`, `$('#settings')`, 6, shut)
+  // Two drawings and two buttons are in sight there.
+  await step('settings', `await press('#open-settings')`, `$('#settings')`, 8, shut)
   await step('sharing, except for the square', `await press(tabs()[0], { button: 2 }); await wait(400); await choose('share-2')`, `$('#share')`, 22, shut)
   await step('the menu', `await press('#rail-brand')`, `$('#menu')`, 5, `await key('KEY_Escape')`)
   await step('the search in a page', `gLazyFindCommand('onFindCommand')`, `$('findbar:not([hidden])')`, 5, `await key('KEY_Escape')`)

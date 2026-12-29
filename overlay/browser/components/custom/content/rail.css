@@ -2,128 +2,26 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* Our menu at the side, with the open pages in the middle of it. It reaches the top of the window, and
- * the bar begins next to it. When the pages stand at the top there is no menu here at all. */
+/* What stands around the open pages: our name with the menu, the search, the tools, and the windows. How they look in a column and how in a line.
+ * Where the columns and the lines themselves are says edges.css. */
 
-:root {
-  --look-rail: var(--rail-width, 240px);
-  --look-rail-now: 0px;
-
-  &[easy] {
-    --look-rail: var(--rail-width, 280px);
-  }
-
-  @media -moz-pref("sidebar.verticalTabs") {
-    &:not([chromehidden~="toolbar"], [inDOMFullscreen]) {
-      --look-rail-now: var(--look-rail);
-
-      &[narrow] {
-        --look-rail-now: 60px;
-      }
-
-      #navigator-toolbox {
-        margin-inline-start: var(--look-rail-now);
-      }
-
-      #browser {
-        margin-block-start: calc(-1 * var(--look-bar-height));
-      }
-
-      :is(#tabbrowser-tabbox, #sidebar-box, #sidebar-splitter) {
-        margin-block-start: var(--look-bar-height);
-      }
-    }
-  }
-}
-
-#sidebar-container {
-  position: relative;
-  flex: none;
-  flex-direction: column;
-  box-sizing: border-box;
-  width: var(--look-rail-now) !important;
-  border-inline-end: 1px solid var(--look-rule);
-  background: var(--look-titlebar);
-  /* In a very low window, or with very large letters, all of it can be moved with the wheel. */
-  overflow: hidden auto;
-  scrollbar-width: none;
-
-  :root[easy] & {
-    font-size: 16px;
-  }
-
-  > * {
-    flex-shrink: 0;
-  }
-
-  /* Whether it is here depends on the setting alone. Firefox shows and hides it by rules of its own. */
-  display: flex !important;
-
-  @media not -moz-pref("sidebar.verticalTabs") {
-    display: none !important;
-  }
-
-  :root[chromehidden~="toolbar"] & {
-    display: none !important;
-  }
-
-  /* Firefox's side menu is not here. This only holds its list of pages. There is always room for three. */
-  > sidebar-main {
-    display: flex;
-    flex: 1;
-    min-height: calc(3 * 38px);
-
-    :root[easy] & {
-      min-height: calc(3 * 48px);
-    }
-  }
-}
-
-/* Whoever wants more or less of the names pulls the edge. */
-#rail-edge {
-  position: absolute;
-  z-index: 1;
-  inset-block: 0;
-  inset-inline-end: 0;
-  width: 6px;
-  cursor: ew-resize;
-  touch-action: none;
-  -moz-window-dragging: no-drag;
-
-  &:hover,
-  &[pulled] {
-    background: linear-gradient(to left, var(--look-accent) 2px, transparent 2px);
-  }
-
-  :root[narrow] & {
-    display: none;
-  }
-}
-
-.rail-head {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  -moz-window-dragging: drag;
-
-  button {
-    -moz-window-dragging: no-drag;
-  }
-}
-
+/* ---- Our name, with the menu behind it */
 .rail-brand {
   display: flex;
   align-items: center;
   gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
   text-align: start;
 
-  img {
+  > img {
+    flex: none;
     width: 26px;
     height: 26px;
   }
 
   /* Somebody can be called by a whole address. */
-  strong {
+  > strong {
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -139,6 +37,7 @@
 
   /* Whoever is not alone here sees their own picture (people.mjs). */
   > .person-face {
+    flex: none;
     width: 28px;
     height: 28px;
     font-size: 14px;
@@ -154,6 +53,43 @@
   &[aria-expanded="true"] {
     background: var(--look-control) !important;
   }
+
+  /* In a column it has a line for itself, as high as the bar beside it, or it shares one with a few buttons. */
+  :is([data-edge="left"], [data-edge="right"]) > .line > & {
+    flex: 1;
+
+    &:only-child {
+      height: var(--look-bar-height);
+      padding: 0 14px 0 16px;
+      border-bottom: 1px solid var(--look-rule);
+      border-radius: 0;
+    }
+
+    &:not(:only-child) {
+      height: var(--look-button);
+      padding: 0 8px;
+    }
+  }
+
+  /* Everywhere else it is as small as the buttons beside it. */
+  [data-edge]:not([data-edge="left"], [data-edge="right"]) .line > & {
+    flex: none;
+    align-self: center;
+    gap: 6px;
+    height: calc(var(--look-button) - 2px);
+    max-width: 200px;
+    padding: 0 7px;
+    margin-inline-end: 4px;
+    -moz-window-dragging: no-drag;
+
+    > strong {
+      font-size: 13px;
+
+      :root:not([privatebrowsingmode]) & {
+        display: none;
+      }
+    }
+  }
 }
 
 /* A private window says so where our name stands in all others. */
@@ -168,55 +104,27 @@
   }
 }
 
-.strip-head > .rail-brand {
-  gap: 6px;
-  height: 34px;
-  padding: 0 7px;
-
-  > strong {
-    font-size: 13px;
-
-    :root:not([privatebrowsingmode]) & {
-      display: none;
-    }
-  }
-}
-
-#rail-brand {
-  box-sizing: border-box;
-  height: var(--look-bar-height);
-  padding: 0 14px 0 16px;
-  border-bottom: 1px solid var(--look-rule);
-  border-radius: 0;
-}
-
+/* ---- The search. In a line there is only room for its picture. */
 #rail-search {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  height: 38px;
-  margin: 12px 10px 0;
-  padding: 0 8px 0 12px;
+  box-sizing: border-box;
+  width: var(--look-button);
+  height: var(--look-button);
   background: var(--look-control);
   color: var(--look-ink-soft);
   text-align: start;
 
-  :root[easy] & {
-    height: 46px;
-  }
-
-  span:not(.glass-icon) {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  > :not(.glass-icon) {
+    display: none;
   }
 
   kbd {
     padding: 2px 6px;
     border: 1px solid var(--look-rule-strong);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--look-round));
     font: 500 11px/1.3 var(--look-font);
   }
 
@@ -224,13 +132,54 @@
     background: var(--look-control-hover);
     color: var(--look-ink);
   }
+
+  :root[easy] & {
+    width: 44px;
+    height: 44px;
+  }
+
+  :is([data-edge="left"], [data-edge="right"]) > .line > & {
+    flex: 1;
+    justify-content: flex-start;
+    width: auto;
+    min-width: 0;
+    height: calc(var(--look-button) + 2px);
+    padding: 0 8px 0 12px;
+
+    > span:not(.glass-icon) {
+      display: block;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    > kbd {
+      display: inline;
+    }
+
+    :root[easy] & {
+      height: 46px;
+    }
+  }
 }
 
+:is([data-edge="left"], [data-edge="right"]) > .line:has(> #rail-search) {
+  margin-block-start: 12px;
+}
+
+/* ---- What the pages are called, and the button for a new one. It goes wherever they go. */
 .rail-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin: 14px 10px 2px 20px;
+  -moz-window-dragging: drag;
+
+  > button {
+    -moz-window-dragging: no-drag;
+  }
 
   h2 {
     margin: 0;
@@ -244,63 +193,50 @@
   }
 }
 
-/* Our own windows, under the pages. */
-#sidebar-container > #window-entries {
+/* ---- Our own windows, under each other */
+:is([data-edge="left"], [data-edge="right"]) > .line > #window-entries {
+  flex: 1;
   flex-direction: column;
+  min-width: 0;
   padding: 8px 10px;
   border-top: 1px solid var(--look-rule-hair);
 }
 
-.rail-foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 8px 10px;
-  border-top: 1px solid var(--look-rule);
-}
+/* ---- Downloads, history, favourites and settings, or whatever else stands below the pages */
 
-/* Downloads, history, favourites and settings. They stand here, or next to the window buttons when the
- * pages are at the top. */
-.rail-tools {
-  display: flex;
-  gap: 4px;
+[data-edge] .line > .tool.glass-control:not([hidden]) {
+  width: var(--look-tool);
+  height: var(--look-tool);
 
-  .glass-control {
-    width: 36px;
-    height: 36px;
+  :root[easy] & {
+    width: 42px;
+    height: 42px;
 
     .glass-icon {
-      width: 18px;
-      height: 18px;
-    }
-
-    :root[easy] & {
-      width: 42px;
-      height: 42px;
-
-      .glass-icon {
-        width: 22px;
-        height: 22px;
-      }
+      width: 22px;
+      height: 22px;
     }
   }
 }
 
-#rail-fold {
+[data-edge] .line > #rail-fold.glass-control {
   width: 28px;
-  height: 36px;
+  height: var(--look-button);
+
+  .glass-icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.line.foot > #rail-fold {
   margin-inline-end: -4px;
 }
 
-/* The tools show only their pictures. With names on, they stand under each other like the pages, and in the strip
- * at the top the names are there as long as the window is wide. */
-.rail-word {
-  display: none;
-}
-
+/* They show only their pictures. With names on, they stand under each other like the pages, and in the strip at the top the names are there as
+ * long as the window is wide. */
 @media (width > 1400px) {
-  :root[names] #TabsToolbar > .rail-tools .glass-control {
+  :root[names] #TabsToolbar > .line > .tool.glass-control:not([hidden]) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -315,27 +251,39 @@
   }
 }
 
-:root[names]:not([narrow]) .rail-foot {
-  align-items: end;
+:root[names]:not([narrow]) #sidebar-container > .line.foot {
+  position: relative;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
 
-  .rail-tools {
-    flex: 1;
-    flex-direction: column;
-    gap: 2px;
+  > .part-space {
+    display: none;
   }
 
-  .rail-tools .glass-control {
+  > .tool.glass-control:not([hidden]) {
     display: flex;
     align-items: center;
     gap: 10px;
-    width: 100%;
+    width: auto;
     padding-inline: 10px;
     font-weight: 500;
     color: var(--look-ink);
+
+    > .rail-word {
+      display: block;
+    }
   }
 
-  .rail-word {
-    display: block;
+  /* The button that folds all of it stands beside the last one. */
+  &:has(> #rail-fold) {
+    padding-inline-end: 34px;
+  }
+
+  > #rail-fold {
+    position: absolute;
+    inset: auto 6px 8px auto;
+    margin: 0;
   }
 }
 
@@ -352,12 +300,40 @@
 }
 
 #tabbrowser-tabs[orient="vertical"] {
-  --tab-height: 36px;
+  --tab-height: var(--look-row);
 
   flex-direction: column;
 
+  /* As somebody wants it (arrange.mjs). */
+  &[data-high="dense"] {
+    --tab-height: calc(var(--look-row) - 6px);
+  }
+  &[data-high="roomy"] {
+    --tab-height: calc(var(--look-row) + 8px);
+  }
+
   :root[easy] & {
     --tab-height: 46px;
+  }
+
+  &[data-lines="2"] {
+    .tab-background {
+      min-height: calc(var(--tab-height) + 14px);
+    }
+
+    .tab-label-container {
+      mask-image: none !important;
+    }
+
+    .tab-label[fadein] {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+      white-space: normal;
+      line-height: 1.3;
+    }
   }
 
   :is(#tabbrowser-arrowscrollbox, #pinned-tabs-container) {
@@ -453,21 +429,60 @@
 
 /* ---- Folded: only pictures */
 :root[narrow] {
-  #rail-brand {
-    justify-content: center;
-    padding: 0;
+  #sidebar-container > .line {
+    flex-flow: column nowrap;
 
-    > :not(img, .person-face) {
+    > .part-space,
+    > .part-gap {
       display: none;
     }
-  }
 
-  #rail-search {
-    justify-content: center;
-    padding: 0;
+    > .rail-brand {
+      flex: none;
+      align-self: stretch;
+      justify-content: center;
+      padding: 0;
 
-    > :not(.glass-icon) {
-      display: none;
+      > :not(img, .person-face) {
+        display: none;
+      }
+    }
+
+    > #rail-search {
+      flex: none;
+      align-self: stretch;
+      justify-content: center;
+      padding: 0;
+
+      > :not(.glass-icon) {
+        display: none;
+      }
+    }
+
+    > #window-entries {
+      align-self: stretch;
+
+      > .window-entry {
+        position: relative;
+        justify-content: center;
+        padding: 0;
+
+        > .entry-word {
+          display: none;
+        }
+      }
+    }
+
+    > #rail-fold {
+      margin: 0;
+    }
+
+    > .titlebar-buttonbox-container {
+      margin: 0;
+
+      > .titlebar-buttonbox {
+        flex-direction: column;
+      }
     }
   }
 
@@ -480,28 +495,8 @@
     }
   }
 
-  .rail-foot,
-  .rail-foot > .rail-tools {
-    flex-direction: column;
-    gap: 4px;
-  }
-
-  #rail-fold {
-    margin: 0;
-  }
-
-  #sidebar-container > #window-entries > .window-entry {
-    position: relative;
-    justify-content: center;
-    padding: 0;
-
-    > .entry-word {
-      display: none;
-    }
-  }
-
   /* The mark of a window lies under its picture. */
-  #sidebar-container > #window-entries > .window-entry > .entry-mark,
+  #sidebar-container > .line > #window-entries > .window-entry > .entry-mark,
   #tabbrowser-tabs[orient="vertical"] .tabbrowser-tab[floats] > .tab-stack > .tab-content::after {
     position: absolute;
     inset: auto auto 2px 50%;

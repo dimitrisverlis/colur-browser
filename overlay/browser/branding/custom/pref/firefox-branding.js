@@ -136,6 +136,14 @@ pref("custom.bridge.store", "{{bridgeStore}}");
 pref("custom.glass", true);
 pref("custom.easy", false);
 pref("custom.toolbar.names", false);
+// Where every part of the window stands (layout.mjs): nothing for the usual arrangement, the name of one that is ready, or a description.
+pref("custom.layout", "");
+pref("custom.layout.only", false);
+pref("custom.shape.density", "usual");
+pref("custom.shape.corners", "usual");
+pref("custom.shape.gap", "usual");
+pref("custom.shape.letters", "");
+pref("custom.shape.cover", "usual");
 // The name of a theme, or "own" with a hue and how strong it is (themes.sys.mjs). Behind the home page stands a drawing ("theme"), photographs of the
 // person ("own"), new ones from the internet ("net") or nothing ("none"). What somebody has changed about them is written down as in home-look.mjs.
 pref("custom.theme", "blue");
@@ -148,7 +156,20 @@ pref("custom.home.clock", true);
 pref("custom.home.places", true);
 pref("custom.home.last", true);
 pref("custom.home.phone", true);
+// Where each part of the home page stands (home-layout.mjs), for whoever has arranged it.
+pref("custom.home.layout", "");
 pref("custom.pages.sleep", 0);
+// What the browser can do besides showing pages, for whoever wants less of it (features.mjs).
+pref("custom.has.passwords", true);
+pref("custom.has.phone", true);
+pref("custom.has.people", true);
+pref("custom.has.account", true);
+pref("custom.has.bridge", true);
+pref("custom.has.translation", true);
+pref("custom.has.reading", true);
+pref("custom.has.windows", true);
+pref("custom.has.proposals", true);
+pref("custom.has.memory", true);
 
 // The open pages stand in a list at the side. Whoever wants them at the top changes the second one.
 pref("sidebar.revamp", true);

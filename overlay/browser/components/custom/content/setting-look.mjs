@@ -5,7 +5,9 @@ import { backdropWords } from './backdrop-words.mjs'
 import { KINDS, LOOKS, lookWords, setLookWords } from './home-look.mjs'
 import { fetchMore } from './home-net.mjs'
 import { choosePictures } from './home-picture.mjs'
+import * as arranging from './setting-arrange.mjs'
 import { cards, list, onOff, pref, prefs, UNCHANGED } from './setting-kinds.mjs'
+import * as shape from './setting-shape.mjs'
 import { language } from './texts.mjs'
 
 const lazy = {}
@@ -34,9 +36,6 @@ function setLeast(change) {
   prefs.set(OWN_LETTERS, has ? 0 : 1)
   prefs.set(OWN_LETTERS, has)
 }
-
-/** Those of the computer that have the letters of this language. */
-const facesHere = () => Cc['@mozilla.org/gfx/fontenumerator;1'].createInstance(Ci.nsIFontEnumerator).EnumerateFontsAsync(HERE, '')
 
 const FULL_SIZE = 1
 const setSize = value =>
@@ -78,13 +77,7 @@ export const settings = {
     read: () => (prefs.isSet(DARK) ? (prefs.get(DARK) ? 'dark' : 'light') : 'auto'),
     write: value => (value === 'auto' ? prefs.reset(DARK) : prefs.set(DARK, value === 'dark' ? 1 : 0)),
   }),
-  pagesPlace: cards(['side', 'top'], {
-    icon: 'panel-left',
-    pictures: true,
-    prefs: ['sidebar.verticalTabs'],
-    read: () => (prefs.get('sidebar.verticalTabs') ? 'side' : 'top'),
-    write: value => prefs.set('sidebar.verticalTabs', value === 'side'),
-  }),
+  ...arranging.settings,
   textSize: {
     icon: 'a-large-small',
     kind: 'steps',
@@ -107,6 +100,7 @@ export const settings = {
     write: value => prefs.set(STILL, value ? 0 : 1),
   },
 
+  ...shape.settings,
   narrowList: { icon: 'panel-left', isRare: true, ...onOff('custom.rail.narrow') },
   leastLetters: {
     icon: 'a-large-small',
@@ -119,7 +113,7 @@ export const settings = {
     write: value => setLeast(name => prefs.set(name, value)),
     reset: () => setLeast(name => prefs.reset(name)),
   },
-  letters: list(async () => [{ value: '' }, ...(await facesHere()).map(value => ({ value, title: value }))], {
+  letters: list(async () => [{ value: '' }, ...(await shape.facesHere()).map(value => ({ value, title: value }))], {
     icon: 'type',
     isRare: true,
     prefs: [OWN_LETTERS, ...FACES],
@@ -143,7 +137,7 @@ export const words = {
       title: 'Θέμα',
       hint: 'Τα χρώματα όλου του browser, και μια ζωγραφιά στην αρχική σελίδα.',
       options: { blue: 'Ουρανός', sea: 'Θάλασσα', forest: 'Δάσος', olive: 'Ελιά', sun: 'Μέλι', sunset: 'Ηλιοβασίλεμα', cherry: 'Κεράσι', rose: 'Τριαντάφυλλο', lavender: 'Λεβάντα', night: 'Μεσάνυχτα', coffee: 'Καφές', stone: 'Πέτρα', own: 'Δικό σας' },
-      rules: { hue: 'Χρώμα', much: 'Ένταση' },
+      rules: { hue: 'Χρώμα', much: 'Ένταση', around: 'Άλλο χρώμα γύρω από τη σελίδα', oneColour: 'Ένα χρώμα παντού', aroundHue: 'Χρώμα γύρω της', aroundMuch: 'Έντασή του' },
       words: 'θέματα χρώματα χρώμα εμφάνιση ντύσιμο μπλε theme themes skin colours',
     },
     homePicture: {
@@ -158,12 +152,8 @@ export const words = {
       options: { auto: 'Όπως ο υπολογιστής', light: 'Φωτεινό', dark: 'Σκούρο' },
       words: 'χρώματα σκοτεινό νύχτα μαύρο άσπρο λευκό θέμα dark light mode theme',
     },
-    pagesPlace: {
-      title: 'Πού είναι οι ανοιχτές σελίδες',
-      hint: 'Στο πλάι χωράνε ολόκληρα τα ονόματά τους.',
-      options: { side: 'Στο πλάι', top: 'Επάνω' },
-      words: 'καρτέλες tabs μενού πλαϊνό',
-    },
+    ...arranging.words.el,
+    ...shape.words.el,
     textSize: {
       title: 'Μέγεθος στις σελίδες',
       hint: 'Γράμματα και εικόνες, σε όλες τις σελίδες.',
@@ -181,7 +171,7 @@ export const words = {
     },
     favouritesBar: {
       title: 'Γραμμή αγαπημένων',
-      hint: 'Δίπλα στη διεύθυνση, σε κάθε σελίδα. Στην αρχική και σε κάθε νέα σελίδα φαίνεται έτσι κι αλλιώς.',
+      hint: 'Σε κάθε σελίδα, συνήθως δίπλα στη διεύθυνση. Στην αρχική και σε κάθε νέα σελίδα φαίνεται έτσι κι αλλιώς.',
       words: 'μπάρα σελιδοδείκτες bookmarks bar toolbar favorites',
     },
     glass: {
@@ -236,7 +226,7 @@ export const words = {
       title: 'Theme',
       hint: 'The colours of the whole browser, and a drawing on the home page.',
       options: { blue: 'Sky', sea: 'Sea', forest: 'Forest', olive: 'Olive', sun: 'Honey', sunset: 'Sunset', cherry: 'Cherry', rose: 'Rose', lavender: 'Lavender', night: 'Midnight', coffee: 'Coffee', stone: 'Stone', own: 'Your own' },
-      rules: { hue: 'Colour', much: 'Strength' },
+      rules: { hue: 'Colour', much: 'Strength', around: 'Another colour around the page', oneColour: 'One colour everywhere', aroundHue: 'Colour around it', aroundMuch: 'Its strength' },
       words: 'themes colours colors look skin blue',
     },
     homePicture: {
@@ -251,12 +241,8 @@ export const words = {
       options: { auto: 'Like the computer', light: 'Light', dark: 'Dark' },
       words: 'colours dark light mode theme night black white',
     },
-    pagesPlace: {
-      title: 'Where your open pages are',
-      hint: 'At the side there is room for their whole names.',
-      options: { side: 'At the side', top: 'At the top' },
-      words: 'tabs menu sidebar vertical',
-    },
+    ...arranging.words.en,
+    ...shape.words.en,
     textSize: { title: 'Size on pages', hint: 'Text and pictures, on every page.', words: 'zoom font big letters' },
     easy: {
       title: 'Easy mode',
@@ -270,7 +256,7 @@ export const words = {
     },
     favouritesBar: {
       title: 'Favourites bar',
-      hint: 'Beside the address, on every page. The home page and each new page show it anyway.',
+      hint: 'On every page, usually beside the address. The home page and each new page show it anyway.',
       words: 'bookmarks bar toolbar favorites links',
     },
     glass: {

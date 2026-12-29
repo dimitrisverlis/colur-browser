@@ -1,0 +1,511 @@
+/* While somebody arranges their window (arrange.mjs): a frame around each edge and each part, the place where something would land, what is in their
+ * hand, and the drawer with everything else. */
+
+/* The whole window, with holes: only the frames take a press. What the window opens by itself lies above it. */
+#arrange-cover {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  pointer-events: none;
+  font: 500 13px/1.3 var(--look-font);
+  color: var(--look-chosen-ink);
+  -moz-window-dragging: no-drag;
+
+  :root[inDOMFullscreen] & {
+    display: none;
+  }
+}
+
+.arrange-frames > button {
+  position: absolute;
+  box-sizing: border-box;
+  pointer-events: auto;
+  touch-action: none;
+  -moz-window-dragging: no-drag;
+}
+
+:root[arranging] {
+  /* The buttons behind the frames wait, also for the keyboard. */
+  [data-edge],
+  [data-edge] * {
+    -moz-user-focus: none !important;
+  }
+
+  > body > .popup {
+    z-index: 40;
+  }
+
+  /* What is not there on this page shows its place all the same. */
+  .line > .glass-control.glass-control.glass-control[hidden]:not(.line-rest) {
+    display: grid;
+    place-items: center;
+    opacity: 0.45;
+  }
+
+  .line > #window-entries:empty {
+    display: flex !important;
+    flex: none;
+    box-sizing: border-box;
+    width: 90px;
+    height: 36px;
+  }
+
+  :is([data-edge="left"], [data-edge="right"]) > .line > #window-entries:empty {
+    flex: 1;
+    width: auto;
+    margin: 4px 10px;
+  }
+
+  .line > :is(.part-space, .part-gap) {
+    min-height: 28px;
+  }
+
+  #nav-bar[empty] {
+    height: var(--look-bar-height);
+  }
+}
+
+/* The page rests behind it. */
+#arrange-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  background: light-dark(rgba(241, 245, 249, 0.72), rgba(8, 13, 19, 0.66));
+  animation: arrange-veil 160ms ease-out;
+  font: 500 13px/1.3 var(--look-font);
+  color: var(--look-chosen-ink);
+
+  /* The home page itself is what somebody arranges. */
+  &[clear] {
+    background: none;
+  }
+}
+
+@keyframes arrange-veil {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---- The frames */
+
+.arrange-edge.arrange-edge {
+  border: 1px dashed var(--look-rule-strong);
+  border-radius: 0;
+  cursor: default;
+
+  &:is([data-arrange-edge="float"], [data-arrange-edge="home"]) {
+    border-radius: calc(14px * var(--look-round));
+  }
+
+  &[empty] {
+    display: grid;
+    place-items: center;
+    background: var(--look-control);
+    font-size: 12.5px;
+    color: var(--look-ink-soft);
+    overflow: hidden;
+  }
+
+  &[target] {
+    border: 1px solid var(--look-accent);
+    background: color-mix(in oklab, var(--look-accent) 10%, transparent);
+  }
+}
+
+.arrange-part.arrange-part {
+  border: 1px solid color-mix(in oklab, var(--look-accent) 42%, transparent);
+  border-radius: var(--look-radius-control);
+  cursor: grab;
+  overflow: hidden;
+
+  &:hover {
+    border-color: var(--look-accent);
+    background: color-mix(in oklab, var(--look-accent) 14%, transparent);
+  }
+
+  &:is(:focus-visible, [aria-expanded="true"]) {
+    outline: 2px solid var(--look-accent);
+    outline-offset: -2px;
+  }
+
+  &[pulled] {
+    border-style: dashed;
+    background: light-dark(rgba(241, 245, 249, 0.8), rgba(12, 18, 24, 0.8));
+    cursor: grabbing;
+  }
+
+  /* What it is, where nobody can see it. */
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: calc(100% - 12px);
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: var(--look-menu);
+    color: var(--look-ink);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  &:is([data-arrange^="space:"], [data-arrange^="gap:"]) {
+    border-style: dashed;
+
+    > span {
+      padding: 0;
+      background: none;
+      color: var(--look-ink-soft);
+    }
+  }
+}
+
+/* The inner side of an edge, to make it larger or smaller. */
+#arrange-cover .arrange-size {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  -moz-window-dragging: no-drag;
+  cursor: ew-resize;
+
+  &:is([data-of="top"], [data-of="bar"], [data-of="bottom"]) {
+    cursor: ns-resize;
+  }
+
+  &:hover {
+    background: color-mix(in oklab, var(--look-accent) 45%, transparent);
+  }
+}
+
+#arrange-mark {
+  position: absolute;
+  z-index: 1;
+  border-radius: 2px;
+  background: var(--look-accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--look-accent) 28%, transparent);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+/* What is in the hand hangs a little below the mouse. */
+#arrange-ghost {
+  position: fixed;
+  z-index: 50;
+  inset: 8px auto auto 10px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  box-sizing: border-box;
+  max-width: 260px;
+  height: 36px;
+  padding: 0 13px 0 11px;
+  border: 1px solid var(--look-accent);
+  border-radius: var(--look-radius-panel);
+  background: var(--look-menu);
+  box-shadow: var(--look-float-shadow);
+  font: 500 14px/1.3 var(--look-font);
+  color: var(--look-ink);
+  pointer-events: none;
+  cursor: grabbing;
+
+  > :last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Letting go here takes it out of the window. */
+  &[out] {
+    border-color: #e11d48;
+    color: light-dark(#be123c, #fda4af);
+  }
+}
+
+/* ---- What there is to say about one part */
+
+#arrange-ways {
+  width: min(330px, 100vw - 20px);
+
+  .popup-head {
+    font-size: 15px;
+    font-weight: 600;
+
+    > :last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  > p {
+    margin: 0;
+    color: var(--look-ink-soft);
+  }
+
+  .set-panel {
+    flex: none;
+    background: light-dark(rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.04));
+  }
+
+  .set-row {
+    min-height: 48px;
+    padding: 8px 12px;
+  }
+
+  .set-row[data-look="pills"] {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 9px;
+    padding-block: 11px 13px;
+
+    > .set-choices {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 6px;
+      padding: 0;
+    }
+  }
+}
+
+/* ---- The drawer */
+
+.arrange-body.arrange-body {
+  gap: 10px;
+  padding: 10px 12px 12px;
+
+  > header {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+
+    > .glass-search {
+      flex: 1 1 200px;
+      height: 34px;
+
+      &[hidden] {
+        display: none;
+      }
+    }
+  }
+
+  > footer {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding-block-start: 10px;
+    border-top: 1px solid var(--look-rule);
+
+    > .glass-button {
+      margin: 0 0 0 4px;
+    }
+
+    > .arrange-told {
+      flex: 1 1 160px;
+      min-width: 0;
+      margin: 0 12px;
+      font-size: 13px;
+      color: var(--look-ink-soft);
+    }
+  }
+}
+
+.arrange-tabs {
+  display: flex;
+  gap: 4px;
+
+  .own & > button {
+    height: 34px;
+    padding: 0 14px;
+    font-weight: 600;
+    color: var(--look-ink-soft);
+
+    &:hover {
+      background: var(--look-control);
+      color: var(--look-ink);
+    }
+
+    &[aria-selected="true"] {
+      outline: 1px solid var(--look-chosen-edge);
+      outline-offset: -1px;
+      background: var(--look-chosen);
+      color: var(--look-chosen-ink);
+
+      &:focus-visible {
+        outline: 2px solid var(--look-accent);
+        outline-offset: -2px;
+      }
+    }
+  }
+}
+
+.arrange-side {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+
+  &[hidden] {
+    display: none;
+  }
+
+  > .set-hint {
+    margin: 0 0 6px;
+  }
+}
+
+.arrange-choices {
+  display: grid;
+  gap: 12px;
+
+  h4 {
+    margin: 0 0 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--look-ink-soft);
+  }
+
+  section > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
+.own .arrange-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 230px;
+  height: 34px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: var(--look-radius-panel);
+  background: var(--glass-panel);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: grab;
+  touch-action: none;
+
+  > :last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  > .glass-icon {
+    color: var(--look-ink-soft);
+  }
+
+  &:hover {
+    border-color: var(--look-chosen-edge);
+    background: var(--look-chosen);
+  }
+
+  &[pulled] {
+    opacity: 0.4;
+  }
+}
+
+/* What there is to say about the whole home page, beside each other as long as there is room. */
+.arrange-side[data-look="home"] > .set-panel {
+  display: flex;
+  flex-wrap: wrap;
+  margin-block-start: 8px;
+
+  > .set-row.set-row {
+    flex: 0 1 auto;
+    flex-flow: row wrap;
+    width: auto;
+    align-items: center;
+    gap: 6px 12px;
+    min-height: 46px;
+    padding: 6px 12px;
+    border: 0;
+  }
+
+  .set-choices {
+    gap: 4px;
+    padding: 0;
+  }
+
+  .set-choice {
+    padding: 5px 11px;
+  }
+}
+.arrange-choices:empty {
+  display: none;
+}
+
+/* The arrangements that are ready, drawn as in the settings (settings.css). */
+.own .arrange-side[data-look="arrangements"] > .set-choices {
+  padding: 1px;
+
+  .set-choice {
+    width: 100%;
+
+    > :last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+}
+
+.arrange-kept {
+  position: relative;
+  display: flex;
+
+  .own & > .glass-control {
+    position: absolute;
+    inset: 4px 4px auto auto;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--look-menu);
+  }
+}
+
+.arrange-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 640px;
+  margin-block-start: 12px;
+
+  > .glass-search {
+    flex: 1 1 220px;
+    height: 34px;
+  }
+
+  > .glass-button.glass-button {
+    height: 34px;
+    margin: 0;
+  }
+}
+
+:root[easy] {
+  #arrange-cover {
+    font-size: 15px;
+  }
+
+  .own .arrange-chip {
+    height: 42px;
+    font-size: 15.5px;
+  }
+
+  .arrange-body > footer > .arrange-told {
+    font-size: 15px;
+  }
+}
+
+@media (prefers-reduced-motion) {
+  #arrange-veil {
+    animation: none;
+  }
+}

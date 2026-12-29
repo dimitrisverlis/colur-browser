@@ -39,6 +39,8 @@ const ALL = [
   ['Report a problem', 'I', altShift, 'key_report'],
   ['What waits for an answer', 'A', altShift, 'key_waiting'],
   ['Two pages beside each other', 'N', altShift, 'key_beside'],
+  // Chrome has nothing like it.
+  ['Only the page', 'H', altShift, 'key_only'],
   ['Search among the open pages', 'A', ctrlShift, 'key_openPages'],
   ['The address', 'l', ctrl, 'Browser:OpenLocation'],
   ['The address too', 'd', alt, 'Browser:OpenLocation'],
@@ -83,6 +85,7 @@ const ON_MAC = {
   'Report a problem': ['i', control],
   'What waits for an answer': ['a', control],
   'Two pages beside each other': ['n', control],
+  'Only the page': ['h', control],
   'The address too': null,
   'Search too': ['f', ctrlAlt],
   'Print with the window of Windows': ['p', ctrlAlt],
