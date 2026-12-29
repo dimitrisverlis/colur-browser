@@ -602,20 +602,14 @@ tab-group {
 
 /* ---- The strip at the top. Only when the pages stand there. */
 #TabsToolbar {
-  --strip-height: 44px;
-
   align-items: stretch;
   box-sizing: border-box;
   /* Firefox lets it grow, and its rule for that cannot be changed from here. */
-  min-height: var(--strip-height);
+  min-height: var(--top-own, var(--strip-now));
   padding-inline-start: 6px;
   border-bottom: 1px solid var(--look-rule-hair);
   background: var(--look-titlebar);
   -moz-window-dragging: drag;
-
-  :root[easy] & {
-    --strip-height: 54px;
-  }
 
   > .toolbar-items {
     flex: 1;
@@ -623,36 +617,68 @@ tab-group {
     min-width: 0;
   }
 
-  > :not(.toolbar-items, .titlebar-buttonbox-container, .strip-part),
+  > :not(.toolbar-items, .line, .line-rest),
   > .toolbar-items > :not(#TabsToolbar-customization-target, toolbartabstop) {
     display: none;
   }
+
+  /* Somebody can have it below the page. */
+  &[data-edge="bottom"] {
+    min-height: var(--bottom-own, var(--strip-now));
+    position: fixed;
+    inset: auto 0 0;
+    border-top: 1px solid var(--look-rule);
+    border-bottom: 0;
+
+    :root:not([inDOMFullscreen]) #navigator-toolbox:not([tabs-hidden]):has(> &) ~ #browser {
+      margin-block-end: var(--bottom-own, var(--strip-now));
+    }
+  }
 }
 
-/* Our name with the menu behind it, the windows, and our tools: what stands around the pages here. */
-.strip-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  margin-inline-end: 4px;
-}
+/* What stands around the pages here. The lines themselves take no place, so that all of it shares the room of the strip. */
+#TabsToolbar > .line {
+  display: contents;
 
-#TabsToolbar {
-  :is(.strip-head, #window-entries, .rail-tools) button {
+  > :not(.part-space, .part-gap, .part-line) {
+    align-self: center;
     -moz-window-dragging: no-drag;
   }
 
-  > :is(#window-entries, .rail-tools) {
+  > .part-line {
+    align-self: center;
+  }
+
+  /* A short line sets the windows and the tools apart from the pages. */
+  > #window-entries {
+    align-self: stretch;
     align-items: center;
     padding-inline-start: 8px;
     margin-inline-start: 8px;
-
-    /* A short line sets them apart from the pages. */
     background: linear-gradient(var(--look-rule-strong), var(--look-rule-strong)) 0 50% / 1px 20px no-repeat;
   }
 
-  /* Their names are whole until they need nearly half of the strip. */
-  > #window-entries {
+  > .tool {
+    margin-inline-start: 4px;
+
+    &:not(.tool + .tool) {
+      margin-inline-start: 16px;
+
+      &::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: -8px;
+        width: 1px;
+        height: 20px;
+        background: var(--look-rule-strong);
+      }
+    }
+  }
+}
+
+/* The windows in a line, wherever that is. Their names are whole until they need nearly half of it. */
+[data-edge]:not([data-edge="left"], [data-edge="right"]) {
+  #window-entries {
     flex: none;
     max-width: 45%;
     gap: 4px;
@@ -672,10 +698,6 @@ tab-group {
       height: 42px;
       font-size: 15px;
     }
-  }
-
-  > .rail-tools {
-    flex: none;
   }
 }
 

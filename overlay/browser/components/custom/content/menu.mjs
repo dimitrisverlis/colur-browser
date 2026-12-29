@@ -1,12 +1,14 @@
 /* The menu behind our name: what opens something new on top, the switches that people use most in the
  * middle, and the ways out at the bottom. */
 
+import { words as arranging } from './arrange-words.mjs'
 import { lastClosed, leave, newWindow, privateWindow, reopen } from './commands.mjs'
 import { goHome } from './home.mjs'
 import { iconTile, make } from './make.mjs'
 import { canPeople, openPeople, othersRow, peopleWords } from './people.mjs'
 import { canPhone, openPhone, phoneWords } from './phone.mjs'
 import { closePopup, togglePopup } from './popup.mjs'
+import { arrangeByHand, canArrange } from './setting-arrange.mjs'
 import { SETTINGS } from './setting-list.mjs'
 import { settingRow } from './setting-rows.mjs'
 import { keysOf } from './shown-keys.mjs'
@@ -65,6 +67,7 @@ export const toggleMenu = (button, open) =>
           canPeople() ? line('users', peopleWords.title, after(openPeople)) : null,
           line('key-round', text.passwords, after(() => (hasVault() ? openVault() : open.settings('passwords')))),
           line('puzzle', text.addons, after(() => open.settings('addons'))),
+          canArrange() ? line('layout-grid', arranging.title, after(arrangeByHand)) : null,
           line('settings', text.settings, after(() => open.settings())),
           line('circle-help', text.help, after(() => open.settings('help'))),
           line('power', text.exit, after(leave)),

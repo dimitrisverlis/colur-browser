@@ -1,6 +1,7 @@
 /* Settings: how the browser and the pages look. */
 
 import { choosePicture, hasPicture } from './home-picture.mjs'
+import * as arranging from './setting-arrange.mjs'
 import { cards, list, onOff, pref, prefs, UNCHANGED } from './setting-kinds.mjs'
 import { language } from './texts.mjs'
 
@@ -71,13 +72,7 @@ export const settings = {
     read: () => (prefs.isSet(DARK) ? (prefs.get(DARK) ? 'dark' : 'light') : 'auto'),
     write: value => (value === 'auto' ? prefs.reset(DARK) : prefs.set(DARK, value === 'dark' ? 1 : 0)),
   }),
-  pagesPlace: cards(['side', 'top'], {
-    icon: 'panel-left',
-    pictures: true,
-    prefs: ['sidebar.verticalTabs'],
-    read: () => (prefs.get('sidebar.verticalTabs') ? 'side' : 'top'),
-    write: value => prefs.set('sidebar.verticalTabs', value === 'side'),
-  }),
+  ...arranging.settings,
   textSize: {
     icon: 'a-large-small',
     kind: 'steps',
@@ -153,12 +148,7 @@ export const words = {
       options: { auto: 'Όπως ο υπολογιστής', light: 'Φωτεινό', dark: 'Σκούρο' },
       words: 'χρώματα σκοτεινό νύχτα μαύρο άσπρο λευκό θέμα dark light mode theme',
     },
-    pagesPlace: {
-      title: 'Πού είναι οι ανοιχτές σελίδες',
-      hint: 'Στο πλάι χωράνε ολόκληρα τα ονόματά τους.',
-      options: { side: 'Στο πλάι', top: 'Επάνω' },
-      words: 'καρτέλες tabs μενού πλαϊνό',
-    },
+    ...arranging.words.el,
     textSize: {
       title: 'Μέγεθος στις σελίδες',
       hint: 'Γράμματα και εικόνες, σε όλες τις σελίδες.',
@@ -248,12 +238,7 @@ export const words = {
       options: { auto: 'Like the computer', light: 'Light', dark: 'Dark' },
       words: 'colours dark light mode theme night black white',
     },
-    pagesPlace: {
-      title: 'Where your open pages are',
-      hint: 'At the side there is room for their whole names.',
-      options: { side: 'At the side', top: 'At the top' },
-      words: 'tabs menu sidebar vertical',
-    },
+    ...arranging.words.en,
     textSize: { title: 'Size on pages', hint: 'Text and pictures, on every page.', words: 'zoom font big letters' },
     easy: {
       title: 'Easy mode',

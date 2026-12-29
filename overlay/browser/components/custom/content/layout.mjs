@@ -1,0 +1,228 @@
+/* Where everything in the window stands. One description says it: for each edge of the window the lines with the parts that stand there, by their
+ * names (parts.mjs). Somebody has one that is ready, or one of their own. This knows neither windows nor settings, so that it can be tried without
+ * them (tests/layout.test.mjs). edges.mjs puts the window together by it.
+ *
+ * { edges: { left: [['menu'], ['pages']], bar: [['back', 'address']] }, sizes: { right: 240 }, hides: ['left'], ways: { address: { shows: 'site' } } }
+ *
+ * Nothing here changes what it gets. Whoever wants a change gets a new description. */
+
+/** At the left and at the right parts stand in lines below each other. Everywhere else there is only one line. The bar is the one right above the
+ * page, `top` lies above that and is as wide as the window, and `float` lies over the page. */
+export const EDGES = ['top', 'bar', 'left', 'right', 'bottom', 'float']
+export const isColumn = edge => edge === 'left' || edge === 'right'
+
+/** The list of open pages belongs to the engine, which can only keep it in these places. It is always somewhere. */
+export const PAGES = 'pages'
+export const PAGE_EDGES = ['left', 'right', 'top', 'bottom']
+export const mayStand = (id, edge) => id !== PAGES || PAGE_EDGES.includes(edge)
+
+/** In a column these need the whole width, and as much height as there is in them. */
+export const isBlock = id => id === PAGES || id === 'windows' || id === 'favourites' || id.startsWith('kept:')
+/** Of these there can be as many as somebody wants. What stands behind the colon tells them apart. */
+export const canRepeat = id => /^(space|gap|line):/.test(id)
+
+const words = line => line.split(' ')
+
+/* ---- Those that are ready */
+
+const TOOLS = 'downloads history bookmarks settings'
+/** Whoever gets frightened by a page needs the way out before their eyes, so Easy mode has it, and gives the place of «shape» for it. «forget»
+ * is only there in a private window. */
+const usualBar = isEasy => `back forward reload address reading star ${isEasy ? 'here leave' : 'shape here'} favourites forget addons`
+
+/** As it was from the beginning. What stands around the pages goes with them. */
+const USUAL = {
+  left: isEasy => ({
+    bar: [words(`${usualBar(isEasy)} controls`)],
+    left: [['menu'], ['search'], [PAGES], ['windows'], words(`${TOOLS} space:1 fold`)],
+  }),
+  top: isEasy => ({
+    top: [words(`menu ${PAGES} windows ${TOOLS} controls`)],
+    bar: [words(usualBar(isEasy))],
+  }),
+}
+
+/** A small window that a page has opened. Whatever somebody has made of their own window, here everybody sees whose page it is. The list of pages
+ * is not shown there. */
+const SMALL = isEasy => ({ bar: [words(`back forward reload address reading ${isEasy ? 'here leave' : 'here'} forget addons controls`)] })
+
+/** Everything in one column, and the page reaches the top of the window. */
+const SIDE = isEasy => ({
+  left: [
+    words('menu space:1 controls'),
+    words(`back forward reload space:2 reading star ${isEasy ? 'here leave' : 'here'}`),
+    ['address'],
+    ['favourites'],
+    [PAGES],
+    ['windows'],
+    words(`${TOOLS} forget addons space:3 fold`),
+  ],
+})
+
+/** The names of those that are not the usual one. */
+export const READY = { side: SIDE }
+
+/* ---- Looking at one */
+
+const copy = layout => ({ ...layout, edges: Object.fromEntries(Object.entries(layout.edges).map(([edge, lines]) => [edge, lines.map(line => [...line])])) })
+
+export const partsAt = (layout, edge) => (layout.edges[edge] ?? []).flat()
+export const allParts = layout => EDGES.flatMap(edge => partsAt(layout, edge))
+
+/** Where a part stands: { edge, row, at }, or null. */
+export function whereIs({ edges }, id) {
+  for (const [edge, lines] of Object.entries(edges)) {
+    for (const [row, line] of lines.entries()) if (line.includes(id)) return { edge, row, at: line.indexOf(id) }
+  }
+  return null
+}
+
+/** The edge that has the list of pages. */
+export const pagesAt = layout => whereIs(layout, PAGES).edge
+
+/* ---- Changing one */
+
+/** Takes out what makes no sense: names that nobody can have written, a part that stands there twice, lines without anything. In a column whatever
+ * needs a line for itself gets one. A list of pages that is nowhere comes back to the left. */
+export function tidy(layout) {
+  const seen = new Set()
+  const edges = {}
+  for (const edge of EDGES) {
+    const lines = (layout.edges?.[edge] ?? []).map(line => line.filter(id => typeof id === 'string' && mayStand(id, edge) && !seen.has(id) && seen.add(id)))
+    const all = isColumn(edge) ? lines.flatMap(apart) : [lines.flat()]
+    const some = all.filter(line => line.length)
+    if (some.length) edges[edge] = some
+  }
+  if (!seen.has(PAGES)) edges.left = [...(edges.left ?? []), [PAGES]]
+  return { ...layout, edges }
+}
+
+/** A line of a column, cut wherever one of its parts needs a line for itself. */
+function apart(line) {
+  const lines = [[]]
+  for (const id of line) {
+    if (isBlock(id)) lines.push([id], [])
+    else lines.at(-1).push(id)
+  }
+  return lines
+}
+
+/** Puts a part into a line, before the one that stands `at` that place there, or with `isNew` into a line of its own before this one. It is taken
+ * away from where it stood. The place is meant as somebody sees it, with the part still where it was. */
+export function put(layout, id, { edge, row = 0, at = 0, isNew = false }) {
+  if (!mayStand(id, edge)) return layout
+  const next = copy(layout)
+  // A hole stays there until the end, so that the numbers still mean what they meant.
+  for (const line of Object.values(next.edges).flat()) if (line.includes(id)) line[line.indexOf(id)] = null
+  const lines = (next.edges[edge] ??= [])
+  if (isColumn(edge) && (isNew || !lines[row])) lines.splice(row, 0, [id])
+  else if (lines[0]) lines[isColumn(edge) ? row : 0].splice(at, 0, id)
+  else lines.push([id])
+  return tidy(next)
+}
+
+/** Without this part. The list of pages stays. */
+export function takeOut(layout, id) {
+  if (id === PAGES) return layout
+  const next = copy(layout)
+  for (const lines of Object.values(next.edges)) for (const line of lines) if (line.includes(id)) line.splice(line.indexOf(id), 1)
+  return tidy(next)
+}
+
+/** Where something goes of which nobody has said it: into the bar, behind everything that belongs to the page. Without a bar it goes to the pages,
+ * the favourites above them and everything else below. */
+export function roomFor(layout, id) {
+  const bar = partsAt(layout, 'bar')
+  if (bar.length) return { edge: 'bar', row: 0, at: [bar.indexOf('addons'), bar.indexOf('controls'), bar.length].find(at => at >= 0), isNew: false }
+  const { edge, row } = whereIs(layout, PAGES)
+  if (!isColumn(edge)) return { edge, row: 0, at: partsAt(layout, edge).length, isNew: false }
+  return { edge, row: isBlock(id) ? row : layout.edges[edge].length, at: 0, isNew: true }
+}
+
+/** A name that is still free, for one of those of which there can be many. */
+export function nextOf(layout, kind) {
+  const taken = new Set(allParts(layout))
+  for (let number = 1; ; number++) if (!taken.has(`${kind}:${number}`)) return `${kind}:${number}`
+}
+
+/* ---- The pages can go to another edge without anybody having touched the rest: with the setting for that, or with the list for the empty room. */
+
+/** These say something only in a column. */
+const ONLY_IN_COLUMN = id => id === 'search' || id === 'fold' || canRepeat(id)
+
+/** What stood around the pages goes with them. The way back is the description that was there before, so nothing gets lost on the way. */
+export function withPagesAt(layout, place) {
+  const now = pagesAt(layout)
+  if (now === place) return layout
+  const { edges } = layout
+  if (isColumn(now) === isColumn(place)) {
+    // Whatever stood on the other side takes its size along.
+    const turn = edge => ({ [now]: place, [place]: now })[edge] ?? edge
+    const { sizes, hides } = layout
+    const turned = { ...(sizes && { sizes: Object.fromEntries(Object.entries(sizes).map(([edge, size]) => [turn(edge), size])) }), ...(hides && { hides: hides.map(turn) }) }
+    return tidy({ ...layout, ...turned, edges: { ...edges, [place]: edges[now], [now]: edges[place] } })
+  }
+  if (isColumn(now)) {
+    const along = partsAt(layout, now).filter(id => !ONLY_IN_COLUMN(id))
+    // The upper one of two bars has the buttons of the window.
+    const hasButtons = place === 'top' && partsAt(layout, 'bar').includes('controls')
+    const line = [...along, ...partsAt(layout, place)].filter(id => !hasButtons || id !== 'controls')
+    const others = hasButtons ? { bar: [partsAt(layout, 'bar').filter(id => id !== 'controls')] } : {}
+    return tidy({ ...layout, edges: { ...edges, [now]: [], ...others, [place]: [[...line, ...(hasButtons ? ['controls'] : [])]] } })
+  }
+  const line = partsAt(layout, now)
+  const at = line.indexOf(PAGES)
+  const hasButtons = line.at(-1) === 'controls'
+  const after = line.slice(at + 1).filter(id => !hasButtons || id !== 'controls')
+  const column = [...line.slice(0, at).map(id => [id]), [PAGES], after]
+  const bar = hasButtons ? { bar: [[...partsAt(layout, 'bar'), 'controls']] } : {}
+  return tidy({ ...layout, edges: { ...edges, [now]: [], ...bar, [place]: [...column, ...(edges[place] ?? [])] } })
+}
+
+/* ---- As words in a setting */
+
+/** Longer names, and more of them, come from nobody. */
+const MOST_LETTERS = 200
+const MOST_PARTS = 200
+const isName = id => typeof id === 'string' && id.length <= MOST_LETTERS && /^[a-z]+(:.+)?$/i.test(id)
+const isPlain = value => ['string', 'number', 'boolean'].includes(typeof value) && String(value).length <= MOST_LETTERS
+const plainOnly = object => Object.fromEntries(Object.entries(Object(object)).filter(([name, value]) => /^[a-z]+$/i.test(name) && isPlain(value)))
+
+/** What somebody has written down, or null when it is no description. Whatever in it makes no sense is left out. */
+export function read(text) {
+  let found
+  try {
+    found = JSON.parse(text)
+  } catch {
+    return null
+  }
+  if (!found || typeof found.edges !== 'object' || !found.edges) return null
+  const lines = edge => (Array.isArray(found.edges[edge]) ? found.edges[edge] : []).filter(Array.isArray).map(line => line.filter(isName))
+  const edges = Object.fromEntries(EDGES.map(edge => [edge, lines(edge)]))
+  if (Object.values(edges).flat(2).length > MOST_PARTS) return null
+  const sizes = Object.fromEntries(Object.entries(Object(found.sizes)).filter(([edge, size]) => EDGES.includes(edge) && Number.isFinite(size) && size > 0 && size < 2000))
+  const hides = (Array.isArray(found.hides) ? found.hides : []).filter(edge => EDGES.includes(edge))
+  const ways = Object.fromEntries(
+    Object.entries(Object(found.ways))
+      .filter(([id]) => isName(id))
+      .slice(0, MOST_PARTS)
+      .map(([id, way]) => [id, plainOnly(way)])
+      .filter(([, way]) => Object.keys(way).length),
+  )
+  const some = object => Object.keys(object).length > 0
+  return tidy({ edges, ...(some(sizes) && { sizes }), ...(hides.length && { hides }), ...(some(ways) && { ways }) })
+}
+
+export const write = layout => JSON.stringify(layout)
+
+/** The description by which the window is put together. `chosen` is what stands in the setting: nothing for the usual one, the name of one that is
+ * ready, or a description. `place` is the edge where the engine has the pages now. Of those above and below the page it knows only one, and which
+ * one that is stands in the description. */
+export function layoutFor({ chosen = '', place = 'left', isEasy = false, isSmall = false }) {
+  if (isSmall) return withPagesAt(tidy({ edges: SMALL(isEasy) }), isColumn(place) ? place : 'left')
+  const own = chosen.startsWith('{') ? read(chosen) : null
+  if (own) return withPagesAt(own, place === 'top' && pagesAt(own) === 'bottom' ? 'bottom' : place)
+  if (Object.hasOwn(READY, chosen)) return withPagesAt(tidy({ edges: READY[chosen](isEasy) }), place)
+  const isLine = !isColumn(place)
+  return withPagesAt(tidy({ edges: USUAL[isLine ? 'top' : 'left'](isEasy) }), place)
+}

@@ -136,6 +136,8 @@ pref("custom.bridge.store", "{{bridgeStore}}");
 pref("custom.glass", true);
 pref("custom.easy", false);
 pref("custom.toolbar.names", false);
+// Where every part of the window stands (layout.mjs): nothing for the usual arrangement, the name of one that is ready, or a description.
+pref("custom.layout", "");
 // The name of a theme, or "own" with a hue and how strong it is (themes.sys.mjs), and what stands behind the home page.
 pref("custom.theme", "blue");
 pref("custom.theme.own", "190 60");

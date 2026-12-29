@@ -5,6 +5,8 @@ import { buildAccount } from './account.mjs'
 import { buildBridge } from './bridge.mjs'
 import { buildAddonsButton } from './addons-button.mjs'
 import { buildDriven } from './driven.mjs'
+import { buildFit } from './edge-fit.mjs'
+import { buildEdges } from './edges.mjs'
 import { buildBackList } from './back-list.mjs'
 import { buildBox, openBox, restBox } from './box.mjs'
 import { commandsFor, reopenFrom } from './commands.mjs'
@@ -34,6 +36,7 @@ import { bringWished } from './moving.mjs'
 import { buildNotes } from './notes.mjs'
 import { buildPageBar } from './page-bar.mjs'
 import { buildPages } from './pages.mjs'
+import { buildPartList } from './part-list.mjs'
 import { buildPeople } from './people.mjs'
 import { buildPhone, openPhone } from './phone.mjs'
 import { buildPrinted } from './printed.mjs'
@@ -52,6 +55,7 @@ import { buildUpdates } from './updates.mjs'
 import { buildVault } from './vault.mjs'
 import { buildWebstore } from './webstore-page.mjs'
 import { buildWholeScreen } from './whole-screen.mjs'
+import { buildWhose } from './whose.mjs'
 import { openWindow, toggleWindow } from './windows.mjs'
 
 const downloads = { id: 'downloads', title: text.downloads, icon: 'download', fill: fillDownloads }
@@ -127,6 +131,7 @@ function build() {
   // The box follows by itself (box.mjs).
   const newPage = () => BrowserCommands.openTab()
   const tools = [downloads, history, bookmarks, settings]
+  const commands = () => commandsFor({ windows: tools, openWindow, openSettings })
 
   buildHome({ ask: words => openBox({ words }), moved: restBox, openPhone })
   buildPhone()
@@ -138,7 +143,7 @@ function build() {
   buildLink()
   buildAccount()
   buildBridge()
-  buildBox({ commands: commandsFor({ windows: tools, openWindow, openSettings }) })
+  buildBox({ commands })
   buildPages()
   buildPageBar({ openAddress: () => openBox(), openHere: () => toggleWindow(here) })
   buildFavouritesBar({ openAll: () => openWindow(bookmarks) })
@@ -173,6 +178,11 @@ function build() {
   buildForgetPrivate()
   buildSidePanel()
   buildLeftovers()
+  buildPartList({ all: commands(), newPage })
+  // Every part is made by now, and each goes to its place.
+  buildEdges()
+  buildFit()
+  buildWhose()
   leadToOurs({ downloads, history, bookmarks, here })
 
   followClosing()

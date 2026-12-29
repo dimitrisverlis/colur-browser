@@ -143,7 +143,7 @@
   }
 }
 
-.set-row:is([data-look="pictures"], [data-look="themes"], [data-look="cards"], [many]) {
+.set-row:is([data-look="pictures"], [data-look="themes"], [data-look="arrangements"], [data-look="cards"], [many]) {
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
@@ -471,6 +471,143 @@
   }
 }
 
+/* The arrangements: the whole window, as small as a stamp (arrange-row.mjs). */
+.own [data-look="arrangements"] > .set-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  padding-inline-start: 46px;
+
+  .set-choice {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 8px 10px;
+    text-align: center;
+  }
+}
+
+.mini {
+  --side: light-dark(#e2e8f0, #0c1218);
+  --bar: light-dark(#f1f5f9, #10171f);
+  --line: light-dark(#cbd5e1, #37404b);
+  --mark: var(--theme-mark, #3679fe);
+
+  display: grid;
+  grid-template: "top top top" auto "left bar right" auto "left page right" 1fr "bottom bottom bottom" auto / auto 1fr auto;
+  height: 84px;
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: light-dark(#fff, #141c25);
+
+  > [data-mini] {
+    display: flex;
+    gap: 5px;
+    padding: 5px;
+    background: var(--side);
+
+    > span {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+  }
+
+  > .mini-column {
+    flex-direction: column;
+    width: 38px;
+
+    /* Here the pages take all the room that is left. */
+    > span:has([data-shape="pages"]) {
+      flex: 1;
+      align-items: flex-start;
+    }
+  }
+
+  > .mini-line > span {
+    flex: 1;
+  }
+
+  > [data-mini="top"] {
+    grid-area: top;
+  }
+  > [data-mini="left"] {
+    grid-area: left;
+  }
+  > [data-mini="bar"] {
+    grid-area: bar;
+    background: var(--bar);
+  }
+  > [data-mini="right"] {
+    grid-area: right;
+  }
+  > [data-mini="bottom"] {
+    grid-area: bottom;
+  }
+
+  /* What waits until the mouse comes is only an outline. */
+  &[data-hides~="top"] > [data-mini="top"],
+  &[data-hides~="left"] > [data-mini="left"],
+  &[data-hides~="bar"] > [data-mini="bar"],
+  &[data-hides~="right"] > [data-mini="right"],
+  &[data-hides~="bottom"] > [data-mini="bottom"] {
+    outline: 1px dashed var(--line);
+    outline-offset: -2px;
+    background: none;
+    opacity: 0.75;
+  }
+
+  i {
+    flex: none;
+    height: 5px;
+    border-radius: 1.5px;
+    background: var(--line);
+
+    &[data-shape="dot"] {
+      width: 5px;
+    }
+    &[data-shape="name"] {
+      width: 14px;
+    }
+    &[data-shape="field"] {
+      flex: 1;
+      min-width: 12px;
+      height: 6px;
+    }
+    &[data-shape="space"] {
+      flex: 1;
+      background: none;
+    }
+    &[data-shape="gap"] {
+      width: 4px;
+      background: none;
+    }
+    &[data-shape="line"] {
+      width: 1px;
+    }
+    /* The one in front is blue, and two more. */
+    &[data-shape="pages"] {
+      flex: 1;
+      height: 21px;
+      background:
+        linear-gradient(var(--mark), var(--mark)) 0 0 / 100% 6px,
+        linear-gradient(var(--line), var(--line)) 0 9px / 100% 4px,
+        linear-gradient(var(--line), var(--line)) 0 16px / 76% 4px;
+      background-repeat: no-repeat;
+      border-radius: 0;
+    }
+  }
+
+  > .mini-line i[data-shape="pages"] {
+    height: 6px;
+    background:
+      linear-gradient(var(--mark), var(--mark)) 0 0 / 30% 100%,
+      linear-gradient(var(--line), var(--line)) 50% 0 / 30% 100%,
+      linear-gradient(var(--line), var(--line)) 100% 0 / 30% 100%;
+    background-repeat: no-repeat;
+  }
+}
+
 .own [data-look="dots"] {
   flex-wrap: wrap;
 }
@@ -601,10 +738,14 @@
     background-repeat: no-repeat;
   }
 
-  &:is([data-picture="side"], [data-picture="top"]) {
+  &:is([data-picture="side"], [data-picture="right"], [data-picture="top"]) {
     --page: light-dark(#fff, #141c25);
     --side: light-dark(#e2e8f0, #0c1218);
     --line: light-dark(#cbd5e1, #37404b);
+  }
+
+  &[data-picture="right"] {
+    scale: -1 1;
   }
 
   &[data-picture="top"] {
@@ -778,6 +919,10 @@
 
   .own [data-look="themes"] > .set-choices {
     grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+    padding-inline-start: 0;
+  }
+
+  .own [data-look="arrangements"] > .set-choices {
     padding-inline-start: 0;
   }
 

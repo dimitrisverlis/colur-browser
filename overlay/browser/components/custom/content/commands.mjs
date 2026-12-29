@@ -2,6 +2,7 @@
  * of them by their name or by other words for them. */
 
 import { accountWords, canAccount, openAccount } from './account.mjs'
+import { words as arranging } from './arrange-words.mjs'
 import { bridgeWords, canBridge, openBridge } from './bridge.mjs'
 import { openGuide } from './guide.mjs'
 import { goHome } from './home.mjs'
@@ -11,6 +12,8 @@ import { setShape, shapeOf } from './pages.mjs'
 import { canPeople, openPeople, peopleWords } from './people.mjs'
 import { canPhone, openPhone, phoneWords } from './phone.mjs'
 import { canReport, openReport } from './report.mjs'
+import { arrangeByHand, canArrange, keptOnes, NAMED } from './setting-arrange.mjs'
+import { change, SETTINGS } from './setting-list.mjs'
 import { SHAPES } from './shapes.mjs'
 import { text } from './texts.mjs'
 import { hasVault, openVault } from './vault.mjs'
@@ -52,6 +55,8 @@ export function commandsFor({ windows, openWindow, openSettings }) {
       press: () => setShape(gBrowser.selectedTab, id),
     })),
     ...windows.map(options => named(options.id, options.icon, options.title, () => openWindow(options))),
+    { id: 'arrange', icon: 'layout-grid', title: arranging.title, words: arranging.words, can: canArrange, press: arrangeByHand },
+    ...keptOnes().map(({ name }) => ({ icon: 'layout-grid', title: `${arranging.title}: ${name}`, can: canArrange, press: () => change(SETTINGS.arrangement, NAMED + name) })),
     named('home', 'house', text.home, goHome),
     named('passwords', 'key-round', text.passwords, () => (hasVault() ? openVault() : openSettings('passwords'))),
     named('addons', 'puzzle', text.addons, () => openSettings('addons')),

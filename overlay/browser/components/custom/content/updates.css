@@ -2,7 +2,7 @@
 
 #update {
   position: fixed;
-  inset: calc(var(--look-bar-height) - 8px) auto auto 10px;
+  inset: calc(var(--bar-now) - 8px) auto auto 10px;
   z-index: 20;
   display: flex;
   gap: 12px;
@@ -20,6 +20,15 @@
   &[hidden],
   :root[inDOMFullscreen] & {
     display: none;
+  }
+
+  /* Without a bar it lies half over the column beside the page. */
+  :root[no-bar] & {
+    inset: 56px auto auto max(10px, var(--left-now) - 120px);
+
+    :root[pages-at="right"] & {
+      inset-inline: auto max(10px, var(--right-now) - 120px);
+    }
   }
 
   > .icon-tile {

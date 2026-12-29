@@ -113,7 +113,7 @@ function goAround(isBack) {
   round.at((now + (isBack ? -1 : 1)) % round.length)()
 }
 
-/** `commands` are the things of ours that can be found by their name. */
+/** `commands()` gives the things of ours that can be found by their name. */
 export function buildBox({ commands }) {
   list = buildList({ commands, close: putDown })
   gURLBar.append(list.element, list.foot)

@@ -12,10 +12,10 @@ import { openSettings } from './settings.mjs'
 
 const isSeen = one => one.checkVisibility({ visibilityProperty: true })
 
-/** The first button of the bar that can be pressed. From there the arrows and Tab go on. */
+/** The first button of the bar that can be pressed. From there the arrows and Tab go on. Without a bar it is the first one of all edges. */
 function goToBar() {
-  const buttons = document.querySelectorAll('#nav-bar :is(toolbarbutton, button):not([disabled], [disabled="true"])')
-  const first = [...buttons].find(isSeen)
+  const buttons = ['#nav-bar', '[data-edge]'].flatMap(place => [...document.querySelectorAll(`${place} :is(toolbarbutton, button):not([disabled], [disabled="true"])`)])
+  const first = buttons.find(isSeen)
   first?.setAttribute('tabindex', '-1')
   first?.focus({ focusVisible: true })
 }

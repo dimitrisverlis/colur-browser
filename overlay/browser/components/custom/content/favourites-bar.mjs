@@ -1,11 +1,16 @@
-/* The favourites that are always at hand: what lies in one folder. Beside the address they stand in the same line, so the page loses nothing for
- * them. Whoever had such a bar in another browser gets it here too (moving-in.sys.mjs), and everybody else can turn it on. On the home page, and
- * so on each new page, they have a line of their own at its top, also for whoever does not want them beside the address. */
+/* The favourites that are always at hand: what lies in one folder. Usually they stand beside the address in the same line, so the page loses nothing
+ * for them, and in a column they stand under each other. Whoever had such a bar in another browser gets it here too (moving-in.sys.mjs), and
+ * everybody else can turn it on. On the home page, and so on each new page, they have a line of their own at its top, also for whoever does not
+ * want them anywhere else. */
 
 import { BAR, dragKept, dropKept, hintOf, mayDrop, nameOf, openKept, openListFor, pictureOf, renewPictures, whereOf, words as kept } from './favourites.mjs'
+import { ARRANGED, edgeOf, layoutNow, refill } from './edges.mjs'
 import { isHome } from './home.mjs'
+import { isColumn, put, roomFor } from './layout.mjs'
 import { deeper, entry, openList, part, xul } from './list.mjs'
 import { icon, make, pictureButton } from './make.mjs'
+import { addPart } from './parts.mjs'
+import { keepOwn } from './setting-arrange.mjs'
 import { language, text } from './texts.mjs'
 
 const lazy = {}
@@ -23,7 +28,12 @@ const words = WORDS[language]
 
 const { prefs } = Services
 
-export const toggleBar = () => prefs.setBoolPref(BAR, !prefs.getBoolPref(BAR, false))
+export function toggleBar() {
+  const isOn = !prefs.getBoolPref(BAR, false)
+  prefs.setBoolPref(BAR, isOn)
+  // Somebody can have taken them out of the window (arrange.mjs).
+  if (isOn && !edgeOf('favourites')) keepOwn(put(layoutNow(), 'favourites', roomFor(layoutNow(), 'favourites')))
+}
 
 /** Whether the home page shows them (setting-start.mjs). */
 const AT_HOME = 'custom.home.favourites'
@@ -38,10 +48,13 @@ const leastName = () => (root.hasAttribute('easy') ? 120 : 92)
 export function buildFavouritesBar({ openAll }) {
   const items = make('div', { className: 'bar-items' })
   const rest = pictureButton('chevrons-right', words.rest, event => openList(event, [], list => list.append(...linesFor(hiddenOnes()))), { id: 'favourites-rest', hidden: true })
-  const bar = make('div', { id: 'favourites-bar', className: 'own', role: 'toolbar', 'aria-label': kept.bar }, items, rest)
-  const beside = document.getElementById('page-bar')
+  const bar = addPart('favourites', make('div', { id: 'favourites-bar', className: 'own', role: 'toolbar', 'aria-label': kept.bar }, items, rest))
   const space = document.getElementById('tabbrowser-tabbox')
-  beside.after(bar)
+  /** The line in which they stand now, unless they are at the top of the home page. */
+  const line = () => bar.closest('.line')
+  /** Whether somebody has them in a column, and whether they stand there now. */
+  const isInColumn = () => isColumn(edgeOf('favourites'))
+  const isUpright = () => isInColumn() && !bar.hasAttribute('row')
   let all = new Map()
   /** Something has changed since they were read. */
   let isOld = true
@@ -106,6 +119,13 @@ export function buildFavouritesBar({ openAll }) {
   function fit() {
     const all = [...items.children]
     const wide = one => one.getBoundingClientRect().width
+    if (isUpright()) {
+      for (const item of all) item.hidden = false
+      rest.hidden = true
+      bar.removeAttribute('pictures')
+      return
+    }
+    giveRoom()
     const gap = parseFloat(getComputedStyle(items).columnGap) || 0
     const sum = (sizes, most) => sizes.reduce((sum, size) => sum + gap + Math.min(size, most), -gap)
     for (const item of all) item.hidden = false
@@ -133,6 +153,23 @@ export function buildFavouritesBar({ openAll }) {
     rest.title = rest.ariaLabel = isAlone ? text.bookmarks : words.rest
   }
 
+  /** How much of the line they share with the address and with what can be done with the page (favourites.css). Everything else in it has its place
+   * already. It depends on the window and never on the page, or they would move from page to page. */
+  function giveRoom() {
+    const at = line()
+    if (!at) return
+    const shared = one => one === bar || one.id === 'page-bar' || one.classList.contains('page-button')
+    const others = [...at.children].filter(one => !shared(one) && one.checkVisibility())
+    const outer = one => {
+      const { marginInlineStart: start, marginInlineEnd: end } = getComputedStyle(one)
+      return one.getBoundingClientRect().width + parseFloat(start) + parseFloat(end)
+    }
+    const address = at.querySelector(':scope > #page-bar')
+    const before = address ? parseFloat(getComputedStyle(address).marginInlineStart) : 0
+    bar.style.setProperty('--line-room', `${at.getBoundingClientRect().width - before - others.reduce((sum, one) => sum + outer(one), 0)}px`)
+    bar.toggleAttribute('alone', !address)
+  }
+
   function show() {
     const ones = folder()?.children ?? []
     // Whoever has the keyboard on one of them keeps it there: on the same one, or on the next one when that has gone.
@@ -149,8 +186,9 @@ export function buildFavouritesBar({ openAll }) {
 
   const isOn = () => prefs.getBoolPref(BAR, false)
   const isShown = () => !bar.hidden
-  /** A page that is a window itself, or fills one side, has no room for them. */
-  const isAtHome = () => isHome(gBrowser.selectedBrowser) && !gBrowser.selectedTab.hasAttribute('floats') && prefs.getBoolPref(AT_HOME, true)
+  /** Whoever has them in a column sees them there all the time. A page that is a window itself, or fills one side, has no room for them. And while
+   * somebody arranges the window they stand where they belong. */
+  const isAtHome = () => isHome(gBrowser.selectedBrowser) && !gBrowser.selectedTab.hasAttribute('floats') && prefs.getBoolPref(AT_HOME, true) && !(isOn() && isInColumn()) && !root.hasAttribute('arranging')
 
   /** Where they stand now. A small window that a page has opened has no bars. */
   function place() {
@@ -159,9 +197,10 @@ export function buildFavouritesBar({ openAll }) {
     bar.hidden = !isRow && !(isOn() && toolbar.visible)
     if (isRow !== bar.hasAttribute('row')) {
       const hadKeyboard = bar.contains(document.activeElement)
-      bar.toggleAttribute('row', isRow)
+      // Until it comes back, nobody puts it anywhere else (edges.mjs).
+      for (const name of ['row', 'elsewhere']) bar.toggleAttribute(name, isRow)
       if (isRow) space.prepend(bar)
-      else beside.after(bar)
+      else refill()
       if (hadKeyboard) gBrowser.selectedBrowser.focus()
     } else if (!wasHidden) return
     if (isShown()) fit()
@@ -180,7 +219,7 @@ export function buildFavouritesBar({ openAll }) {
   }
 
   bar.addEventListener('keydown', event => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key]
+    const step = (isUpright() ? { ArrowDown: 1, ArrowUp: -1 } : { ArrowRight: 1, ArrowLeft: -1 })[event.key]
     if (!step) return
     event.preventDefault()
     const stops = [...bar.querySelectorAll('button:not([hidden])')]
@@ -210,8 +249,8 @@ export function buildFavouritesBar({ openAll }) {
       const last = event.target.closest('#favourites-rest') ? null : [...items.children].findLast(item => item.dataset.guid && !item.hidden)
       return last ? { target: last, how: 'after', folder: folder(), index: oneOf(last).index + 1 } : { target: items.lastElementChild, how: 'after', folder: folder() }
     }
-    const { left, width } = target.getBoundingClientRect()
-    const part = (event.clientX - left) / width
+    const { left, top, width, height } = target.getBoundingClientRect()
+    const part = isUpright() ? (event.clientY - top) / height : (event.clientX - left) / width
     if (one.isFolder && part > 0.25 && part < 0.75) return { target, how: 'into', folder: one }
     return part < 0.5 ? { target, how: 'before', folder: folder(), index: one.index } : { target, how: 'after', folder: folder(), index: one.index + 1 }
   }
@@ -259,11 +298,19 @@ export function buildFavouritesBar({ openAll }) {
       // change what fits.
       const again = () => isShown() && fit()
       const sizes = new ResizeObserver(again)
-      for (const room of [beside.parentElement, space]) sizes.observe(room)
+      for (const room of [document.getElementById('nav-bar-customization-target'), space]) sizes.observe(room)
       new MutationObserver(again).observe(root, { attributeFilter: ['easy', 'names', 'driven'] })
     },
     { once: true },
   )
+  // They can stand somewhere else now, and then there may be other room for them.
+  const arranged = where => {
+    if (where !== window) return
+    place()
+    if (isShown()) fit()
+  }
+  Services.obs.addObserver(arranged, ARRANGED)
+  window.addEventListener('unload', () => Services.obs.removeObserver(arranged, ARRANGED))
   window.addEventListener('unload', () => {
     gone.abort()
     for (const name of [BAR, AT_HOME]) prefs.removeObserver(name, look)

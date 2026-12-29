@@ -1,6 +1,7 @@
 /* How each kind of setting is drawn. The settings window, the menu and the box all show the same rows,
  * so that a switch looks and works the same wherever somebody meets it. */
 
+import { arrangeRow } from './arrange-row.mjs'
 import { openUnder, part } from './list.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
 import { change, isHere, SETTINGS, settingWords as words } from './setting-list.mjs'
@@ -360,6 +361,8 @@ const KINDS = {
   },
 
   themes: (setting, { small }) => themeRow(aboutSetting(setting), words[setting.id], value => change(setting, value), { small, lastOwn: setting.lastOwn }),
+
+  arrangements: (setting, { small }) => arrangeRow(aboutSetting(setting), words[setting.id], setting, value => change(setting, value), { small }),
 
   /** A few choices, and a button for the one that needs a file. */
   picture(setting) {

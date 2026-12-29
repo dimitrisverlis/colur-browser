@@ -95,7 +95,7 @@ const keyOf = ({ type, payload, heuristic }) => [type, heuristic, payload.url ??
 
 /* ---- */
 
-/** `commands` holds { icon, title, note, words, can, press }. `close` closes the box. */
+/** `commands()` gives { icon, title, note, words, can, press } for each thing that there is. `close` closes the box. */
 export function buildList({ commands, close }) {
   const input = gURLBar.inputField
   const element = make('div', { id: 'box-list', className: 'own', role: 'listbox', 'aria-label': text.results })
@@ -302,7 +302,7 @@ export function buildList({ commands, close }) {
     if (words.length < ENOUGH || /[/:]|\.\S/.test(words)) return
     const isLong = words.length >= LONG
     const fits = isLong ? matches : begins
-    own.commands = byName(commands.filter(({ title, words: others = '', can = () => true }) => can() && fits(words, `${title} ${others}`)), ({ title }) => title)
+    own.commands = byName(commands().filter(({ title, words: others = '', can = () => true }) => can() && fits(words, `${title} ${others}`)), ({ title }) => title)
     own.settings = byName(findSettings(words, { onlyBest: !isLong }), ({ id }) => settingWords[id].title)
     meantSite(words).then(meant => {
       if (!meant || typed !== words) return

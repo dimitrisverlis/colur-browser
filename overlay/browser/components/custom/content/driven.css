@@ -119,7 +119,7 @@
       display: none;
     }
   }
-  :root[easy] #page-bar:has(> #driven-here:not([hidden])) > #page-leave {
+  :root[easy] #page-bar:has(> #driven-here:not([hidden])) ~ #page-leave.glass-control {
     display: none;
   }
 }

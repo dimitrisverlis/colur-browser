@@ -99,12 +99,16 @@ function listOf(parts, more) {
   return list
 }
 
+/** It hangs from the end of its button, or from its beginning when it would reach out of the window there. */
+const SO_WIDE = 260
+const hangsFrom = button => (button.getBoundingClientRect().right < SO_WIDE ? 'after_start' : 'after_end')
+
 /** Opens one under this button, also some time after it was pressed. */
 export function openUnder(button, parts) {
   const list = listOf(parts, () => {})
   // The press that closes it would open it again when it is on the same button.
   list.setAttribute('consumeoutsideclicks', 'false')
-  list.openPopup(button, 'after_end', 0, 4, false, false)
+  list.openPopup(button, hangsFrom(button), 0, 4, false, false)
   return list
 }
 
@@ -118,6 +122,6 @@ export function openList(event, parts, more = () => {}) {
     // The press that closes it would open it again when it is on the same button.
     list.setAttribute('consumeoutsideclicks', 'false')
     // Only a list at the mouse is one of the right button. In such a one the engine also takes that button for a press on a line.
-    list.openPopup(event.currentTarget, 'after_end', 0, 4, false, false, event)
+    list.openPopup(event.currentTarget, hangsFrom(event.currentTarget), 0, 4, false, false, event)
   } else list.openPopupAtScreen(event.screenX, event.screenY, true, event)
 }

@@ -198,8 +198,8 @@ export function buildAddonsButton({ openSettings }) {
     else await toggle()
   }
 
-  document.getElementById('nav-bar').addEventListener('contextmenu', async event => {
-    const id = event.target.closest('.unified-extensions-item')?.dataset.extensionid
+  document.addEventListener('contextmenu', async event => {
+    const id = event.target.closest?.('[data-edge] .unified-extensions-item')?.dataset.extensionid
     if (!id) return
     event.preventDefault()
     openAddonList(event, await lazy.AddonManager.getAddonByID(id))

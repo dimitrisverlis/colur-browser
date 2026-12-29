@@ -81,7 +81,7 @@ const STEPS = [
       return { parts: [element] }
     },
   },
-  { id: 'look', icon: 'palette', fill: ({ signal }) => ({ parts: rows(['theme', 'colours', 'pagesPlace'], signal) }) },
+  { id: 'look', icon: 'palette', fill: ({ signal }) => ({ parts: rows(['theme', 'colours', 'arrangement'], signal) }) },
   { id: 'start', icon: 'house', fill: ({ signal }) => ({ parts: rows(['startWith', 'searchEngine'], signal) }) },
   {
     id: 'adverts',

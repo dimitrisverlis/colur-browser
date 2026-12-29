@@ -1,7 +1,9 @@
 /* The sign that an extension uses a page now, in every window: in the bar, around that page, on its entry in the list, and over whatever
  * fills the whole screen. One press on it stops the extension everywhere (driving/drivers.sys.mjs). */
 
+import { ARRANGED } from './edges.mjs'
 import { icon, make, stay } from './make.mjs'
+import { isInSight } from './parts.mjs'
 import { language } from './texts.mjs'
 import { say } from './toast.mjs'
 
@@ -59,8 +61,9 @@ export function stopFor({ linkedBrowser: { browserId } }) {
 /** The same by the id of the extension, with one word. */
 export const stopOf = id => (all.some(one => one.id === id) ? { words: words.stop, press: () => stop(id) } : null)
 
-/** The bars are away: a page fills the whole screen, or somebody has pressed F11 and the mouse is not at the upper edge. */
-const isBare = () => root.hasAttribute('inDOMFullscreen') || (root.hasAttribute('inFullscreen') && root.hasAttribute('alone'))
+/** The bars are away: a page fills the whole screen, or somebody has pressed F11 and the mouse is not at the upper edge. Or they have put the
+ * address away, and the sign stands beside that. */
+const isBare = () => root.hasAttribute('inDOMFullscreen') || (root.hasAttribute('inFullscreen') && root.hasAttribute('alone')) || !isInSight(document.getElementById('page-bar'))
 
 /** After a stop an extension waits until the person turns to it again, for example in its page or in its panel at the side. What an extension
  * presses by itself happens in the page alone and never comes here. */
@@ -128,6 +131,9 @@ export function buildDriven() {
     if (all.length && isBare()) over.showPopover()
   }
   new MutationObserver(place).observe(root, { attributeFilter: ['inDOMFullscreen', 'inFullscreen', 'alone'] })
+  const arranged = where => where === window && place()
+  Services.obs.addObserver(arranged, ARRANGED)
+  window.addEventListener('unload', () => Services.obs.removeObserver(arranged, ARRANGED))
 
   /** Its button on the entry of a page. The engine turns to a page as soon as the mouse goes down on its entry. */
   function buttonOn(tab) {

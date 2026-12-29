@@ -1,0 +1,521 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* The edges of the window, and how parts stand in them (edges.mjs). Everything that somebody can put elsewhere finds its look here by what it is
+ * and by the edge where it stands now, never by what stands around it. */
+
+/* ---- How much room each edge takes */
+
+:root {
+  --look-rail: var(--rail-width, 240px);
+  /* The column with the open pages, as wide as it is now. */
+  --look-rail-now: 0px;
+  /* All that stands at the left and at the right of the page, and the bar above it. */
+  --left-now: 0px;
+  --right-now: 0px;
+  --bar-now: var(--look-bar-height);
+
+  /* The strip with the pages, above or below. */
+  --strip-now: 44px;
+
+  &[easy] {
+    --look-rail: var(--rail-width, 280px);
+    --strip-now: 54px;
+  }
+
+  &[no-bar] {
+    --bar-now: 0px;
+  }
+
+  &:not([chromehidden~="toolbar"], [inDOMFullscreen]) {
+    --left-now: var(--left-own, 0px);
+    --right-now: var(--right-own, 0px);
+
+    @media -moz-pref("sidebar.verticalTabs") {
+      --look-rail-now: var(--look-rail);
+
+      &[narrow] {
+        --look-rail-now: 60px;
+      }
+
+      &[pages-at="left"] {
+        --left-now: var(--look-rail-now);
+      }
+      &[pages-at="right"] {
+        --right-now: var(--look-rail-now);
+      }
+    }
+
+    /* The columns begin beside the bar, and the page below it. What lies above the bar is as wide as the window all the same. */
+    &[columns] {
+      #navigator-toolbox {
+        margin-inline: var(--left-now) var(--right-now);
+      }
+
+      :is(#TabsToolbar, #edge-top) {
+        margin-inline: calc(-1 * var(--left-now)) calc(-1 * var(--right-now));
+      }
+
+      #browser {
+        margin-block-start: calc(-1 * var(--bar-now));
+      }
+
+      :is(#tabbrowser-tabbox, #sidebar-box, #sidebar-splitter) {
+        margin-block-start: var(--bar-now);
+      }
+    }
+  }
+}
+
+/* ---- Columns */
+
+:is(#sidebar-container, #edge-left, #edge-right) {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--look-titlebar);
+  /* In a very low window, or with very large letters, all of it can be moved with the wheel. */
+  overflow: hidden auto;
+  scrollbar-width: none;
+
+  :root[easy] & {
+    font-size: 16px;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+
+  > * {
+    flex-shrink: 0;
+  }
+
+  &[data-edge="left"] {
+    border-inline-end: 1px solid var(--look-rule);
+  }
+
+  &[data-edge="right"] {
+    border-inline-start: 1px solid var(--look-rule);
+  }
+
+  > .line {
+    display: flex;
+    /* What does not fit beside the others goes below them. */
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    padding: 0 10px;
+
+    /* The window can be held wherever there is nothing to press. */
+    -moz-window-dragging: drag;
+
+    > :not(.part-space, .part-gap, .part-line) {
+      -moz-window-dragging: no-drag;
+    }
+
+    &:is(.block, :has(> .rail-brand:only-child)) {
+      padding: 0;
+    }
+  }
+
+  /* As high as the bar beside it. */
+  > .line:first-child {
+    min-height: var(--look-bar-height);
+  }
+
+  > .line + .line {
+    margin-block-start: 4px;
+  }
+
+  /* What stands below the pages. */
+  > .line.foot {
+    margin: 0;
+    padding: 8px 10px;
+    border-top: 1px solid var(--look-rule);
+
+    & + .foot {
+      padding-block-start: 0;
+      border: 0;
+    }
+  }
+}
+
+/* The engine gives everything in here a number for its place. Ours stand outside of all that. */
+#edge-left {
+  order: -1 !important;
+  width: var(--left-own);
+}
+
+#edge-right {
+  order: 1000 !important;
+  width: var(--right-own);
+}
+
+/* Whether this one is here depends on the setting alone. Firefox shows and hides it by rules of its own. */
+#sidebar-container {
+  width: var(--look-rail-now) !important;
+  display: flex !important;
+
+  @media not -moz-pref("sidebar.verticalTabs") {
+    display: none !important;
+  }
+
+  :root[chromehidden~="toolbar"] & {
+    display: none !important;
+  }
+
+  /* Firefox's side menu is not here. This only holds its list of pages. There is always room for three. */
+  > sidebar-main {
+    display: flex;
+    flex: 1;
+    min-height: calc(3 * 38px);
+
+    :root[easy] & {
+      min-height: calc(3 * 48px);
+    }
+  }
+}
+
+:root:is([chromehidden~="toolbar"], [inDOMFullscreen]) .edge {
+  display: none !important;
+}
+
+/* Whoever wants more or less of the names pulls the edge. */
+#rail-edge {
+  position: absolute;
+  z-index: 1;
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: 6px;
+  cursor: ew-resize;
+  touch-action: none;
+  -moz-window-dragging: no-drag;
+
+  &:hover,
+  &[pulled] {
+    background: linear-gradient(to left, var(--look-accent) 2px, transparent 2px);
+  }
+
+  [data-edge="right"] > & {
+    inset-inline: 0 auto;
+
+    &:hover,
+    &[pulled] {
+      background: linear-gradient(to right, var(--look-accent) 2px, transparent 2px);
+    }
+  }
+
+  :root[narrow] & {
+    display: none;
+  }
+}
+
+/* ---- Lines above and below, when the pages do not stand there */
+
+:is(#edge-top, #edge-bottom) {
+  flex: none;
+  box-sizing: border-box;
+  height: var(--own-height, var(--strip-now));
+  background: var(--look-titlebar);
+
+  &[hidden] {
+    display: none;
+  }
+
+  > .line {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    box-sizing: border-box;
+    height: 100%;
+    min-width: 0;
+    padding: 0 8px;
+    -moz-window-dragging: drag;
+
+    > :not(.part-space, .part-gap, .part-line) {
+      -moz-window-dragging: no-drag;
+    }
+  }
+}
+
+/* Somebody can have made them higher or lower. */
+#edge-top {
+  --own-height: var(--top-own);
+
+  border-bottom: 1px solid var(--look-rule-hair);
+}
+
+#edge-bottom {
+  --own-height: var(--bottom-own);
+
+  position: relative;
+  z-index: 3;
+  border-top: 1px solid var(--look-rule);
+}
+
+/* ---- What keeps things apart */
+
+.part-space {
+  flex: 1;
+}
+
+.part-gap {
+  flex: none;
+  width: 12px;
+}
+
+.part-clock {
+  flex: none;
+  padding: 0 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--look-ink-soft);
+
+  :root[easy] & {
+    font-size: 16px;
+  }
+}
+
+.part-line {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin-inline: 4px;
+  background: var(--look-rule-strong);
+
+  /* Alone in a line of a column it lies. */
+  :is([data-edge="left"], [data-edge="right"]) > .line > &:only-child {
+    flex: 1;
+    width: auto;
+    height: 1px;
+    margin: 4px 0;
+    background: var(--look-rule);
+  }
+}
+
+/* ---- Buttons. All of them have the same size, whoever made them. */
+
+[data-edge] .line > .glass-control.glass-control {
+  width: 36px;
+  height: 36px;
+
+  .glass-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+/* Outside of the bar the engine does not know that only the picture of a button should show. */
+[data-edge]:not([data-edge="bar"]) .line :not([named]) > .toolbarbutton-text {
+  display: none;
+}
+
+/* Somebody wants the name of this one beside it (arrange.mjs). */
+[data-edge] .line {
+  > .glass-control[named]:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    padding-inline: 10px 12px;
+    font-weight: 500;
+    color: var(--look-ink);
+
+    > :is(.page-word, .rail-word) {
+      display: block !important;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  > [named] :is(&, .toolbarbutton-1) > .toolbarbutton-text,
+  > .toolbarbutton-1[named] > .toolbarbutton-text {
+    display: block !important;
+    white-space: nowrap;
+  }
+
+  > .toolbarbutton-1[named],
+  > [named] > .toolbarbutton-1 {
+    padding-inline: 10px 12px;
+    color: var(--look-ink);
+  }
+}
+
+/* Our name, and the search with its field, where they are only pictures otherwise. */
+[data-edge]:not([data-edge="left"], [data-edge="right"]) .line {
+  > .rail-brand[named] > strong {
+    display: block;
+  }
+
+  > #rail-search[named] {
+    width: auto;
+    min-width: 150px;
+    padding: 0 8px 0 12px;
+    justify-content: flex-start;
+
+    > span:not(.glass-icon) {
+      display: block;
+      flex: 1;
+    }
+
+    > kbd {
+      display: inline;
+    }
+  }
+}
+
+/* Somebody only wants the name of the page, or only whose it is. */
+#page-bar[data-shows="site"] > #page-name:has(> .page-site:not(:empty)) > strong,
+#page-bar[data-shows="name"] > #page-name > .page-site {
+  display: none;
+}
+
+/* In an arrangement of somebody's own these keep some room, and whatever does not fit then goes behind the last button (edge-fit.mjs). */
+:root[arranged="own"] {
+  [data-edge]:not([data-edge="left"], [data-edge="right"]) .line > #page-bar {
+    min-width: 190px;
+  }
+
+  #TabsToolbar > .toolbar-items {
+    min-width: 180px;
+  }
+
+  [data-edge]:not([data-edge="left"], [data-edge="right"]) .line > #window-entries {
+    flex: 0 1 auto;
+    min-width: 42px;
+  }
+}
+
+[data-edge] .line > [squeezed] {
+  display: none !important;
+}
+
+/* The words beside them wait for whoever wants them (bar.css, rail.css). */
+:is(.page-word, .rail-word) {
+  display: none;
+}
+
+/* Only one of the engine's three sets of window buttons stands somewhere. */
+.titlebar-buttonbox-container:not([data-part]) {
+  display: none;
+}
+
+/* ---- The buttons of the window, for whoever has put them away: in the corner where every window has them, once the mouse is there. */
+
+#corner {
+  position: fixed;
+  z-index: 25;
+  inset: 0 0 auto auto;
+  padding: 8px 4px 8px 6px;
+  border: 1px solid var(--look-rule-strong);
+  border-width: 0 0 1px 1px;
+  border-end-start-radius: 12px;
+  background: var(--look-menu);
+  box-shadow: var(--look-float-shadow);
+
+  &:is([hidden], :root[inDOMFullscreen] *) {
+    display: none;
+  }
+
+  &:not([shown]) {
+    /* The keyboard still finds them. */
+    opacity: 0;
+    pointer-events: none;
+
+    .titlebar-button {
+      -moz-default-appearance: none;
+    }
+  }
+}
+
+#stand-ins {
+  position: fixed;
+  z-index: -1;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+
+  > i {
+    display: block;
+    width: 1px;
+    height: 1px;
+    margin-block-end: -1px;
+    background: transparent;
+    -moz-default-appearance: -moz-window-button-minimize;
+
+    &[data-which="max"] {
+      -moz-default-appearance: -moz-window-button-maximize;
+    }
+    &[data-which="close"] {
+      -moz-default-appearance: -moz-window-button-close;
+    }
+  }
+}
+
+/* ---- Whose page it is, for whoever has put the address away (whose.mjs). Solid, because no page may imitate or hide it. */
+
+#whose-place {
+  position: absolute;
+  z-index: 2147483646;
+  inset: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+#whose {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(520px, 100% - 24px);
+  height: 34px;
+  margin-block-start: 10px;
+  padding: 0 14px 0 11px;
+  border: 1px solid var(--look-rule-strong);
+  border-radius: 12px;
+  background: var(--look-menu);
+  box-shadow: var(--look-float-shadow);
+  font: 600 13.5px/1.3 var(--look-font);
+  color: var(--look-ink);
+  pointer-events: auto;
+  animation: popup 130ms ease-out;
+
+  &[hidden] {
+    display: none;
+  }
+
+  &:hover {
+    background: var(--look-surface-hover);
+  }
+
+  > .page-site {
+    font-size: inherit;
+    color: inherit;
+  }
+
+  &[unsafe] {
+    border-color: color-mix(in oklab, #e11d48 55%, transparent);
+    color: light-dark(#be123c, #fda4af);
+  }
+
+  :root[easy] & {
+    height: 44px;
+    font-size: 17px;
+  }
+}

@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* The bar above the page: back, forward and reload, which page this is, what there is to do with it, and
- * the buttons of extensions. It is the same whether the open pages stand at the side or above it. */
+/* The bar above the page, and what is usually in it: back, forward and reload, which page this is, what there is to do with it, and the buttons of
+ * extensions. Each of them can stand elsewhere too (edges.css). */
 
 :root {
   --look-bar-height: 48px;
@@ -37,7 +37,6 @@
 
 /* The window can be held anywhere on its bars, except on what can be pressed. */
 #nav-bar,
-#urlbar-container,
 #page-bar {
   -moz-window-dragging: drag;
 }
@@ -54,6 +53,13 @@
   border-bottom: 1px solid var(--look-rule);
   background: var(--look-bar);
 
+  /* Nothing stands in it. It is there all the same, because the box opens out of it (box.css). */
+  &[empty] {
+    height: 0;
+    padding: 0;
+    border: 0;
+  }
+
   /* While a page is pulled along the strip above, nothing here may catch it. */
   #navigator-toolbox[movingtab] > & {
     pointer-events: none;
@@ -66,9 +72,20 @@
 }
 
 /* Firefox keeps a place on the bar for many more buttons than these. */
-#nav-bar-customization-target > :not(#back-button, #forward-button, #stop-reload-button, #urlbar-container, #unified-extensions-button, #reset-pbm-toolbar-button, .unified-extensions-item),
-#nav-bar > :not(#nav-bar-customization-target, .titlebar-buttonbox-container, #page-line, #document-pip-return-to-opener-button, toolbartabstop) {
+#nav-bar-customization-target > :not([data-part], #urlbar-container, .unified-extensions-item),
+#nav-bar .unified-extensions-item[unplaced],
+#nav-bar > :not(#nav-bar-customization-target, #page-line, #document-pip-return-to-opener-button, toolbartabstop) {
   display: none;
+}
+
+/* It only holds the box, which lies above everything and takes no room here. */
+#urlbar-container {
+  flex: none;
+  width: 0;
+  height: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
 }
 
 /* A page can open a small window that stays above everything. From there this leads back to the page. */
@@ -144,6 +161,10 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
 #nav-bar .toolbarbutton-1,
 #nav-bar .unified-extensions-item {
   margin-inline: 2px;
+}
+
+#nav-bar .line > :is(#page-bar, .glass-control, #favourites-bar) + :is(.toolbarbutton-1, .unified-extensions-item, #stop-reload-button) {
+  margin-inline-start: 8px;
 }
 
 #nav-bar .unified-extensions-item .toolbarbutton-1 {
@@ -225,7 +246,7 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
 /* With their names beside them: for whoever wants it, and for easy mode. The page's own name matters more, so where
  * there is little room these words go: first those of what people seldom look for (further down), then «forward» and
  * «reload», and «back» last of all. */
-:root[names] :is(#back-button, #forward-button, #reload-button, #stop-button, #unified-extensions-button) {
+:root[names] #nav-bar :is(#back-button, #forward-button, #reload-button, #stop-button, #unified-extensions-button) {
   padding-inline: 10px 12px;
   color: var(--look-ink);
 
@@ -236,7 +257,7 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
 }
 
 @container bar (width <= 1000px) {
-  :root[names] :is(#forward-button, #reload-button, #stop-button) {
+  :root[names] #nav-bar :is(#forward-button, #reload-button, #stop-button) {
     padding: 0;
 
     > .toolbarbutton-text {
@@ -247,7 +268,7 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
 
 /* With favourites beside the address (favourites.css) they go earlier. */
 @container bar (width <= 1300px) {
-  :root[names][favourites] :is(#forward-button, #reload-button, #stop-button) {
+  :root[names][favourites] #nav-bar :is(#forward-button, #reload-button, #stop-button) {
     padding: 0;
 
     > .toolbarbutton-text {
@@ -257,7 +278,7 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
 }
 
 @container bar (width <= 800px) {
-  :root[names] #back-button {
+  :root[names] #nav-bar #back-button {
     padding: 0;
 
     > .toolbarbutton-text {
@@ -266,20 +287,12 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
   }
 
   /* In easy mode everything is larger. The list of the page has this too. */
-  :root[easy] #page-bar > #page-star {
+  :root[easy][arranged="usual"] #page-star {
     display: none;
   }
 }
 
 /* ---- Which page this is */
-#urlbar-container {
-  flex: 1;
-  align-items: center;
-  min-width: 0;
-  margin: 0 6px;
-  padding: 0;
-}
-
 #page-bar {
   flex: 1;
   min-width: 0;
@@ -287,39 +300,23 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
   align-items: center;
   gap: 2px;
 
-  .glass-control {
-    width: 36px;
-    height: 36px;
-    -moz-window-dragging: no-drag;
-
-    .glass-icon {
-      width: 18px;
-      height: 18px;
-    }
-
-    &[hidden] {
-      display: none;
-    }
+  #nav-bar & {
+    margin-inline-start: 6px;
   }
 }
 
-.page-word {
-  display: none;
-}
+/* What can be done with the page. */
+#nav-bar .page-button.glass-control {
+  margin-inline-start: 2px;
+  -moz-window-dragging: no-drag;
 
-/* A small window of a page stays as it is, and in easy mode the name of the page is worth more than this. */
-:root:is([easy], [chromehidden~="toolbar"]) #page-bar > #page-shape,
-:root[chromehidden~="toolbar"] #page-bar > #page-star {
-  display: none;
-}
-
-/* Whoever gets frightened by a page needs the way out before their eyes. All others find it in the window about the page. */
-:root:not([easy]) #page-bar > #page-leave {
-  display: none;
+  &[hidden] {
+    display: none;
+  }
 }
 
 @container bar (width > 800px) {
-  :root[names] #page-bar .glass-control {
+  :root[names] #nav-bar .page-button.glass-control:not([hidden]) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -327,10 +324,6 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
     padding-inline: 10px 12px;
     font-weight: 500;
     color: var(--look-ink);
-
-    &[hidden] {
-      display: none;
-    }
 
     > .page-word {
       display: block;
@@ -344,8 +337,8 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
     display: none !important;
   }
 
-  :root[names] #page-bar > :is(#page-star, #open-here, #page-reading),
-  :root[names] #unified-extensions-button {
+  :root[names] #nav-bar :is(#page-star, #open-here, #page-reading).glass-control:not([hidden]),
+  :root[names] #nav-bar #unified-extensions-button {
     padding-inline: 10px;
   }
 }
@@ -416,6 +409,57 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
   }
 }
 
+/* In a column it is a field: whose page this is, and a press to go somewhere else. The name of the page itself stands in the list below. */
+:is([data-edge="left"], [data-edge="right"]) > .line > #page-bar {
+  flex-wrap: wrap;
+  gap: 6px;
+
+  > #page-name {
+    flex: 1 1 100%;
+    box-sizing: border-box;
+    height: 38px;
+    margin: 0;
+    padding: 0 12px;
+    background: var(--look-control);
+
+    &:hover {
+      background: var(--look-control-hover);
+    }
+
+    > .page-site {
+      font-size: 14px;
+      color: var(--look-ink);
+    }
+
+    &:has(> .page-site:not(:empty)) > :is(strong, img) {
+      display: none;
+    }
+
+    &:has(> .page-lock[data-safety="safe"]) > .page-lock {
+      color: var(--look-ink-soft);
+    }
+
+    :root[easy] & {
+      height: 46px;
+
+      > .page-site {
+        font-size: 16px;
+      }
+    }
+  }
+
+  /* The home page belongs to nobody. Here it says what can be written there. */
+  > #page-name:not(:has(> .page-site:not(:empty))) > strong {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  > #driven-here {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+
 /* Whose page this is. When there is little room the title gives way first, then what stands before the name that
  * belongs to somebody, and that name itself last of all. */
 .page-site {
@@ -476,21 +520,25 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
 /* Half of a small screen. Whose page it is matters more than what can be done with it. The list of a page has all of
  * this too. */
 @container bar (width <= 520px) {
-  #page-bar > #page-star,
-  :root[easy] #page-bar > #open-here,
+  :root[arranged="usual"] #page-star.glass-control,
+  :root[arranged="usual"][easy] #open-here.glass-control,
   #forward-button[disabled] {
     display: none;
   }
 }
 
 @container bar (width <= 640px) {
-  #page-bar > :is(#page-shape, #page-reading),
+  :root[arranged="usual"] :is(#page-shape, #page-reading).glass-control,
   #page-name > img {
     display: none;
   }
 
-  #urlbar-container {
-    margin-inline: 2px;
+  #nav-bar #page-bar {
+    margin-inline-start: 2px;
+  }
+
+  #nav-bar .line > :is(#page-bar, .glass-control, #favourites-bar) + :is(.toolbarbutton-1, .unified-extensions-item, #stop-reload-button) {
+    margin-inline-start: 4px;
   }
 
   #page-name {
@@ -548,12 +596,12 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
     }
   }
 
-  #page-bar .glass-control,
+  [data-edge] .line > .page-button.glass-control,
   #page-name {
     height: 44px;
   }
 
-  #page-bar .glass-control {
+  [data-edge] .line > .page-button.glass-control {
     min-width: 44px;
     font-size: 16px;
 
