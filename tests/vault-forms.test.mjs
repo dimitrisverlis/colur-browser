@@ -54,12 +54,14 @@ test('a card is filled in after a press, and before that the page hears nothing 
   const { home, page, run, sound, values, web } = await start(t)
   const seen = await run(
     `${MADE} await vault.ask('add', { all: [visa] }); await go(args[2] + 'pay', 'pay'); await press(pageAt(100, 55)); await until(() => lines().length)
-     const words = [...Array(popup().matchCount).keys()].map(at => popup().mInput.getCommentAt(at) + popup().mInput.getLabelAt(at)).join(); return { lines: lines(), note: row('1111').querySelector('small').textContent, hears: /1111|737|Visa|Maria|2029/i.test(words) }`,
+     const words = [...Array(popup().matchCount).keys()].map(at => popup().mInput.getCommentAt(at) + popup().mInput.getLabelAt(at)).join()
+     // Each line has a word made at random, and any three digits can be in that.
+     const hears = /1111|737|Visa|Maria|2029/i.exec(words.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, ''))?.[0] ?? null; return { lines: lines(), note: row('1111').querySelector('small').textContent, hears }`,
     home,
     PASSWORD,
     web.url,
   )
-  assert.deepEqual(seen, { lines: ['•••• 1111', 'All your cards'], note: 'My Visa  ·  07/29  ·  writes the number and the digits on its back', hears: false })
+  assert.deepEqual(seen, { lines: ['•••• 1111', 'All your cards'], note: 'My Visa  ·  07/29  ·  writes the number and the digits on its back', hears: null })
   assert.deepEqual(await values('number', 'code'), ['', ''])
   await run(`await take('1111')`)
   assert.deepEqual(await values('number', 'name', 'exp', 'code'), ['4111111111111111', 'Maria Papa', '07/2029', '737'])
