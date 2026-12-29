@@ -48,6 +48,7 @@ df -h /
 # For our own program for passwords (keys/), and in a full build for the engine too.
 rust=$(node -p 'JSON.parse(require("fs").readFileSync("engine.lock", "utf8")).rust')
 rustup toolchain install "$rust" --profile minimal
+[ "$(uname)" != Linux ] || rustup target add x86_64-unknown-linux-musl --toolchain "$rust"
 echo "RUST=$rust" >> "$GITHUB_ENV"
 if [ "$kind" = release ]; then
   [ -z "${BUILD_TARGET:-}" ] || rustup target add "$BUILD_TARGET" --toolchain "$rust"

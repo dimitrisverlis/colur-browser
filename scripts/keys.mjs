@@ -82,8 +82,11 @@ function licences(env, targets) {
 
 const isWindows = process.platform === 'win32'
 const isMac = process.platform === 'darwin'
-/** What Rust calls this computer, or the one for which the browser is built (build.mjs). */
-const TARGET = process.env.BUILD_TARGET || { win32: 'x86_64-pc-windows-msvc', darwin: `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-apple-darwin`, linux: `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-unknown-linux-gnu` }[process.platform]
+const isLinux = process.platform === 'linux'
+const PROCESSOR = process.arch === 'arm64' ? 'aarch64' : 'x86_64'
+/** What Rust calls this computer, or the one for which the browser is built (build.mjs). On Linux everything that it needs is inside of it (musl). Otherwise it
+ * would only open where the library of the system is as new as on the computer that has built it. */
+const TARGET = process.env.BUILD_TARGET || { win32: 'x86_64-pc-windows-msvc', darwin: `${PROCESSOR}-apple-darwin`, linux: `${PROCESSOR}-unknown-linux-musl` }[process.platform]
 
 const MACS = ['aarch64-apple-darwin', 'x86_64-apple-darwin']
 
@@ -100,7 +103,7 @@ export async function compileKeys(bin) {
   const { rust } = JSON.parse(readFileSync(path.join(root, 'engine.lock'), 'utf8'))
   let compiler
   try {
-    compiler = isWindows ? windowsTools(rust) : rustTools(rust)
+    compiler = isWindows ? windowsTools(rust) : rustTools(rust, isLinux ? TARGET : null)
   } catch (error) {
     console.log(`Without the program for passwords: ${error.message}`)
     return null
@@ -116,8 +119,8 @@ export async function compileKeys(bin) {
   const more = isWindows ? ['-C', `link-arg=${await resources(path.join(os.homedir(), '.mozbuild', 'clang', 'bin'))}`, '-C', 'link-arg=/MANIFEST:NO', '-C', 'link-arg=/DEPENDENTLOADFLAG:0x800'] : []
   // The same macOS as the browser itself needs.
   if (isMac) env.MACOSX_DEPLOYMENT_TARGET = TARGET.startsWith('aarch64') ? '11.0' : '10.15'
-  // Only for another processor, or the place of what comes out would be a different one.
-  const other = process.env.BUILD_TARGET ? ['--target', TARGET] : []
+  // Only where it is not what Rust makes by itself, or the place of what comes out would be a different one.
+  const other = process.env.BUILD_TARGET || isLinux ? ['--target', TARGET] : []
   execFileSync(compiler.CARGO, ['rustc', '--quiet', '--release', '--locked', ...other, '--bin', 'keys', '--', ...more], { cwd: path.join(root, 'keys'), env, stdio: 'inherit' })
   const { program, texts } = placesIn(bin)
   const from = path.join(target, ...(other.length ? [TARGET] : []), 'release', isWindows ? 'keys.exe' : 'keys')
