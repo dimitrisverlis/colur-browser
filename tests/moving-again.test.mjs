@@ -164,7 +164,7 @@ test('favourites', { timeout: 100_000 }, async t => {
   })
 
   await t.test('one that comes back from one browser is not changed by the other one', async () => {
-    const edge = oldBrowser(data, { Default: { name: 'Person 1', active_time: 1 } }, ['Microsoft', 'Edge', 'User Data']).people.Default
+    const edge = oldBrowser(data, { Default: { name: 'Person 1', active_time: 1 } }, 'Edge').people.Default
     maria.favourites({ bar: [folder('Recipes', 'R', page('Bread', 1), page('Cake'))] })
     edge.favourites({ other: [folder('From Chrome', 'C', page('Milk', 2), { ...page('Cake'), title: 'Cake of Edge' })] })
     const fromEdge = `const fromEdge = async () => { const { pictures, ...result } = await bringFrom((await peopleElsewhere()).find(one => one.id === 'edge/Default')); await pictures; return result }`
@@ -330,7 +330,7 @@ test('favourites', { timeout: 100_000 }, async t => {
 test('history', { timeout: 60_000 }, async t => {
   const { old, browser, run } = await beside(t, data => ({
     chrome: oldBrowser(data, { Default: MARIA }),
-    edge: oldBrowser(data, { Default: { name: 'Person 1', active_time: 1 } }, ['Microsoft', 'Edge', 'User Data']),
+    edge: oldBrowser(data, { Default: { name: 'Person 1', active_time: 1 } }, 'Edge'),
   }))
   const { Default: maria } = old.chrome.people
 

@@ -1,13 +1,13 @@
 // What the tests about several people share (people.sys.mjs). Such a test cannot begin with a folder of its own for one person, as all
 // others do: it is about the list of people itself. So the program gets another name for the folder in which it keeps everything, and
 // that folder is deleted afterwards. Nobody's own browser is touched.
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { engine, root } from '../../scripts/moz.mjs'
-import { programPath } from './browser.mjs'
+import { forNow, programPath } from './browser.mjs'
 import { connect } from './marionette.mjs'
+import { end, openProgram } from './open.mjs'
 import { ownFolder } from './own-folder.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -25,7 +25,7 @@ const HELP = `
  * next. `make` fills the folder in which other browsers would keep their data (old-browser.mjs), and `old` is what it gives back. None of
  * these browsers looks at the real ones. `letters` stand in the names of all their folders, where Windows has them. */
 export function crowd(t, make = () => null, { letters = '' } = {}) {
-  const data = mkdtempSync(path.join(os.tmpdir(), 'crowd-'))
+  const data = mkdtempSync(path.join(forNow, 'crowd-'))
   const old = make(data)
   const kind = process.env.BUILD ?? 'release'
   const program = process.env.PROGRAM ?? programPath(kind)
@@ -37,7 +37,7 @@ export function crowd(t, make = () => null, { letters = '' } = {}) {
   t.after(async () => {
     // One that has started again by itself does not belong to whoever started it first.
     await Promise.race([Promise.all(open.map(one => one.quit().catch(() => {}))), wait(5000)])
-    for (const child of running) if (child.exitCode === null) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    running.forEach(end)
     await wait(600)
     rmSync(data, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 })
     own.forget()
@@ -102,13 +102,8 @@ export function crowd(t, make = () => null, { letters = '' } = {}) {
     },
     reach,
     async start({ address, args = [], env = {}, settings, folder, isExpected = true } = {}) {
-      const line = address ? ['-osint', '-url', address] : ['--wait-for-browser', ...args]
-      const child = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'tests/lib/hidden.ps1'), '-Program', program, '-Line', line.join(' ')], {
-        env: { ...process.env, ...settingsOf(settings), ...env },
-        stdio: 'ignore',
-        windowsHide: true,
-      })
-      running.push(child)
+      const line = address ? ['-osint', '-url', address] : [...(process.platform === 'win32' ? ['--wait-for-browser'] : []), ...args]
+      running.push(await openProgram(program, line, { env: { ...settingsOf(settings), ...env } }))
       return isExpected ? reach(folder) : { reach }
     },
     exists: folder => existsSync(path.join(roaming, folder)),

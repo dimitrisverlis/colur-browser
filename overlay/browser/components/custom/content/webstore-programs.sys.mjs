@@ -4,8 +4,11 @@
 
 import { AppConstants } from 'resource://gre/modules/AppConstants.sys.mjs'
 import { ExtensionUtils } from 'resource://gre/modules/ExtensionUtils.sys.mjs'
-import { WindowsRegistry } from 'resource://gre/modules/WindowsRegistry.sys.mjs'
 import { WebstorePackage } from './webstore-package.sys.mjs'
+
+const lazy = {}
+// Only Windows has this file.
+ChromeUtils.defineESModuleGetters(lazy, { WindowsRegistry: 'resource://gre/modules/WindowsRegistry.sys.mjs' })
 
 const { ExtensionError } = ExtensionUtils
 
@@ -24,7 +27,7 @@ const isWindows = AppConstants.platform === 'win'
 /** On Windows the registry says where the file is. */
 function fromRegistry(name) {
   const { ROOT_KEY_CURRENT_USER: person, ROOT_KEY_LOCAL_MACHINE: computer, WOW64_32, WOW64_64 } = Ci.nsIWindowsRegKey
-  const read = (root, view) => WindowsRegistry.readRegKey(root, `SOFTWARE\\Google\\Chrome\\NativeMessagingHosts\\${name}`, '', view)
+  const read = (root, view) => lazy.WindowsRegistry.readRegKey(root, `SOFTWARE\\Google\\Chrome\\NativeMessagingHosts\\${name}`, '', view)
   return read(person, WOW64_32) || read(person, WOW64_64) || read(computer, WOW64_32) || read(computer, WOW64_64)
 }
 

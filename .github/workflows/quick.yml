@@ -1,0 +1,64 @@
+# Our screens on the engine that Mozilla has compiled, on Linux and on both kinds of Macs, and the tests with them. Minutes, not hours.
+# What came out lies on the branch results-quick.
+name: Quick
+on:
+  push:
+    branches: [ports]
+permissions:
+  contents: read
+concurrency:
+  group: quick-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Without it Mozilla's tools want to show a message at their end, and nobody is there to close it.
+  MOZ_NOSPAM: '1'
+  BUILD: quick
+jobs:
+  quick:
+    name: ${{ matrix.name }} ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [linux-x64, mac-arm64, mac-x64]
+        part: [1, 2, 3]
+        include:
+          - { name: linux-x64, os: ubuntu-24.04 }
+          - { name: mac-arm64, os: macos-26 }
+          - { name: mac-x64, os: macos-26-intel }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: bash .github/prepare.sh quick
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/fetch-engine.mjs
+      - run: node scripts/build.mjs quick
+      - name: Tests
+        run: mkdir -p logs && node --test --test-concurrency=2 --test-shard=${{ matrix.part }}/3 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt "tests/*.test.mjs"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-${{ matrix.name }}-${{ matrix.part }}
+          path: logs
+          retention-days: 5
+  tell:
+    needs: quick
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: results
+      - run: node .github/tell.mjs results-quick results
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

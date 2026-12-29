@@ -1,5 +1,5 @@
 // Builds the browser and reports the real result.
-// Usage: node scripts/build.mjs quick|release [screens]
+// Usage: [BUILD_TARGET=x86_64-apple-darwin] node scripts/build.mjs quick|release [screens]
 // With "screens" only what is written in JavaScript, HTML and CSS is renewed: seconds instead of minutes.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -10,6 +10,7 @@ import { brand, fill } from './lib/brand.mjs'
 import { addDictionaries } from './lib/dictionaries.mjs'
 import { copyGenerated } from './lib/quick-files.mjs'
 import { compileKeys } from './keys.mjs'
+import { rustTools } from './lib/rust.mjs'
 import { fetchTranslations } from './lib/translations.mjs'
 import { windowsTools } from './lib/windows-tools.mjs'
 import { engine, moz, root } from './moz.mjs'
@@ -96,10 +97,13 @@ function stopIfBuilding(file) {
  * again only when this file changes, so everything that matters for the setup must be in it.
  */
 function settingsFile() {
-  let text = fill(readFileSync(path.join(root, 'configs', `mozconfig.${kind}`), 'utf8'))
-  if (kind === 'release' && process.platform === 'win32') {
-    const lines = Object.entries(windowsTools(lock.rust)).map(([name, value]) => `export ${name}="${value}"\n`)
-    text += `\n# Tools on this computer, found by scripts/lib/windows-tools.mjs\n${lines.join('')}`
+  const settings = [kind, process.platform].map(name => path.join(root, 'configs', `mozconfig.${name}`)).filter(file => existsSync(file))
+  let text = fill(settings.map(file => readFileSync(file, 'utf8')).join('\n'))
+  if (process.env.BUILD_TARGET) text += `\n# For another processor than the one in this computer\nac_add_options --target=${process.env.BUILD_TARGET}\n`
+  if (kind === 'release') {
+    const tools = process.platform === 'win32' ? windowsTools(lock.rust) : rustTools(lock.rust)
+    const lines = Object.entries(tools).map(([name, value]) => `export ${name}="${value}"\n`)
+    text += `\n# Tools on this computer, found by scripts/lib/${process.platform === 'win32' ? 'windows-tools' : 'rust'}.mjs\n${lines.join('')}`
   }
   const file = path.join(root, 'generated', `mozconfig.${kind}`)
   mkdirSync(path.dirname(file), { recursive: true })

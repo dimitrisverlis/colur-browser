@@ -1,12 +1,12 @@
 // Starts one of our builds for a test. It always uses its own temporary profile, never the
 // data of a Firefox that is installed on this computer.
-import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { engine, root } from '../../scripts/moz.mjs'
 import { connect } from './marionette.mjs'
+import { end, openProgram, whenOver } from './open.mjs'
 import { canBeTold, ownFolder } from './own-folder.mjs'
 
 const windows = process.platform === 'win32'
@@ -15,8 +15,14 @@ export function programPath(kind) {
   const { exe } = JSON.parse(readFileSync(path.join(root, 'brand.json'), 'utf8'))
   // Quick builds use the program file that Mozilla built, so it keeps Mozilla's name.
   const name = kind === 'quick' ? 'firefox' : exe
-  return path.join(root, `obj-${kind}`, 'dist', 'bin', windows ? `${name}.exe` : name)
+  const dist = path.join(root, `obj-${kind}`, 'dist')
+  // On a Mac a program is a folder of its own.
+  const bundle = process.platform === 'darwin' && existsSync(dist) && readdirSync(dist).find(one => one.endsWith('.app'))
+  return bundle ? path.join(dist, bundle, 'Contents', 'MacOS', name) : path.join(dist, 'bin', windows ? `${name}.exe` : name)
 }
+
+/** Where folders for a moment lie. On a Mac the usual word for it leads there only by a link, and the browser says where that ends. */
+export const forNow = windows ? os.tmpdir() : realpathSync(os.tmpdir())
 
 const freePort = () =>
   new Promise((resolve, reject) => {
@@ -41,7 +47,7 @@ export async function launch({
   kind = process.env.BUILD ?? 'release',
   // PROGRAM tests a packed or installed copy, exactly as people get it.
   program = process.env.PROGRAM ?? programPath(kind),
-  // false: no window at all. 'hidden': a real window on a desktop that nobody sees (Windows only).
+  // false: no window at all. 'hidden': a real window where nobody sees it (open.mjs).
   // true: on the screen of whoever works on this computer, only for pictures with the glass of Windows.
   visible = false,
   settings = {},
@@ -49,11 +55,11 @@ export async function launch({
   args = [],
   prepare = () => {},
   // That of an earlier start goes on where it was.
-  profile = mkdtempSync(path.join(os.tmpdir(), 'browser-test-')),
+  profile = mkdtempSync(path.join(forNow, 'browser-test-')),
 } = {}) {
   if (!existsSync(program)) throw new Error(`Not built yet: ${program}`)
   // Whoever works here can have this browser themselves. What it keeps outside of a profile is theirs, so this one has a place of its own.
-  const own = env.XUL_APP_FILE || !canBeTold(program) ? null : ownFolder({ program })
+  const own = env.XUL_APP_FILE || env.MOZ_APP_DATA || !canBeTold(program) ? null : ownFolder({ program })
   if (own) left.add(own)
   const port = await freePort()
   writeFileSync(
@@ -85,43 +91,28 @@ export async function launch({
     ...(visible ? [] : ['--headless']),
     ...args,
   ]
-  const hidden = visible === 'hidden' && windows
-  const child = spawn(
-    hidden ? 'powershell' : program,
-    hidden
-      ? ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'tests/lib/hidden.ps1'), '-Program', program, '-Line', line.map(part => (/\s/.test(part) ? `"${part}"` : part)).join(' ')]
-      : line,
-    {
-      env: {
-        ...process.env,
-        // The same as the first word of the line, but it counts from the first moment on (old-browser.sys.mjs).
-        MOZ_MARIONETTE: '1',
-        // Quick builds would send crashes to Mozilla, so sending is off unless a test turns it on.
-        MOZ_CRASHREPORTER_DISABLE: '1',
-        // Our builds read files from these folders. Without this the sandbox around web pages
-        // blocks them and every page test hangs.
-        MOZ_DEVELOPER_REPO_DIR: engine,
-        MOZ_DEVELOPER_OBJ_DIR: path.join(root, `obj-${kind}`),
-        ...own?.env,
-        ...env,
-      },
-      stdio: 'ignore',
-      windowsHide: true,
+  const child = await openProgram(program, line, {
+    visible,
+    env: {
+      // The same as the first word of the line, but it counts from the first moment on (old-browser.sys.mjs).
+      MOZ_MARIONETTE: '1',
+      // Quick builds would send crashes to Mozilla, so sending is off unless a test turns it on.
+      MOZ_CRASHREPORTER_DISABLE: '1',
+      // Our builds read files from these folders. Without this the sandbox around web pages
+      // blocks them and every page test hangs.
+      MOZ_DEVELOPER_REPO_DIR: engine,
+      MOZ_DEVELOPER_OBJ_DIR: path.join(root, `obj-${kind}`),
+      ...own?.env,
+      ...env,
     },
-  )
-  const exited = new Promise(resolve => child.once('exit', resolve))
-
-  const stop = () => {
-    if (child.exitCode !== null) return
-    if (windows) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
-    else child.kill('SIGKILL')
-  }
+  })
+  const exited = whenOver(child)
 
   let browser
   try {
     browser = await connect({ port })
   } catch (error) {
-    stop()
+    end(child)
     throw error
   }
 
@@ -132,7 +123,7 @@ export async function launch({
     async close() {
       // A test may have closed it like a person does.
       if (child.exitCode === null) await browser.quit()
-      const timer = setTimeout(stop, 15_000)
+      const timer = setTimeout(end, 15_000, child)
       await exited
       clearTimeout(timer)
       rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })

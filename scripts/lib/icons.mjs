@@ -56,6 +56,20 @@ export async function ico(source, sizes) {
   return Buffer.concat([header, ...images])
 }
 
+/** The sizes in a picture for a Mac, by Apple's short names. Some are the same one, for screens with small points and with large ones. */
+const APPLE = { ic11: 32, ic12: 64, ic07: 128, ic13: 256, ic08: 256, ic14: 512, ic09: 512, ic10: 1024 }
+
+async function icns(source) {
+  const part = (name, data) => {
+    const head = Buffer.alloc(8)
+    head.write(name, 'latin1')
+    head.writeUInt32BE(8 + data.length, 4)
+    return Buffer.concat([head, data])
+  }
+  const parts = await Promise.all(Object.entries(APPLE).map(async ([name, size]) => part(name, await png(source, size))))
+  return part('icns', Buffer.concat(parts))
+}
+
 /** 24-bit .bmp, the only format the Windows installer accepts. */
 async function bmp(source, width, height) {
   const rgb = await draw(source, width, height).flatten({ background: '#fff' }).removeAlpha().raw().toBuffer()
@@ -113,6 +127,9 @@ export async function brandingPictures({ icon, privateIcon, pdf, accent }) {
     'content/about-logo@2x.png': png(icon, 384),
     'content/about-logo-private.png': png(privateIcon, 192),
     'content/about-logo-private@2x.png': png(privateIcon, 384),
+    // On a Mac there is some room around a logo.
+    'firefox.icns': icns(svg(1024, 1024, place(icon, 100, 100, 824))),
+    'document.icns': icns(svg(256, 256, page + place(icon, 76, 96, 104))),
     'wizHeader.bmp': bmp(svg(150, 57, place(icon, 100, 8, 41)), 150, 57),
     'wizHeaderRTL.bmp': bmp(svg(150, 57, place(icon, 9, 8, 41)), 150, 57),
     'wizWatermark.bmp': bmp(night(164, 314, 96), 164, 314),

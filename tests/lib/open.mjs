@@ -1,0 +1,80 @@
+// Starts a program for a test where nobody sees its windows, and ends it together with everything that it has started.
+// Windows has a desktop of its own for that (hidden.ps1). On Linux it is a screen in memory (Xvfb). A Mac has nothing like it: there the
+// windows open on the screen, so the tests run on a computer on which nobody works.
+import { spawn, spawnSync } from 'node:child_process'
+import path from 'node:path'
+import { root } from '../../scripts/moz.mjs'
+
+const windows = process.platform === 'win32'
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+/** What has to end with this test, whatever happens to it. */
+const open = new Set()
+const endAll = () => open.forEach(end)
+process.once('exit', endAll)
+if (!windows) for (const word of ['SIGTERM', 'SIGINT']) process.once(word, () => process.exit(1))
+
+/** Programs that belong together are a group on Linux and on a Mac, and hear of the end together. */
+const tell = (child, word) => {
+  try {
+    process.kill(-child.pid, word)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export function end(child) {
+  open.delete(child)
+  if (windows) {
+    if (child.exitCode === null) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+  } else tell(child, 'SIGKILL')
+}
+
+function start(program, line, how) {
+  const child = spawn(program, line, { stdio: 'ignore', windowsHide: true, detached: !windows, ...how })
+  open.add(child)
+  return child
+}
+
+let screen = null
+
+/** One for each test file. Windows only come to the front there while a program looks after them (openbox). */
+const hiddenScreen = () =>
+  (screen ??= new Promise((resolve, reject) => {
+    const missing = () => reject(new Error('The tests need Xvfb and openbox here'))
+    const server = start('Xvfb', ['-displayfd', '3', '-screen', '0', '2560x1440x24', '-nolisten', 'tcp', '-noreset'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] })
+    server.once('error', missing)
+    server.once('exit', missing)
+    let number = ''
+    server.stdio[3].on('data', part => {
+      number += part
+      if (!number.endsWith('\n')) return
+      const { WAYLAND_DISPLAY: _other, ...env } = process.env
+      Object.assign(env, { DISPLAY: `:${number.trim()}`, GDK_BACKEND: 'x11', MOZ_ENABLE_WAYLAND: '0' })
+      const manager = start('openbox', [], { env })
+      manager.once('error', missing)
+      for (const one of [server, manager, server.stdio[3]]) one.unref()
+      resolve(env)
+    })
+  }))
+
+/** `visible` is 'hidden' for windows that nobody sees, true for the screen of whoever works here, and false for none at all, which the program has
+ * to be told by itself. */
+export async function openProgram(program, line, { env = {}, visible = 'hidden', stdio = 'ignore' } = {}) {
+  const isHidden = visible === 'hidden'
+  if (windows && isHidden) {
+    const words = line.map(part => (/\s/.test(part) ? `"${part}"` : part)).join(' ')
+    const how = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(root, 'tests/lib/hidden.ps1'), '-Program', program, '-Line', words]
+    return start('powershell', how, { env: { ...process.env, ...env }, stdio })
+  }
+  const around = isHidden && process.platform === 'linux' ? await hiddenScreen() : process.env
+  return start(program, line, { env: { ...around, ...env }, stdio })
+}
+
+/** When it has ended, and also whatever it has started in its place, such as itself once more or its updater. */
+export async function whenOver(child) {
+  if (child.exitCode === null && child.signalCode === null) await new Promise(resolve => child.once('exit', resolve))
+  if (!windows) while (tell(child, 0)) await wait(100)
+  open.delete(child)
+}

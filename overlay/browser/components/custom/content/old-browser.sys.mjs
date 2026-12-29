@@ -19,7 +19,7 @@ const isTest = !AppConstants.MOZ_REQUIRE_SIGNING || Services.env.exists('MOZ_MAR
 const forTests = isTest ? Services.prefs.getStringPref('custom.elsewhere.test', '') : ''
 if (forTests) {
   const places = Services.dirsvc.QueryInterface(Ci.nsIProperties)
-  for (const name of ['LocalAppData', 'AppData']) {
+  for (const name of { win: ['LocalAppData', 'AppData'], macosx: ['ULibDir'], linux: ['Home'] }[AppConstants.platform]) {
     places.get(name, Ci.nsIFile)
     places.undefine(name)
     const folder = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile)
@@ -56,6 +56,31 @@ export const isOpen = async ({ folder }) => AppConstants.platform !== 'win' || (
 
 const PICTURES = 'chrome://browser/content/migration/brands/'
 
+const fromRoot = ([root, ...way]) => PathUtils.join(Services.dirsvc.get(root, Ci.nsIFile).path, ...way)
+
+/** Where the engine does not look: a browser that it does not know on this system, and those that came to Linux as a package with a home of its
+ * own (Flatpak). */
+const packed = (name, ...way) => ['Home', '.var', 'app', name, 'config', ...way]
+const ELSEWHERE = {
+  macosx: { 'Chrome Beta': [['ULibDir', 'Application Support', 'Google', 'Chrome Beta']] },
+  linux: {
+    Chrome: [packed('com.google.Chrome', 'google-chrome')],
+    Edge: [['Home', '.config', 'microsoft-edge'], packed('com.microsoft.Edge', 'microsoft-edge')],
+    'Edge Beta': [['Home', '.config', 'microsoft-edge-beta']],
+    Brave: [packed('com.brave.Browser', 'BraveSoftware', 'Brave-Browser')],
+    Chromium: [packed('org.chromium.Chromium', 'chromium')],
+    Opera: [packed('com.opera.Opera', 'opera')],
+    Vivaldi: [packed('com.vivaldi.Vivaldi', 'vivaldi')],
+  },
+}[AppConstants.platform]
+
+async function folderOf(place) {
+  const known = await lazy.ChromeMigrationUtils.getDataPath(place)
+  if (known) return known
+  for (const way of ELSEWHERE?.[place] ?? []) if (await IOUtils.exists(fromRoot(way))) return fromRoot(way)
+  return null
+}
+
 /** One of these lies in the folder of everybody who has used such a browser. */
 const TRACES = ['History', 'Bookmarks', 'AccountBookmarks', 'EncryptedBookmarks2', 'EncryptedAccountBookmarks2']
 
@@ -81,7 +106,7 @@ const markOf = account => (account ? lazy.PlacesUtils.sha256(account).slice(0, 1
 const colourOf = number => (Number.isInteger(number) ? `#${(number & 0xffffff).toString(16).padStart(6, '0')}` : '')
 
 async function peopleOf({ place, id, name, image }) {
-  const folder = await lazy.ChromeMigrationUtils.getDataPath(place)
+  const folder = await folderOf(place)
   if (!folder || !(await IOUtils.exists(folder))) return []
 
   const { names, language, isRead } = await listIn(folder)
@@ -114,17 +139,20 @@ async function peopleOf({ place, id, name, image }) {
  * names, so only their folders are asked, and when they were used. */
 
 const FIREFOXES = [
-  { id: 'firefox', name: 'Firefox', win: ['Mozilla', 'Firefox'], macosx: 'Firefox', linux: ['.mozilla', 'firefox'] },
-  { id: 'zen', name: 'Zen', win: ['zen'], macosx: 'zen', linux: ['.zen'] },
-  { id: 'waterfox', name: 'Waterfox', win: ['Waterfox'], macosx: 'Waterfox', linux: ['.waterfox'] },
-  { id: 'librewolf', name: 'LibreWolf', win: ['librewolf'], macosx: 'LibreWolf', linux: ['.librewolf'] },
-  { id: 'floorp', name: 'Floorp', win: ['Floorp'], macosx: 'Floorp', linux: ['.floorp'] },
+  { id: 'firefox', name: 'Firefox', win: ['Mozilla', 'Firefox'], macosx: 'Firefox', linux: '.mozilla/firefox', packed: 'org.mozilla.firefox', newer: 'mozilla/firefox' },
+  { id: 'zen', name: 'Zen', win: ['zen'], macosx: 'zen', linux: '.zen', packed: 'app.zen_browser.zen' },
+  { id: 'waterfox', name: 'Waterfox', win: ['Waterfox'], macosx: 'Waterfox', linux: '.waterfox', packed: 'net.waterfox.waterfox' },
+  { id: 'librewolf', name: 'LibreWolf', win: ['librewolf'], macosx: 'LibreWolf', linux: '.librewolf', packed: 'io.gitlab.librewolf-community' },
+  { id: 'floorp', name: 'Floorp', win: ['Floorp'], macosx: 'Floorp', linux: '.floorp', packed: 'one.ablaze.floorp' },
 ]
 
-/** Where one of these keeps the list of its people. */
-function placeOf({ win, macosx, linux }) {
-  const [root, ...way] = { win: ['AppData', ...win], macosx: ['ULibDir', 'Application Support', macosx], linux: ['Home', ...linux] }[AppConstants.platform]
-  return PathUtils.join(Services.dirsvc.get(root, Ci.nsIFile).path, ...way)
+/** Where one of these can keep the list of its people. On Linux that has changed with the years, and one from a package has a home of its own. */
+function placesOf({ win, macosx, linux, packed, newer }) {
+  if (AppConstants.platform === 'win') return [['AppData', ...win]]
+  if (AppConstants.platform === 'macosx') return [['ULibDir', 'Application Support', macosx]]
+  const own = ['.var', 'app', packed]
+  const ways = [linux, [...own, linux], ['snap', packed.split('.').at(-1), 'common', linux], ...(newer ? [['.config', newer], [...own, 'config', newer]] : [])]
+  return ways.map(way => ['Home', ...[way].flat().flatMap(part => part.split('/'))])
 }
 
 /** The parts of such a list of settings: { name: { key: value } }. */
@@ -137,7 +165,10 @@ const partsOf = words =>
   )
 
 async function peopleOfFirefox({ id, name: called, ...where }) {
-  const folder = placeOf(where)
+  return (await Promise.all(placesOf(where).map(way => peopleIn(fromRoot(way), id, called)))).flat()
+}
+
+async function peopleIn(folder, id, called) {
   const list = PathUtils.join(folder, 'profiles.ini')
   if (!(await IOUtils.exists(list))) return []
   const people = Object.entries(partsOf(await IOUtils.readUTF8(list))).filter(([name, one]) => /^Profile\d+$/.test(name) && one.Path)

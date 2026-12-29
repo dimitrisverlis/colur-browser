@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { beside as besideOld, DAY } from './lib/moving.mjs'
-import { oldBrowser } from './lib/old-browser.mjs'
+import { oldBrowser, placeOf } from './lib/old-browser.mjs'
 import { complaints } from './lib/window.mjs'
 
 const now = Date.now()
@@ -27,7 +27,7 @@ async function beside(t, how) {
     t,
     data => {
       const chrome = oldBrowser(data, { Default: MARIA, 'Profile 1': person('Nikos', 'nikos@mail.test', 40) })
-      const edge = oldBrowser(data, { Default: { name: 'Person 1', active_time: (now - 3 * DAY) / 1000 } }, ['Microsoft', 'Edge', 'User Data'])
+      const edge = oldBrowser(data, { Default: { name: 'Person 1', active_time: (now - 3 * DAY) / 1000 } }, 'Edge')
       chrome.people.Default.favourites({ bar: [page('One'), page('Two')], other: [{ title: 'Settings', address: 'chrome://settings/' }] })
       chrome.people['Profile 1'].favourites({ bar: [page('Nikos')] })
       edge.people.Default.favourites({ bar: [page('Three')] })
@@ -339,7 +339,7 @@ test('somebody with an empty account, one that is new there, and a window that i
       await press('#moving .moving-more'); await press([...win().querySelectorAll('button.set-row')].find(one => one.textContent.includes('Edge'))); await push('Bring them', win()); await came(win()); return lines(win())[0][0]`)
     assert.equal(seen, '1 favourite came over')
     // Edge had no account until now.
-    const edge = path.join(chrome.folder, '..', '..', '..', 'Microsoft', 'Edge', 'User Data', 'Local State')
+    const edge = path.join(placeOf(chrome.where, 'Edge'), 'Local State')
     writeFileSync(edge, JSON.stringify({ profile: { info_cache: { Default: person('Eleni', 'eleni@mail.test', 0) } } }))
     const asked = await run(`await openAgain(); await push('Bring what is new', win()); await until(() => button('Yes, bring them', win())); const words = lines(win())[0]; await push('No', win()); return words`)
     assert.deepEqual(asked, ['There is now an account in Edge: eleni@mail.test.', ASKED[1]])

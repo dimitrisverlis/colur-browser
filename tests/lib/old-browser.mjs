@@ -245,14 +245,22 @@ class Person {
   }
 }
 
-/** Makes Chrome's folder inside `where`, the folder for the data of programs. `people` holds what its list of names says,
- * by the name of their folder. */
-export function oldBrowser(where, people, place = ['Google', 'Chrome', 'User Data']) {
-  const folder = path.join(where, ...place)
+/** Where each of them keeps its data, inside the folder that the system has for that. */
+const PLACES = {
+  win32: { Chrome: ['Google', 'Chrome', 'User Data'], Edge: ['Microsoft', 'Edge', 'User Data'], Chromium: ['Chromium', 'User Data'], Firefox: ['Mozilla', 'Firefox'] },
+  darwin: { Chrome: ['Application Support', 'Google', 'Chrome'], Edge: ['Application Support', 'Microsoft Edge'], Chromium: ['Application Support', 'Chromium'], Firefox: ['Application Support', 'Firefox'] },
+  linux: { Chrome: ['.config', 'google-chrome'], Edge: ['.config', 'microsoft-edge'], Chromium: ['.config', 'chromium'], Firefox: ['.mozilla', 'firefox'] },
+}[process.platform]
+export const placeOf = (where, name) => path.join(where, ...PLACES[name])
+
+/** Makes Chrome's folder inside `where`, or that of another one that is built like it. `people` holds what its list of names says, by the name
+ * of their folder. */
+export function oldBrowser(where, people, name = 'Chrome') {
+  const folder = placeOf(where, name)
   mkdirSync(folder, { recursive: true })
   const names = all => writeFileSync(path.join(folder, 'Local State'), JSON.stringify({ profile: { info_cache: all, last_used: Object.keys(all)[0] } }))
   names(people)
-  return { folder, names, people: Object.fromEntries(Object.keys(people).map(name => [name, new Person(path.join(folder, name))])) }
+  return { where, folder, names, people: Object.fromEntries(Object.keys(people).map(name => [name, new Person(path.join(folder, name))])) }
 }
 
 /** The same favourites as the file that Chrome writes when somebody asks it to. */
@@ -281,7 +289,7 @@ ${list([...other, ...phone], '    ')}</DL><p>
 
 /** A Firefox with one person in it, made with the tables of its version 153. `tables` is what the engine itself made. */
 export function oldFirefox(where, name = 'abcd1234.default-release') {
-  const place = path.join(where, 'Mozilla', 'Firefox')
+  const place = placeOf(where, 'Firefox')
   const folder = path.join(place, 'Profiles', name)
   mkdirSync(folder, { recursive: true })
   writeFileSync(path.join(place, 'profiles.ini'), `[Install308046B0AF4A39CB]\r\nDefault=Profiles/${name}\r\nLocked=1\r\n\r\n[Profile1]\r\nName=default\r\nIsRelative=1\r\nPath=Profiles/never.default\r\n\r\n[Profile0]\r\nName=default-release\r\nIsRelative=1\r\nPath=Profiles/${name}\r\n\r\n[General]\r\nStartWithLastProfile=1\r\nVersion=2\r\n`)

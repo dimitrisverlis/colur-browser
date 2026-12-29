@@ -1,0 +1,20 @@
+diff --git a/widget/cocoa/GfxInfo.mm b/widget/cocoa/GfxInfo.mm
+index 324f8d145d..6230e7bd38 100644
+--- a/widget/cocoa/GfxInfo.mm
++++ b/widget/cocoa/GfxInfo.mm
+@@ -487,6 +487,15 @@ const nsTArray<RefPtr<GfxDriverInfo>>& GfxInfo::GetGfxDriverInfo() {
+         OperatingSystem::MacOS, DeviceFamily::IntelWebRenderBlocked,
+         nsIGfxInfo::FEATURE_WEBRENDER, nsIGfxInfo::FEATURE_BLOCKED_DEVICE,
+         "FEATURE_FAILURE_INTEL_GEN5_OR_OLDER");
++
++    // The Intel HD 3000 draws wrongly with WebRender (bug 1661505) and can stop
++    // the whole Mac. Mozilla took this away with Firefox 145, because Apple has
++    // no macOS for these Macs any more (bug 1991812). With OpenCore Legacy
++    // Patcher people use them all the same.
++    IMPLEMENT_MAC_DRIVER_BLOCKLIST(
++        OperatingSystem::MacOS, DeviceFamily::IntelSandyBridge,
++        nsIGfxInfo::FEATURE_WEBRENDER, nsIGfxInfo::FEATURE_BLOCKED_DEVICE,
++        "FEATURE_FAILURE_INTEL_MAC_HD3000_NO_WEBRENDER");
+   }
+   return *sDriverInfo;
+ }

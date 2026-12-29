@@ -1,0 +1,801 @@
+diff --git a/dom/media/systemservices/video_engine/desktop_capture_impl.cc b/dom/media/systemservices/video_engine/desktop_capture_impl.cc
+index 9e1086527c..1b61f7add7 100644
+--- a/dom/media/systemservices/video_engine/desktop_capture_impl.cc
++++ b/dom/media/systemservices/video_engine/desktop_capture_impl.cc
+@@ -10,6 +10,7 @@
+ 
+ #include "desktop_capture_impl.h"
+ 
++#include <algorithm>
+ #include <charconv>
+ #include <cstdlib>
+ #include <memory>
+@@ -26,6 +27,7 @@
+ #include "modules/desktop_capture/desktop_capturer_differ_wrapper.h"
+ #include "modules/desktop_capture/desktop_frame.h"
+ #include "modules/video_capture/video_capture.h"
++#include "mozilla/Casting.h"
+ #include "mozilla/StaticPrefs_media.h"
+ #include "mozilla/SyncRunnable.h"
+ #include "mozilla/TimeStamp.h"
+@@ -73,6 +75,10 @@ static DesktopCaptureOptions CreateDesktopCaptureOptions() {
+   // Leave desktop effects enabled during WebRTC captures.
+   options.set_disable_effects(false);
+ 
++  // A picture in which nothing has changed does not have to go out again.
++  options.set_detect_updated_region(
++      mozilla::StaticPrefs::media_webrtc_capture_skip_unchanged());
++
+ #if defined(WEBRTC_WIN)
+   options.set_allow_directx_capturer(
+       mozilla::StaticPrefs::media_webrtc_capture_allow_directx());
+@@ -102,6 +108,8 @@ static DesktopCaptureOptions CreateDesktopCaptureOptions() {
+           media_getdisplaymedia_screencapturekit_picker_enabled_AtStartup());
+   options.set_allow_iosurface(
+       mozilla::StaticPrefs::media_webrtc_capture_allow_iosurface());
++  options.set_max_short_side(mozilla::AssertedCast<int>(
++      mozilla::StaticPrefs::media_webrtc_capture_max_short_side()));
+ #endif
+ 
+ #if defined(WEBRTC_USE_PIPEWIRE)
+@@ -205,9 +213,11 @@ static std::unique_ptr<DesktopCapturer> CreateDesktopCapturerAndThread(
+       // embedded the cursor already, as the embedding only affects composing
+       // the monitored cursor into a captured frame.
+       //
+-      // Avoid the composer (and monitor) if we can.
+-      if (options.prefer_cursor_embedded() && options.allow_sck_capturer() &&
+-          ScreenCapturerSckAvailable()) {
++      // Avoid the composer (and monitor) if we can. The older backend has the
++      // cursor from the system too, as long as that sends it a stream.
++      if (options.prefer_cursor_embedded() &&
++          (options.allow_iosurface() ||
++           (options.allow_sck_capturer() && ScreenCapturerSckAvailable()))) {
+         return capturer;
+       }
+ #endif
+@@ -271,8 +281,11 @@ DesktopCaptureImpl::DesktopCaptureImpl(int32_t aCaptureId,
+       mDeviceType(aType),
+       mControlThread(mozilla::GetCurrentSerialEventTarget()),
+       mNextFrameMinimumTime(Timestamp::Zero()),
++      mLastSent(Timestamp::Zero()),
++      mLastChange(Timestamp::Zero()),
+       mCallback("DesktopCaptureImpl::mCallback"),
+-      mBufferPool(false, 2) {}
++      mBufferPool(false, 3),
++      mSmallBufferPool(false, 3) {}
+ 
+ DesktopCaptureImpl::~DesktopCaptureImpl() {
+   MOZ_ASSERT(!mCaptureThread);
+@@ -385,6 +398,7 @@ int32_t DesktopCaptureImpl::StopCapture() {
+   }
+ 
+   mBufferPool.Release();
++  mSmallBufferPool.Release();
+ 
+   if (mCaptureThread) {
+     // CaptureThread shutdown.
+@@ -439,69 +453,101 @@ void DesktopCaptureImpl::OnCaptureResult(DesktopCapturer::Result aResult,
+     }
+   }
+ 
+-  uint8_t* videoFrame = aFrame->data();
+-  VideoCaptureCapability frameInfo;
+-  frameInfo.width = aFrame->size().width();
+-  frameInfo.height = aFrame->size().height();
+-  frameInfo.videoType = VideoType::kARGB;
++  // Most of the time nothing moves in what somebody shows. Then neither the
++  // colours have to be made again nor does everybody else need the picture.
++  const bool isSame =
++      mozilla::StaticPrefs::media_webrtc_capture_skip_unchanged() &&
++      aFrame->updated_region().is_empty() && mLastBuffer;
++  if (isSame) {
++    if (!IsSameWanted(startProcessTime)) {
++      return;
++    }
++  } else {
++    mLastBuffer = Convert(*aFrame);
++    if (!mLastBuffer) {
++      return;
++    }
++    mLastChange = startProcessTime;
++  }
++  mLastSent = startProcessTime;
+ 
+-  size_t videoFrameLength =
+-      frameInfo.width * frameInfo.height * DesktopFrame::kBytesPerPixel;
++  NotifyOnFrame(VideoFrame::Builder()
++                    .set_video_frame_buffer(mLastBuffer)
++                    .set_timestamp_us(frameTime.us())
++                    .build());
+ 
+-  const int32_t width = frameInfo.width;
+-  const int32_t height = frameInfo.height;
++  const TimeDelta processTime =
++      Timestamp::Micros(webrtc::TimeMicros()) - startProcessTime;
+ 
+-  // Not encoded, convert to I420.
+-  if (frameInfo.videoType != VideoType::kMJPEG &&
+-      CalcBufferSize(frameInfo.videoType, width, abs(height)) !=
+-          videoFrameLength) {
+-    RTC_LOG(LS_ERROR) << "Wrong incoming frame length.";
+-    return;
++  if (processTime > TimeDelta::Millis(10)) {
++    RTC_LOG(LS_WARNING)
++        << "Too long processing time of incoming frame with dimensions "
++        << aFrame->size().width() << "x" << aFrame->size().height() << ": "
++        << processTime.ms() << " ms";
+   }
++}
++
++bool DesktopCaptureImpl::IsSameWanted(Timestamp aNow) const {
++  RTC_DCHECK_RUN_ON(&mCaptureThreadChecker);
++  // For a moment after a change it goes on as before, because the first pictures
++  // of something new are blurred for the others and get sharper one by one.
++  // After that once a second is enough for whoever comes later.
++  constexpr TimeDelta untilSharp = TimeDelta::Seconds(1);
++  constexpr TimeDelta betweenSame = TimeDelta::Seconds(1);
++  return aNow - mLastChange < untilSharp || aNow - mLastSent >= betweenSame;
++}
+ 
+-  // Setting absolute height (in case it was negative).
+-  // In Windows, the image starts bottom left, instead of top left.
+-  // Setting a negative source height, inverts the image (within LibYuv).
++webrtc::scoped_refptr<webrtc::I420Buffer> DesktopCaptureImpl::Convert(
++    const DesktopFrame& aFrame) {
++  RTC_DCHECK_RUN_ON(&mCaptureThreadChecker);
++  const int32_t width = aFrame.size().width();
++  const int32_t height = aFrame.size().height();
+ 
+   mozilla::PerformanceRecorder<mozilla::CopyVideoStage> rec(
+-      "DesktopCaptureImpl::ConvertToI420"_ns, mTrackingId, width, abs(height));
++      "DesktopCaptureImpl::ConvertToI420"_ns, mTrackingId, width, height);
+ 
+   webrtc::scoped_refptr<webrtc::I420Buffer> buffer =
+-      mBufferPool.CreateI420Buffer(width, abs(height));
++      mBufferPool.CreateI420Buffer(width, height);
+   if (!buffer) {
+     RTC_LOG(LS_ERROR) << "Failed to allocate I420Buffer from pool.";
+     MOZ_ASSERT_UNREACHABLE(
+         "We might fail to allocate a buffer, but with this "
+         "being a recycling pool that shouldn't happen");
+-    return;
++    return nullptr;
+   }
+ 
+   const int conversionResult = libyuv::ConvertToI420(
+-      videoFrame, videoFrameLength, buffer->MutableDataY(), buffer->StrideY(),
+-      buffer->MutableDataU(), buffer->StrideU(), buffer->MutableDataV(),
+-      buffer->StrideV(), 0, 0,  // No Cropping
+-      aFrame->stride() / DesktopFrame::kBytesPerPixel, height, width, height,
+-      libyuv::kRotate0, ConvertVideoType(frameInfo.videoType));
++      aFrame.data(), width * height * DesktopFrame::kBytesPerPixel,
++      buffer->MutableDataY(), buffer->StrideY(), buffer->MutableDataU(),
++      buffer->StrideU(), buffer->MutableDataV(), buffer->StrideV(), 0,
++      0,  // No Cropping
++      aFrame.stride() / DesktopFrame::kBytesPerPixel, height, width, height,
++      libyuv::kRotate0, ConvertVideoType(VideoType::kARGB));
+   if (conversionResult != 0) {
+-    RTC_LOG(LS_ERROR) << "Failed to convert capture frame from type "
+-                      << static_cast<int>(frameInfo.videoType) << "to I420.";
+-    return;
++    RTC_LOG(LS_ERROR) << "Failed to convert capture frame to I420.";
++    return nullptr;
+   }
+   rec.Record();
+ 
+-  NotifyOnFrame(VideoFrame::Builder()
+-                    .set_video_frame_buffer(buffer)
+-                    .set_timestamp_us(frameTime.us())
+-                    .build());
+-
+-  const TimeDelta processTime =
+-      Timestamp::Micros(webrtc::TimeMicros()) - startProcessTime;
+-
+-  if (processTime > TimeDelta::Millis(10)) {
+-    RTC_LOG(LS_WARNING)
+-        << "Too long processing time of incoming frame with dimensions "
+-        << width << "x" << height << ": " << processTime.ms() << " ms";
++  // Where the system has not made it smaller already.
++  const int most = mozilla::AssertedCast<int>(
++      mozilla::StaticPrefs::media_webrtc_capture_max_short_side());
++  const int shortSide = std::min(width, height);
++  if (most <= 0 || shortSide <= most) {
++    return buffer;
+   }
++  // Encoders want even sides.
++  const auto smaller = [&](int32_t aSide) {
++    return static_cast<int>(static_cast<int64_t>(aSide) * most / shortSide) &
++           ~1;
++  };
++  webrtc::scoped_refptr<webrtc::I420Buffer> small =
++      mSmallBufferPool.CreateI420Buffer(smaller(width), smaller(height));
++  if (!small) {
++    return buffer;
++  }
++  small->ScaleFrom(*buffer);
++  return small;
+ }
+ 
+ void DesktopCaptureImpl::NotifyOnFrame(const VideoFrame& aFrame) {
+@@ -520,11 +566,19 @@ void DesktopCaptureImpl::NotifyOnFrame(const VideoFrame& aFrame) {
+   }
+ }
+ 
++// How many pictures in a second the system shall make for us. Otherwise it makes
++// as many as the display shows. A few more than we take, because the two do not
++// go in step, and we would find the same one twice.
++static uint32_t SystemFramerate(int aFramerate) {
++  return static_cast<uint32_t>(aFramerate + aFramerate / 4 + 1);
++}
++
+ void DesktopCaptureImpl::InitOnThread(
+     std::unique_ptr<DesktopCapturer> aCapturer, int aFramerate) {
+   RTC_DCHECK_RUN_ON(&mCaptureThreadChecker);
+ 
+   mCapturer = std::move(aCapturer);
++  mCapturer->SetMaxFrameRate(SystemFramerate(aFramerate));
+ 
+   // We need to call Start on the same thread we call CaptureFrame on.
+   mCapturer->Start(this);
+@@ -541,6 +595,7 @@ void DesktopCaptureImpl::UpdateOnThread(int aFramerate) {
+   MOZ_DIAGNOSTIC_ASSERT(mCapturer);
+   MOZ_DIAGNOSTIC_ASSERT(mCaptureTimer);
+ 
++  mCapturer->SetMaxFrameRate(SystemFramerate(aFramerate));
+   mRequestedCaptureInterval = mozilla::Some(
+       TimeDuration::FromSeconds(1. / static_cast<double>(aFramerate)));
+ 
+@@ -557,6 +612,7 @@ void DesktopCaptureImpl::ShutdownOnThread() {
+   // DesktopCapturer dtor blocks until fully shut down. TabCapturerWebrtc needs
+   // the capture thread to be alive.
+   mCapturer = nullptr;
++  mLastBuffer = nullptr;
+ 
+   mRequestedCaptureInterval = mozilla::Nothing();
+ }
+diff --git a/dom/media/systemservices/video_engine/desktop_capture_impl.h b/dom/media/systemservices/video_engine/desktop_capture_impl.h
+index 7f3e2e0360..319c35ab36 100644
+--- a/dom/media/systemservices/video_engine/desktop_capture_impl.h
++++ b/dom/media/systemservices/video_engine/desktop_capture_impl.h
+@@ -103,6 +103,13 @@ class DesktopCaptureImpl : public mozilla::DesktopCaptureInterface,
+   // Notifies all mCallbacks of OnFrame(). mCaptureThread only.
+   void NotifyOnFrame(const VideoFrame& aFrame);
+ 
++  // Whether a picture in which nothing has changed since the last one goes out
++  // all the same. mCaptureThread only.
++  bool IsSameWanted(webrtc::Timestamp aNow) const;
++
++  // The picture in the colours that encoders want, and no larger than wanted.
++  webrtc::scoped_refptr<webrtc::I420Buffer> Convert(const DesktopFrame& aFrame);
++
+   // Control thread on which the public API is called.
+   const nsCOMPtr<nsISerialEventTarget> mControlThread;
+   // Set in StartCapture.
+@@ -127,6 +134,12 @@ class DesktopCaptureImpl : public mozilla::DesktopCaptureInterface,
+       RTC_GUARDED_BY(mCaptureThreadChecker);
+   // Used to make sure incoming timestamp is increasing for every frame.
+   webrtc::Timestamp mNextFrameMinimumTime RTC_GUARDED_BY(mCaptureThreadChecker);
++  // The last picture that went out, when it did, and when something in it had
++  // changed. mCaptureThread only.
++  webrtc::scoped_refptr<webrtc::I420Buffer> mLastBuffer
++      RTC_GUARDED_BY(mCaptureThreadChecker);
++  webrtc::Timestamp mLastSent RTC_GUARDED_BY(mCaptureThreadChecker);
++  webrtc::Timestamp mLastChange RTC_GUARDED_BY(mCaptureThreadChecker);
+   // Callback for captured frames. Mutated on mControlThread, callbacks happen
+   // on mCaptureThread.
+   mozilla::DataMutex<webrtc::VideoSinkInterface<VideoFrame>*> mCallback;
+@@ -134,6 +147,7 @@ class DesktopCaptureImpl : public mozilla::DesktopCaptureInterface,
+   mozilla::MediaEventProducer<void> mCaptureEndedEvent;
+ 
+   webrtc::VideoFrameBufferPool mBufferPool;
++  webrtc::VideoFrameBufferPool mSmallBufferPool;
+ };
+ 
+ }  // namespace webrtc
+diff --git a/dom/media/systemservices/video_engine/tab_capturer.cc b/dom/media/systemservices/video_engine/tab_capturer.cc
+index fd12cf90a7..e84cd81ee2 100644
+--- a/dom/media/systemservices/video_engine/tab_capturer.cc
++++ b/dom/media/systemservices/video_engine/tab_capturer.cc
+@@ -196,6 +196,8 @@ void TabCapturerWebrtc::OnCaptureFrameSuccess(
+     return;
+   }
+   frame->CopyPixelsFrom(map.GetData(), map.GetStride(), rect);
++  // Any of it can have changed. DesktopCapturerDifferWrapper finds out what.
++  frame->mutable_updated_region()->SetRect(rect);
+ 
+   mCallback->OnCaptureResult(webrtc::DesktopCapturer::Result::SUCCESS,
+                              std::move(frame));
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index 3ec244a842..4643d15584 100644
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -13657,6 +13657,25 @@
+ #endif
+   mirror: always
+ 
++# A shared screen, window or page in which nothing changes goes out once a second
++# only, and its colours are not made again.
++- name: media.webrtc.capture.skip-unchanged
++  type: RelaxedAtomicBool
++  value: true
++  mirror: always
++
++# The shorter side of a shared screen or window has at most so many points, or any
++# number with 0. A Mac makes the picture smaller by itself, before anything has to
++# be copied.
++- name: media.webrtc.capture.max-short-side
++  type: RelaxedAtomicUint32
++#if defined(XP_MACOSX)
++  value: 1080
++#else
++  value: 0
++#endif
++  mirror: always
++
+ #if defined(XP_MACOSX)
+ - name: media.webrtc.capture.allow-iosurface
+   type: RelaxedAtomicBool
+diff --git a/third_party/libwebrtc/modules/desktop_capture/desktop_capture_options.h b/third_party/libwebrtc/modules/desktop_capture/desktop_capture_options.h
+index 4ef972f184..28a10e607e 100644
+--- a/third_party/libwebrtc/modules/desktop_capture/desktop_capture_options.h
++++ b/third_party/libwebrtc/modules/desktop_capture/desktop_capture_options.h
+@@ -143,6 +143,13 @@ class RTC_EXPORT DesktopCaptureOptions {
+     prefer_cursor_embedded_ = prefer_cursor_embedded;
+   }
+ 
++  // The shorter side of a picture has at most so many points, or any number
++  // with 0. Only capturers that can leave the work to the system heed it.
++  int max_short_side() const { return max_short_side_; }
++  void set_max_short_side(int max_short_side) {
++    max_short_side_ = max_short_side;
++  }
++
+ #if defined(WEBRTC_WIN)
+   // Enumerating windows owned by the current process on Windows has some
+   // complications due to |GetWindowText*()| APIs potentially causing a
+@@ -322,6 +329,7 @@ class RTC_EXPORT DesktopCaptureOptions {
+   bool disable_effects_ = true;
+   bool detect_updated_region_ = false;
+   bool prefer_cursor_embedded_ = false;
++  int max_short_side_ = 0;
+   std::optional<Environment> env_;
+ #if defined(WEBRTC_USE_PIPEWIRE)
+   bool allow_pipewire_ = false;
+diff --git a/third_party/libwebrtc/modules/desktop_capture/desktop_capturer_differ_wrapper.cc b/third_party/libwebrtc/modules/desktop_capture/desktop_capturer_differ_wrapper.cc
+index bfe1c437fc..ba1086a4b9 100644
+--- a/third_party/libwebrtc/modules/desktop_capture/desktop_capturer_differ_wrapper.cc
++++ b/third_party/libwebrtc/modules/desktop_capture/desktop_capturer_differ_wrapper.cc
+@@ -169,6 +169,10 @@ void DesktopCapturerDifferWrapper::SetSharedMemoryFactory(
+   base_capturer_->SetSharedMemoryFactory(std::move(shared_memory_factory));
+ }
+ 
++void DesktopCapturerDifferWrapper::SetMaxFrameRate(uint32_t max_frame_rate) {
++  base_capturer_->SetMaxFrameRate(max_frame_rate);
++}
++
+ void DesktopCapturerDifferWrapper::CaptureFrame() {
+   base_capturer_->CaptureFrame();
+ }
+diff --git a/third_party/libwebrtc/modules/desktop_capture/desktop_capturer_differ_wrapper.h b/third_party/libwebrtc/modules/desktop_capture/desktop_capturer_differ_wrapper.h
+index 9b68a4808f..66d5b0bbc5 100644
+--- a/third_party/libwebrtc/modules/desktop_capture/desktop_capturer_differ_wrapper.h
++++ b/third_party/libwebrtc/modules/desktop_capture/desktop_capturer_differ_wrapper.h
+@@ -47,6 +47,7 @@ class RTC_EXPORT DesktopCapturerDifferWrapper
+   void Start(DesktopCapturer::Callback* callback) override;
+   void SetSharedMemoryFactory(
+       std::unique_ptr<SharedMemoryFactory> shared_memory_factory) override;
++  void SetMaxFrameRate(uint32_t max_frame_rate) override;
+   void CaptureFrame() override;
+   void SetExcludedWindow(WindowId window) override;
+   bool GetSourceList(SourceList* screens) override;
+diff --git a/third_party/libwebrtc/modules/desktop_capture/mac/desktop_frame_provider.h b/third_party/libwebrtc/modules/desktop_capture/mac/desktop_frame_provider.h
+index 24276f1e4f..31aedb4f97 100644
+--- a/third_party/libwebrtc/modules/desktop_capture/mac/desktop_frame_provider.h
++++ b/third_party/libwebrtc/modules/desktop_capture/mac/desktop_frame_provider.h
+@@ -48,6 +48,12 @@ class DesktopFrameProvider {
+ 
+   bool allow_iosurface() const { return allow_iosurface_; }
+ 
++  // Whether the system has sent a picture of this display already.
++  bool HasIOSurface(CGDirectDisplayID display_id) const {
++    auto found = io_surfaces_.find(display_id);
++    return found != io_surfaces_.end() && found->second;
++  }
++
+  private:
+   SequenceChecker thread_checker_;
+   const bool allow_iosurface_;
+diff --git a/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_mac.h b/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_mac.h
+index 28f0510e3d..6bb50a676d 100644
+--- a/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_mac.h
++++ b/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_mac.h
+@@ -39,7 +39,9 @@ class ScreenCapturerMac final : public DesktopCapturer {
+   ScreenCapturerMac(
+       scoped_refptr<DesktopConfigurationMonitor> desktop_config_monitor,
+       bool detect_updated_region,
+-      bool allow_iosurface);
++      bool allow_iosurface,
++      bool embed_cursor = false,
++      int max_short_side = 0);
+   ~ScreenCapturerMac() override;
+ 
+   ScreenCapturerMac(const ScreenCapturerMac&) = delete;
+@@ -50,12 +52,23 @@ class ScreenCapturerMac final : public DesktopCapturer {
+ 
+   // DesktopCapturer interface.
+   void Start(Callback* callback) override;
++  void SetMaxFrameRate(uint32_t max_frame_rate) override;
+   void CaptureFrame() override;
+   void SetExcludedWindow(WindowId window) override;
+   bool GetSourceList(SourceList* screens) override;
+   bool SelectSource(SourceId id) override;
+ 
+  private:
++  // Takes over what the system says about its displays. With `allow_smaller`
++  // the system gives a smaller picture of one that is larger than wanted, and
++  // from then on everything here counts in the points of the smaller one.
++  void TakeConfiguration(const MacDesktopConfiguration& config,
++                         bool allow_smaller);
++
++  // Whether there is no picture yet that has the wanted size. When none comes
++  // for a while, the whole picture is taken after all.
++  bool IsWaitingForSmaller();
++
+   // Returns false if the selected screen is no longer valid.
+   bool CgBlit(const DesktopFrame& frame, const DesktopRegion& region);
+ 
+@@ -81,9 +94,19 @@ class ScreenCapturerMac final : public DesktopCapturer {
+   // Queue of the frames buffers.
+   ScreenCaptureFrameQueue<SharedDesktopFrame> queue_;
+ 
+-  // Current display configuration.
++  // Current display configuration, in the points of the pictures that we get.
+   MacDesktopConfiguration desktop_config_;
+ 
++  // The same as the system says it.
++  MacDesktopConfiguration system_config_;
++
++  // How much smaller the pictures are than the display.
++  double scale_ = 1;
++  int64_t waiting_since_ms_ = 0;
++  const int max_short_side_;
++  const bool embed_cursor_;
++  uint32_t max_frame_rate_ = 0;
++
+   // Currently selected display, or 0 if the full desktop is selected. On OS X
+   // 10.6 and before, this is always 0.
+   CGDirectDisplayID current_display_ = 0;
+diff --git a/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_mac.mm b/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_mac.mm
+index 06fc71da29..2caf3bee0e 100644
+--- a/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_mac.mm
++++ b/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_mac.mm
+@@ -8,6 +8,7 @@
+  *  be found in the AUTHORS file in the root of the source tree.
+  */
+ 
++#include <algorithm>
+ #include <utility>
+ 
+ #include "modules/desktop_capture/mac/screen_capturer_mac.h"
+@@ -146,13 +147,28 @@ webrtc::ScopedCFTypeRef<CGImageRef> CreateExcludedWindowRegionImage(
+       window_bounds, window_list, kCGWindowImageDefault));
+ }
+ 
++// The same place in a smaller picture. Encoders want even sides.
++DesktopRect Smaller(const DesktopRect& rect, double scale) {
++  return DesktopRect::MakeXYWH(static_cast<int>(rect.left() * scale),
++                               static_cast<int>(rect.top() * scale),
++                               static_cast<int>(rect.width() * scale) & ~1,
++                               static_cast<int>(rect.height() * scale) & ~1);
++}
++
++// For so long we wait for the first smaller picture.
++constexpr int64_t kLongestWaitMs = 2000;
++
+ }  // namespace
+ 
+ ScreenCapturerMac::ScreenCapturerMac(
+     webrtc::scoped_refptr<DesktopConfigurationMonitor> desktop_config_monitor,
+     bool detect_updated_region,
+-    bool allow_iosurface)
++    bool allow_iosurface,
++    bool embed_cursor,
++    int max_short_side)
+     : detect_updated_region_(detect_updated_region),
++      max_short_side_(max_short_side),
++      embed_cursor_(embed_cursor),
+       desktop_config_monitor_(desktop_config_monitor),
+       desktop_frame_provider_(allow_iosurface) {
+   RTC_LOG(LS_INFO) << "Allow IOSurface: " << allow_iosurface;
+@@ -167,10 +183,54 @@ ScreenCapturerMac::~ScreenCapturerMac() {
+ 
+ bool ScreenCapturerMac::Init() {
+   TRACE_EVENT0("webrtc", "ScreenCapturerMac::Init");
+-  desktop_config_ = desktop_config_monitor_->desktop_configuration();
++  TakeConfiguration(desktop_config_monitor_->desktop_configuration(),
++                    /*allow_smaller=*/false);
+   return true;
+ }
+ 
++void ScreenCapturerMac::TakeConfiguration(const MacDesktopConfiguration& config,
++                                          bool allow_smaller) {
++  system_config_ = config;
++  desktop_config_ = config;
++  scale_ = 1;
++  const MacDisplayConfiguration* display =
++      system_config_.FindDisplayConfigurationById(current_display_);
++  if (!allow_smaller || !display || max_short_side_ <= 0) return;
++
++  const int short_side =
++      std::min(display->pixel_bounds.width(), display->pixel_bounds.height());
++  if (short_side <= max_short_side_) return;
++  scale_ = static_cast<double>(max_short_side_) / short_side;
++  waiting_since_ms_ = webrtc::TimeMillis();
++  desktop_config_.pixel_bounds = Smaller(config.pixel_bounds, scale_);
++  desktop_config_.dip_to_pixel_scale *= scale_;
++  for (MacDisplayConfiguration& one : desktop_config_.displays) {
++    one.pixel_bounds = Smaller(one.pixel_bounds, scale_);
++    one.dip_to_pixel_scale *= scale_;
++  }
++}
++
++bool ScreenCapturerMac::IsWaitingForSmaller() {
++  if (scale_ == 1 || desktop_frame_provider_.HasIOSurface(current_display_)) {
++    return false;
++  }
++  if (webrtc::TimeMillis() - waiting_since_ms_ < kLongestWaitMs) return true;
++  RTC_LOG(LS_WARNING) << "No smaller picture has come, so it is the whole one.";
++  UnregisterRefreshAndMoveHandlers();
++  TakeConfiguration(system_config_, /*allow_smaller=*/false);
++  RegisterRefreshAndMoveHandlers();
++  ScreenConfigurationChanged();
++  return false;
++}
++
++void ScreenCapturerMac::SetMaxFrameRate(uint32_t max_frame_rate) {
++  RTC_DCHECK(thread_checker_.IsCurrent());
++  if (max_frame_rate_ == max_frame_rate) return;
++  max_frame_rate_ = max_frame_rate;
++  // The streams are made anew with the next picture.
++  if (callback_) update_screen_configuration_ = true;
++}
++
+ void ScreenCapturerMac::ReleaseBuffers() {
+   // The buffers might be in use by the encoder, so don't delete them here.
+   // Instead, mark them as "needs update"; next time the buffers are used by
+@@ -190,6 +250,8 @@ void ScreenCapturerMac::Start(Callback* callback) {
+ 
+   callback_ = callback;
+   update_screen_configuration_ = false;
++  TakeConfiguration(desktop_config_monitor_->desktop_configuration(),
++                    desktop_frame_provider_.allow_iosurface());
+   // Start and operate CGDisplayStream handler all from capture thread.
+   if (!RegisterRefreshAndMoveHandlers()) {
+     RTC_LOG(LS_ERROR) << "Failed to register refresh and move handlers.";
+@@ -204,16 +266,11 @@ void ScreenCapturerMac::CaptureFrame() {
+   TRACE_EVENT0("webrtc", "creenCapturerMac::CaptureFrame");
+   int64_t capture_start_time_nanos = TimeNanos();
+ 
+-  queue_.MoveToNextFrame();
+-  if (queue_.current_frame() && queue_.current_frame()->IsShared()) {
+-    RTC_DLOG(LS_WARNING) << "Overwriting frame that is still shared.";
+-  }
+-
+   MacDesktopConfiguration new_config =
+       desktop_config_monitor_->desktop_configuration();
+-  if (update_screen_configuration_ || !desktop_config_.Equals(new_config)) {
++  if (update_screen_configuration_ || !system_config_.Equals(new_config)) {
+     update_screen_configuration_ = false;
+-    desktop_config_ = new_config;
++    TakeConfiguration(new_config, desktop_frame_provider_.allow_iosurface());
+     // If the display configuraiton has changed then refresh capturer data
+     // structures. Occasionally, the refresh and move handlers are lost when
+     // the screen mode changes, so re-register them here.
+@@ -226,6 +283,11 @@ void ScreenCapturerMac::CaptureFrame() {
+     ScreenConfigurationChanged();
+   }
+ 
++  if (IsWaitingForSmaller()) {
++    callback_->OnCaptureResult(Result::ERROR_TEMPORARY, nullptr);
++    return;
++  }
++
+   // When screen is zoomed in/out, OSX only updates the part of Rects currently
+   // displayed on screen, with relative location to current top-left on screen.
+   // This will cause problems when we copy the dirty regions to the captured
+@@ -233,13 +295,25 @@ void ScreenCapturerMac::CaptureFrame() {
+   // With CGI method, the zooming will be ignored and the whole screen contents
+   // will be captured as before.
+   // With IOSurface method, the zoomed screen contents will be captured.
+-  if (UAZoomEnabled()) {
++  // Without a stream nobody tells us what changes.
++  if (UAZoomEnabled() || display_streams_.empty()) {
+     helper_.InvalidateScreen(screen_pixel_bounds_.size());
+   }
+ 
+   DesktopRegion region;
+   helper_.TakeInvalidRegion(&region);
+ 
++  // The system says when something has changed. As long as it does not, the last
++  // picture is still right, and nothing has to be copied.
++  const bool is_same = region.is_empty() && !display_streams_.empty() &&
++                       queue_.current_frame();
++  if (!is_same) {
++    queue_.MoveToNextFrame();
++    if (queue_.current_frame() && queue_.current_frame()->IsShared()) {
++      RTC_DLOG(LS_WARNING) << "Overwriting frame that is still shared.";
++    }
++  }
++
+   // If the current buffer is from an older generation then allocate a new one.
+   // Note that we can't reallocate other buffers at this point, since the caller
+   // may still be reading from them.
+@@ -248,11 +322,12 @@ void ScreenCapturerMac::CaptureFrame() {
+ 
+   DesktopFrame* current_frame = queue_.current_frame();
+ 
+-  if (!CgBlit(*current_frame, region)) {
++  if (!is_same && !CgBlit(*current_frame, region)) {
+     callback_->OnCaptureResult(Result::ERROR_PERMANENT, nullptr);
+     return;
+   }
+   std::unique_ptr<DesktopFrame> new_frame = queue_.current_frame()->Share();
++  new_frame->set_may_contain_cursor(embed_cursor_ && !display_streams_.empty());
+   if (detect_updated_region_) {
+     *new_frame->mutable_updated_region() = region;
+   } else {
+@@ -304,6 +379,8 @@ bool ScreenCapturerMac::SelectSource(SourceId id) {
+     current_display_ = config->id;
+   }
+ 
++  // Only this one has a stream, so that has to be another one now.
++  if (callback_) update_screen_configuration_ = true;
+   ScreenConfigurationChanged();
+   return true;
+ }
+@@ -473,8 +550,9 @@ bool ScreenCapturerMac::RegisterRefreshAndMoveHandlers() {
+     return true;
+   }
+ 
+-  desktop_config_ = desktop_config_monitor_->desktop_configuration();
+   for (const auto& config : desktop_config_.displays) {
++    // Nobody looks at the others.
++    if (current_display_ && config.id != current_display_) continue;
+     size_t pixel_width = config.pixel_bounds.width();
+     size_t pixel_height = config.pixel_bounds.height();
+     if (pixel_width == 0 || pixel_height == 0) continue;
+@@ -502,13 +580,19 @@ bool ScreenCapturerMac::RegisterRefreshAndMoveHandlers() {
+       }
+     };
+ 
+-    webrtc::ScopedCFTypeRef<CFDictionaryRef> properties_dict(
+-        CFDictionaryCreate(kCFAllocatorDefault,
+-                           (const void*[]){kCGDisplayStreamShowCursor},
+-                           (const void*[]){kCFBooleanFalse},
+-                           1,
+-                           &kCFTypeDictionaryKeyCallBacks,
+-                           &kCFTypeDictionaryValueCallBacks));
++    // Without a rate the system sends as many pictures as the display shows.
++    const double least_seconds = max_frame_rate_ ? 1. / max_frame_rate_ : 0;
++    webrtc::ScopedCFTypeRef<CFNumberRef> least_time(CFNumberCreate(
++        kCFAllocatorDefault, kCFNumberDoubleType, &least_seconds));
++    webrtc::ScopedCFTypeRef<CFDictionaryRef> properties_dict(CFDictionaryCreate(
++        kCFAllocatorDefault,
++        (const void*[]){kCGDisplayStreamShowCursor,
++                        kCGDisplayStreamMinimumFrameTime},
++        (const void*[]){embed_cursor_ ? kCFBooleanTrue : kCFBooleanFalse,
++                        least_time.get()},
++        2,
++        &kCFTypeDictionaryKeyCallBacks,
++        &kCFTypeDictionaryValueCallBacks));
+ 
+     CGDisplayStreamRef display_stream =
+         CGDisplayStreamCreate(display_id,
+@@ -554,6 +638,18 @@ void ScreenCapturerMac::ScreenRefresh(CGDirectDisplayID display_id,
+                                       IOSurfaceRef io_surface) {
+   if (screen_pixel_bounds_.is_empty()) ScreenConfigurationChanged();
+ 
++  // It is not written down anywhere in which points the system counts what has
++  // changed in a smaller picture. So all of it counts, and whoever compares the
++  // pictures finds the places.
++  if (scale_ < 1) {
++    desktop_frame_provider_.InvalidateIOSurface(
++        display_id,
++        webrtc::ScopedCFTypeRef<IOSurfaceRef>(io_surface,
++                                              webrtc::RetainPolicy::RETAIN));
++    helper_.InvalidateScreen(screen_pixel_bounds_.size());
++    return;
++  }
++
+   // The refresh rects are in display coordinates. We want to translate to
+   // framebuffer coordinates. If a specific display is being captured, then no
+   // change is necessary. If all displays are being captured, then we want to
+diff --git a/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_sck.mm b/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_sck.mm
+index e429f2c635..1027aa4944 100644
+--- a/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_sck.mm
++++ b/third_party/libwebrtc/modules/desktop_capture/mac/screen_capturer_sck.mm
+@@ -12,7 +12,9 @@
+ 
+ #import <ScreenCaptureKit/ScreenCaptureKit.h>
+ 
++#include <algorithm>
+ #include <atomic>
++#include <cmath>
+ 
+ #include "absl/strings/str_format.h"
+ #include "api/sequence_checker.h"
+@@ -88,6 +90,9 @@ class API_AVAILABLE(macos(14.0)) ScreenCapturerSck final
+   // `content` will be nil if an error occurred. May run on an arbitrary thread.
+   void OnShareableContentCreated(SCShareableContent* content, NSError* error);
+ 
++  // The size in which the system shall give a picture that has this one.
++  CGSize SizeOfPicture(CGSize source) const;
++
+   // Start capture with the given filter. Creates or updates stream_ as needed.
+   void StartWithFilter(SCContentFilter* filter)
+       RTC_EXCLUSIVE_LOCKS_REQUIRED(lock_);
+@@ -525,6 +530,18 @@ void ScreenCapturerSck::OnShareableContentCreated(SCShareableContent* content,
+   StartWithFilter(filter);
+ }
+ 
++CGSize ScreenCapturerSck::SizeOfPicture(CGSize source) const {
++  const double short_side = std::min(source.width, source.height);
++  const int most = capture_options_.max_short_side();
++  if (most <= 0 || short_side <= most) {
++    return source;
++  }
++  // Encoders want even sides.
++  const double scale = most / short_side;
++  return CGSizeMake(static_cast<int>(source.width * scale) & ~1,
++                    static_cast<int>(source.height * scale) & ~1);
++}
++
+ void ScreenCapturerSck::StartWithFilter(SCContentFilter* __strong filter) {
+   lock_.AssertHeld();
+   SCStreamConfiguration* config = [[SCStreamConfiguration alloc] init];
+@@ -545,8 +562,9 @@ void ScreenCapturerSck::StartWithFilter(SCContentFilter* __strong filter) {
+     auto sourceImgRect = frame_reconfigure_img_size_.value_or(
+         CGSizeMake(filter.contentRect.size.width * filter.pointPixelScale,
+                    filter.contentRect.size.height * filter.pointPixelScale));
+-    config.width = sourceImgRect.width;
+-    config.height = sourceImgRect.height;
++    const CGSize wanted = SizeOfPicture(sourceImgRect);
++    config.width = wanted.width;
++    config.height = wanted.height;
+   }
+ 
+   filter_ = filter;
+@@ -711,10 +729,16 @@ void ScreenCapturerSck::OnNewIOSurface(IOSurfaceRef io_surface,
+ 
+   MutexLock lock(&latest_frame_lock_);
+   if (content_scale > 0 && content_scale < 1) {
+-    frame_needs_reconfigure_ = true;
+     double scale = 1 / content_scale;
+-    frame_reconfigure_img_size_ =
++    const CGSize whole =
+         CGSizeMake(std::ceil(scale * width), std::ceil(scale * height));
++    // When it is smaller because we want it so, nothing has to change.
++    const CGSize wanted = SizeOfPicture(whole);
++    if (std::abs(wanted.width - width) > 2 ||
++        std::abs(wanted.height - height) > 2) {
++      frame_needs_reconfigure_ = true;
++      frame_reconfigure_img_size_ = whole;
++    }
+   }
+   if (dirty) {
+     frame->set_dpi(DesktopVector(latest_frame_dpi_, latest_frame_dpi_));
+diff --git a/third_party/libwebrtc/modules/desktop_capture/screen_capturer_darwin.mm b/third_party/libwebrtc/modules/desktop_capture/screen_capturer_darwin.mm
+index 3f14ddfe58..9519f4c7c3 100644
+--- a/third_party/libwebrtc/modules/desktop_capture/screen_capturer_darwin.mm
++++ b/third_party/libwebrtc/modules/desktop_capture/screen_capturer_darwin.mm
+@@ -41,7 +41,9 @@ std::unique_ptr<DesktopCapturer> DesktopCapturer::CreateRawScreenCapturer(
+   auto capturer =
+       std::make_unique<ScreenCapturerMac>(options.configuration_monitor(),
+                                           options.detect_updated_region(),
+-                                          options.allow_iosurface());
++                                          options.allow_iosurface(),
++                                          options.prefer_cursor_embedded(),
++                                          options.max_short_side());
+   if (!capturer->Init()) {
+     return nullptr;
+   }

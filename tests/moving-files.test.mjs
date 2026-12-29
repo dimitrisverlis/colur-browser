@@ -524,7 +524,7 @@ test('whoever closes a window while passwords are coming', { timeout: 60_000 }, 
 test('the file with favourites', { timeout: 100_000 }, async t => {
   // This one is not among the programs that we can open, and it speaks a language in which we do not know its buttons.
   const german = data => {
-    const old = oldBrowser(data, { Default: MARIA }, ['Chromium', 'User Data'])
+    const old = oldBrowser(data, { Default: MARIA }, 'Chromium')
     old.people.Default.favourites({ bar: [] })
     return old
   }

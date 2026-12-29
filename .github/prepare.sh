@@ -1,0 +1,38 @@
+#!/bin/bash
+# Makes a computer of GitHub ready to build the browser: room on the disk, enough memory, Rust in Mozilla's version, and a screen for the tests.
+# Usage: bash .github/prepare.sh quick|release
+set -euo pipefail
+kind=$1
+
+if [ "$(uname)" = Linux ]; then
+  # None of this belongs to us, and a build needs about 40 gigabytes.
+  sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq --no-install-recommends xvfb openbox dbus-x11 m4 zstd language-pack-el-base > /dev/null
+  # Ubuntu keeps programs that it does not know from building the walls around web pages.
+  sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+  if [ "$kind" = release ]; then
+    # Many compilers at once need more than the 16 gigabytes that are there.
+    sudo systemctl stop systemd-oomd || true
+    sudo swapoff -a || true
+    sudo rm -f /swapfile /mnt/swapfile
+    sudo fallocate -l 16G /swapfile-build
+    sudo chmod 600 /swapfile-build
+    sudo mkswap /swapfile-build > /dev/null
+    sudo swapon /swapfile-build
+  fi
+  free -h
+else
+  sudo rm -rf /Library/Developer/CoreSimulator /Library/Android ~/Library/Android || true
+  sw_vers
+  # Apple's own files for programmers stay on Apple's computers, so the build takes those that are here and does not fetch any.
+  echo "MACOS_SDK_DIR=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+  xcrun --sdk macosx --show-sdk-version
+fi
+df -h /
+
+if [ "$kind" = release ]; then
+  rust=$(node -p 'JSON.parse(require("fs").readFileSync("engine.lock", "utf8")).rust')
+  rustup toolchain install "$rust" --profile minimal
+  [ -z "${BUILD_TARGET:-}" ] || rustup target add "$BUILD_TARGET" --toolchain "$rust"
+fi

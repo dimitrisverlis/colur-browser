@@ -20,8 +20,7 @@ export ACCEPTED_MAR_CHANNEL_IDS=custom-release
 # Extensions must be signed by Mozilla's add-on site.
 export MOZ_REQUIRE_SIGNING=1
 
-# These two Windows helpers carry Mozilla's names and would clash with an installed Firefox.
-ac_add_options --disable-maintenance-service
+# This helper for Windows carries Mozilla's name and would clash with an installed Firefox. For the other one see mozconfig.win32.
 ac_add_options --disable-default-browser-agent
 
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj-release

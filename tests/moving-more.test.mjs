@@ -136,7 +136,7 @@ test('settings, addresses and extensions of the other browser', { timeout: 60_00
   })
 
   await t.test('those of a second browser come too, also when somebody presses something meanwhile', async () => {
-    const edge = oldBrowser(data, { Default: { name: 'Person 1', active_time: Date.now() / 1000 } }, ['Microsoft', 'Edge', 'User Data']).people.Default
+    const edge = oldBrowser(data, { Default: { name: 'Person 1', active_time: Date.now() / 1000 } }, 'Edge').people.Default
     edge.favourites({ bar: [{ title: 'Two', address: 'https://two.test/', added: 1.7e12 }] })
     edge.choices({ partition: { default_zoom_level: { x: Math.log(1.5) / Math.log(1.2) } } })
     // Somebody else, so that there is something to press.

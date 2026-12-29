@@ -99,6 +99,9 @@ export async function apply() {
   // Two programs have its picture built in: the one that takes over when the browser fell over, and the updater.
   add('toolkit/crashreporter/client/app/src/ui/crashreporter.png', pictures['default32.png'])
   add('toolkit/mozapps/update/updater/updater.ico', pictures['firefox.ico'])
+  add('toolkit/crashreporter/client/app/macos_app_bundle/Resources/crashreporter.icns', pictures['firefox.icns'])
+  add('toolkit/mozapps/update/updater/macbuild/Contents/Resources/updater.icns', pictures['firefox.icns'])
+  add('toolkit/mozapps/update/updater/updater.png', pictures['default48.png'])
   // And the extension of ours for another browser (bridge.sys.mjs).
   for (const size of [16, 48, 128]) add(`browser/components/custom/content/bridge/icon${size}.png`, pictures[`default${size}.png`])
 

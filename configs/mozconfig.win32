@@ -1,0 +1,3 @@
+# Only for Windows, in both builds. It carries Mozilla's name and would clash with an installed Firefox, and our installer has no use for it.
+# Other systems do not know this option, and their build would stop at it.
+ac_add_options --disable-maintenance-service

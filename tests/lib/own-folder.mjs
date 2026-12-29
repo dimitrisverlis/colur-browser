@@ -2,9 +2,11 @@
 // browser. Whoever works here can have the same browser installed, and no test may touch theirs. So for each test the program gets another
 // name for that folder.
 import { spawnSync } from 'node:child_process'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { programPath } from './browser.mjs'
+import { forNow, programPath } from './browser.mjs'
+
+const isWindows = process.platform === 'win32'
 
 /** The program reads the name of its folder in the letters of this Windows. Gives back how to write that, and whether it knows these at all. */
 function lettersOfWindows() {
@@ -15,12 +17,13 @@ function lettersOfWindows() {
 
 /** Whether the program can be told of a file that lies beside it: it reads such a name in those letters too. Only the test of the installer
  * has a folder with others, and that one runs only where nobody has this browser. */
-export const canBeTold = program => /^[\x20-\x7e]*$/.test(program) || lettersOfWindows().knows(program)
+export const canBeTold = program => !isWindows || /^[\x20-\x7e]*$/.test(program) || lettersOfWindows().knows(program)
 
 /** Gives back what the program has to be started with (`env`), its two folders, which it makes itself, and what takes all of that away
  * again. `letters` stand in the name of the folders, where Windows has them. */
 export function ownFolder({ program = process.env.PROGRAM ?? programPath(process.env.BUILD ?? 'release'), letters = '' } = {}) {
   const number = Math.random().toString(36).slice(2, 10)
+  if (!isWindows) return anywhere(`ColurTest-${letters}${number}`)
   const windows = letters ? lettersOfWindows() : { knows: () => true, write: Buffer.from }
   const name = `ColurTest-${windows.knows(letters) ? letters : ''}${number}`
   const [roaming, local] = [process.env.APPDATA, process.env.LOCALAPPDATA].map(folder => path.join(folder, name))
@@ -37,4 +40,12 @@ export function ownFolder({ program = process.env.PROGRAM ?? programPath(process
       rmSync(about, { force: true })
     },
   }
+}
+
+/** On Linux and on a Mac the program can simply be told where its folders are. */
+function anywhere(name) {
+  const folder = path.join(forNow, name)
+  const [roaming, local] = ['data', 'cache'].map(one => path.join(folder, one))
+  for (const one of [roaming, local]) mkdirSync(one, { recursive: true })
+  return { env: { MOZ_APP_DATA: roaming, MOZ_LOCAL_APP_DATA: local }, roaming, local, forget: () => rmSync(folder, { recursive: true, force: true, maxRetries: 20, retryDelay: 300 }) }
 }
