@@ -119,7 +119,7 @@ export function fillEdit(place, item, { signal, done, draft }) {
     field.value = value
     const one = { title, field, isSecret: () => secret.ariaChecked === 'true' }
     own.push(one)
-    const line = make('div', { className: 'vault-field vault-own' }, make('span', { className: 'glass-search' }, title), make('span', { className: 'vault-input' }, make('span', { className: 'glass-search' }, field), secret))
+    const line = make('div', { className: 'vault-field vault-own' }, make('span', { className: 'glass-search' }, title), make('span', { className: 'vault-input' }, make('span', { className: 'glass-search' }, field), make('span', { className: 'set-choices' }, secret)))
     moreFields.before(line)
     return title
   }

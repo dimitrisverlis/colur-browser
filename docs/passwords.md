@@ -29,7 +29,8 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 - The main password makes the key. It is never written down anywhere, and after unlocking only the key is in the memory, in places that are emptied afterwards.
 - **Windows Hello** is not a yes that could be left out. The chip of the computer signs a question, the same words always get the same signature, and that signature is the key to the key (`desk.rs`, `seal`). Another main password ends it, but only once somebody has opened the file with that. A file that somebody else has put there takes nothing away: whoever opens theirs with a finger each day may not know the main password by heart any more.
 - It locks with Windows, when the computer sleeps, when somebody else uses the computer, and after a time without a key or the mouse.
-- **Nobody can help** when the main password is forgotten. That is why six words are suggested, and why a sheet for the drawer is offered right after the beginning (`vault-sheet.mjs`). It is drawn into a part of our own window and printed, and stands in no file, no tab and no session.
+- **Nobody can help** when the main password is forgotten. That is why six words are suggested, why one that is easy to guess is refused, and why a sheet for the drawer is offered right after the beginning (`vault-sheet.mjs`). It is drawn into a part of our own window and printed, and stands in no file, no tab and no session. «Δεν τον θυμάμαι» in the window for the lock says what can still help (`fillForgotten`): whoever opens the file with a finger can choose a new main password with it, and Windows asks for that finger anew (`renewPassword`). Otherwise somebody begins with a new file, and the old one stays where it is.
+- **What somebody was writing** when it locked comes back after they have opened it again. Until then it stands in the memory of the browser, and only what they had typed, nothing that came out of the file.
 
 ## Who may ask
 
@@ -41,10 +42,11 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 
 ## In pages
 
-- The engine goes on finding fields, asking whether to keep something, and drawing its list outside of the page. Only its store is another one: `VaultStorage` in `vault-logins.sys.mjs` takes the place of `Services.logins`' own. Its old store stays for the key of an account at Mozilla.
+- The engine goes on finding fields, asking whether to keep something, and drawing its list outside of the page. Only its store is another one: `VaultStorage` in `vault-logins.sys.mjs` takes the place of `Services.logins`' own. Its old store stays for whatever is not about a page (`staysThere`): the key of an account at Mozilla, and the sign-in for the network of an office, which is needed before anybody has opened anything.
+- **"Saved" is said when it is true.** The engine says it before it has even tried, and with a locked file somebody can still close the window for the main password. So `notes.mjs` waits for `howItGoes`, and otherwise a message with a button keeps the password after all.
 - Nothing is filled in without a press while somebody has the locked file, also not where the engine would do it (`signon.autofillForms`). While it is locked the list under a field has one line, for opening it.
 - An account at Mozilla does not carry passwords any more from then on: the engine would take the empty store for a wish to delete them everywhere. When somebody turns the locked file off again, each password comes back with its number and its times, so an account knows it as the same one.
-- **Moving in and out** (`vault-move.sys.mjs`): the old place is emptied only after the new one was read again and has all of them, together with the older copy that the engine keeps (`logins-backup.json`). If the browser ends in the middle, the rest is done when the file is open the next time (`finishMoving`).
+- **Moving in and out** (`vault-move.sys.mjs`): the old place is emptied only after the new one was read again and has all of them, together with the older copy that the engine keeps (`logins-backup.json`). For the engine `http://shop.test` and `https://www.shop.test` are two, for the program they are one thing, so the second address is added to it. Whoever goes back types the main password: from then on nothing else opens what stays in the file. If the browser ends in the middle, the rest is done when the file is open the next time (`finishMoving`).
 - Extensions and pages of the engine that take all passwords at once get none (`guard`), and whoever deletes one is never asked for the main password for it.
 
 ## In other programs
@@ -57,7 +59,7 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 - **Beside the field** (`beside.rs`) a small card says which password belongs there, in programs of which somebody has said yes before, and only while the passwords are open. All others are not asked anything: a program that is asked about its fields works with its helpers for screen readers from then on, and that makes many of them slower. The card takes no keyboard, and goes when somebody types, moves on, or waits too long. The fields that we have just filled ourselves are left alone for a few seconds (`Typing`), but the password that a program asks for in its next step is suggested at once. On a page inside of such a program only what is for that page comes, and before it is typed the field has to be the very same one.
 - A program that runs as an administrator, and the windows of Windows itself, take no keys from us. There the password is offered for copying.
 - When several people use the browser, each has a program here, but Windows gives the keys to one only. It is that of whoever opened their passwords last (`follow_keys` in `tray.rs`). They ask each other with messages, and nothing secret is in these.
-- Only what somebody has chosen begins with Windows: one line for each person in `Run`, which goes when they turn it off, when they are deleted, and when the browser is removed (`--leave`).
+- From the day on which somebody begins, the program opens together with Windows, and Ctrl Shift Space and the card beside a field are there. The first window says so, and each of them has a switch in the settings. For Windows it is one line for each person in `Run`, which goes when they turn it off, when they are deleted, and when the browser is removed (`--leave`).
 
 ## Keys for ssh and Git
 
@@ -105,7 +107,7 @@ A program that runs cannot be written over. The browser ends it before it closes
 |---|---|
 | The file, merging, the keeper, the questions | `cd keys && cargo test`, with `KEEPASSXC=<keepassxc-cli.exe>` also against KeePassXC, and with `STORIES=<count>` more of the stories: a file at Google and its relatives (`cloud.rs`), one in a synced folder (`folder.rs`), and that both sides come to rest (`rest.rs`) |
 | The program from outside | `BUILD=quick node --test tests/keys-program.test.mjs`, its small windows `tests/keys-windows.test.mjs`, ssh and Git `tests/keys-ssh.test.mjs` |
-| In the browser | `tests/vault.test.mjs`, `tests/vault-bring.test.mjs`, `tests/vault-ssh.test.mjs`, `tests/vault-watch.test.mjs` |
+| In the browser | `tests/vault.test.mjs`, `tests/vault-kept.test.mjs` (that nothing goes without a word), `tests/vault-bring.test.mjs`, `tests/vault-ssh.test.mjs`, `tests/vault-watch.test.mjs` |
 | Passkeys | `tests/vault-passkeys.test.mjs`, only with a compiled build (`BUILD=release`) |
 | Typing into other programs | `VISIBLE=yes BUILD=quick node --test tests/keys-typing.test.mjs`. It takes the screen, the keyboard and the mouse for two minutes, so only with the yes of whoever sits there. It waits until nobody has touched anything for a while, and types nothing when another program has come to the front |
 

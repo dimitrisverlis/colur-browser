@@ -218,12 +218,10 @@
 }
 
 /* A field with a name of their own, and what else belongs to a new password. */
-.vault-own {
-  grid-template-columns: minmax(110px, 1fr) 2.4fr;
-  align-items: start;
+.vault-own .set-choices {
+  flex: none;
 
-  .set-choice {
-    flex: none;
+  > .set-choice {
     height: 38px;
   }
 }

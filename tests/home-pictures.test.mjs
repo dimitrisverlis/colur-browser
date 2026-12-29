@@ -5,6 +5,9 @@ import { test } from 'node:test'
 import { commons, colourOf } from './lib/commons.mjs'
 import { complaints, trial } from './lib/window.mjs'
 
+/** What people get listens to no library but the real one, and no test may ask that. */
+const only = { skip: process.env.BUILD !== 'quick' && 'only the quick build can be given a library of its own' }
+
 const HELP = `
   const until = async (test, ms = 8000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await wait(30) } }
   const { albums } = ChromeUtils.importESModule('resource://custom/home-pictures.sys.mjs'), { own, net } = albums
@@ -100,6 +103,21 @@ test('photographs behind the home page', { timeout: 110_000 }, async t => {
     assert.deepEqual(seen, { left: true, still: true, isOther: true, stays: true, never: null })
   })
 
+  // Only in what we compile ourselves a private window has our page (AboutRedirector.cpp).
+  await t.test('in a private window there is nothing of it, and nobody is asked for more', { skip: process.env.BUILD === 'quick' }, async () => {
+    const asked = library.headers.length
+    await run(`window.next = OpenBrowserWindow({ private: true }); await new Promise(resolve => window.next.addEventListener('load', resolve, { once: true })); await window.next.delayedStartupPromise; await wait(900)`)
+    const [here, handles] = [await browser.send('WebDriver:GetWindowHandle'), await browser.send('WebDriver:GetWindowHandles')].map(answer => answer.value ?? answer)
+    let seen = null
+    for (const handle of handles) {
+      await browser.send('WebDriver:SwitchToWindow', { handle, focus: false })
+      seen ??= await page(`return document.documentElement.hasAttribute('private') ? { has: Boolean(layer()), corner: getComputedStyle(document.querySelector('#corner')).display, drawing: getComputedStyle(document.body, '::before').content } : null`)
+    }
+    await browser.send('WebDriver:SwitchToWindow', { handle: here, focus: false })
+    await run(`window.next.close(); await wait(300); window.focus()`)
+    assert.deepEqual([seen, library.headers.length], [{ has: false, corner: 'none', drawing: 'none' }, asked])
+  })
+
   await t.test('one of them can be shown, and others go; without any the drawing comes back', async () => {
     const seen = await run(`
       const win = await lookWindow(), photos = () => [...win.querySelectorAll('.look-photo')]
@@ -110,7 +128,7 @@ test('photographs behind the home page', { timeout: 110_000 }, async t => {
     assert.equal((await waitsFor(({ drawing }) => drawing === 'block')).drawing, 'block')
   })
 
-  await t.test('new ones come by themselves, only good ones, and each says who has taken it', async () => {
+  await t.test('new ones come by themselves, only good ones, and each says who has taken it', only, async () => {
     assert.deepEqual(library.headers, [])
     await pressNet()
     const seen = await waitsFor(({ has }) => has)
@@ -133,14 +151,14 @@ test('photographs behind the home page', { timeout: 110_000 }, async t => {
     await run(`await pressKind('net'); await until(() => kind() === 'net')`)
   }
 
-  await t.test('one that somebody does not want goes and never comes again, and others take its place', async () => {
+  await t.test('one that somebody does not want goes and never comes again, and others take its place', only, async () => {
     const before = await run(`return (await net.current()).id`)
     await page(`document.querySelectorAll('#corner button')[2].click()`)
     const seen = await run(`const gone = args[0]; await until(async () => (await net.current()).id !== gone && !net.isBusy && (await net.lacks()) === 0); const { refused } = JSON.parse(await IOUtils.readUTF8(PathUtils.join(net.folder, 'list.json'))); return { is: (await ids(net)).includes(gone), refused, file: await IOUtils.exists(net.pathOf(gone)), unseen: (await net.all()).filter(({ seen }) => !seen).length }`, before)
     assert.deepEqual(seen, { is: false, refused: [before], file: false, unseen: 3 })
   })
 
-  await t.test('whoever wants to see something else gets that, and at least one thing stays chosen', async () => {
+  await t.test('whoever wants to see something else gets that, and at least one thing stays chosen', only, async () => {
     const asked = library.asked.length
     const seen = await run(`
       const win = await lookWindow(), choose_ = async topic => { win.querySelector('.look-part [data-value="' + topic + '"]').click(); await wait(150) }
@@ -150,7 +168,7 @@ test('photographs behind the home page', { timeout: 110_000 }, async t => {
     assert.ok(library.asked.slice(asked).at(-1).gsrsearch.includes('astronomy') || library.asked.at(-1).gsrsearch.includes('galaxies'))
   })
 
-  await t.test('so many come in a day and no more, and then the ones that are there take turns', async () => {
+  await t.test('so many come in a day and no more, and then the ones that are there take turns', only, async () => {
     const seen = await run(`
       const passed = []; for (let n = 0; n < 40; n++) { await net.step(1); passed.push((await net.current()).id); if (n % 3 === 0) { gBrowser.reload(); await until(async () => !net.isBusy && (await net.lacks()) === 0, 1500) } }
       const { count } = JSON.parse(await IOUtils.readUTF8(PathUtils.join(net.folder, 'list.json'))); return { count, there: (await net.all()).length, again: new Set(passed).size < passed.length }`)
@@ -158,7 +176,7 @@ test('photographs behind the home page', { timeout: 110_000 }, async t => {
     assert.ok(seen.there <= 30, String(seen.there))
   })
 
-  await t.test('when the library does not answer the others stay, and the window says so with a way to try again', async () => {
+  await t.test('when the library does not answer the others stay, and the window says so with a way to try again', only, async () => {
     const seen = {}
     for (const mood of ['busy', 'odd']) {
       // Something of before is there, and nobody asks for more yet.
@@ -178,26 +196,11 @@ test('photographs behind the home page', { timeout: 110_000 }, async t => {
     assert.ok(await run(`$('#backdrop .look-now .glass-button').click(); return Boolean(await until(async () => !net.isBusy && !net.hasFailed && (await net.lacks()) === 0))`))
   })
 
-  await t.test('how much of it shows and how far it is blurred can be pulled', async () => {
+  await t.test('how much of it shows and how far it is blurred can be pulled', only, async () => {
     const seen = await run(`
       const win = await lookWindow(), rules = [...win.querySelectorAll('.look-parts input')]; rules[0].focus(); await key('VK_HOME'); await wait(100); rules[1].focus(); await key('VK_END'); await wait(300); return JSON.parse(prefs.getStringPref('custom.home.photos'))`)
     assert.deepEqual([seen.much, seen.blur], [10, 40])
     assert.deepEqual(await page(`await rest(300); const one = document.querySelector('#behind'); return [getComputedStyle(one).opacity, getComputedStyle(layer()).filter]`), ['0.1', 'blur(40px)'])
-  })
-
-  // Only in what we compile ourselves a private window has our page (AboutRedirector.cpp).
-  await t.test('in a private window there is nothing of it, and nobody is asked for more', { skip: process.env.BUILD === 'quick' }, async () => {
-    const asked = library.headers.length
-    await run(`window.next = OpenBrowserWindow({ private: true }); await new Promise(resolve => window.next.addEventListener('load', resolve, { once: true })); await window.next.delayedStartupPromise; await wait(900)`)
-    const [here, handles] = [await browser.send('WebDriver:GetWindowHandle'), await browser.send('WebDriver:GetWindowHandles')].map(answer => answer.value ?? answer)
-    let seen = null
-    for (const handle of handles) {
-      await browser.send('WebDriver:SwitchToWindow', { handle, focus: false })
-      seen ??= await page(`return document.documentElement.hasAttribute('private') ? { has: Boolean(layer()), corner: getComputedStyle(document.querySelector('#corner')).display, drawing: getComputedStyle(document.body, '::before').content } : null`)
-    }
-    await browser.send('WebDriver:SwitchToWindow', { handle: here, focus: false })
-    await run(`window.next.close(); await wait(300); window.focus()`)
-    assert.deepEqual([seen, library.headers.length], [{ has: false, corner: 'none', drawing: 'none' }, asked])
   })
 
   await t.test('nothing went wrong on the way', async () => assert.deepEqual((await complaints(browser)).filter(one => !/No picture that can be drawn|Wikimedia Commons|JSON\.parse|not valid JSON/.test(one)), []))
