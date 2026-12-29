@@ -62,7 +62,7 @@ The last two lines are for Git Bash. In PowerShell: `$env:BUILD="quick"; node --
 
 ## Things that are not obvious
 
-- **Styles.** Firefox's own rules for the window lie in a layer (`main.css`), so every rule of ours is stronger. Its shared values for pages and buttons get ours through `engine.css`. `leftovers.css` holds what a few panels of Firefox still need and only gets shorter.
+- **Styles.** Firefox's own rules for the window lie in a layer (`main.css`), so every rule of ours is stronger. Its shared values for pages and buttons get ours through `engine.css`. `leftovers.css` holds what a few panels of Firefox still need and only gets shorter. All windows of ours lie in one document, so a class that belongs to one of them has a name that no other uses: two of them once spoiled each other.
 - **The window shows itself after `load`.** Whatever is asked for before that must be local and quick, and pictures of pages (`page-icon:`) must wait until afterwards.
 - **Our modules** run in the window with all rights. `*.sys.mjs` run once for the whole program. `home-page.mjs` and other pages of ours run without rights and hear from the window what they need.
 - **A page of Firefox** is replaced by one of ours with `% override` in `jar.mn`, or its address leads to a window (`lead.mjs`).

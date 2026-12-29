@@ -31,7 +31,12 @@ const LAYOUT = `
     }
     return { at: places.menu ? 'side' : 'top', wrong, places }
   }
-  const turn = async place => { Services.prefs.setBoolPref('sidebar.verticalTabs', place === 'side'); await wait(500) }
+  /** Until all is in its place, which takes longer on a computer with much to do. What is still wrong then stays wrong. */
+  const turn = async place => {
+    Services.prefs.setBoolPref('sidebar.verticalTabs', place === 'side'); await wait(300)
+    for (const end = Date.now() + 3000; Date.now() < end; await wait(50)) { const { at, wrong } = layout(); if (at === place && !wrong.length) break }
+    await wait(200)
+  }
 `
 
 for (const place of ['side', 'top']) {
