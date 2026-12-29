@@ -27,6 +27,9 @@ The browser as you want it. Whoever changes nothing sees what they saw before.
 - "What the browser has" in the settings has a switch for passwords, the phone, people, the Mozilla account, translation, reading and more. "Only the basics" switches all of them off with one press. Nothing of yours is deleted.
 - Choose what the menu and the lists of the right button show, and in which order.
 
+**Mended**
+- If you keep your passwords in the locked file, please take this version. A malicious website could open a small window at the very moment in which you typed your main password, and read it there. Now nothing that a website brings up hears a key until you press in it yourself.
+
 ### Στα ελληνικά
 
 Ο browser όπως τον θέλετε εσείς. Αν δεν αλλάξετε τίποτα, όλα μένουν όπως ήταν.
@@ -51,6 +54,9 @@ The browser as you want it. Whoever changes nothing sees what they saw before.
 **Λιγότερα από όσα δεν χρειάζεστε**
 - Στις ρυθμίσεις, το «Τι έχει ο browser» έχει διακόπτη για κωδικούς, κινητό, άτομα, λογαριασμό Mozilla, μετάφραση, ανάγνωση και άλλα. Το «Μόνο τα βασικά» τα κλείνει όλα με ένα πάτημα. Τίποτα δικό σας δεν σβήνεται.
 - Διαλέγετε τι δείχνουν το μενού και οι λίστες του δεξιού κλικ, και με ποια σειρά.
+
+**Διορθώθηκε**
+- Αν έχετε τους κωδικούς σας στο κλειδωμένο αρχείο, πάρτε αυτή την έκδοση. Μια κακόβουλη σελίδα μπορούσε να ανοίξει ένα μικρό παράθυρο ακριβώς τη στιγμή που γράφατε τον κύριο κωδικό σας, και να τον διαβάσει. Τώρα ό,τι κι αν ανοίξει μια σελίδα δεν ακούει κανένα πλήκτρο, μέχρι να πατήσετε εσείς μέσα του.
 
 ## 0.10.0 (2026-12-29)
 
