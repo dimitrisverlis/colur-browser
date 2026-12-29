@@ -41,7 +41,9 @@ const HELP = `
   const question = () => { const one = document.getElementById('vault-passkey-notification'); return one?.checkVisibility() ? one : null }
   const asked = async () => { const one = await until(question); if (!one) return null; await wait(700); return { says: one.querySelector('.popup-notification-description').textContent, hint: one.querySelector('.popup-notification-hint-text').textContent, names: [...one.querySelectorAll('.passkey-row b')].map(row => row.textContent), other: one.querySelector('.passkey-question .glass-button').textContent } }
   const answer = async what => { const one = question(); await press(what === 'yes' ? one.querySelector('.popup-notification-primary-button') : what === 'no' ? one.querySelector('.popup-notification-secondary-button') : one.querySelector('.passkey-question .glass-button')); await until(() => !question()) }
-  const on = async at => { await press(pageAt(100, at === 'make' ? 30 : 110)) }
+  // As a hand does it. After an answer the page is not in use for a moment, and the engine refuses a passkey to such a page. A press brings it back, but in a
+  // busy page the end of one without any length comes before that.
+  const on = async at => { const to = pageAt(100, at === 'make' ? 30 : 110); mouse('mousemove', to); mouse('mousedown', to); await wait(80); mouse('mouseup', to); await wait(260) }
   const passkeys = async () => (await vault.ask('passkeys', { site: 'localhost', only: [] })).map(({ user, title }) => [user, title])
   /** One that is there without any page, as after a yes. */
   const there = (user, number, site = 'localhost') => vault.ask('passkeyMake', { wanted: { site, user, title: 'A shop', handle: new Uint8Array([number]).toBase64({ alphabet: 'base64url', omitPadding: true }), kinds: [-7] } })

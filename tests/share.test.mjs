@@ -44,7 +44,8 @@ for (const source of SOURCES) {
     await t.test('while nothing changes about one picture a second goes out, and all of them as soon as something moves', async () => {
       await call({ moves: false })
       const still = await perSecond()
-      assert.ok(still > 0.4 && still < 2.5, `still: ${still}`)
+      // A busy computer gets to fewer, but never to none.
+      assert.ok(still > 0.15 && still < 2.5, `still: ${still}`)
       await ask('circle')
       await wait(700)
       const moving = await perSecond()

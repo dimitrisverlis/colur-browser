@@ -15,7 +15,7 @@ import { isSignedBy, sign } from '../scripts/lib/mar.mjs'
 import { noteOf, systemHere } from '../scripts/lib/systems.mjs'
 import { root } from '../scripts/moz.mjs'
 import { launch } from './lib/browser.mjs'
-import { connect } from './lib/marionette.mjs'
+import { connect, patience } from './lib/marionette.mjs'
 import { ownFolder } from './lib/own-folder.mjs'
 import { openReleases } from './lib/releases.mjs'
 
@@ -107,7 +107,7 @@ async function update(t, file, how) {
     const updater = new AppUpdater(), seen = [], names = Object.fromEntries(Object.entries(AppUpdater.STATUS).map(([name, value]) => [value, name]))
     const done = new Promise(resolve => updater.addListener(status => { if (seen.at(-1) !== names[status]) seen.push(names[status]); if (/READY_FOR_RESTART|FAILED|ERROR|MANUAL|NO_UPDATE/.test(names[status])) resolve() }))
     updater.check()
-    await Promise.race([done, new Promise(resolve => setTimeout(resolve, 60000))])
+    await Promise.race([done, new Promise(resolve => setTimeout(resolve, ${50_000 * patience}))])
     await new Promise(resolve => setTimeout(resolve, 600))
     return { seen, place: Services.dirsvc.get('UpdRootD', Ci.nsIFile).path }`)
   place = found.place
@@ -204,7 +204,7 @@ async function stay(t, file, { pace, isFixed = false } = {}) {
         /** All that the card has said, as soon as it says `last`. */
         async until(last) {
           let said = []
-          for (let n = 0; n < 3 && said.at(-1)?.words !== last; n++) said = await browser.chrome(`for (let n = 0; n < 500 && said.at(-1)?.words !== args[0]; n++) await new Promise(resolve => setTimeout(resolve, 100)); return said`, last)
+          for (let n = 0; n < 3 * patience && said.at(-1)?.words !== last; n++) said = await browser.chrome(`for (let n = 0; n < 500 && said.at(-1)?.words !== args[0]; n++) await new Promise(resolve => setTimeout(resolve, 100)); return said`, last)
           return said
         },
         hint: () => browser.chrome(`return document.querySelector('#update p').textContent`),
@@ -245,7 +245,7 @@ test('it is found by itself, every open browser says so, and one press changes o
   await browsers[at].leave()
   // Whoever has started it still waits, because the new one belongs to the old one. Its line is cut when the old one ends.
   while (await other.chrome('return true').catch(() => false)) await wait(200)
-  const last = await connect({ port, timeout: 90_000 })
+  const last = await connect({ port, timeout: 90_000 * patience })
   t.after(() => last.quit())
   const { state, pages } = await last.chrome(`
     const manager = Cc['@mozilla.org/updates/update-manager;1'].getService(Ci.nsIUpdateManager)
