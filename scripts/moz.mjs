@@ -22,7 +22,8 @@ export function moz(command, { env = {}, stdio = ['ignore', 'inherit', 'inherit'
   const fullEnv = { ...process.env, ...(windows ? windowsEnv() : {}), ...env }
   // Mozilla's tools hide most messages when an AI assistant runs them. Our log must be complete.
   delete fullEnv.CLAUDECODE
-  const result = spawnSync(shell, ['-lc', command], { cwd: engine, env: fullEnv, stdio })
+  // Mozilla's shell for Windows finds its own tools only when somebody signs in to it. On a Mac that would put other tools before those that were chosen.
+  const result = spawnSync(shell, [windows ? '-lc' : '-c', command], { cwd: engine, env: fullEnv, stdio })
   if (result.error) throw result.error
   return result.status ?? 1
 }

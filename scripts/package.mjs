@@ -6,6 +6,7 @@ import path from 'node:path'
 import { apply } from './apply.mjs'
 import { brand } from './lib/brand.mjs'
 import { runtimeFiles } from './lib/windows-tools.mjs'
+import { nameArchive, packDeb } from './linux.mjs'
 import { packImage, seal } from './mac.mjs'
 import { moz, root } from './moz.mjs'
 import { compileSetup, packInstaller } from './setup.mjs'
@@ -13,7 +14,7 @@ import { compileSetup, packInstaller } from './setup.mjs'
 const windows = process.platform === 'win32'
 const mac = process.platform === 'darwin'
 /** What people get, and what the engine makes on the way there. */
-const PACKED = /\.(zip|exe|dmg|tar\.\w+|tgz)$/
+const PACKED = /\.(zip|exe|dmg|deb|tar\.\w+|tgz)$/
 
 const dist = path.join(root, 'obj-release', 'dist')
 if (!existsSync(path.join(dist, 'bin'))) {
@@ -50,6 +51,9 @@ else if (mac) {
   const app = path.join(dist, brand.exe, `${brand.fullName}.app`)
   seal(app)
   packImage(app, dist)
+} else {
+  nameArchive(dist)
+  packDeb(path.join(dist, brand.exe), dist)
 }
 console.log(`${status === 0 ? 'Packed' : 'FAILED'}: ${((Date.now() - started) / 60_000).toFixed(1)} minutes. Log: ${log}`)
 if (status === 0) for (const name of readdirSync(dist).filter(name => PACKED.test(name))) console.log(path.join(dist, name))

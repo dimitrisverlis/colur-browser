@@ -39,6 +39,10 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
+      # Mozilla's tools do not know the newest Python yet, which these Macs have.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - run: bash .github/prepare.sh quick
       - run: npm ci --no-audit --no-fund
       - run: node scripts/fetch-engine.mjs
