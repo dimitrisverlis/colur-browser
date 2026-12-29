@@ -76,12 +76,12 @@ export const words = {
   el: {
     vaultMissing: { ...vaultWords.el.missing, actions: {}, words: 'antivirus ιός χάθηκαν κωδικοί' },
     vaultBegin: {
-      title: 'Κωδικοί για όλο τον υπολογιστή',
-      hint: 'Σε ένα κλειδωμένο αρχείο, μαζί με κάρτες και σημειώσεις. Ανοίγει με έναν κύριο κωδικό ή με το δάχτυλό σας.',
+      title: vaultWords.el.begin.title,
+      hint: `Σε ένα κλειδωμένο αρχείο, μαζί με κάρτες και σημειώσεις. Ανοίγει με έναν κύριο κωδικό${isWindows ? ' ή με το δάχτυλό σας' : ''}.`,
       actions: { begin: 'Ξεκινήστε' },
       words: 'password manager διαχειριστής κλειδωμένο 1password bitwarden keepass κύριος',
     },
-    vaultLock: { title: 'Κλείδωμα των κωδικών', hint: isWindows ? 'Όταν δεν αγγίζετε τον υπολογιστή. Κλειδώνουν και μαζί με τα Windows.' : 'Όταν δεν αγγίζετε τον υπολογιστή. Κλειδώνουν και όταν κοιμάται, και μόλις κλείσει ο browser.', options: { 5: 'Μετά από 5 λεπτά', 15: 'Μετά από 15 λεπτά', 60: 'Μετά από 1 ώρα', 240: 'Μετά από 4 ώρες', 0: 'Μόνο μαζί με τα Windows' }, words: 'password κύριος ώρα' },
+    vaultLock: { title: 'Κλείδωμα των κωδικών', hint: isWindows ? 'Όταν δεν αγγίζετε τον υπολογιστή. Κλειδώνουν και μαζί με τα Windows.' : 'Όταν δεν αγγίζετε τον υπολογιστή. Κλειδώνουν και όταν κοιμάται, και μόλις κλείσει ο browser.', options: { 5: 'Μετά από 5 λεπτά', 15: 'Μετά από 15 λεπτά', 60: 'Μετά από 1 ώρα', 240: 'Μετά από 4 ώρες', 0: isWindows ? 'Μόνο μαζί με τα Windows' : 'Μόνο όταν κοιμάται ο υπολογιστής ή κλείνει ο browser' }, words: 'password κύριος ώρα' },
     vaultHello: { title: 'Άνοιγμα με δάχτυλο, πρόσωπο ή PIN', hint: 'Αντί για τον κύριο κωδικό, όπως ανοίγετε τα Windows.', words: 'windows hello δακτυλικό αποτύπωμα βιομετρικά' },
     vaultPasskeys: { title: 'Passkeys', hint: 'Με αυτά μπαίνετε σε σελίδες χωρίς κωδικό. Μένουν κι αυτά στο κλειδωμένο αρχείο, αν το θέλετε κάθε φορά.', words: 'webauthn fido κλειδί χωρίς κωδικό' },
     vaultKeys: { title: 'Ctrl Shift Space, από παντού', hint: 'Γράφει έναν κωδικό και σε άλλα προγράμματα, όπως το Steam. Διαλέγετε εσείς ποιον.', words: 'πλήκτρα προγράμματα autotype shortcut hotkey' },
@@ -120,12 +120,12 @@ export const words = {
   en: {
     vaultMissing: { ...vaultWords.en.missing, actions: {}, words: 'antivirus virus lost' },
     vaultBegin: {
-      title: 'Passwords for the whole computer',
-      hint: 'In one locked file, with cards and notes. It opens with one main password, or with your finger.',
+      title: vaultWords.en.begin.title,
+      hint: `In one locked file, with cards and notes. It opens with one main password${isWindows ? ', or with your finger' : ''}.`,
       actions: { begin: 'Begin' },
       words: 'manager locked 1password bitwarden keepass main master',
     },
-    vaultLock: { title: 'Lock the passwords', hint: isWindows ? 'When you do not touch the computer. They lock together with Windows, too.' : 'When you do not touch the computer. They lock when it sleeps, too, and as soon as the browser closes.', options: { 5: 'After 5 minutes', 15: 'After 15 minutes', 60: 'After 1 hour', 240: 'After 4 hours', 0: 'Only together with Windows' }, words: 'main time' },
+    vaultLock: { title: 'Lock the passwords', hint: isWindows ? 'When you do not touch the computer. They lock together with Windows, too.' : 'When you do not touch the computer. They lock when it sleeps, too, and as soon as the browser closes.', options: { 5: 'After 5 minutes', 15: 'After 15 minutes', 60: 'After 1 hour', 240: 'After 4 hours', 0: isWindows ? 'Only together with Windows' : 'Only when the computer sleeps or the browser closes' }, words: 'main time' },
     vaultHello: { title: 'Open with a finger, a face or a PIN', hint: 'Instead of the main password, as you open Windows.', words: 'windows hello fingerprint biometric' },
     vaultPasskeys: { title: 'Passkeys', hint: 'With these you sign in to pages without a password. They stay in the locked file too, if you say so each time.', words: 'webauthn fido key without password' },
     vaultKeys: { title: 'Ctrl Shift Space, from anywhere', hint: 'Types a password into other programs too, such as Steam. You choose which one.', words: 'keys programs autotype shortcut hotkey' },

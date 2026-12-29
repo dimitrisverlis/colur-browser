@@ -753,7 +753,11 @@ impl Keeper {
      * pulls out, or where at this moment nothing can be written at all. */
 
     fn rest(&self, path: &Path) -> PathBuf {
+        // For Windows capitals make no difference in a name. Elsewhere there can be two files that differ only in these.
+        #[cfg(windows)]
         let sum = sha256(&[path.to_string_lossy().to_lowercase().as_bytes()]);
+        #[cfg(not(windows))]
+        let sum = sha256(&[path.as_os_str().as_encoded_bytes()]);
         self.home.join(format!("rest-{}.kdbx", sum[..8].iter().map(|byte| format!("{byte:02x}")).collect::<String>()))
     }
 

@@ -127,7 +127,7 @@ const WORDS = {
       },
     },
     names: 'Σε κάποια κινητά τα ονόματα είναι λίγο διαφορετικά.',
-    computer: ['Σε άλλον υπολογιστή', `Βάλτε το ${brand}, ανάψτε εκεί τους «Κωδικούς για όλο τον υπολογιστή» και διαλέξτε «Έχω ήδη ένα τέτοιο αρχείο».`],
+    computer: ['Σε άλλον υπολογιστή', `Βάλτε το ${brand}. Στις ρυθμίσεις του για τους κωδικούς πατήστε «Ξεκινήστε» και διαλέξτε «Έχω ήδη ένα τέτοιο αρχείο».`],
   },
   en: {
     title: 'Passwords on your phone too',
@@ -224,7 +224,7 @@ const WORDS = {
       },
     },
     names: 'On some phones the names are a little different.',
-    computer: ['On another computer', `Install ${brand}, turn on “Passwords for the whole computer” there, and choose “I have such a file already”.`],
+    computer: ['On another computer', `Install ${brand}. In its settings for passwords press “Begin”, and choose “I have such a file already”.`],
   },
 }
 const words = WORDS[language]

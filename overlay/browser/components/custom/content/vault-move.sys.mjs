@@ -40,7 +40,7 @@ export async function takeWaiting(password, path) {
   const { file } = waiting()
   const brought = PathUtils.join(PathUtils.profileDir, BROUGHT)
   // On another computer a way that leads into a network could lead anywhere.
-  const isHere = /^[a-z]:\\/i.test(file)
+  const isHere = Services.appinfo.OS === 'WINNT' ? /^[a-z]:\\/i.test(file) : file.startsWith('/') && !/^\/(net|network)\//i.test(file)
   const isStillThere =
     isHere &&
     (await ask('take', { file, password }).catch(error => {

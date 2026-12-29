@@ -2,8 +2,8 @@
 // holds the file of a person, and nobody else may look into its folder or its memory. What it does with the file itself is tried where it is written
 // (keys/tests).
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -62,6 +62,53 @@ test('two at the same time never hold the same file', { skip, timeout: 60_000 },
   assert.ok(Date.now() - begin > 5000, 'it has waited a while')
   assert.notEqual(await second.ended, 0)
   assert.equal((await first.ask('state')).isOpen, true)
+})
+
+test('what a browser wants right before it goes is done, however many things that are', { skip, timeout: 60_000 }, async t => {
+  const place = keys(t)
+  const first = place.talk()
+  await first.ask('create', { file: path.join(place.folder, 'a.kdbx'), password: 'one', name: 'Passwords' })
+  // Nobody reads the answers any more.
+  first.child.stdout.destroy()
+  for (const [at, title] of ['Bank', 'Mail', 'Shop', 'Forum'].entries()) first.child.stdin.write(`${JSON.stringify({ n: 100 + at, do: 'add', all: [{ fields: { Title: { value: title } } }] })}\n`)
+  first.child.stdin.end()
+  assert.equal(await first.ended, 0)
+  const second = place.talk()
+  assert.equal(await second.ask('unlock', { password: 'one' }), true)
+  assert.deepEqual((await second.ask('items')).map(({ title }) => title).sort(), ['Bank', 'Forum', 'Mail', 'Shop'])
+})
+
+test('a drive that does not answer keeps nobody from locking, and the next browser finds its way', { skip, timeout: 90_000 }, async t => {
+  const place = keys(t)
+  const file = path.join(place.folder, 'a.kdbx')
+  const first = place.talk()
+  await first.ask('create', { file, password: 'one', name: 'Passwords' })
+  // Whoever opens such a thing waits until somebody writes into it, and here nobody does.
+  const aside = path.join(place.folder, 'aside.kdbx')
+  renameSync(file, aside)
+  execFileSync('mkfifo', [file])
+  const stuck = first.ask('look')
+  await wait(500)
+  const begun = Date.now()
+  assert.deepEqual(await first.ask('lock'), { wrong: 'gone' })
+  assert.ok(Date.now() - begun < 25_000)
+  assert.deepEqual(await stuck, { wrong: 'gone' })
+  rmSync(file)
+  renameSync(aside, file)
+  const second = place.talk()
+  assert.equal((await second.ask('state')).isOpen, false)
+  assert.equal(await second.ask('unlock', { password: 'one' }), true)
+})
+
+test('when it can keep nothing it says so, and where', { skip, timeout: 60_000 }, async t => {
+  const place = keys(t)
+  const locked = path.join(place.folder, 'locked')
+  mkdirSync(locked)
+  chmodSync(locked, 0o500)
+  t.after(() => chmodSync(locked, 0o700))
+  const { stdout } = spawnSync(keysPath(), ['--talk', '--home', path.join(locked, 'home')], { input: '{"n":7,"do":"speak"}\n', encoding: 'utf8' })
+  const { n, wrong, why } = JSON.parse(stdout)
+  assert.deepEqual({ n, wrong, isNamed: why.includes(locked) }, { n: 7, wrong: 'home', isNamed: true })
 })
 
 test('nobody else on this computer can read what it keeps, or look into its memory', { skip, timeout: 60_000 }, async t => {

@@ -53,6 +53,19 @@ test('it stays open when the browser closes, and ends when a new version comes',
   assert.equal(place.end(), 0, 'also when there is nothing to end')
 })
 
+test('what a browser wants right before it goes is done, however many things that are', { skip, timeout: 60_000 }, async t => {
+  const place = keys(t)
+  const first = place.talk()
+  await first.ask('create', { file: path.join(place.folder, 'a.kdbx'), password: 'one', name: 'Passwords' })
+  // Nobody reads the answers any more.
+  first.child.stdout.destroy()
+  for (const [at, title] of ['Bank', 'Mail', 'Shop', 'Forum'].entries()) first.child.stdin.write(`${JSON.stringify({ n: 100 + at, do: 'add', all: [{ fields: { Title: { value: title } } }] })}\n`)
+  first.child.stdin.end()
+  await first.ended
+  const second = place.talk()
+  assert.deepEqual((await second.ask('items')).map(({ title }) => title).sort(), ['Bank', 'Forum', 'Mail', 'Shop'])
+})
+
 test('large files go through, and nonsense ends nothing', { skip, timeout: 60_000 }, async t => {
   const place = keys(t)
   const one = place.talk()

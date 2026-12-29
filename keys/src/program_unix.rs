@@ -8,11 +8,15 @@
 use keys::desk::Desk;
 use keys::keeper::Keeper;
 use keys::room::Room;
-use keys::unix::{all_homes, be_alone, hide, make_home, Child};
+use keys::unix::{all_homes, be_alone, end_now, hide, make_home, Child};
+use serde_json::{json, Value};
 use std::io::{self, BufRead, Read, Write};
 use std::path::PathBuf;
 use std::process::exit;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
+use std::thread::{sleep, spawn};
 use std::time::{Duration, SystemTime};
 
 /// From brand.json (scripts/keys.mjs).
@@ -25,8 +29,12 @@ const FOLDER: &str = match option_env!("KEYS_FOLDER") {
 const LONGEST: u64 = 192 << 20;
 /// So often it looks whether the file was changed by somebody else.
 const EVERY: Duration = Duration::from_secs(5);
+/// A drive can stop answering, for example one of another computer. Whoever locks relies on it all the same, and waits no longer than this.
+const TO_LOCK: Duration = Duration::from_secs(15);
+/// So long the last wishes of a browser that has gone may still take.
+const AFTERWARDS: Duration = Duration::from_secs(20);
 /// How long it waits for the one of a browser that has only just closed.
-const PATIENCE: Duration = Duration::from_secs(10);
+const PATIENCE: Duration = Duration::from_secs(25);
 
 /// It becomes the name of a folder.
 fn is_word(person: &str) -> bool {
@@ -91,38 +99,85 @@ fn note_falls(home: &std::path::Path) {
 }
 
 fn talk(home: PathBuf) -> io::Result<()> {
-    make_home(&home)?;
+    let _alone = match make_home(&home).and_then(|()| be_alone(&home, PATIENCE)) {
+        Ok(alone) => alone,
+        Err(error) if error.kind() != io::ErrorKind::WouldBlock => return refuse(&home, &error),
+        Err(error) => return Err(error),
+    };
     note_falls(&home);
-    let _alone = be_alone(&home, PATIENCE)?;
     let room = Arc::new(Room::new(Desk::new(Keeper::new(&home), Box::new(Child))));
     let out: Out = Arc::new(Mutex::new(io::stdout()));
 
     let (hears, tells) = (room.clone(), out.clone());
     let news = room.listen();
     say(&out, &room.news())?;
-    std::thread::spawn(move || {
+    spawn(move || {
         while news.recv().is_ok() {
             // Several things at once are one piece of news.
             while news.try_recv().is_ok() {}
             if say(&tells, &hears.news()).is_err() {
-                // Nobody is there any more.
-                exit(1);
+                // Nobody is there any more. Whatever they still wanted is done below.
+                break;
             }
         }
     });
     let looks = room.clone();
-    std::thread::spawn(move || look_now_and_then(&looks));
+    spawn(move || look_now_and_then(&looks));
 
-    let mut from = io::stdin().lock();
-    while let Some(words) = line(&mut from)? {
+    // One only listens. Otherwise nobody would hear of a wish to lock, or of the end of the browser, while something waits for a drive.
+    let (pass_on, wishes) = channel();
+    spawn(move || {
+        let mut from = io::stdin().lock();
+        while let Ok(Some(words)) = line(&mut from) {
+            let is_done = is_wish_to_lock(&words).then(|| end_unless_done(TO_LOCK));
+            if pass_on.send((words, is_done)).is_err() {
+                break;
+            }
+        }
+        drop(pass_on);
+        sleep(AFTERWARDS);
+        end_now();
+    });
+    for (words, is_done) in wishes {
         let answer = room.answer(&words);
         // The other side would take it for the end of everything.
         let is_too_long = answer.len() as u64 >= LONGEST;
-        let ask = || serde_json::from_str::<serde_json::Value>(&words).unwrap_or_default();
-        say(&out, &if is_too_long { serde_json::json!({ "n": ask()["n"], "wrong": "tooLarge" }).to_string() } else { answer })?;
+        // The browser can be gone already. What it wanted before is done all the same.
+        let _ = say(&out, &if is_too_long { json!({ "n": number_of(&words), "wrong": "tooLarge" }).to_string() } else { answer });
+        if let Some(is_done) = is_done {
+            is_done.store(true, Ordering::SeqCst);
+        }
     }
-    // The browser has gone. Whatever it has asked for is done by now.
     room.lock();
+    Ok(())
+}
+
+fn number_of(words: &str) -> Value {
+    serde_json::from_str::<Value>(words).unwrap_or_default()["n"].take()
+}
+
+/// Such a wish is short.
+fn is_wish_to_lock(words: &str) -> bool {
+    words.len() < 1000 && serde_json::from_str::<Value>(words).is_ok_and(|wish| wish["do"] == "lock")
+}
+
+/// With this program everything goes that is open in it.
+fn end_unless_done(within: Duration) -> Arc<AtomicBool> {
+    let is_done = Arc::new(AtomicBool::new(false));
+    let look = is_done.clone();
+    spawn(move || {
+        sleep(within);
+        if !look.load(Ordering::SeqCst) {
+            end_now();
+        }
+    });
+    is_done
+}
+
+/// The folder for what this program keeps cannot be written, so it can hold nothing. The first question hears why.
+fn refuse(home: &std::path::Path, error: &io::Error) -> io::Result<()> {
+    let Some(words) = line(&mut io::stdin().lock())? else { return Ok(()) };
+    println!("{}", json!({ "n": number_of(&words), "wrong": "home", "why": format!("{}: {error}", home.display()) }));
     Ok(())
 }
 
@@ -130,7 +185,7 @@ fn talk(home: PathBuf) -> io::Result<()> {
 fn look_now_and_then(room: &Room) {
     let mut seen: Option<(PathBuf, SystemTime, u64)> = None;
     loop {
-        std::thread::sleep(EVERY);
+        sleep(EVERY);
         let (file, is_waiting) = {
             let desk = room.desk();
             if !desk.keeper.is_open() {

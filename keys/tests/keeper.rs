@@ -820,6 +820,24 @@ fn a_link_to_the_file_stays_a_link() {
     assert_eq!(there(&real, "one"), ["Bank"]);
 }
 
+/// On Linux these are two files. What one of them had last never comes into the other one, although the same main password opens both.
+#[cfg(target_os = "linux")]
+#[test]
+fn two_names_that_differ_only_in_capitals_are_two_files() {
+    let folder = Folder::new("capitals");
+    let mut keeper = begin(&folder);
+    keeper.change(|vault| vault.add(&word(TITLE, "Bank"))).unwrap();
+    let other = folder.file().with_file_name("Passwords.kdbx");
+    keeper.create(&other, "one", "Other").unwrap();
+    quicken(&other, "one");
+    for _ in 0..2 {
+        keeper.lock();
+        keeper.unlock(key("one"), None, None).unwrap();
+    }
+    assert!(there(&other, "one").is_empty());
+    assert_eq!(there(&folder.file(), "one"), ["Bank"]);
+}
+
 /// The disk to which the link leads is not there for a moment, and somebody wants everything back in its place. A file where the link was would be another one from
 /// then on, and nobody would notice.
 #[cfg(unix)]

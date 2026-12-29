@@ -295,9 +295,8 @@ fn talk(way: &Way) -> io::Result<()> {
     std::thread::spawn(move || {
         let mut from = BufReader::new(hear);
         while let Ok(Some(words)) = line(&mut from) {
-            if say(&mut *news.lock().unwrap(), words.trim_end()).is_err() {
-                break;
-            }
+            // The browser can be gone already while the last of what it wanted is still on its way (below).
+            let _ = say(&mut *news.lock().unwrap(), words.trim_end());
         }
         // Without the other one there is nothing more to say here.
         exit(1);
@@ -307,7 +306,8 @@ fn talk(way: &Way) -> io::Result<()> {
     while let Some(words) = line(&mut from)? {
         say(&mut ask, words.trim_end())?;
         let Some(answer) = line(&mut answers)? else { return Err(io::ErrorKind::BrokenPipe.into()) };
-        say(&mut *out.lock().unwrap(), answer.trim_end())?;
+        // Whoever closes the browser right after a change finds it there the next time.
+        let _ = say(&mut *out.lock().unwrap(), answer.trim_end());
     }
     Ok(())
 }

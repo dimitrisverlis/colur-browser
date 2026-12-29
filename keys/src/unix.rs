@@ -6,6 +6,7 @@ use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::Duration;
 
 /// One that ends with the browser. It is not there any more when the clipboard has to forget something, so the browser looks after that.
@@ -50,6 +51,7 @@ pub fn make_home(home: &Path) -> io::Result<()> {
 
 /// As long as this is there nobody else holds the file of the same person.
 pub struct Alone(#[allow(dead_code)] File);
+static HELD: AtomicI32 = AtomicI32::new(-1);
 
 /// Waits for the one before: a browser that has only just closed can still be locking.
 pub fn be_alone(home: &Path, patience: Duration) -> io::Result<Alone> {
@@ -58,6 +60,7 @@ pub fn be_alone(home: &Path, patience: Duration) -> io::Result<Alone> {
     loop {
         // It ends by itself with the program, however that ends.
         if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+            HELD.store(file.as_raw_fd(), Ordering::SeqCst);
             return Ok(Alone(file));
         }
         let error = io::Error::last_os_error();
@@ -65,5 +68,18 @@ pub fn be_alone(home: &Path, patience: Duration) -> io::Result<Alone> {
             return Err(error);
         }
         std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// Ends at once, whatever is still going on. A thread that waits for a drive can keep a program there until that drive answers, although it never goes on
+/// afterwards. So whatever somebody else waits for is let go of before: the lines to the browser, and the file by which the next one knows that it is alone.
+pub fn end_now() -> ! {
+    unsafe {
+        let held = HELD.load(Ordering::SeqCst);
+        if held >= 0 {
+            libc::flock(held, libc::LOCK_UN);
+        }
+        (0..3).for_each(|line| drop(libc::close(line)));
+        libc::_exit(1)
     }
 }

@@ -277,7 +277,7 @@ export async function copySecret(what) {
 
 const onClipboard = () => clipboard.getDataSnapshotSync(['text/plain'], clipboard.kGlobalClipboard)
 
-/** Nothing when there is no text. */
+/** The words that lie there. Nothing when there is no text, or when whoever holds it does not answer. */
 function wordsThere() {
   const box = Cc['@mozilla.org/widget/transferable;1'].createInstance(Ci.nsITransferable)
   box.init(null)
@@ -291,25 +291,40 @@ function wordsThere() {
     return ''
   }
 }
+/** The engine gives back every end of a line in the way of this system. */
+const plain = words => words.replace(/\r\n?/g, '\n')
 
-/** Whether nobody has copied anything else since. A Mac says so without anybody looking at what lies there, and asks the person when a program looks. GNOME
- * takes whatever is copied into its own keeping at once, which looks as if somebody else had copied it. So on Linux the words count. */
 const isLinux = Services.appinfo.OS === 'Linux'
-const isStillThere = ({ words, sign }) => (isLinux ? wordsThere() === words : sign.valid)
-
 /** On Wayland only the program in front may look at the clipboard and change it. */
-const mayReach = () => !isLinux || Cc['@mozilla.org/gfx/info;1'].getService(Ci.nsIGfxInfo).windowProtocol !== 'wayland' || Boolean(Services.focus.activeWindow)
-const AGAIN = 1000
+export const reachesOnlyInFront = () => isLinux && Cc['@mozilla.org/gfx/info;1'].getService(Ci.nsIGfxInfo).windowProtocol === 'wayland'
 
-function forget(mine) {
+/** Whether ours still lies there. Nothing when nobody can say. A Mac knows it without anybody looking at what lies there, and asks the person when a program
+ * looks. GNOME takes whatever is copied into its own keeping at once, which looks as if somebody else had copied it. So on Linux the words count. */
+function isStillThere({ words, sign }) {
+  if (sign.valid) return true
+  if (!isLinux) return false
+  const now = wordsThere()
+  return now ? plain(now) === plain(words) : null
+}
+
+const AGAIN = 1000
+const TRIES = 5
+
+/** Goes on until ours is really gone. */
+function forget(mine, tries = TRIES) {
   if (!mine || copied !== mine) return
-  if (!mayReach()) {
-    lazy.setTimeout(() => forget(mine), AGAIN)
-    return
+  let left = tries
+  if (!reachesOnlyInFront() || Services.focus.activeWindow) {
+    const isStill = isStillThere(mine)
+    // An empty text, because under GNOME what is only taken away comes back: it keeps the last words of whoever has gone.
+    if (isStill) copyHidden('')
+    else left--
+    if (isStill === false || left < 0) {
+      copied = null
+      return
+    }
   }
-  // An empty text, because under GNOME what is only taken away comes back: it keeps the last words of whoever has gone.
-  if (isStillThere(mine)) copyHidden('')
-  copied = null
+  lazy.setTimeout(() => forget(mine, left), AGAIN)
 }
 // Together with the browser, and already when that is only asked for: afterwards there is no window of ours any more that would be in front.
 if (!stays) for (const topic of ['quit-application-requested', 'quit-application-granted', 'quit-application']) obs.addObserver(() => forget(copied), topic)

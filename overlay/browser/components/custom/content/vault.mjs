@@ -100,6 +100,9 @@ const nameOf = ({ title, sites }) => title || siteOf(sites[0] ?? '') || sites[0]
 const bring = async () => (await import('./vault-bring.mjs')).openBring()
 
 const openSsh = async () => (await import('./vault-ssh.mjs')).openSsh()
+/** What somebody can add. Keys for ssh are of no use where nothing gives them to it, and their files would go from where it looks for them. */
+const kindsHere = () => Object.entries(words.kinds).filter(([kind]) => kind !== 'ssh' || lazy.vault.stays)
+const sayCopied = () => say(lazy.vault.reachesOnlyInFront() ? words.copiedHere : words.copied, { picture: 'copy' })
 
 /** In a narrow window one thing takes the place of the list. */
 const backButton = leave => pictureButton('arrow-left', words.back, leave, { className: 'glass-control vault-back' })
@@ -151,7 +154,7 @@ function watchRow(item, { same, isWeak, stolen }, nameById) {
 
 function fillThing(place, item, { signal, change, leave, watched, nameById }) {
   const { ask, copySecret } = lazy.vault
-  const copy = async field => ((await copySecret({ id: item.id, field })) ? say(words.copied, { picture: 'copy' }) : null)
+  const copy = async field => ((await copySecret({ id: item.id, field })) ? sayCopied() : null)
   const line = (label, value, ...buttons) => make('div', { className: 'vault-line' }, make('span', { className: 'vault-label' }, label), value, make('span', { className: 'glass-actions' }, ...buttons.filter(Boolean)))
   const copyButton = (name, label) => pictureButton('copy', `${words.copy}: ${label}`, () => copy(name).catch(failed))
 
@@ -297,7 +300,7 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
     const oldLine = ({ when, at, password }) => {
       const value = make('span', { className: 'vault-value vault-secret' }, HIDDEN)
       const eye = pictureButton('eye', words.show, () => (value.textContent = value.textContent === HIDDEN ? password : HIDDEN))
-      const copyIt = async () => ((await copySecret({ id: item.id, field: 'Password', at, when })) ? say(words.copied, { picture: 'copy' }) : null)
+      const copyIt = async () => ((await copySecret({ id: item.id, field: 'Password', at, when })) ? sayCopied() : null)
       return line(day.format(when * 1000), value, eye, pictureButton('copy', `${words.copy}: ${day.format(when * 1000)}`, () => copyIt().catch(failed)))
     }
     earlier.replaceChildren(
@@ -336,7 +339,7 @@ function fillVault(win) {
 
   const add = pictureButton('plus', words.add, () =>
     openUnder(add, [
-      part({ id: 'choices', lines: Object.entries(words.kinds).map(([kind, title]) => ({ icon: KINDS[kind], words: title, press: () => (kind === 'ssh' ? openSsh() : whenFree(() => change({ kind }))) })) }),
+      part({ id: 'choices', lines: kindsHere().map(([kind, title]) => ({ icon: KINDS[kind], words: title, press: () => (kind === 'ssh' ? openSsh() : whenFree(() => change({ kind }))) })) }),
       part({ id: 'elsewhere', lines: [{ icon: 'download', words: words.bring, press: bring }] }),
     ]),
   )
