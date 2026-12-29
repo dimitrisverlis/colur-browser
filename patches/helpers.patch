@@ -1,0 +1,15 @@
+diff --git a/browser/base/content/browser-init.js b/browser/base/content/browser-init.js
+index 0091b91320..0b4cf64e0f 100644
+--- a/browser/base/content/browser-init.js
++++ b/browser/base/content/browser-init.js
+@@ -631,10 +631,6 @@ var gBrowserInit = {
+       gDataNotificationInfoBar.init();
+     }
+ 
+-    if (!AppConstants.MOZILLA_OFFICIAL) {
+-      DevelopmentHelpers.init();
+-    }
+-
+     gExtensionsNotifications.init();
+ 
+     let wasMinimized = window.windowState == window.STATE_MINIMIZED;

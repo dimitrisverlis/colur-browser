@@ -12,6 +12,9 @@ For computers that are not new any more.
 - When you share your screen in a call and nothing moves on it, almost nothing has to be sent. On a weak computer the picture is smaller too. "Video calls" in the settings has the same three steps.
 - Whoever types fast and presses Enter at once looks for all of the words, also when the computer cannot keep up.
 
+**Mended**
+- Ctrl Alt R closed the whole browser and opened it again, without asking. Those keys came from a tool of Mozilla for programmers, and do nothing any more.
+
 ### Στα ελληνικά
 
 Για υπολογιστές που δεν είναι πια καινούριοι.
@@ -21,6 +24,9 @@ For computers that are not new any more.
 - Ένας παλιός υπολογιστής ζητά από τις σελίδες βίντεο σε μορφή που παίζει πιο εύκολα. Στις ρυθμίσεις, το «Βίντεο» έχει τρία σκαλιά: όπως μπορεί ο υπολογιστής, ελαφριά, και όλα.
 - Όταν μοιράζεστε την οθόνη σας σε κλήση και δεν κινείται τίποτα, δεν στέλνεται σχεδόν τίποτα. Σε αδύναμο υπολογιστή μικραίνει και η εικόνα. Οι «Βιντεοκλήσεις» στις ρυθμίσεις έχουν τα ίδια τρία σκαλιά.
 - Όποιος γράφει γρήγορα και πατά αμέσως Enter ψάχνει όλες τις λέξεις, και όταν ο υπολογιστής δεν προλαβαίνει.
+
+**Διορθώθηκε**
+- Τα πλήκτρα Ctrl Alt R έκλειναν όλο τον browser και τον άνοιγαν ξανά, χωρίς ερώτηση. Ήταν από ένα εργαλείο της Mozilla για προγραμματιστές, και δεν κάνουν πια τίποτα.
 
 ## 0.11.0 (2026-12-29)
 

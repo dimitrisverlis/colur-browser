@@ -124,6 +124,12 @@ test('the keys of Chrome', { timeout: 110_000 }, async t => {
   })
 
   await step(
+    'no key opens the whole browser anew without a question, as Mozilla has it for itself (patches/helpers.patch)',
+    `const { commands, keys } = Object.groupBy(document.querySelectorAll('command[id*="estart"], key[id*="estart"], key[command*="estart"]'), one => one.localName + 's'); return [commands, keys].map(all => (all ?? []).map(one => one.id))`,
+    [[], []],
+  )
+
+  await step(
     'Ctrl Shift N opens a private window, and the old key of Firefox does not',
     `const { PrivateBrowsingUtils } = ChromeUtils.importESModule('resource://gre/modules/PrivateBrowsingUtils.sys.mjs')
      const windows = () => [...Services.wm.getEnumerator('navigator:browser')], count = windows().length
