@@ -6,7 +6,6 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { brand } from '../scripts/lib/brand.mjs'
@@ -14,7 +13,7 @@ import { buildIn } from '../scripts/lib/build-number.mjs'
 import { isSignedBy, sign } from '../scripts/lib/mar.mjs'
 import { noteOf, systemHere } from '../scripts/lib/systems.mjs'
 import { root } from '../scripts/moz.mjs'
-import { launch } from './lib/browser.mjs'
+import { forNow, launch } from './lib/browser.mjs'
 import { connect, patience } from './lib/marionette.mjs'
 import { ownFolder } from './lib/own-folder.mjs'
 import { openReleases } from './lib/releases.mjs'
@@ -67,9 +66,10 @@ async function shop(file, { build = SOON, version = NEXT, pace } = {}) {
   return { ...there, renew, address: `${there.page}/download/${noteOf(systemHere)}` }
 }
 
-/** An older copy of the program in a folder of its own, that looks for new versions at `address`. */
+/** An older copy of the program in a folder of its own, that looks for new versions at `address`. On a Mac the engine keeps what it has fetched by the place of the
+ * program, and the system opens the new version by its real one. So no part of the way to it may be a link (`forNow`). */
 function oldCopy(address) {
-  const folder = mkdtempSync(path.join(os.tmpdir(), 'browser-update-'))
+  const folder = mkdtempSync(path.join(forNow, 'browser-update-'))
   const copy = isMac ? path.join(folder, path.basename(whole)) : folder
   cpSync(before, copy, { recursive: true, verbatimSymlinks: true })
   writeFileSync(inside(copy, MARK), 'old')
@@ -119,7 +119,8 @@ async function update(t, file, how) {
     for (let n = 0; n < 60 && !(await manager.getHistory()).length; n++) await new Promise(resolve => setTimeout(resolve, 250))
     return { history: (await manager.getHistory()).map(({ state, errorCode }) => ({ state, errorCode })) }`)
   await after.close()
-  return { seen: found.seen, history, copy, asked: server.asked }
+  const log = path.join(place, 'updates', 'last-update.log')
+  return { seen: found.seen, history, copy, asked: server.asked, said: `${found.seen.join(' > ')} ${JSON.stringify(history)}\n${existsSync(log) ? readFileSync(log, 'utf8').slice(-3000) : `Nothing in ${place}`}` }
 }
 
 test('everybody is told to look in the newest release, and what lies there fits', { skip }, () => {
@@ -132,9 +133,9 @@ test('everybody is told to look in the newest release, and what lies there fits'
 })
 
 test('our own update goes in', { timeout: 170_000, skip }, async t => {
-  const { seen, history, copy, asked } = await update(t, file())
-  assert.equal(seen.at(-1), 'READY_FOR_RESTART', `${seen.join(' > ')} ${JSON.stringify(history)}`)
-  assert.equal(history[0]?.state, 'succeeded', JSON.stringify(history))
+  const { seen, history, copy, asked, said } = await update(t, file())
+  assert.equal(seen.at(-1), 'READY_FOR_RESTART', said)
+  assert.equal(history[0]?.state, 'succeeded', said)
   assert.deepEqual(mark(copy), mark(whole))
   // It went the way over the two other addresses, for the note and for the file.
   assert.ok(asked.some(one => one.startsWith(`GET /latest/download/${noteOf(systemHere)}`)) && asked.some(one => one.startsWith('GET /assets/2')), asked.join('\n'))
@@ -170,7 +171,7 @@ async function stay(t, file, { pace, isFixed = false } = {}) {
   const allow = rights => execFileSync('chmod', ['-R', rights, folder])
   if (isFixed) allow('a-w')
   const own = ownFolder({ program: path.join(copy, path.relative(whole, program)) })
-  const profile = mkdtempSync(path.join(os.tmpdir(), 'browser-test-'))
+  const profile = mkdtempSync(path.join(forNow, 'browser-test-'))
   const open = new Set()
   let place
   t.after(async () => {
@@ -351,8 +352,8 @@ test('one that is refused is not fetched again and again, and the next one comes
 })
 
 test('one that somebody else has signed is refused', { timeout: 170_000, skip }, async t => {
-  const { seen, history, copy } = await update(t, signedByOthers())
-  assert.equal(mark(copy).toString(), 'old', `it went in: ${seen.join(' > ')} ${JSON.stringify(history)}`)
+  const { history, copy, said } = await update(t, signedByOthers())
+  assert.equal(mark(copy).toString(), 'old', `it went in: ${said}`)
   assert.notEqual(history[0]?.state, 'succeeded')
 })
 
@@ -376,7 +377,7 @@ test('an older one of ours is refused, whatever the note says', { timeout: 170_0
   const at = bytes.indexOf(version)
   assert.ok(at > 0 && bytes.indexOf(version, at + 1) === -1, 'its version does not stand there once')
   Buffer.from(`.${brand.version.replace(/\d/g, '0')}\0`).copy(bytes, at)
-  const { seen, history, copy } = await update(t, sign(unsigned(bytes), readFileSync(key)))
-  assert.equal(mark(copy).toString(), 'old', `it went in: ${seen.join(' > ')} ${JSON.stringify(history)}`)
+  const { history, copy, said } = await update(t, sign(unsigned(bytes), readFileSync(key)))
+  assert.equal(mark(copy).toString(), 'old', `it went in: ${said}`)
   assert.notEqual(history[0]?.state, 'succeeded')
 })
