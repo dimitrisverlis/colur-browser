@@ -44,6 +44,9 @@ The engine is Firefox's, and we say so. The interface is ours: whoever knows Fir
 - **Everybody sees whose page it is,** however they have arranged the window. Without the address in sight a small sign over the page says it for a moment with each new site and while somebody writes a password, and stays for as long as it matters.
 - **What does not fit** waits behind one button at the end of its line, and works from there.
 - **Pages that are always there** are folders of favourites: «Απαραίτητες» as tiles, «Καρφιτσωμένες» as lines with names, or any folder. Each page opens at its own place and is not in the list a second time. The place stays when the page closes. A press on the one in front leads back to its own address. Until somebody puts a page there nothing is seen of them; they show themselves while a page is being dragged.
+- **An edge can wait** until the mouse comes to its side of the window. The page has all the room meanwhile. One key (Alt Shift H) hides everything around the page, and brings it back. A small bar can lie over the page itself, and goes right into a corner or the middle when it is let go near one.
+- **Shape** is chosen in the same place: how close together, how round, how much room around the page, which letters, how much shows through. The usual ones are ours, and all else begins from them.
+- **For whoever knows CSS** there is a window for rules of their own. They show at once behind it. Whatever changes the whole look, also an arrangement out of somebody else's file, asks «Το κρατάτε;» and goes back after fifteen seconds without an answer. Such a file holds places, sizes and colours, and never a page, a name or an extension.
 - In Easy mode everything of this is there too, only larger.
 
 ## Themes
