@@ -29,6 +29,8 @@ const skip = !(updates && existsSync(updates)) && 'there is no packed program wi
 /** The program that somebody has until now. */
 const before = whole && process.env.OLD && !isMac ? path.dirname(process.env.OLD) : whole
 
+const buildOf = folder => /^BuildID=(\d{14})/m.exec(readFileSync(inside(folder, 'application.ini'), 'utf8'))[1]
+
 /** A picture that every version brings along. The old copy has something else in its place. */
 const MARK = { win32: 'browser/VisualElements/VisualElements_70.png', linux: 'browser/chrome/icons/default/default64.png', darwin: 'firefox.icns' }[process.platform]
 
@@ -132,9 +134,10 @@ test('our own update goes in', { timeout: 170_000, skip }, async t => {
   assert.ok(asked.some(one => one.startsWith(`GET /latest/download/${noteOf(systemHere)}`)) && asked.some(one => one.startsWith('GET /assets/2')), asked.join('\n'))
 })
 
-/* ---- By itself. An older version says it in another way, so these need this one. */
+/* ---- By itself, as 0.13.1 was the first to do it. */
 
-const byItself = { timeout: 240_000, skip: skip || (Boolean(process.env.OLD) && 'an older one says it in another way') }
+const FIRST = '20261229151730'
+const byItself = { timeout: 240_000, skip: skip || (buildOf(before) < FIRST && 'an older one says it in another way') }
 /** The setup, the folder with what is prepared and the updater's own file are like this only there. */
 const onWindows = { ...byItself, skip: byItself.skip || (process.platform !== 'win32' && 'only for Windows') }
 
@@ -347,7 +350,7 @@ test('one that somebody else has signed is refused', { timeout: 170_000, skip },
 
 // Everybody gets the same note, so also somebody who has this version, or tries a newer one.
 test('the same version again is no update, and an older one neither', { timeout: 170_000, skip }, async t => {
-  const [, build] = /^BuildID=(\d{14})/m.exec(readFileSync(inside(before, 'application.ini'), 'utf8'))
+  const build = buildOf(before)
   for (const one of [build, String(Number(build) - 1)]) {
     const { seen, history, copy, asked } = await update(t, Buffer.from('nobody fetches this'), one)
     assert.deepEqual([seen.at(-1), history.length, mark(copy).toString()], ['NO_UPDATES_FOUND', 0, 'old'])
