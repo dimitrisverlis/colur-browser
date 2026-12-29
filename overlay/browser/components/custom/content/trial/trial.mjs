@@ -22,12 +22,13 @@ const WAYS = [
   { name: 'by the processor', settings: { 'gfx.webrender.software': true } },
 ]
 
-/** Which of them are tried here. Where the processor draws already the last one is the first once more, and without the layers the engine falls over on a Mac. A test
- * says itself which ones it wants. */
+/** Which of them are tried here, and in which order. Where the processor draws already that one is the first once more, and without the layers the engine falls over on
+ * a Mac. Nobody has seen yet whether it does so with a graphics card, too. So that comes last, when the file holds all the others. A test says itself which ones it
+ * wants. */
 function waysHere() {
   const wanted = prefs.getStringPref('custom.trial.ways', '')
   if (wanted) return wanted.split(',').map(Number)
-  return painter().includes('software') ? [0] : [...WAYS.keys()]
+  return painter().includes('software') ? [0] : [0, 2, 1]
 }
 
 /** What goes along with a new start, by the names that the engine has for it. It stands in no file: should the browser fall over with such a way of drawing, it opens

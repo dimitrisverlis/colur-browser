@@ -20,8 +20,8 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   const people = crowd(t)
   const films = path.join(people.roaming, 'films')
   mkdirSync(films, { recursive: true })
-  // Those Macs have no graphics card, and there the second way would let the engine fall over.
-  const ways = process.platform === 'darwin' ? [0, 2] : [0, 1, 2]
+  // Those Macs have no graphics card, and there the last way would let the engine fall over.
+  const ways = process.platform === 'darwin' ? [0, 2] : [0, 2, 1]
   const settings = { 'custom.trial.pace': 8, 'custom.trial.folder': films, 'custom.trial.ways': ways.join() }
   if (!process.env.TRIAL) {
     for (const [name, from] of Object.entries(FILMS)) copyFileSync(path.join(engine, 'dom/media/test', from), path.join(films, name))
@@ -52,7 +52,7 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   assert.deepEqual(readdirSync(films).filter(one => one.endsWith('.txt')), [name])
   assert.equal(readFileSync(path.join(films, name), 'utf8'), `${text}\n`)
   const drawn = ['Drawn as usual', 'Drawn without the layers of the system', 'Drawn by the processor (webrender_software']
-  assert.deepEqual(drawn.filter(words => text.includes(words)), ways.map(way => drawn[way]))
+  assert.deepEqual(drawn.filter(words => text.includes(words)), ways.toSorted().map(way => drawn[way]))
   // Each film in each way, and the calls once.
   assert.equal(text.match(/^ {3}vp9 1080: \d+ a second/gm).length, ways.length)
   if (hasCalls) assert.match(text, /^ {3}now, something moves: [\d.]+ a second, .*\d+x\d+, /m)
