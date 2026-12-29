@@ -6,7 +6,7 @@ import { iconTile, make, wordButton } from './make.mjs'
 import { askByItself, chooseFile, deleting, measure, waitForFile, whetherToo, workIn } from './moving-file.mjs'
 import { quoted } from './browser-names.mjs'
 import { about, choiceRow, pressOnce, sureButton } from './setting-rows.mjs'
-import { language, text } from './texts.mjs'
+import { brand, language, text } from './texts.mjs'
 import { why } from './vault-words.mjs'
 import { openWindow } from './windows.mjs'
 
@@ -58,6 +58,7 @@ const WORDS = {
     unknown: 'Αυτό το αρχείο δεν είναι από πρόγραμμα με κωδικούς.',
     unreadable: 'Αυτό το αρχείο δεν διαβάζεται. Βγάλτε το ξανά από το άλλο πρόγραμμα.',
     locked: 'Αυτό το αρχείο το κλείδωσε το ίδιο το Bitwarden. Βγάλτε το ξανά ως «.json», χωρίς κρυπτογράφηση.',
+    openFirst: name => ['Το αρχείο διαβάστηκε. Μένει ένα βήμα', `Γράψτε τον κύριο κωδικό που φτιάξατε στον ${brand}${name ? `, όχι αυτόν του ${name}` : ''}. Μετά μπαίνουν όλα εδώ.`],
     closed: 'Οι κωδικοί σας έμειναν κλειδωμένοι, και δεν ήρθε τίποτα.',
   },
   en: {
@@ -98,6 +99,7 @@ const WORDS = {
     unknown: 'This file is not from a program for passwords.',
     unreadable: 'This file cannot be read. Export it once more from the other program.',
     locked: 'Bitwarden itself has locked this file. Export it once more as “.json”, without encryption.',
+    openFirst: name => ['The file has been read. One step is left', `Type the main password that you made in ${brand}${name ? `, not the one of ${name}` : ''}. Then everything comes in.`],
     closed: 'Your passwords have stayed locked, and nothing came over.',
   },
 }
@@ -141,10 +143,15 @@ function resultRow({ added, more, same, kinds }, notes) {
   return element
 }
 
+const PROGRAMS = { onepassword: '1Password', bitwarden: 'Bitwarden', keepass: 'KeePass' }
+/** The locked file is asked for its password in the middle of this. Somebody who has just come from another program would take that for a question about the
+ * password that they have there. */
+const openFirst = from => lazy.open(words.openFirst(PROGRAMS[from]))
+
 /** Puts these into the locked file, which is opened first if it has to be. Gives back in `all` a panel that says what came of it, or in `why` why
  * nothing did. When they come from a `file` it can be deleted from there: { path, state, anew } as in moving-file.mjs. */
-export async function bringThings({ things, aside = [], left = {} }, file) {
-  if (!(await lazy.open())) return { why: words.closed }
+export async function bringThings({ from, things, aside = [], left = {} }, file) {
+  if (!(await openFirst(from))) return { why: words.closed }
   const all = panel()
   const line = file ? deleting(file) : null
   const notes = whatIsLeft(left)
@@ -183,7 +190,7 @@ function askKeepass(path) {
       go.disabled = true
       wrong.textContent = ''
       try {
-        if (!(await lazy.open())) throw Object.assign(new Error('Locked'), { wrong: 'closed' })
+        if (!(await openFirst('keepass'))) throw Object.assign(new Error('Locked'), { wrong: 'closed' })
         return all.replaceChildren(resultRow(await lazy.bringKeepass(path, password.value || null, keyFile), []))
       } catch (error) {
         console.error(error)
@@ -219,7 +226,7 @@ export async function bringVaultPath(path, { anew }) {
 
 /* ---- The window */
 
-const PROGRAMS = { onepassword: '1Password', bitwarden: 'Bitwarden', keepass: 'KeePass', others: words.others }
+const CHOICES = { ...PROGRAMS, others: words.others }
 
 function fill(win) {
   const { body, closed } = win
@@ -250,7 +257,7 @@ function fill(win) {
     )
   const which = choiceRow(
     about('app-window', words.which),
-    Object.entries(PROGRAMS).map(([value, title]) => ({ value, title })),
+    Object.entries(CHOICES).map(([value, title]) => ({ value, title })),
     value => {
       from = value
       which.show(value)
