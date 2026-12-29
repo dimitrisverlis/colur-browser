@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash, generateKeyPairSync } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -47,15 +47,19 @@ function unsigned(file) {
 const [NAME] = skip ? [] : readdirSync(updates).filter(one => one.endsWith('.mar'))
 const SOON = '20990101000000'
 
-/** A release with `file` in it, and with a note that says when it was built. */
+/** A release with `file` in it, and with a note that says when it was built. `renew` puts another one in its place. */
 async function shop(file, build = SOON, pace) {
-  const files = { 'new.mar': file }
+  const files = {}
   const there = await openReleases(files, { pace })
-  files[noteOf(systemHere)] = readFileSync(path.join(updates, noteOf(systemHere)), 'utf8')
-    .replace(/URL="[^"]*\.mar"/, `URL="${there.folder}new.mar"`)
-    .replace(/hashValue="[^"]*" size="[^"]*"/, `hashValue="${createHash('sha512').update(file).digest('hex')}" size="${file.length}"`)
-    .replace(/buildID="[^"]*"/, `buildID="${build}"`)
-  return { ...there, address: `${there.page}/download/${noteOf(systemHere)}` }
+  function renew(next, when) {
+    files['new.mar'] = next
+    files[noteOf(systemHere)] = readFileSync(path.join(updates, noteOf(systemHere)), 'utf8')
+      .replace(/URL="[^"]*\.mar"/, `URL="${there.folder}new.mar"`)
+      .replace(/hashValue="[^"]*" size="[^"]*"/, `hashValue="${createHash('sha512').update(next).digest('hex')}" size="${next.length}"`)
+      .replace(/buildID="[^"]*"/, `buildID="${when}"`)
+  }
+  renew(file, build)
+  return { ...there, renew, address: `${there.page}/download/${noteOf(systemHere)}` }
 }
 
 /** An older copy of the program in a folder of its own, that looks for new versions at `address`. */
@@ -166,6 +170,7 @@ async function stay(t, file, pace) {
   })
   return {
     copy,
+    renew: server.renew,
     fetched: () => server.asked.filter(one => one.endsWith('/new.mar')).length,
     isOld: () => mark(copy).toString() === 'old',
     /** Somebody opens it. The same person comes back to what they had, and `isOther` is somebody else. */
@@ -191,10 +196,13 @@ async function stay(t, file, pace) {
         },
         hint: () => browser.chrome(`return document.querySelector('#update p').textContent`),
         engine: () => browser.chrome(`const { currentState, STATE_PENDING } = Cc['@mozilla.org/updates/update-service;1'].getService(Ci.nsIApplicationUpdateService); return currentState === STATE_PENDING`),
-        async leave() {
+        /** It has been closed for `minutes` when somebody opens it again. */
+        async leave(minutes = 0) {
           open.delete(browser)
           await browser.quit()
           await browser.exited
+          const closed = path.join(place, 'updates', '0', 'closed')
+          if (minutes && existsSync(closed)) utimesSync(closed, Date.now() / 1000 - minutes * 60, Date.now() / 1000 - minutes * 60)
         },
       }
     },
@@ -280,22 +288,26 @@ test('one that never comes in goes away again, and people hear where to get it',
   await first.leave()
   // A virus scanner, for example, takes away what should put it in.
   rmSync(path.join(copy, 'updater.exe'), { maxRetries: 10, retryDelay: 200 })
-  const second = await start()
-  await second.until(READY)
-  assert.equal(await second.engine(), true)
-  await second.leave()
-  const third = await start()
-  await third.until(READY)
-  for (let n = 0; n < 60 && (await third.engine()); n++) await wait(200)
-  assert.deepEqual([await third.engine(), await third.hint(), isOld()], [false, 'It cannot come in by itself here. Get it from our page.', true])
+  // Whoever opens it again at once is only too quick for the old one. That says nothing about the version.
+  for (const minutes of [0, 0, 5, 5]) {
+    const one = await start()
+    await one.until(READY)
+    await wait(3000)
+    assert.equal(await one.engine(), true)
+    await one.leave(minutes)
+  }
+  const last = await start()
+  await last.until(READY)
+  for (let n = 0; n < 60 && (await last.engine()); n++) await wait(200)
+  assert.deepEqual([await last.engine(), await last.hint(), isOld()], [false, 'It cannot come in by itself here. Get it from our page.', true])
   // It is not fetched again for a while.
   const before = fetched()
   await wait(6000)
   assert.equal(fetched(), before)
 })
 
-test('one that is refused is not fetched again and again', byItself, async t => {
-  const { fetched, isOld, start } = await stay(t, signedByOthers())
+test('one that is refused is not fetched again and again, and the next one comes at once', byItself, async t => {
+  const { copy, fetched, renew, start } = await stay(t, signedByOthers())
   const browser = await start()
   const said = await browser.until(FAILED)
   assert.deepEqual(said.map(({ words }) => words), [COMING, PREPARING, FAILED])
@@ -303,8 +315,13 @@ test('one that is refused is not fetched again and again', byItself, async t => 
   await wait(8000)
   assert.equal(fetched(), before)
   assert.equal(await browser.engine(), false)
+  // Somebody has mended it.
+  renew(file(), String(Number(SOON) + 1))
+  assert.deepEqual((await browser.until(READY)).map(({ words }) => words), [COMING, PREPARING, FAILED, COMING, PREPARING, READY])
   await browser.leave()
-  assert.ok(isOld())
+  const next = await start()
+  await next.leave()
+  assert.deepEqual(mark(copy), mark(whole))
 })
 
 test('one that somebody else has signed is refused', { timeout: 170_000, skip }, async t => {

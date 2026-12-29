@@ -232,13 +232,14 @@ export function buildUpdates() {
   })
 
   delayedStartupPromise.then(() => {
-    lazy.watcher.watch()
     const { appBuildID: now } = Services.appinfo
-    const before = prefs.getStringPref('custom.build', now)
+    const isNew = prefs.getStringPref('custom.build', now) !== now
     prefs.setStringPref('custom.build', now)
-    if (before === now) return
-    lazy.watcher.cameIn()
-    say(words.done, { button: [words.news, openNews] })
+    if (isNew) {
+      lazy.watcher.cameIn()
+      say(words.done, { button: [words.news, openNews] })
+    }
+    lazy.watcher.watch()
   })
 }
 

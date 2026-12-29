@@ -6,9 +6,10 @@
 
 import { AppConstants } from 'resource://gre/modules/AppConstants.sys.mjs'
 import { AppUpdater } from 'resource://gre/modules/AppUpdater.sys.mjs'
+import { AsyncShutdown } from 'resource://gre/modules/AsyncShutdown.sys.mjs'
 import { clearTimeout, setInterval, setTimeout } from 'resource://gre/modules/Timer.sys.mjs'
 
-const { dirsvc, obs, prefs } = Services
+const { dirsvc, obs, prefs, startup } = Services
 const { STATUS } = AppUpdater
 
 /** Parts of the engine. A program without an updater in it has none of them. */
@@ -32,8 +33,9 @@ const DAY = 24 * HOUR
 const FIRST = 20_000
 /** What has not moved for so long is only in the way. It goes on without being seen, and there is a question when it has arrived. */
 const STUCK = 5 * MINUTE
-/** After so long without a word nothing will come any more. */
-const LOST = 30 * MINUTE
+/** After so many minutes without a word nothing will come any more. The engine gives the way in which Windows fetches things an hour before it takes another one
+ * (BITS_IDLE_NO_PROGRESS_TIMEOUT_SECS), so this is longer. */
+const LOST = 90
 
 const every = () => Math.max(1, prefs.getIntPref('custom.update.every', 900)) * 1000
 
@@ -47,7 +49,7 @@ let share = null
 let isAside = false
 let isWanted = false
 let stuck = null
-let lost = null
+let silence = 0
 let quiet = { about: '', until: 0 }
 
 /** While it looks, and when that does not work, everything is as it was. */
@@ -61,21 +63,18 @@ export const tell = () => obs.notifyObservers(null, CHANGED)
 
 /** The engine says so with every piece that arrives. */
 export function hear(next, done = 0, all = 0) {
+  silence = 0
   const part = all > 0 ? Math.floor((100 * done) / all) : null
   if (next === status && part === share) return
   // Nobody has to watch it coming once more after it did not come in, unless they have asked for that.
-  if (next === STATUS.DOWNLOADING && known !== next && failed().count && !isWanted) isAside = true
+  if (next === STATUS.DOWNLOADING && known !== next && !isWanted && hasFailed(updater.update?.buildID)) isAside = true
   status = next
   share = part
   if (!LOOKING.includes(status)) known = status
   clearTimeout(stuck)
-  clearTimeout(lost)
-  if (COMING.includes(known)) {
-    stuck = setTimeout(putAside, STUCK)
-    waitForWord()
-  } else isAside = false
+  if (COMING.includes(known)) stuck = setTimeout(putAside, STUCK)
+  else isAside = false
   if (status === STATUS.DOWNLOAD_AND_INSTALL && isWanted) updater.allowUpdateDownload()
-  if (status === STATUS.DOWNLOADING) isWanted = false
   tell()
 }
 
@@ -98,21 +97,33 @@ export function askNow() {
 
 /* ---- What does not come in */
 
-/** How often in a row that was, and until when nobody fetches one by itself after it. It is as large as a film, and what is wrong is mostly wrong for long. */
+/** The version that did not come in: its `build`, how often in a row that was, `until` when nobody fetches it again by itself, and whether it `lay` ready and no start
+ * could put it in. It is as large as a film, and what is wrong with it is mostly wrong for long. */
 const FAILED = 'custom.update.failed'
 /** How many starts in a row have left something lying that they should have brought in. */
 const MISSED = 'custom.update.missed'
 
 function failed() {
-  const [count = 0, until = 0] = prefs.getStringPref(FAILED, '').split(' ').map(Number)
-  // The clock of this computer can have been wrong.
-  return { count, until: until - Date.now() > DAY ? 0 : until }
+  try {
+    return JSON.parse(prefs.getStringPref(FAILED, '{}'))
+  } catch {
+    return {}
+  }
 }
 
+const hasFailed = build => Boolean(build) && failed().build === build
+
 /** An hour the first time, then two, four, and a day at most. */
-function fail() {
-  const count = failed().count + 1
-  prefs.setStringPref(FAILED, `${count} ${Date.now() + Math.min(DAY, 2 ** (count - 1) * HOUR)}`)
+function fail(build, lay = false) {
+  const before = failed()
+  const count = hasFailed(build) ? before.count + 1 : 1
+  prefs.setStringPref(FAILED, JSON.stringify({ build, count, lay, until: Date.now() + Math.min(DAY, 2 ** (count - 1) * HOUR) }))
+}
+
+/** The clock of this computer can have been wrong, so nothing rests for longer than a day. */
+function isResting(build) {
+  const { until } = failed()
+  return hasFailed(build) && Date.now() < until && until - Date.now() <= DAY
 }
 
 /** Another version has come in, so all of that is over. */
@@ -132,23 +143,39 @@ async function isHollow() {
   return !(await IOUtils.exists(isMac ? placeOf('updates', '0', 'Updated.app') : PathUtils.join(dirsvc.get('XREExeF', Ci.nsIFile).parent.path, 'updated')))
 }
 
+/** Whoever closes the browser and opens it again at once is faster than the old one, which is still in the way of a new version then (nsAppRunner.cpp).
+ * So each one leaves a mark beside what lies ready when it closes, and that goes away together with it. */
+const CLOSING = 90_000
+const mark = () => placeOf('updates', '0', 'closed')
+const leaveMark = async () => ((await isReady()) ? IOUtils.writeUTF8(mark(), '') : null)
+
+async function wasInTheWay() {
+  if (startup.wasRestarted) return false
+  const { lastModified = 0 } = await IOUtils.stat(mark()).catch(() => ({}))
+  return startup.getStartupInfo().process.getTime() - lastModified < CLOSING
+}
+
 /** A start brings in what lies ready, unless the program is open for somebody else too. Once something can have been in the way. After the second time
- * in a row it never will come in. */
+ * in a row it never will come in. On a Mac somebody can still have to allow it. */
 async function countStart() {
   if (lazy.others.isOtherInstanceRunning()) return
-  if (await isReady()) prefs.setIntPref(MISSED, prefs.getIntPref(MISSED, 0) + 1)
-  else prefs.clearUserPref(MISSED)
+  if (!/^(applied|pending(?!-elevate))/.test(await readStatus())) prefs.clearUserPref(MISSED)
+  else if (!(await wasInTheWay())) prefs.setIntPref(MISSED, prefs.getIntPref(MISSED, 0) + 1)
 }
 
 /** Whatever lies there goes, and the engine begins with nothing. As long as something lies there it would fetch nothing newer. */
 async function throwAway() {
-  await lazy.manager.cleanupActiveUpdates()
-  await lazy.service.internal.init(true)
-}
-
-/** It can end without a word: a virus scanner takes the file away, or what should prepare it never begins. Without a network it only has to wait. */
-function waitForWord() {
-  lost = setTimeout(() => (Services.io.offline ? waitForWord() : throwAway().catch(console.error)), LOST)
+  const { manager, service } = lazy
+  prefs.clearUserPref(MISSED)
+  try {
+    await manager.cleanupActiveUpdates()
+  } catch (error) {
+    // It wants to end what it was fetching. When that has ended already it cannot, and would stay with it.
+    console.error(error)
+    service.wrappedJSObject._downloader = null
+    await manager.cleanupActiveUpdates()
+  }
+  await service.internal.init(true)
 }
 
 /* ---- Looking */
@@ -158,41 +185,73 @@ updater.addListener(hear)
 
 const mayLook = () => AppConstants.MOZ_UPDATER && !lazy.service.disabled
 const isIdle = () => lazy.service.currentState === lazy.service.STATE_IDLE
+const isPending = () => lazy.service.currentState === lazy.service.STATE_PENDING
 
-/** Only one browser of this program may handle new versions at a time. The engine would keep that right until the browser closes. */
-const letGo = () => isIdle() && lazy.lock.unlock()
+/** Another browser can have fetched one meanwhile, or half of one. The engine reads what is there only when it begins. */
+async function readAnew() {
+  const { manager, service } = lazy
+  await service.init()
+  if (!isIdle() || !(await IOUtils.exists(placeOf('active-update.xml')))) return
+  await manager.internal.reload(false)
+  // What was cut off or has failed needs the engine's own repair. For what lies ready that would only open a window of Mozilla's on a Mac.
+  if (!isPending()) await service.internal.init(true)
+}
 
-/** Where this program may not write, as with a package of Linux, it can only say that there is one. */
-async function lookOnly() {
+/** Fetches it, or goes on with what the engine has begun, until it lies ready. */
+async function follow() {
+  await updater.check()
+  if (status === STATUS.DOWNLOAD_FAILED) fail(updater.update?.buildID ?? '')
+}
+
+/** The build of the newest version, or the engine's word for why there is none. */
+async function ask() {
   hear(STATUS.CHECKING)
   const { succeeded, updates } = await lazy.checker.checkForUpdates(Ci.nsIUpdateChecker.FOREGROUND_CHECK).result
-  if (!succeeded) return hear(STATUS.CHECKING_FAILED)
-  return hear((await lazy.service.selectUpdate(updates)) ? STATUS.MANUAL_UPDATE : STATUS.NO_UPDATES_FOUND)
+  if (!succeeded) return { word: STATUS.CHECKING_FAILED }
+  const one = await lazy.service.selectUpdate(updates)
+  return one ? { build: one.buildID } : { word: STATUS.NO_UPDATES_FOUND }
 }
 
 async function lookOnce() {
   // Where new versions come in another way the engine says so right away.
   if (!mayLook()) return updater.check()
   const { lock, manager, service } = lazy
-  if (!service.canUsuallyApplyUpdates) return lookOnly()
-  if (!lock.tryLock()) return hear((await isReady()) ? STATUS.READY_FOR_RESTART : STATUS.OTHER_INSTANCE_HANDLING_UPDATES)
-  await service.init()
-  // Another browser can have fetched one meanwhile, or half of one. The engine reads what is there only when it begins.
-  if (isIdle() && (await IOUtils.exists(placeOf('active-update.xml')))) {
-    await manager.internal.reload(false)
-    await service.internal.init(true)
+  // A package of Linux, for example, lies where only the system may write. Then the browser can only say that there is a new version.
+  const mayWrite = service.canUsuallyApplyUpdates
+  if (mayWrite) {
+    if (!lock.tryLock()) return hear((await isReady()) ? STATUS.READY_FOR_RESTART : STATUS.OTHER_INSTANCE_HANDLING_UPDATES)
+    await readAnew()
+    if (await isHollow()) await throwAway()
+    else if (isPending() && prefs.getIntPref(MISSED, 0) > 1) {
+      fail((await manager.getReadyUpdate())?.buildID ?? '', true)
+      await throwAway()
+    }
+    if (!isIdle()) {
+      await follow()
+      return letGo()
+    }
   }
-  if (await isHollow()) await throwAway()
-  else if (service.currentState === service.STATE_PENDING && prefs.getIntPref(MISSED, 0) > 1) {
-    await throwAway()
-    prefs.clearUserPref(MISSED)
-    fail()
-    letGo()
-    return hear(STATUS.MANUAL_UPDATE)
-  }
-  await updater.check()
-  if (status === STATUS.DOWNLOAD_FAILED) fail()
+  const { word, build } = await ask()
+  if (word) hear(word)
+  else if (!mayWrite) hear(STATUS.MANUAL_UPDATE)
+  else if (isResting(build) && !isWanted) hear(failed().lay ? STATUS.MANUAL_UPDATE : STATUS.DOWNLOAD_FAILED)
+  else await follow()
   return letGo()
+}
+
+/** Only one browser of this program may handle new versions at a time. The engine would keep that right until the browser closes. */
+function letGo() {
+  heldSince = 0
+  if (mayLook() && isIdle()) lazy.lock.unlock()
+}
+
+let heldSince = 0
+
+/** The engine itself looks once a day, and keeps the right to. It can be in the middle of that, so it has a while. */
+function letGoSoon() {
+  if (!isIdle() || !lazy.lock.isLocked()) heldSince = 0
+  else if (!heldSince) heldSince = Date.now()
+  else if (Date.now() - heldSince > MINUTE / 2) letGo()
 }
 
 let isLooking = false
@@ -206,10 +265,10 @@ export async function look() {
   try {
     await lookOnce()
   } finally {
-    isLooking = false
+    isLooking = isWanted = false
     failures = [STATUS.CHECKING_FAILED, STATUS.INTERNAL_ERROR].includes(status) ? failures + 1 : 0
     const wait = status === STATUS.OTHER_INSTANCE_HANDLING_UPDATES ? MINUTE : failures * 2 * MINUTE || every()
-    next = Math.max(Date.now() + Math.min(wait, every()), failed().until)
+    next = Date.now() + Math.min(wait, every())
   }
 }
 
@@ -226,18 +285,26 @@ let timer = null
 export async function lookAgain() {
   if (!timer || isLooking) return
   if (quiet.until && Date.now() >= quiet.until) askNow()
-  const isUnread = lazy.service.currentState !== lazy.service.STATE_PENDING && (await isReady())
-  if (Date.now() >= next || isUnread) await look()
-  // The engine itself looks once a day, and would keep the right to.
-  else if (!isLooking) letGo()
+  if (Date.now() >= next || (!isPending() && (await isReady()))) await look()
+  else letGoSoon()
+}
+
+/** Every minute that this computer is awake. A download can end without a word: a virus scanner takes the file away, or what should prepare it never begins. Without a
+ * network it only has to wait. */
+function tick() {
+  if (COMING.includes(known) && !Services.io.offline && ++silence > LOST) {
+    silence = 0
+    throwAway().catch(console.error)
+  }
+  lookAgain().catch(console.error)
 }
 
 /** Begins with it. A computer that has slept through several looks makes one right after it wakes up. */
 export function watch() {
   if (timer || !mayLook() || lazy.service.manualUpdateOnly) return
-  next = Math.max(Date.now() + Math.min(FIRST, every()), failed().until)
-  const again = () => lookAgain().catch(console.error)
-  timer = setInterval(again, Math.min(MINUTE, every()))
-  setTimeout(again, FIRST + 500)
+  next = Date.now() + Math.min(FIRST, every())
+  timer = setInterval(tick, Math.min(MINUTE, every()))
+  setTimeout(() => lookAgain().catch(console.error), FIRST + 500)
   countStart().catch(console.error)
+  AsyncShutdown.profileChangeTeardown.addBlocker('New versions: a mark beside the one that waits', () => leaveMark().catch(console.error))
 }
