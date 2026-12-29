@@ -28,6 +28,7 @@ import { buildHome } from './home.mjs'
 import { buildKnownLines } from './known-lines.mjs'
 import { leadToOurs } from './lead.mjs'
 import { buildLeftovers } from './leftovers.mjs'
+import { buildMenuBar } from './mac-menu.mjs'
 import { fillDownloads, fillHistory } from './lists.mjs'
 import { toggleMenu } from './menu.mjs'
 import { buildMemory } from './memory.mjs'
@@ -177,6 +178,7 @@ function build() {
   buildForgetPrivate()
   buildSidePanel()
   buildLeftovers()
+  if (AppConstants.platform === 'macosx') buildMenuBar()
   leadToOurs({ downloads, history, bookmarks, here })
 
   followClosing()

@@ -25,7 +25,8 @@ test('gov.gr opens, and its sign-in page too', { timeout: 90_000 }, async t => {
   assert.ok(secure.secure)
 })
 
-test('a YouTube video plays', { timeout: 120_000 }, async t => {
+// The computers of GitHub get no films from there: they would have to sign in first.
+test('a YouTube video plays', { timeout: 120_000, skip: Boolean(process.env.GITHUB_ACTIONS) }, async t => {
   const browser = await launch({ settings: { 'media.autoplay.default': 0, 'media.volume_scale': '0.0' } })
   t.after(() => browser.close())
   await browser.goto('https://www.youtube.com/watch?v=aqz-KE-bpKQ')

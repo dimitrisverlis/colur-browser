@@ -290,6 +290,8 @@ describe('extensions from the Chrome Web Store', { concurrency: 3, skip: isRelea
       )
     const press = async () => {
       await browser.goto(`${browser.web.url}offer`)
+      // Nobody can press a page before it can be seen.
+      await browser.page('await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
       return run('const { left, top } = gBrowser.selectedBrowser.getBoundingClientRect(); await press([left + 200, top + 200]); return inTheEnd()')
     }
     const open = () => run('openTrustedLinkIn(PathUtils.toFileURI(args[0]), "current"); return inTheEnd()', file)
