@@ -176,6 +176,14 @@
   :root:has(#fullscreen-warning:is([onscreen], [ontop])) & {
     translate: 0 118px;
   }
+
+  /* So does the sign that says whose page it is (whose.mjs). */
+  :root:not([inDOMFullscreen]):has(#whose:not([hidden])) & {
+    translate: 0 54px;
+  }
+  :root[easy]:not([inDOMFullscreen]):has(#whose:not([hidden])) & {
+    translate: 0 64px;
+  }
 }
 
 /* Its entry in the list. */

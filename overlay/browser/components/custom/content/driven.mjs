@@ -62,9 +62,16 @@ export function stopFor({ linkedBrowser: { browserId } }) {
 /** The same by the id of the extension, with one word. */
 export const stopOf = id => (all.some(one => one.id === id) ? { words: words.stop, press: () => stop(id) } : null)
 
-/** The bars are away: a page fills the whole screen, or somebody has pressed F11 and the mouse is not at the upper edge. Or they have put the
- * address away, and the sign stands beside that. */
-const isBare = () => root.hasAttribute('inDOMFullscreen') || (root.hasAttribute('inFullscreen') && root.hasAttribute('alone')) || !isInSight(document.getElementById('page-bar'))
+/** Whether somebody can press this button at the edge where it stands. In a folded column, or in a line that is too full, there is no room for it. */
+function canPress(button) {
+  if (!isInSight(button)) return false
+  const [{ left, right }, edge] = [button, button.closest('[data-edge]')].map(one => one.getBoundingClientRect())
+  return right - left > 20 && left >= edge.left - 1 && right <= edge.right + 1
+}
+
+/** The bars are away: a page fills the whole screen, or somebody has pressed F11 and the mouse is not at the upper edge. Or they have arranged the
+ * window so that the sign has no place beside the address. */
+const isBare = () => root.hasAttribute('inDOMFullscreen') || (root.hasAttribute('inFullscreen') && root.hasAttribute('alone')) || !canPress(document.querySelector('#driven-here > .driven-stop'))
 
 /** After a stop an extension waits until the person turns to it again, for example in its page or in its panel at the side. What an extension
  * presses by itself happens in the page alone and never comes here. */
@@ -131,7 +138,9 @@ export function buildDriven() {
     if (over.matches(':popover-open')) over.hidePopover()
     if (all.length && isBare()) over.showPopover()
   }
-  new MutationObserver(place).observe(root, { attributeFilter: ['inDOMFullscreen', 'inFullscreen', 'alone'] })
+  new MutationObserver(place).observe(root, { attributeFilter: ['inDOMFullscreen', 'inFullscreen', 'alone', 'narrow'] })
+  // What stands around it can take its room, or give it back.
+  new ResizeObserver(place).observe(document.getElementById('page-bar'))
   const arranged = where => where === window && place()
   Services.obs.addObserver(arranged, ARRANGED)
   window.addEventListener('unload', () => Services.obs.removeObserver(arranged, ARRANGED))

@@ -7,11 +7,52 @@ import { complaints } from './lib/window.mjs'
 
 const HELP = `
   const other = { id: 'other@example.com', name: 'Other' }
-  const said = (win = window) => { const one = win.document.getElementById('driven-here'); return one.checkVisibility() ? one.querySelector('.driven-words').textContent : null }
+  const said = (from = window) => { const one = from.nodeType ? from : from.document.getElementById('driven-here'); return one.checkVisibility() ? one.querySelector('.driven-words').textContent : null }
   const signs = (win = window) => [...win.gBrowser.tabs].map(tab => tab.hasAttribute('driven'))
   const says = () => $('#toast > span:not(.glass-icon)')?.textContent
   const gone = () => until(() => !said(), 7000)
 `
+
+/** Whatever somebody has made of their window: the names of arrangements that are ready, and some of their own (layout.mjs). */
+const ARRANGED = {
+  side: { 'custom.layout': 'side' },
+  line: { 'custom.layout': 'line', 'sidebar.verticalTabs': false },
+  right: { 'sidebar.position_start': false },
+  hidden: { 'custom.layout': 'page' },
+  'without an address': { 'custom.layout': JSON.stringify({ edges: { left: [['menu'], ['pages']] } }) },
+  'the address at the right': { 'custom.layout': JSON.stringify({ edges: { left: [['pages']], right: [['controls'], ['address'], ['star', 'here']] } }) },
+  'the address below': { 'custom.layout': JSON.stringify({ edges: { left: [['pages']], bottom: [['back', 'address', 'star', 'controls']] } }) },
+}
+
+test('in every arrangement of the window one press ends it', { skip, timeout: 170_000 }, async t => {
+  const browser = await driver(t)
+  await browser.attach()
+  for (const [name, settings] of Object.entries(ARRANGED)) {
+    await t.test(name, async () => {
+      const wrong = await browser.run(
+        HELP +
+          `const { prefs } = Services, wrong = []
+           const set = (one, value) => (typeof value === 'boolean' ? prefs.setBoolPref(one, value) : prefs.setStringPref(one, value))
+           for (const [one, value] of Object.entries(args[1])) set(one, value)
+           const canPress = one => one.checkVisibility({ visibilityProperty: true }) && one.contains(document.elementFromPoint(...middle(one)))
+           for (const easy of [false, true]) for (const width of [480, 700, 1000, 1320]) {
+             prefs.setBoolPref('custom.easy', easy); window.resizeTo(width, 860); await wait(500)
+             const where = width + (easy ? ' easy' : ''), signs = all('.driven-sign').filter(one => one.checkVisibility()), stops = all('.driven-stop').filter(canPress), over = $('#driven-over'), whose = $('#whose')
+             if (signs.length !== 1) wrong.push(where + ': ' + signs.length + ' signs')
+             if (stops.length !== 1) wrong.push(where + ': ' + stops.length + ' buttons that can be pressed')
+             if (signs.some(one => box(one).left < 0 || box(one).right > innerWidth + 0.5)) wrong.push(where + ': it reaches out of the window')
+             if (over.checkVisibility() && whose.checkVisibility() && box(over).top < box(whose).bottom) wrong.push(where + ': it lies over whose page this is')
+             if (over.checkVisibility() && !said($('#driven-over'))) wrong.push(where + ': it says nothing')
+           }
+           for (const one of [...Object.keys(args[1]), 'custom.easy']) prefs.clearUserPref(one)
+           window.resizeTo(1320, 860); await wait(300); return wrong`,
+        settings,
+      )
+      assert.deepEqual(wrong, [])
+    })
+  }
+  await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
+})
 
 test('the sign', { skip, timeout: 170_000 }, async t => {
   const browser = await driver(t, {

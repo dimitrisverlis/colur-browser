@@ -477,9 +477,32 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
     font-weight: 500;
   }
 
+  /* Here its words stand above each other, and the button below them. */
   > #driven-here {
     flex: 1 1 100%;
-    max-width: none;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    padding: 8px;
+
+    > .driven-words {
+      flex: 1 1 0;
+      display: block;
+      white-space: normal;
+
+      > b {
+        display: inline-block;
+        max-width: 100%;
+        vertical-align: bottom;
+        white-space: nowrap;
+      }
+    }
+
+    > .driven-stop {
+      flex: 1 1 100%;
+      justify-content: center;
+    }
   }
 }
 
@@ -490,6 +513,11 @@ toolbar[keyNav]:not([collapsed]) toolbartabstop {
   flex: none;
   align-self: stretch;
   min-width: 0;
+
+  /* It lies over the page then (driven.mjs). */
+  > #driven-here {
+    display: none;
+  }
 
   > #page-name {
     justify-content: center;
