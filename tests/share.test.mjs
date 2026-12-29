@@ -18,6 +18,9 @@ const SETTINGS = {
   'media.getdisplaymedia.screencapturekit.picker.enabled': false,
 }
 
+/** So many pictures a second at most while nothing of ours moves. On the screen of a Mac other things are never quite still, and three were seen. */
+const FEW = { browser: 2.5, screen: process.platform === 'darwin' ? 4.5 : 2.5 }
+
 for (const source of SOURCES) {
   test(`sharing: ${source}`, { timeout: 120_000, skip: process.env.BUILD === 'quick' && 'only our own engine does this' }, async t => {
     const browser = await trial(t, { pages: { '/shared': PAGE }, settings: SETTINGS })
@@ -45,7 +48,7 @@ for (const source of SOURCES) {
       await call({ moves: false })
       const still = await perSecond()
       // A busy computer gets to fewer, but never to none.
-      assert.ok(still > 0.15 && still < 2.5, `still: ${still}`)
+      assert.ok(still > 0.15 && still < FEW[source], `still: ${still}`)
       await ask('circle')
       await wait(700)
       const moving = await perSecond()
@@ -53,7 +56,7 @@ for (const source of SOURCES) {
       await ask('rest')
       await wait(2500)
       const again = await perSecond()
-      assert.ok(again < 2.5, `still again: ${again}`)
+      assert.ok(again < FEW[source], `still again: ${again}`)
       await ask('clear')
     })
 

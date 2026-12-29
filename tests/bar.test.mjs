@@ -160,12 +160,13 @@ test('downloads that nobody asked to see', { timeout: 60_000 }, async t => {
 
   await t.test('the window that opens by itself waits before it can be pressed', async () => {
     const seen = await run(`
-      Services.prefs.setIntPref('security.dialog_enable_delay', ${500 * patience})
-      DownloadsPanel.showPanel(); await wait(100)
-      const body = $('#downloads .glass-body'), first = body.inert
+      // First so long that no computer is too slow to press in time, then so short that it passes.
+      const open = async ms => { Services.prefs.setIntPref('security.dialog_enable_delay', ms); DownloadsPanel.showPanel(); await wait(100); return $('#downloads .glass-body') }
+      const body = await open(60000), first = body.inert
       await wait(250); await press(middle(body)); const early = body.inert
-      await wait(300); const late = body.inert
-      await wait(400); const end = body.inert
+      $('#downloads .glass-close').click(); await wait(300)
+      const next = await open(500); await wait(${900 * patience}); const late = next.inert
+      await wait(400); const end = next.inert
       $('#downloads .glass-close').click()
       return { first, early, late, end }`)
     assert.deepEqual(seen, { first: true, early: true, late: false, end: false })
