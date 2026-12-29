@@ -117,11 +117,15 @@ function noteNow() {
 
 const act = note => KINDS[note.id][4](note)
 
-/** The line in our menu, for as long as there is something to decide. */
+const isPrivateOpen = () => [...wm.getEnumerator('navigator:browser')].some(one => lazy.PrivateBrowsingUtils.isWindowPrivate(one))
+/** Whoever has private pages open has to know that these do not come back. */
+const readyHint = () => (isPrivateOpen() ? `${words.readyHint} ${words.privateGo}` : words.readyHint)
+
+/** The line in our menu, for as long as there is something to decide. It has no room for what would be lost, so then the card asks. */
 export function updateLine() {
   const note = noteNow()
   const [picture, , , label] = KINDS[note?.id] ?? []
-  return label ? { picture, label, press: () => act(note) } : null
+  return label ? { picture, label, press: () => (note.id === 'update-restart' && isPrivateOpen() ? lazy.watcher.askNow() : act(note)) } : null
 }
 
 /* ---- The card */
@@ -129,7 +133,6 @@ export function updateLine() {
 /** What else in this window shows something of it, as long as it is there. */
 const others = new Set()
 
-const isPrivateOpen = () => [...wm.getEnumerator('navigator:browser')].some(one => lazy.PrivateBrowsingUtils.isWindowPrivate(one))
 /** Of several windows only the one in front has it. */
 const isInFront = () => lazy.BrowserWindowTracker.getTopWindow({ allowFromInactiveWorkspace: true }) === window
 
@@ -196,7 +199,7 @@ export function buildUpdates() {
       return
     }
     if (card.hidden || drawn !== note.id) draw(note)
-    sentence.textContent = changing ?? (note.id === 'update-restart' && isPrivateOpen() ? `${hint} ${words.privateGo}` : hint)
+    sentence.textContent = changing ?? (note.id === 'update-restart' ? readyHint() : hint)
     set(known === STATUS.DOWNLOADING ? share : null)
     card.hidden = false
   }
@@ -233,7 +236,9 @@ export function buildUpdates() {
     const { appBuildID: now } = Services.appinfo
     const before = prefs.getStringPref('custom.build', now)
     prefs.setStringPref('custom.build', now)
-    if (before !== now) say(words.done, { button: [words.news, openNews] })
+    if (before === now) return
+    lazy.watcher.cameIn()
+    say(words.done, { button: [words.news, openNews] })
   })
 }
 
@@ -247,7 +252,7 @@ const STATES = {
   [STATUS.NO_UPDATES_FOUND]: [words.latest],
   [STATUS.DOWNLOADING]: [words.coming],
   [STATUS.STAGING]: [words.preparing],
-  [STATUS.READY_FOR_RESTART]: [`${words.ready}. ${words.readyHint}`, words.now, changeOver],
+  [STATUS.READY_FOR_RESTART]: [() => `${words.ready}. ${readyHint()}`, words.now, changeOver],
   [STATUS.DOWNLOAD_AND_INSTALL]: [words.ready, words.download, fetchIt],
   [STATUS.DOWNLOAD_FAILED]: [words.failed, words.again, fetchIt],
   [STATUS.MANUAL_UPDATE]: [`${words.ready}. ${words.notHere}`, words.openPage, openPage],
@@ -260,7 +265,7 @@ const STATES = {
   [STATUS.OTHER_INSTANCE_HANDLING_UPDATES]: [words.checking],
 }
 const MOVING = [STATUS.DOWNLOADING, STATUS.STAGING]
-/** So often another browser of this program can be in the way, because it looks too. After that it fetches one. */
+/** So often another browser of this program can be in the way, because it looks too. After that it has found something, or takes its time. */
 const PATIENCE = 3
 
 export function versionHead(signal) {
@@ -271,12 +276,12 @@ export function versionHead(signal) {
   let tries = 0
 
   const show = () => {
-    const { status: said, share } = lazy.watcher.now()
-    const status = said === STATUS.OTHER_INSTANCE_HANDLING_UPDATES && tries > PATIENCE ? STATUS.DOWNLOADING : said
-    const [sentence, label, press] = STATES[status] ?? ['']
+    const { status, share } = lazy.watcher.now()
+    const isTheirs = status === STATUS.OTHER_INSTANCE_HANDLING_UPDATES && tries > PATIENCE
+    const [sentence, label, press] = isTheirs ? [words.byOther] : (STATES[status] ?? [''])
     bar.hidden = !MOVING.includes(status)
-    set(said === STATUS.DOWNLOADING ? share : null)
-    state.replaceChildren(sentence, ...(label ? [actButton(label, press)] : []))
+    set(share)
+    state.replaceChildren(typeof sentence === 'function' ? sentence() : sentence, ...(label ? [actButton(label, press)] : []))
   }
 
   async function look() {

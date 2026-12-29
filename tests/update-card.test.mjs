@@ -138,7 +138,18 @@ test('the card for a new version', { timeout: 180_000 }, async t => {
       const { Date: clock } = Cu.getGlobalForObject(watcher), real = clock.now; clock.now = () => real() + 5 * 3_600_000
       watcher.hear(STATUS.READY_FOR_RESTART); await wait(100); const words = $('#update p').textContent; clock.now = real
       other.close(); await wait(500); window.focus(); return { there, here, words }`)
-    assert.deepEqual(seen, { there: [null, '7%'], here: ['7%', null], words: 'The browser will close and open again, with all your pages. Only private pages do not open again.' })
+    assert.deepEqual(seen, { there: [null, '7%'], here: ['7%', null], words: 'The browser closes and opens again, with all your pages. Only private pages do not open again.' })
+  })
+
+  await t.test('with private pages open the menu shows the card first, because it says what would be lost', async () => {
+    const seen = await run(`
+      const other = OpenBrowserWindow({ private: true }); await until(() => other.gBrowserInit?.delayedStartupFinished); window.focus(); await until(() => Services.focus.activeWindow === window)
+      watcher.hear(STATUS.READY_FOR_RESTART); watcher.later('update-restart', 4); await wait(50); const before = saysIn()
+      const { updateLine } = await import('chrome://custom/content/updates.mjs')
+      let asked = 0; const count = () => asked++; Services.obs.addObserver(count, 'quit-application-requested')
+      updateLine().press(); await wait(300); const after = saysIn(), words = $('#update p').textContent; Services.obs.removeObserver(count, 'quit-application-requested')
+      other.close(); await wait(500); window.focus(); return { before, after, words, asked }`)
+    assert.deepEqual(seen, { before: null, after: READY, words: 'The browser closes and opens again, with all your pages. Only private pages do not open again.', asked: 0 })
   })
 
   await t.test('one press asks the engine to begin anew, and when something here wants to stay the question is back', async () => {
@@ -168,7 +179,7 @@ test('the card for a new version', { timeout: 180_000 }, async t => {
     assert.deepEqual(seen, [
       ['Looking for a new version…', false, null],
       ['A new version is on its way', 42, null],
-      ['There is a new version. The browser will close and open again, with all your pages.', false, 'Update now'],
+      ['There is a new version. The browser closes and opens again, with all your pages.', false, 'Update now'],
       ['We could not look for a new version', false, 'Try again'],
       ['You have the latest version. The next ones come by themselves.', false, null],
     ])

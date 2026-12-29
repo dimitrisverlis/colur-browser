@@ -162,6 +162,8 @@
 /* ---- In the settings */
 
 .update-state {
+  margin-bottom: 10px;
+
   > .update-bar {
     width: min(280px, 100%);
     margin-top: 8px;

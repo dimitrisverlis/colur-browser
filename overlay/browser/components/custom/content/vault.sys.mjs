@@ -8,6 +8,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   BrowserWindowTracker: 'resource:///modules/BrowserWindowTracker.sys.mjs',
   clearInterval: 'resource://gre/modules/Timer.sys.mjs',
   clearTimeout: 'resource://gre/modules/Timer.sys.mjs',
+  isReady: 'resource://custom/update-watch.sys.mjs',
   me: 'resource://custom/people.sys.mjs',
   setInterval: 'resource://gre/modules/Timer.sys.mjs',
   setTimeout: 'resource://gre/modules/Timer.sys.mjs',
@@ -166,11 +167,7 @@ export async function ask(what, more, tries = 0) {
 
 /** One that was fetched comes in with the next start. The program has to be closed then, or an older one would go on answering until the next
  * question ends it (keys/src/main.rs). */
-const isNewVersionWaiting = () =>
-  Cc['@mozilla.org/updates/update-manager;1']
-    .getService(Ci.nsIUpdateManager)
-    .getReadyUpdate()
-    .then(Boolean, () => false)
+const isNewVersionWaiting = () => lazy.isReady().catch(() => false)
 
 // Somebody has another name now, or is not alone here any more.
 obs.addObserver(() => way && ask('speak', whose()).catch(console.error), 'custom-people')

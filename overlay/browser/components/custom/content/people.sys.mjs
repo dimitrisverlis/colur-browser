@@ -460,9 +460,10 @@ export async function closeOthers() {
   return !open.some(isOpen)
 }
 
-/** Whether nothing would be lost here. A private window is gone once it is closed, and the engine asks about downloads that are still on
- * their way. */
+/** Whether nothing would be lost here. A private window is gone once it is closed, the engine asks about downloads that are still on their way, and
+ * whoever wants everything to be forgotten at the end would come back without their pages, and signed out everywhere. */
 function mayLeave() {
+  if (prefs.getBoolPref('privacy.sanitize.sanitizeOnShutdown', false)) return false
   for (const window of Services.wm.getEnumerator('navigator:browser')) if (lazy.PrivateBrowsingUtils.isWindowPrivate(window)) return false
   const isKept = Cc['@mozilla.org/supports-PRBool;1'].createInstance(Ci.nsISupportsPRBool)
   obs.notifyObservers(isKept, 'quit-application-requested', 'restart')
