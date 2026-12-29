@@ -115,7 +115,7 @@ One locked file for your passwords, cards, addresses, notes, one-time codes, pas
 | Your computer | The file | The first time |
 |---|---|---|
 | **Windows** 10 or 11, 64 bit | [colur-setup.exe](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe) | Nobody has signed the file yet, so Windows asks first: **More info**, then **Run anyway**. It installs for you alone and needs no administrator. |
-| **Mac** with macOS 11 or newer, with a processor of Apple or of Intel | It comes in the next hours | Open it and drag the browser onto **Applications**. Apple has not signed it, so your Mac refuses to open it at first. Then go to **System Settings**, **Privacy & Security**, and press **Open Anyway** at the bottom. |
+| **Mac** with macOS 11 or newer, with a processor of Apple or of Intel | It comes in the next hours | Open it and drag the browser onto **Applications**. Apple has not signed it, so the first time your Mac refuses to open it. Do not press **Move to Trash** there. Close that window, go to **System Settings**, **Privacy & Security**, and press **Open Anyway** at the bottom. |
 | **Ubuntu, Mint, Debian**, 64 bit | [colur-linux-x64.deb](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.deb) | Open it with your program for software, or with `sudo apt install ./colur-linux-x64.deb`. |
 | **Every other Linux**, 64 bit | [colur-linux-x64.tar.xz](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.tar.xz) | Unpack it, and open `colur` in its folder. |
 

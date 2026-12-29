@@ -113,8 +113,8 @@ const FOR = {
     'Για Windows 10 και 11. Δεν έχει ακόμη υπογραφή, γι\' αυτό τα Windows ρωτούν πριν το ανοίξουν: «Περισσότερες πληροφορίες» και μετά «Εκτέλεση».',
   ],
   '.dmg': [
-    'Every Mac with macOS 11 or newer, with a processor of Apple or of Intel. Open it and drag the browser onto «Applications». Apple has not signed it, so the first time your Mac refuses to open it. Then go to System Settings, «Privacy & Security», and press «Open Anyway» at the bottom.',
-    'Για κάθε Mac με macOS 11 ή νεότερο, με επεξεργαστή Apple ή Intel. Το ανοίγετε και σέρνετε τον browser στις «Εφαρμογές». Δεν έχει υπογραφή της Apple, γι\' αυτό την πρώτη φορά το Mac αρνείται να τον ανοίξει. Πηγαίνετε τότε στις Ρυθμίσεις συστήματος, «Απόρρητο και ασφάλεια», και πατάτε κάτω κάτω «Άνοιγμα οπωσδήποτε».',
+    'Every Mac with macOS 11 or newer, with a processor of Apple or of Intel. Open it and drag the browser onto «Applications». Apple has not signed it, so the first time your Mac refuses to open it. Do not press «Move to Trash» there. Close that window, go to System Settings, «Privacy & Security», and press «Open Anyway» at the bottom.',
+    'Για κάθε Mac με macOS 11 ή νεότερο, με επεξεργαστή Apple ή Intel. Το ανοίγετε και σέρνετε τον browser στις «Εφαρμογές». Δεν έχει υπογραφή της Apple, γι\' αυτό την πρώτη φορά το Mac αρνείται να τον ανοίξει. Εκεί μην πατήσετε «Μετακίνηση στον Κάδο». Κλείστε εκείνο το παράθυρο, πηγαίνετε στις Ρυθμίσεις συστήματος, «Απόρρητο και ασφάλεια», και πατήστε κάτω κάτω «Άνοιγμα οπωσδήποτε».',
   ],
   '.deb': ['Ubuntu, Mint and Debian, 64 bit.', 'Για Ubuntu, Mint και Debian.'],
   '.xz': [`Every other Linux, 64 bit. Unpack it, and open \`${brand.exe}\` in its folder.`, `Για κάθε άλλο Linux. Το αποσυμπιέζετε και ανοίγετε το \`${brand.exe}\` μέσα στον φάκελό του.`],

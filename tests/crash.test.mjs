@@ -8,7 +8,7 @@ import { after, test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
 import { launch, programPath } from './lib/browser.mjs'
 import { startCrashReceiver } from './lib/crash-receiver.mjs'
-import { connect } from './lib/marionette.mjs'
+import { connect, patience } from './lib/marionette.mjs'
 import { ownFolder } from './lib/own-folder.mjs'
 import { site } from './lib/site.mjs'
 
@@ -68,10 +68,11 @@ async function fall(t, { agrees, since }) {
 
 /** The browser that came back by itself. On a Mac the one that fell over still takes calls for a while, until all about it is written down. */
 async function comeBack(port) {
+  const end = Date.now() + 40_000 * patience
   let browser
-  for (let left = 20; !browser; left--) {
-    browser = await connect({ port }).catch(async error => {
-      if (!left) throw error
+  while (!browser) {
+    browser = await connect({ port, timeout: Math.max(0, end - Date.now()) }).catch(async error => {
+      if (Date.now() > end) throw error
       await new Promise(resolve => setTimeout(resolve, 500))
     })
   }
