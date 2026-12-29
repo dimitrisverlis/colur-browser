@@ -137,7 +137,9 @@ export function buildQuestions() {
       PopupNotifications._getVisibleAnchorElement = anchor
       PopupNotifications.show = function (browser, id, message, place, main, others, given = {}) {
         const options = place === SCREEN ? forScreen(given) : given
-        const hintText = options.hintText || text.questionHints[id]
+        const ours = text.questionHints[id]
+        // Where the system has to allow it too, the engine says so. That does not tell anybody when to say yes.
+        const hintText = id === 'geolocation' && options.hintText ? `${ours} ${options.hintText}` : options.hintText || ours
         // This one would go away with a press in the page, and the way back to it is hidden here.
         const persistent = options.persistent || (id === 'password' && !options.dismissed)
         // Somebody has just asked for it, maybe with the keyboard. So the next press of Tab goes to its buttons. The one about a passkey says itself

@@ -67,6 +67,12 @@ for (const place of ['side', 'top']) {
     await ask('where the person is', 'where', 'for a map, the weather', '1')
     await ask('camera and microphone', 'camera', 'to be seen or heard', 'NotAllowedError')
     await ask('the screen', 'screen', 'also messages that come in', 'NotAllowedError')
+    await t.test('where the system has to allow it too, both of that stands there', async () => {
+      const says = await browser.hands(`${HELP}
+        PopupNotifications.show(gBrowser.selectedBrowser, 'geolocation', 'Where are you?', 'geo-notification-icon', { label: 'Yes', accessKey: 'Y', callback() {} }, null, { hintText: 'The system asks too.' })
+        await asked(); const says = part('hint-text').textContent; PopupNotifications.remove(PopupNotifications.getNotification('geolocation')); await wait(300); return says`)
+      assert.match(says, /^Say yes only if you need it here, .*\. The system asks too\.$/)
+    })
     await t.test('where a window of the system asks which screen, there is nothing to choose before that', async () => {
       // As the engine does it on a Mac since macOS 14 and on Linux with Wayland.
       const seen = await browser.hands(`${HELP}
