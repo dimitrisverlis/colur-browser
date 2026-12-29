@@ -4,13 +4,14 @@ import { test } from 'node:test'
 import { complaints, trial } from './lib/window.mjs'
 
 const PAGE = `<!doctype html><title>Page asks</title><body style="font:17px/1.6 Georgia;margin:60px"><h1>Hello</h1><p>${'Some words to read on this page. '.repeat(30)}</p>
-<p><button id="where">Where am I?</button> <button id="camera">Call</button> <button id="news">News</button> <output>nothing yet</output></p>
+<p><button id="where">Where am I?</button> <button id="camera">Call</button> <button id="screen">Show</button> <button id="news">News</button> <output>nothing yet</output></p>
 <form action="/done" method="post"><input name="user" value="maria"><input type="password" name="pass"><button>Sign in</button></form>
 <script>
 const heard = given => (document.querySelector('output').textContent = String(given?.name ?? given?.code ?? given))
 const asks = {
   where: () => navigator.geolocation.getCurrentPosition(heard, heard),
   camera: () => navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(heard, heard),
+  screen: () => navigator.mediaDevices.getDisplayMedia({ video: true }).then(heard, heard),
   news: () => Notification.requestPermission().then(heard),
 }
 for (const [id, ask] of Object.entries(asks)) document.getElementById(id).onclick = ask
@@ -64,6 +65,21 @@ for (const place of ['side', 'top']) {
 
     await ask('where the person is', 'where', 'for a map, the weather', '1')
     await ask('camera and microphone', 'camera', 'to be seen or heard', 'NotAllowedError')
+    await ask('the screen', 'screen', 'also messages that come in', 'NotAllowedError')
+    await t.test('where a window of the system asks which screen, there is nothing to choose before that', async () => {
+      // As the engine does it on a Mac since macOS 14 and on Linux with Wayland.
+      const seen = await browser.hands(`${HELP}
+        const choice = document.getElementById('webRTC-selectWindow-menulist'), lines = document.getElementById('webRTC-selectWindow-menupopup')
+        const show = (...sources) => PopupNotifications.show(gBrowser.selectedBrowser, 'webRTC-shareDevices', 'Allow it?', 'webRTC-shareScreen-notification-icon', { label: 'Yes', accessKey: 'Y', callback() {} }, null, { eventCallback(topic) {
+          if (topic !== 'showing') return
+          lines.replaceChildren(...sources.map(source => Object.assign(document.createXULElement('menuitem'), { label: 'A line', mediaSource: source })))
+          choice.selectedItem = lines.firstElementChild
+        } })
+        const found = []
+        for (const sources of [['screen'], [undefined, 'screen']]) { const one = show(...sources); await asked(); found.push([choice.hidden, popup().textContent.includes('you choose right afterwards')]); one.remove(); await wait(400) }
+        return found`)
+      assert.deepEqual(seen, [[true, true], [false, false]])
+    })
     await ask('messages', 'news', 'even when you are not looking', 'denied')
     await t.test('a password to remember', async () => {
       await browser.goto(address)

@@ -103,6 +103,29 @@ function keepKeyboard() {
   }
 }
 
+/** Where the engine puts a question about the screen. The same question also asks about the camera and the microphone. */
+const SCREEN = 'webRTC-shareScreen-notification-icon'
+
+/** A Mac since macOS 14, and Linux with Wayland, bring a window of their own in which somebody chooses what to share. Then the engine has filled its list with
+ * one line about that, and it is chosen already. Nobody has to press on it. */
+function forScreen({ eventCallback, ...options }) {
+  const { screen, screenLater } = text.questionHints
+  return {
+    ...options,
+    hintText: screen,
+    eventCallback(topic, ...more) {
+      const result = eventCallback?.call(this, topic, ...more)
+      if (topic === 'showing') {
+        const list = document.getElementById('webRTC-selectWindow-menulist')
+        const isLater = Boolean(list.selectedItem?.mediaSource)
+        list.hidden = isLater
+        this.options.hintText = isLater ? `${screen} ${screenLater}` : screen
+      }
+      return result
+    },
+  }
+}
+
 export function buildQuestions() {
   askAboutExtensions()
   guideKeyboard()
@@ -112,7 +135,8 @@ export function buildQuestions() {
       const { show } = PopupNotifications
       keepKeyboard()
       PopupNotifications._getVisibleAnchorElement = anchor
-      PopupNotifications.show = function (browser, id, message, place, main, others, options = {}) {
+      PopupNotifications.show = function (browser, id, message, place, main, others, given = {}) {
+        const options = place === SCREEN ? forScreen(given) : given
         const hintText = options.hintText || text.questionHints[id]
         // This one would go away with a press in the page, and the way back to it is hidden here.
         const persistent = options.persistent || (id === 'password' && !options.dismissed)
