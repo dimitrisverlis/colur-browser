@@ -75,6 +75,9 @@ const HELP = `
   const staying = ({ size, point }) => { const is = y => String(point(20, y)) === '1,2,3'; return Array.from({ length: size[1] / 10 }, (_, n) => n * 10).filter(y => is(y) && !is(y - 10)) }
 `
 
+/** On Linux a browser without any window can neither copy a picture nor hide its scroll bars. */
+const HOW = process.platform === 'linux' && 'hidden'
+
 /** Everything is kept in the profile of the test, which goes away with it. */
 const prepare = profile => {
   const folder = path.join(profile, 'pictures')
@@ -83,7 +86,7 @@ const prepare = profile => {
 }
 
 test('a picture of the page', { timeout: 170_000 }, async t => {
-  const browser = await trial(t, { visible: false, pages: PAGES, prepare })
+  const browser = await trial(t, { visible: HOW, pages: PAGES, prepare })
   const go = async where => browser.goto(browser.web.url + where)
   const step = (name, code, wanted, where) =>
     t.test(name, async () => {

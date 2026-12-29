@@ -6,6 +6,8 @@ import path from 'node:path'
 import { root } from '../../scripts/moz.mjs'
 
 const windows = process.platform === 'win32'
+/** What Linux has where people sit in front of it: the bar of a window belongs to the program, and dates and paper are those of Greece. */
+const AS_AT_HOME = process.platform === 'linux' ? { MOZ_GTK_TITLEBAR_DECORATION: 'client', LC_TIME: 'el_GR.UTF-8' } : {}
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 /** What has to end with this test, whatever happens to it. */
@@ -69,7 +71,7 @@ export async function openProgram(program, line, { env = {}, visible = 'hidden',
     return start('powershell', how, { env: { ...process.env, ...env }, stdio })
   }
   const around = isHidden && process.platform === 'linux' ? await hiddenScreen() : process.env
-  return start(program, line, { env: { ...around, ...env }, stdio })
+  return start(program, line, { env: { ...around, ...AS_AT_HOME, ...env }, stdio })
 }
 
 /** When it has ended, and also whatever it has started in its place, such as itself once more or its updater. */

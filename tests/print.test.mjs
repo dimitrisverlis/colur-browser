@@ -10,6 +10,8 @@ import { complaints, trial } from './lib/window.mjs'
 /** An article that needs this many pages of paper. */
 const article = (title, pages, head = '') =>
   `<!doctype html><html lang="en"><title>${title}</title>${head}<style>section { height: 5in } section + section { break-before: page }</style><article><h1>${title}</h1>${`<section>${'<p>Some words that stand on this page, take their room on the paper, and are many enough to be an article.</p>'.repeat(6)}</section>`.repeat(pages)}</article></html>`
+/** What this system can start by itself. */
+const PROGRAM = process.platform === 'win32' ? 'setup.exe' : 'setup.jar'
 const PAGES = {
   '/article': article('Page to print', 3),
   '/book': article('Page of a book', 43),
@@ -19,7 +21,7 @@ const PAGES = {
   '/cars': '<title>Page of cars</title>',
   '/things.thing': { type: 'application/x-thing', body: 'things' },
   '/others.thing': { type: 'application/x-thing', body: 'others' },
-  '/setup.exe': { type: 'application/x-msdownload', body: 'MZ' },
+  [`/${PROGRAM}`]: { type: 'application/x-msdownload', body: 'MZ' },
 }
 
 /** What stands in for the printers, for the windows of Windows, and for printing itself. */
@@ -297,7 +299,7 @@ test('links and files that belong to other programs', { timeout: 120_000 }, asyn
   assert.ok(existsSync(path.join(folder, 'others.thing')), 'it is in the downloads')
   await step('«always» means without a question here too', () => fetch('things.thing', `await wait(1800); return isAsked()`), false)
   assert.equal(kept().length, 3)
-  await step('a program can only be kept, and comes with a warning', () => fetch('setup.exe', `const card = await question(); const said = [...words(card, 'question'), has(card, 'ways'), has(card, 'remember-row'), words(card, 'warning')[0].startsWith('This file is a program'), card.activeElement.id]; await answer(card, 'no'); return said`), ['Save it?', false, false, true, 'no'])
+  await step('a program can only be kept, and comes with a warning', () => fetch(PROGRAM, `const card = await question(); const said = [...words(card, 'question'), has(card, 'ways'), has(card, 'remember-row'), words(card, 'warning')[0].startsWith('This file is a program'), card.activeElement.id]; await answer(card, 'no'); return said`), ['Save it?', false, false, true, 'no'])
   assert.equal(kept().length, 3)
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 })

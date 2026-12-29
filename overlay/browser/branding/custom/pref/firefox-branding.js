@@ -218,6 +218,9 @@ pref("signon.showAutoCompleteImport", "");
 // Addresses are filled into forms in every country. Mozilla has turned that on for fourteen of them.
 pref("extensions.formautofill.addresses.supported", "on");
 
+// Films with a lock play as far as somebody has given the key for them (the settings have a switch for it). On Linux the engine begins without.
+pref("media.eme.enabled", true);
+
 // Searching a page marks every place at once.
 pref("findbar.highlightAll", true);
 

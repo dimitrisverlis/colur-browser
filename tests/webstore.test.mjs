@@ -674,12 +674,12 @@ describe('extensions from the Chrome Web Store', { concurrency: 3, skip: isRelea
       await stop()
       for (const made of [changed, sneaky]) {
         const where = path.join(browser.profile, 'extensions', `${idOf(made)}.xpi`)
-        const { atime, mtime } = statSync(where)
+        const { atimeMs, mtimeMs } = statSync(where)
         const bytes = readFileSync(where)
         bytes[bytes.indexOf('chrome.storage.local.set')] ^= 32
         writeFileSync(where, bytes)
         // This one hides that it was changed.
-        if (made === sneaky) utimesSync(where, atime, mtime)
+        if (made === sneaky) utimesSync(where, atimeMs / 1000, (Math.floor(mtimeMs) + 0.5) / 1000)
       }
       // This one is as the store has signed it, but older than the one whose place it takes.
       const older = path.join(browser.profile, 'extensions', `${idOf(patient)}.xpi`)

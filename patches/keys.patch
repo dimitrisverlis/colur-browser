@@ -1,16 +1,30 @@
 diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
-index 7543a67..ec8a2f9 100644
+index 7543a67..81a3958 100644
 --- a/browser/base/content/browser-sets.inc.xhtml
 +++ b/browser/base/content/browser-sets.inc.xhtml
-@@ -179,7 +179,6 @@
+@@ -167,19 +167,14 @@
+          data-l10n-id="find-shortcut"
+          modifiers="accel,alt"
+ #else
+-         data-l10n-id="search-focus-shortcut-alt"
++         key="E"
           modifiers="accel"
  #endif
+          command="Tools:Search"/>
+     <key id="key_openDownloads"
+-         data-l10n-id="downloads-shortcut"
+-#ifdef XP_GNOME
+-         modifiers="accel,shift"
+-#else
++         key="J"
+          modifiers="accel"
+-#endif
           command="Tools:Downloads"/>
 -    <key id="key_openAddons" data-l10n-id="addons-shortcut" command="Tools:Addons" modifiers="accel,shift"/>
      <key id="openFileKb" data-l10n-id="file-open-shortcut" command="Browser:OpenFile"  modifiers="accel"/>
      <key id="key_savePage" data-l10n-id="save-page-shortcut" command="Browser:SavePage" modifiers="accel"/>
      <key id="printKb" data-l10n-id="print-shortcut" command="cmd_print"  modifiers="accel"/>
-@@ -232,6 +231,7 @@
+@@ -232,6 +227,7 @@
  #ifndef XP_MACOSX
      <key id="showAllHistoryKb" data-l10n-id="history-show-all-shortcut" command="Browser:ShowAllHistory" modifiers="accel,shift"/>
      <key id="key_reload_skip_cache2" keycode="VK_F5" command="Browser:ReloadSkipCache" modifiers="accel"/>
@@ -18,7 +32,16 @@ index 7543a67..ec8a2f9 100644
      <key id="key_enterFullScreen" keycode="VK_F11" command="View:FullScreen"/>
      <key id="key_exitFullScreen" keycode="VK_F11" command="View:FullScreen" reserved="true" disabled="true"/>
  #else
-@@ -342,7 +342,7 @@
+@@ -245,7 +241,7 @@
+ #endif
+     <key id="key_toggleReaderMode"
+          command="View:ReaderView"
+-#ifdef XP_WIN
++#ifndef XP_MACOSX
+          data-l10n-id="reader-mode-toggle-shortcut-windows"
+ #else
+          data-l10n-id="reader-mode-toggle-shortcut-other"
+@@ -342,7 +338,7 @@
  
      <key id="key_switchTextDirection" data-l10n-id="bidi-switch-direction-shortcut" command="cmd_switchTextDirection" modifiers="accel,shift" />
  
@@ -27,7 +50,16 @@ index 7543a67..ec8a2f9 100644
           modifiers="accel,shift" reserved="true"/>
      <key id="key_screenshot" data-l10n-id="screenshot-shortcut" command="Browser:Screenshot" modifiers="accel,shift"/>
      <key id="key_sanitize" command="Tools:Sanitize" keycode="VK_DELETE" modifiers="accel,shift"/>
-@@ -366,17 +366,12 @@
+@@ -350,7 +346,7 @@
+     <key id="key_sanitize_mac" command="Tools:Sanitize" keycode="VK_BACK" modifiers="accel,shift"/>
+ #endif
+     <key id="key_quitApplication" data-l10n-id="quit-app-shortcut"
+-#ifdef XP_WIN
++#ifndef XP_MACOSX
+          modifiers="accel,shift"
+ #else
+          modifiers="accel"
+@@ -366,17 +362,12 @@
           reserved="true"/>
  
      <key id="key_restoreLastClosedTabOrWindowOrSession" command="History:RestoreLastClosedTabOrWindowOrSession" data-l10n-id="tab-new-shortcut" modifiers="accel,shift"/>
@@ -45,7 +77,7 @@ index 7543a67..ec8a2f9 100644
  
  #expand    <key id="key_selectTab1" key="1" modifiers="__NUM_SELECT_TAB_MODIFIER__"/>
  #expand    <key id="key_selectTab2" key="2" modifiers="__NUM_SELECT_TAB_MODIFIER__"/>
-@@ -432,3 +427,19 @@
+@@ -432,3 +423,19 @@
           internal="true"/>
  #endif
    </keyset>

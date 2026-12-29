@@ -1,5 +1,6 @@
 /* Settings: how the browser and the pages look. */
 
+import { AppConstants } from 'resource://gre/modules/AppConstants.sys.mjs'
 import { choosePicture, hasPicture } from './home-picture.mjs'
 import { cards, list, onOff, pref, prefs, UNCHANGED } from './setting-kinds.mjs'
 import { language } from './texts.mjs'
@@ -9,6 +10,8 @@ ChromeUtils.defineESModuleGetters(lazy, { ZoomUI: 'resource:///modules/ZoomUI.sy
 
 const DARK = 'ui.systemUsesDarkTheme'
 const STILL = 'ui.prefersReducedMotion'
+/** Scroll bars that hide while nobody needs them. Each system has a word of its own for that, and a Mac also a setting. */
+const HIDING_BARS = { win: ['widget.windows.overlay-scrollbars.enabled', false, true], linux: ['widget.gtk.overlay-scrollbars.enabled', false, true], macosx: ['ui.useOverlayScrollbars', 0, 1] }
 
 /* ---- Letters. The engine keeps them for each writing apart, and a page that does not say its own has another one again. */
 
@@ -127,7 +130,7 @@ export const settings = {
   underline: { icon: 'underline', isRare: true, ...onOff('layout.css.always_underline_links') },
   // 0 leaves it to Windows, which has such colours for those who need them everywhere.
   contrast: { icon: 'contrast', isRare: true, ...onOff('browser.display.document_color_use', 2, 0) },
-  scrollBars: { icon: 'gallery-vertical', isRare: true, ...onOff('widget.windows.overlay-scrollbars.enabled', false, true) },
+  scrollBars: { icon: 'gallery-vertical', isRare: true, ...onOff(...HIDING_BARS[AppConstants.platform]) },
 }
 
 export const words = {

@@ -8,7 +8,8 @@ if [ "$(uname)" = Linux ]; then
   # None of this belongs to us, and a build needs about 40 gigabytes.
   sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
   sudo apt-get update -qq
-  sudo apt-get install -y -qq --no-install-recommends xvfb openbox dbus-x11 m4 zstd language-pack-el-base > /dev/null
+  # The last one decodes films in the form that most sites send. People with Ubuntu have it from their first film on.
+  sudo apt-get install -y -qq --no-install-recommends xvfb openbox dbus-x11 m4 zstd language-pack-el-base libavcodec60 > /dev/null
   # Ubuntu keeps programs that it does not know from building the walls around web pages.
   sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
   if [ "$kind" = release ]; then
@@ -25,6 +26,8 @@ if [ "$(uname)" = Linux ]; then
 else
   sudo rm -rf /Library/Developer/CoreSimulator /Library/Android ~/Library/Android || true
   sw_vers
+  # Dates and paper as in Greece, and words in English, as on the computers on which the tests are written.
+  defaults write -g AppleLocale -string el_GR
   # Apple's own files for programmers stay on Apple's computers, so the build takes those that are here and does not fetch any.
   echo "MACOS_SDK_DIR=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
   xcrun --sdk macosx --show-sdk-version

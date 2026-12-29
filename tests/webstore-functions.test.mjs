@@ -349,7 +349,8 @@ test('functions of Chrome', { skip, timeout: 170_000 }, async t => {
     assert.equal(await ask('small', 'title'), 'Small window')
     await run("all('panel').find(one => one.state === 'open' && one.querySelector('browser')).hidePopup()")
     await ask('worker', 'noPopup')
-    assert.match(await ask('worker', 'say', 'Some words'), /^start,(word,)*end$/)
+    // Linux has no voices by itself.
+    if (process.platform !== 'linux') assert.match(await ask('worker', 'say', 'Some words'), /^start,(word,)*end$/)
     await run('gBrowser.reloadTab(tabs()[1]); await wait(900)')
     const seen = await ask('worker', 'requests')
     assert.deepEqual(seen.find(({ path }) => path === '/dot.png'), { initiator: browser.web.url.slice(0, -1), path: '/dot.png', frameType: 'outermost_frame' })

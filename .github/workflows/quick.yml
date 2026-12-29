@@ -39,6 +39,8 @@ jobs:
       - run: bash .github/prepare.sh quick
       - run: npm ci --no-audit --no-fund
       - run: node scripts/fetch-engine.mjs
+      # A quick build does without it, but then nobody can write Greek in it.
+      - run: node -e "import('./scripts/lib/translations.mjs').then(({ fetchTranslations }) => fetchTranslations())"
       - run: node scripts/build.mjs quick
       - name: Pictures of our screens
         if: matrix.part == 1
