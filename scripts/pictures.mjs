@@ -35,7 +35,7 @@ const WORDS = {
     tags: ['money', 'home'],
     others: ['Blue card', 'Home', 'Wi-Fi at the house', 'The computer at home'],
     street: ['Harbour street 12', 'Naxos'],
-    get: 'Download for Windows',
+    get: 'Download for',
   },
   el: {
     files: ['Χάρτες λιμανιού.zip', 'Βραδινή τζαζ.mp3', 'Νάξος από το πλοίο.jpg', 'Εισιτήρια.pdf'],
@@ -46,7 +46,7 @@ const WORDS = {
     tags: ['χρήματα', 'σπίτι'],
     others: ['Μπλε κάρτα', 'Σπίτι', 'Wi-Fi στο σπίτι', 'Ο υπολογιστής στο σπίτι'],
     street: ['Οδός Λιμανιού 12', 'Νάξος'],
-    get: 'Λήψη για Windows',
+    get: 'Λήψη για',
   },
 }
 
@@ -319,7 +319,7 @@ async function film(language, colour) {
   }
 }
 
-/* ---- The logo, the small pictures and the button */
+/* ---- The logo, the small pictures and the buttons */
 
 const TONES = { blue: '#2f7bff', green: '#0f9f6e', amber: '#d97706', violet: '#8b5cf6', red: '#e5484d', plain: '#64748b' }
 /** The small pictures beside the words, each on a tile of its tone as in the browser (docs/design.md). They have to be seen on white and on black. */
@@ -341,10 +341,10 @@ async function marks() {
       `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect x=".75" y=".75" width="46.5" height="46.5" rx="11" fill="${colour}" fill-opacity=".13" stroke="${colour}" stroke-opacity=".45" stroke-width="1.5"/><g transform="translate(12 12)" fill="none" stroke="${colour}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" color="${colour}">${inside.replace(/\s*\n\s*/g, '')}</g></svg>\n`,
     )
   }
-  // The letters of the browser are only there inside of its window, so that draws the button too.
+  // The letters of the browser are only there inside of its window, so that draws the buttons too.
   const { run, close } = await open('en', { pages: [] })
   try {
-    for (const [language, { get }] of Object.entries(WORDS)) {
+    for (const [language, system] of Object.keys(WORDS).flatMap(one => ['Windows', 'Mac', 'Linux'].map(system => [one, system]))) {
       const words = await run(
         `const [words, colour, arrow] = args, canvas = document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas'), pen = canvas.getContext('2d'), font = '700 19px "Fira Sans"'
          await document.fonts.load(font, words); pen.font = font; const wide = Math.ceil(pen.measureText(words).width) + 84
@@ -353,11 +353,11 @@ async function marks() {
          pen.fillStyle = pen.strokeStyle = '#ffffff'; pen.textBaseline = 'middle'; pen.fillText(words, 58, 29)
          pen.translate(24, 16); pen.lineWidth = 2.2; pen.lineCap = pen.lineJoin = 'round'; for (const one of arrow) pen.stroke(new Path2D(one))
          return canvas.toDataURL('image/png').split(',')[1]`,
-        get,
+        `${WORDS[language].get} ${system}`,
         brand.accent,
         ['M12 15V3', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5'],
       )
-      await keep(Buffer.from(words, 'base64'), `${language}/get`, { isWindow: false })
+      await keep(Buffer.from(words, 'base64'), `${language}/get-${system.toLowerCase()}`, { isWindow: false })
     }
   } finally {
     await close()

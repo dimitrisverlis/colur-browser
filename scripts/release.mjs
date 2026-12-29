@@ -2,8 +2,8 @@
 // with its sum, by which anybody can see whether they have got the right file. The update that `make-update.mjs` made out of the same program goes along, and
 // from that moment on every installed browser that is open fetches it within a quarter of an hour. The release is only shown when everything of it is there.
 // Usage: node scripts/release.mjs [--all] [--look]     --look only says what it would do
-// With --all the files for Linux and for Macs go along, and the updates for these systems. GitHub has packed them out of the same commit (docs/mac-linux.md), and they
-// get their signature here.
+// With --all there is a new version for Linux and for Macs as well, with updates for these systems. GitHub has packed them out of the same commit (docs/mac-linux.md), and
+// they get their signature here. Without it what people with those systems get stays as it was in the release before.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -64,7 +64,7 @@ for (const { system, commit, artifact } of others) {
   if (!isOfNow(commit)) stop(`What GitHub has for ${system} was made out of ${commit.slice(0, 9)}, and something in the program has changed since then.`)
 }
 
-/** Its version stands in none of them, so that a page can lead to the newest one of all time (README.md). */
+/** The version stands in no name, so that a page can always lead to the newest one (README.md). */
 const plain = name => name.replace(`-${version}`, '')
 /** For whom each file is, by how it ends: in English and in Greek. */
 const FOR = {
@@ -84,7 +84,7 @@ const wordsFor = files => `${news}
 
 ---
 
-${files.map(({ name }) => `- **[${name}](${brand.website}/releases/download/${tag}/${name})**<br>${FOR[path.extname(name)].join('<br>')}`).join('\n')}
+${files.map(({ name, version: its }) => `- **[${name}](${brand.website}/releases/download/${tag}/${name})** ${its}<br>${FOR[path.extname(name)].join('<br>')}`).join('\n')}
 
 Whoever has the browser already need not fetch anything: a new version comes by itself. That is what the files ending in \`.mar\` and \`.xml\` are for. / Όποιος έχει ήδη τον browser δεν χρειάζεται να κατεβάσει τίποτα: η νέα έκδοση έρχεται μόνη της. Για αυτό είναι τα αρχεία που τελειώνουν σε \`.mar\` και \`.xml\`.
 
@@ -92,7 +92,7 @@ SHA-256:
 ${files.map(({ name, sum: one }) => `- ${name}: \`${one}\``).join('\n')}
 `
 
-const files = [{ name: path.basename(installer), bytes, sum }]
+const files = [{ name: path.basename(installer), bytes, sum, version }]
 console.log(`${owner}/${repository} ${tag}, from ${packed.commit.slice(0, 9)}, ${(bytes.length / 1e6).toFixed(1)} MB\n\n${wordsFor(files)}`)
 for (const { system, build: number, files: [file] } of updates) console.log(`The update for ${system}: ${file.name}, ${(file.bytes.length / 1e6).toFixed(1)} MB, build ${number}`)
 for (const { system, commit, artifact } of others) console.log(`And for ${system}, from ${commit.slice(0, 9)}: ${(artifact.size_in_bytes / 1e6).toFixed(1)} MB`)
@@ -133,8 +133,15 @@ const before = releases.some(one => !one.draft && !one.prerelease) ? await ask(`
 const ofBefore = await notesOf(before)
 for (const one of others) {
   const { files: theirs, update } = await fetchMade(one, version, fetchIt)
-  for (const { name, bytes: data } of theirs) files.push({ name: plain(name), bytes: data, sum: sumOf(data) })
+  for (const { name, bytes: data } of theirs) files.push({ name: plain(name), bytes: data, sum: sumOf(data), version })
   updates.push(signedUpdate(update))
+}
+// A page that leads to the newest file for a system has to find one in every release. So what is not new this time comes along as it was, with the version that stands beside it.
+for (const { name, size, digest, browser_download_url: address } of before?.assets ?? []) {
+  if (!(path.extname(name) in FOR) || files.some(one => one.name === name)) continue
+  const data = Buffer.from(await (await fetch(address)).arrayBuffer())
+  if (data.length !== size || (digest && digest !== `sha256:${sumOf(data)}`)) throw new Error(`${name} did not arrive as it lies in ${before.tag_name}`)
+  files.push({ name, bytes: data, sum: sumOf(data), version: before.body.split(`/${name})** `)[1]?.match(/^[\d.]+/)?.[0] ?? before.tag_name.slice(1) })
 }
 for (const one of updates) if (one.build <= ofBefore.find(({ system }) => system === one.system).build) stop(`No browser would take this update for ${one.system}: the one that everybody has is not older.`)
 /** A note for each system, also for one that gets nothing new this time. */

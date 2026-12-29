@@ -11,7 +11,7 @@ Mozilla publishes a new Firefox about every two weeks, nearly always with securi
 5. **Commit, build and pack:** `node scripts/build.mjs release`, then `node scripts/package.mjs`. What was packed with something uncommitted is not released.
 6. **Test the packed program:** all files in `tests/`, with `PROGRAM=…/obj-release/dist/<exe>/<exe>.exe BUILD=release`. Then use it for a few minutes by hand: sign in somewhere, play a film, print a page, open a PDF. For Linux and Macs push the same to `ports-build` and `ports-build-mac`, and read what they say on the branch `results` ([mac-linux.md](mac-linux.md)).
 7. **Make the update** for installed browsers: `node scripts/make-update.mjs`. It needs the key, which lies in `secrets/` on the computer of the owner and nowhere else. Then try it: `tests/update.test.mjs`, with the same `PROGRAM`.
-8. **Release** it: say in `CHANGELOG.md` what is new, in both languages, bring everything to `main`, and run `node scripts/release.mjs --look`, then without `--look`. The owner has given a standing yes for this (`CLAUDE.md`). At its end it looks as a stranger whether browsers find the update.
+8. **Release** it: say in `CHANGELOG.md` what is new, in both languages, bring everything to `main`, and run `node scripts/release.mjs --all --look`, then without `--look` ([building.md](building.md#giving-out-a-new-version)). The owner has given a standing yes for this (`CLAUDE.md`). At its end it looks as a stranger whether browsers find the update.
 
 ## How a new version comes to people
 

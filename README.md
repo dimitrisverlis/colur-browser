@@ -5,16 +5,19 @@
 <h3 align="center">The browser that you arrange yourself</h3>
 
 <p align="center">
-  Pages open as windows. Every part stands where you drag it. Your passwords work in other programs, too.<br>
-  In Greek and English, on the engine of Firefox. Free, and open source.
+  Pages open as windows. Every part stands where you drag it. On Windows your passwords work in other programs, too.<br>
+  For Windows, Mac and Linux, in Greek and English, on the engine of Firefox. Free, and open source.
 </p>
 
 <p align="center">
-  <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe"><img src="docs/pictures/en/get.webp" height="56" alt="Download for Windows"></a>
+  <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe"><img src="docs/pictures/en/get-windows.webp" height="48" alt="Download for Windows"></a>
+  <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-mac.dmg"><img src="docs/pictures/en/get-mac.webp" height="48" alt="Download for Mac"></a>
+  <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.deb"><img src="docs/pictures/en/get-linux.webp" height="48" alt="Download for Linux"></a>
 </p>
 
 <p align="center">
-  Windows 10 and 11, 64 bit · <a href="CHANGELOG.md">What is new</a> · <a href="#get-it">How to get it</a> · <a href="README.el.md">Ελληνικά</a>
+  Windows 10 and 11 · macOS 11 and newer · Ubuntu, Mint, Debian, and <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.tar.xz">every other Linux</a><br>
+  <a href="#get-it">The first time you open it</a> · <a href="CHANGELOG.md">What is new</a> · <a href="README.el.md">Ελληνικά</a>
 </p>
 
 <picture>
@@ -52,7 +55,7 @@ This is one window, cut into all twelve of them. You can also mix a theme of you
   <img src="docs/pictures/en/passwords-light.webp" width="100%" alt="The window for passwords: favourites, pages, cards, addresses, notes and SSH keys at the left, the list in the middle, and at the right a sign-in with its password, a one-time code, a note and tags.">
 </picture>
 
-One locked file for your passwords, cards, addresses, notes, one-time codes, passkeys and SSH keys. It fills in forms on pages, and with **Ctrl Shift Space** it types into other programs too. The file is one of KeePass' kind, so you are not tied to us. Keep it in a folder that Google Drive, OneDrive or Dropbox looks after, and an app for KeePass opens it on your phone. What you have in 1Password, Bitwarden or KeePass comes over. All of this is off until you want it. [How it works, and what it does not protect against](docs/passwords.md)
+One locked file for your passwords, cards, addresses, notes, one-time codes, passkeys and SSH keys. It fills in forms on pages, and on Windows it types into other programs too, with **Ctrl Shift Space**. The file is one of KeePass' kind, so you are not tied to us. Keep it in a folder that Google Drive, OneDrive or Dropbox looks after, and an app for KeePass opens it on your phone. What you have in 1Password, Bitwarden or KeePass comes over. All of this is off until you want it. [How it works, and what it does not protect against](docs/passwords.md)
 
 ## One box for everything
 
@@ -110,13 +113,18 @@ One locked file for your passwords, cards, addresses, notes, one-time codes, pas
 
 ## Get it
 
-1. [Download the installer](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe) for Windows 10 or 11, 64 bit, and open it. Nobody has signed the file yet, so Windows asks first: **More info**, then **Run anyway**. Its checksum stands beside [each version](https://github.com/dimitrisverlis/colur-browser/releases/latest).
-2. It installs for you alone and needs no administrator.
-3. A short guide asks how you would like things, and brings what you have in your other browser.
+| Your computer | The file | The first time |
+|---|---|---|
+| **Windows** 10 or 11, 64 bit | [colur-setup.exe](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe) | Nobody has signed the file yet, so Windows asks first: **More info**, then **Run anyway**. It installs for you alone and needs no administrator. |
+| **Mac** with macOS 11 or newer, with a processor of Apple or of Intel | [colur-mac.dmg](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-mac.dmg) | Open it and drag the browser onto **Applications**. Apple has not signed it, so your Mac refuses to open it at first. Then go to **System Settings**, **Privacy & Security**, and press **Open Anyway** at the bottom. |
+| **Ubuntu, Mint, Debian**, 64 bit | [colur-linux-x64.deb](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.deb) | Open it with your program for software, or with `sudo apt install ./colur-linux-x64.deb`. |
+| **Every other Linux**, 64 bit | [colur-linux-x64.tar.xz](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.tar.xz) | Unpack it, and open `colur` in its folder. |
 
-From then on new versions come by themselves: the browser asks this repository whether there is a newer one, and takes only what is signed with our key. Crash reports go out only if you agree, and never say which pages you saw.
+A short guide asks how you would like things, and brings what you have in your other browser.
 
-**For Mac and Linux** it is built and tested too, and not given out yet: [how far that is](docs/mac-linux.md).
+From then on new versions come by themselves: the browser asks this repository whether there is a newer one, and takes only what is signed with our key. On Ubuntu, Mint and Debian it tells you about them, and you fetch them here. The checksum of each file stands beside [each version](https://github.com/dimitrisverlis/colur-browser/releases/latest). Crash reports go out only if you agree, and never say which pages you saw.
+
+**Mac and Linux are new** (30 December 2026). The browser is the same there, except for [a few things that need Windows](docs/mac-linux.md#what-only-windows-can-do), such as passwords in other programs. On an old Mac it asks for lighter videos and sends less when you share your screen, but we have not had a real old Mac to try that on. If you have one, [tell us](https://github.com/dimitrisverlis/colur-browser/issues) how YouTube and calls go, and which Mac it is.
 
 > [!NOTE]
 > Colur is young. The first public version came out on 29 December 2026, so keep the browser that you have beside it for a while. [docs/STATUS.md](docs/STATUS.md) says what has really been tried, and what has not. The name is a working name and may still change.

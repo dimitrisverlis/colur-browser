@@ -40,7 +40,16 @@ How it is built for Macs and for Linux stands in [mac-linux.md](mac-linux.md).
 
 ## Giving out a new version
 
-A new version goes to everybody with two more steps. `node scripts/make-update.mjs` makes the file that installed browsers fetch, and signs it. `node scripts/release.mjs` makes the release, with the part of [CHANGELOG.md](../CHANGELOG.md) about it, and only when everything that it was made of is on `main`.
+A new version goes to everybody with two more steps. `node scripts/make-update.mjs` makes the file that installed browsers fetch, and signs it. `node scripts/release.mjs --all` makes the release, with the part of [CHANGELOG.md](../CHANGELOG.md) about it, and only when everything that it was made of is on `main`.
+
+The files for Mac and Linux come from GitHub. Push the same commit to the two branches that build them, and wait until both runs are green (hours for a Mac, about one for Linux):
+
+```
+git push origin HEAD:refs/heads/ports-build HEAD:refs/heads/ports-build-mac
+node scripts/release.mjs --all --look     # says what is there, and what is missing
+```
+
+Without `--all` only Windows gets something new. What there is for Mac and Linux comes along as it was, with its own version beside it, because pages lead to the newest file for each system (`releases/latest/download/colur-mac.dmg`).
 
 The key for signing is not in this repository. Without it everything can be built, but no installed browser accepts the result as an update. Whoever makes a browser of their own out of this one needs a key of their own (`release_primary.der` in `overlay/` is the public half), and addresses and a name of their own in `brand.json`.
 

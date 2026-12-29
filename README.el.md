@@ -5,16 +5,19 @@
 <h3 align="center">Ο browser που στήνετε εσείς</h3>
 
 <p align="center">
-  Οι σελίδες ανοίγουν ως παράθυρα. Κάθε κομμάτι μένει εκεί που το σύρατε. Οι κωδικοί σας δουλεύουν και σε άλλα προγράμματα.<br>
-  Στα ελληνικά και στα αγγλικά, με τη μηχανή του Firefox. Δωρεάν, με ανοιχτό κώδικα.
+  Οι σελίδες ανοίγουν ως παράθυρα. Κάθε κομμάτι μένει εκεί που το σύρατε. Στα Windows οι κωδικοί σας δουλεύουν και σε άλλα προγράμματα.<br>
+  Για Windows, Mac και Linux, στα ελληνικά και στα αγγλικά, με τη μηχανή του Firefox. Δωρεάν, με ανοιχτό κώδικα.
 </p>
 
 <p align="center">
-  <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe"><img src="docs/pictures/el/get.webp" height="56" alt="Λήψη για Windows"></a>
+  <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe"><img src="docs/pictures/el/get-windows.webp" height="48" alt="Λήψη για Windows"></a>
+  <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-mac.dmg"><img src="docs/pictures/el/get-mac.webp" height="48" alt="Λήψη για Mac"></a>
+  <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.deb"><img src="docs/pictures/el/get-linux.webp" height="48" alt="Λήψη για Linux"></a>
 </p>
 
 <p align="center">
-  Windows 10 και 11, 64 bit · <a href="CHANGELOG.md">Τι νέο υπάρχει</a> · <a href="#πώς-το-παίρνετε">Πώς το παίρνετε</a> · <a href="README.md">English</a>
+  Windows 10 και 11 · macOS 11 και νεότερα · Ubuntu, Mint, Debian, και <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.tar.xz">κάθε άλλο Linux</a><br>
+  <a href="#πώς-το-παίρνετε">Την πρώτη φορά που τον ανοίγετε</a> · <a href="CHANGELOG.md">Τι νέο υπάρχει</a> · <a href="README.md">English</a>
 </p>
 
 <picture>
@@ -52,7 +55,7 @@
   <img src="docs/pictures/el/passwords-light.webp" width="100%" alt="Το παράθυρο των κωδικών: αριστερά αγαπημένα, σελίδες, κάρτες, διευθύνσεις, σημειώσεις και κλειδιά SSH, στη μέση η λίστα, και δεξιά μια σύνδεση με τον κωδικό της, έναν κωδικό μίας χρήσης, μια σημείωση και ετικέτες.">
 </picture>
 
-Ένα κλειδωμένο αρχείο για κωδικούς, κάρτες, διευθύνσεις, σημειώσεις, κωδικούς μίας χρήσης, passkeys και κλειδιά SSH. Συμπληρώνει φόρμες στις σελίδες, και με **Ctrl Shift Space** γράφει και σε άλλα προγράμματα. Είναι αρχείο σαν του KeePass, οπότε δεν δεσμεύεστε σε εμάς. Βάλτε το σε έναν φάκελο που κρατά ενήμερο το Google Drive, το OneDrive ή το Dropbox, και στο κινητό το ανοίγει μια εφαρμογή για KeePass. Όσα έχετε στο 1Password, στο Bitwarden ή στο KeePass έρχονται εδώ. Όλα αυτά είναι κλειστά μέχρι να τα θελήσετε. [Πώς δουλεύει, και από τι δεν προστατεύει](docs/passwords.md)
+Ένα κλειδωμένο αρχείο για κωδικούς, κάρτες, διευθύνσεις, σημειώσεις, κωδικούς μίας χρήσης, passkeys και κλειδιά SSH. Συμπληρώνει φόρμες στις σελίδες, και στα Windows γράφει και σε άλλα προγράμματα, με **Ctrl Shift Space**. Είναι αρχείο σαν του KeePass, οπότε δεν δεσμεύεστε σε εμάς. Βάλτε το σε έναν φάκελο που κρατά ενήμερο το Google Drive, το OneDrive ή το Dropbox, και στο κινητό το ανοίγει μια εφαρμογή για KeePass. Όσα έχετε στο 1Password, στο Bitwarden ή στο KeePass έρχονται εδώ. Όλα αυτά είναι κλειστά μέχρι να τα θελήσετε. [Πώς δουλεύει, και από τι δεν προστατεύει](docs/passwords.md)
 
 ## Ένα κουτί για όλα
 
@@ -110,13 +113,18 @@
 
 ## Πώς το παίρνετε
 
-1. [Κατεβάστε το αρχείο εγκατάστασης](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe) για Windows 10 ή 11, 64 bit, και ανοίξτε το. Δεν έχει ακόμη υπογραφή, γι' αυτό τα Windows ρωτούν πρώτα: **Περισσότερες πληροφορίες** και μετά **Εκτέλεση**. Το άθροισμα ελέγχου του (SHA-256) είναι δίπλα σε [κάθε έκδοση](https://github.com/dimitrisverlis/colur-browser/releases/latest).
-2. Εγκαθίσταται μόνο για εσάς και δεν χρειάζεται διαχειριστή.
-3. Ένας σύντομος οδηγός ρωτά πώς θέλετε τα πράγματα, και φέρνει όσα έχετε στον άλλον browser σας.
+| Ο υπολογιστής σας | Το αρχείο | Την πρώτη φορά |
+|---|---|---|
+| **Windows** 10 ή 11, 64 bit | [colur-setup.exe](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe) | Δεν έχει ακόμη υπογραφή, γι' αυτό τα Windows ρωτούν πρώτα: **Περισσότερες πληροφορίες** και μετά **Εκτέλεση**. Εγκαθίσταται μόνο για εσάς και δεν χρειάζεται διαχειριστή. |
+| **Mac** με macOS 11 ή νεότερο, με επεξεργαστή Apple ή Intel | [colur-mac.dmg](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-mac.dmg) | Το ανοίγετε και σέρνετε τον browser στις **Εφαρμογές**. Δεν έχει υπογραφή της Apple, γι' αυτό στην αρχή το Mac αρνείται να τον ανοίξει. Πηγαίνετε τότε στις **Ρυθμίσεις συστήματος**, **Απόρρητο και ασφάλεια**, και πατάτε κάτω κάτω **Άνοιγμα ούτως ή άλλως**. |
+| **Ubuntu, Mint, Debian**, 64 bit | [colur-linux-x64.deb](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.deb) | Το ανοίγετε με το πρόγραμμα για το λογισμικό σας, ή με `sudo apt install ./colur-linux-x64.deb`. |
+| **Κάθε άλλο Linux**, 64 bit | [colur-linux-x64.tar.xz](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.tar.xz) | Το αποσυμπιέζετε και ανοίγετε το `colur` μέσα στον φάκελό του. |
 
-Από εκεί και πέρα οι νέες εκδόσεις έρχονται μόνες τους: ο browser ρωτά αυτή τη σελίδα στο GitHub αν υπάρχει νεότερη, και δέχεται μόνο ό,τι έχει τη δική μας υπογραφή. Αναφορές για σφάλματα φεύγουν μόνο αν συμφωνήσετε, και δεν λένε ποτέ ποιες σελίδες είδατε.
+Ένας σύντομος οδηγός ρωτά πώς θέλετε τα πράγματα, και φέρνει όσα έχετε στον άλλον browser σας.
 
-**Για Mac και Linux** φτιάχνεται και δοκιμάζεται ήδη, αλλά δεν δίνεται ακόμη: [πού βρίσκεται](docs/mac-linux.md).
+Από εκεί και πέρα οι νέες εκδόσεις έρχονται μόνες τους: ο browser ρωτά αυτή τη σελίδα στο GitHub αν υπάρχει νεότερη, και δέχεται μόνο ό,τι έχει τη δική μας υπογραφή. Σε Ubuntu, Mint και Debian σας το λέει, και την κατεβάζετε από εδώ. Το άθροισμα ελέγχου κάθε αρχείου (SHA-256) είναι δίπλα σε [κάθε έκδοση](https://github.com/dimitrisverlis/colur-browser/releases/latest). Αναφορές για σφάλματα φεύγουν μόνο αν συμφωνήσετε, και δεν λένε ποτέ ποιες σελίδες είδατε.
+
+**Για Mac και Linux είναι καινούριο** (30 Δεκεμβρίου 2026). Ο browser είναι ο ίδιος, εκτός από [λίγα πράγματα που θέλουν Windows](docs/mac-linux.md#what-only-windows-can-do), όπως οι κωδικοί σε άλλα προγράμματα. Σε παλιό Mac ζητά πιο ελαφριά βίντεο και στέλνει λιγότερα όταν μοιράζεστε την οθόνη σας, αλλά δεν είχαμε αληθινό παλιό Mac για να το δοκιμάσουμε. Αν έχετε, [πείτε μας](https://github.com/dimitrisverlis/colur-browser/issues) πώς πάνε το YouTube και οι κλήσεις, και ποιο Mac είναι.
 
 > [!NOTE]
 > Το Colur είναι νέο. Η πρώτη δημόσια έκδοση βγήκε στις 29 Δεκεμβρίου 2026, γι' αυτό κρατήστε για λίγο δίπλα του και τον browser που έχετε. Στο [docs/STATUS.md](docs/STATUS.md) γράφουμε τι έχει δοκιμαστεί στ' αλήθεια και τι όχι. Το όνομα είναι προσωρινό και μπορεί να αλλάξει.

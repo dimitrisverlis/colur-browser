@@ -30,7 +30,7 @@ A Linux of one's own works as Windows does: `node scripts/fetch-engine.mjs`, `no
 - On a Mac nothing that a test has opened may stay: whatever lies in front takes the keyboard from all tests after it. A browser that opens itself again there belongs to the system and not to the test (`tests/lib/people.mjs`).
 - `browser.hands` brings a window to the front only when it was not put away. There a call for the keyboard brings a minimised one back.
 
-## What people will get
+## What people get
 
 | | Made by | Contents |
 |---|---|---|
@@ -38,7 +38,12 @@ A Linux of one's own works as Windows does: `node scripts/fetch-engine.mjs`, `no
 | Debian, Ubuntu, Mint | `scripts/linux.mjs` | a `.deb`. It also tells Ubuntu that this program may build walls around web pages, which Ubuntu refuses to programs that it does not know |
 | Every other Linux | `scripts/linux.mjs` | a `.tar.xz` with one folder |
 
-None of them is given to people yet. Each system has updates and a channel of its own (`scripts/lib/systems.mjs`, `configs/mozconfig.*`), so none takes a file that was made for another; all Macs share one. The key that signs them never leaves the computer of the owner, so an update is made where the program is packed (`make-update.mjs --unsigned`) and signed there (`--sign`). `.github/update.mjs` tries the whole way on each system with a key that it makes up. A program that was installed as a `.deb` lies where only the system may write, so it can only say that there is a new version.
+`node scripts/release.mjs --all` takes these files from GitHub and gives them out together with those for Windows, and only when they were made out of the same commit and have passed their tests. There the version leaves their names, so that a page can always lead to the newest (`colur-mac.dmg`).
+
+- **Updates.** Each system has a channel of its own (`scripts/lib/systems.mjs`, `configs/mozconfig.*`), so none takes a file that was made for another; all Macs share one. The key that signs them never leaves the computer of the owner. So an update is made where the program is packed (`make-update.mjs --unsigned`), lies beside it, and gets its signature from `release.mjs`. `.github/update.mjs` tries the whole way on each system with a key that it makes up. A program that was installed as a `.deb` lies where only the system may write, so it can only say that there is a new version.
+- **The name for a Mac** (`CFBundleIdentifier`) is made of `distributionId` and `exe` in `brand.json`. A Mac keeps by it what somebody has allowed. Whoever changes it makes another program out of this one.
+- **What people have on Linux** lies in `~/.config/colur/colur`, and nowhere else. The engine would look for an older place as soon as somebody has a folder called `mozilla` in their home, and then everything would seem to be gone (`patches/identity.patch`).
+- **A Mac asks again after each version** whether the browser may use the camera, the microphone and the screen, because a seal without a name is a new one each time. That ends with a certificate: one from Apple, or one of our own.
 
 ## Old computers
 
