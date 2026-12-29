@@ -116,7 +116,9 @@ test('settings', { timeout: 300_000 }, async t => {
     assert.deepEqual(seen, { said: 'uBlock Origin could not be fetched. Try again from the settings.', on: 'false', busy: false })
   })
 
-  await t.test('new versions do not come by themselves yet: it says where they are, and never that one has not arrived', async () => {
+  // The quick build has Mozilla's own address for new versions, so there it believes that they come.
+  const isQuick = process.env.BUILD === 'quick'
+  await t.test('new versions do not come by themselves yet: it says where they are, and never that one has not arrived', { skip: isQuick && 'only our own build knows its address' }, async () => {
     const seen = await run(
       `const { AppMenuNotifications: notes } = ChromeUtils.importESModule('resource://gre/modules/AppMenuNotifications.sys.mjs')
        const says = async id => { notes.showNotification(id, { callback() {} }, { callback() {} }); await wait(200); const isThere = document.documentElement.hasAttribute('update'); notes.removeNotification(id); return isThere }

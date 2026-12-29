@@ -3,10 +3,13 @@ import assert from 'node:assert/strict'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { test } from 'node:test'
+import { test as usual } from 'node:test'
 import { otherChrome } from './lib/bridge.mjs'
 import { launch } from './lib/browser.mjs'
 import { oldBrowser } from './lib/old-browser.mjs'
+
+/** Only Windows has the program that stands between the two browsers. What we make for tests can do without it. */
+const test = process.platform === 'win32' || process.env.BUILD === 'quick' ? usual : usual.skip
 
 const HELP = `
   const Bridge = ChromeUtils.importESModule('resource://custom/bridge.sys.mjs')

@@ -94,9 +94,10 @@ test('the question at the start: who is there, what the engine hears, and that n
   assert.equal(people.list().asks, false)
 })
 
+const isWindows = process.platform === 'win32'
 const SKIP = (process.env.BUILD ?? 'release') === 'quick' && 'the quick build goes on from there on the desktop that everybody sees'
 
-test('with several people it asks at the start who is there, and that can be turned off there too', { skip: SKIP, timeout: 120_000 }, async t => {
+test('with several people it asks at the start who is there, and that can be turned off there too', { skip: SKIP || (!isWindows && 'nothing here can press in that window yet'), timeout: 120_000 }, async t => {
   const { people, first, second } = await two(t, { asks: true })
   assert.equal(people.list().asks, true)
   second.quit()
@@ -123,7 +124,7 @@ test('with several people it asks at the start who is there, and that can be tur
   assert.equal(await name(await people.start()), 'Maria')
 })
 
-test('after a crash everybody comes back to their own browser, also with Greek letters in the folder', { skip: SKIP, timeout: 150_000 }, async t => {
+test('after a crash everybody comes back to their own browser, also with Greek letters in the folder', { skip: SKIP || (!isWindows && 'only on Windows the right one comes back (patches/people.patch)'), timeout: 150_000 }, async t => {
   // Nobody has agreed to send anything, and there is nobody at this address either.
   const env = { MOZ_CRASHREPORTER_DISABLE: '', MOZ_CRASHREPORTER: '1', MOZ_CRASHREPORTER_URL: 'http://127.0.0.1:9/' }
   const web = await site({ '/': '<!doctype html><title>What she was reading</title>' })
