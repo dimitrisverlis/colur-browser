@@ -402,7 +402,7 @@
 /* ---- Folded: only pictures */
 :root[narrow] {
   #sidebar-container > .line {
-    flex-direction: column;
+    flex-flow: column nowrap;
 
     > .part-space,
     > .part-gap {
