@@ -22,7 +22,7 @@ const HELP = `
   const onPage = (x, y) => { const { left, top } = gBrowser.selectedBrowser.getBoundingClientRect(); return [left + x, top + y] }
   const button = (words, from) => [...from.querySelectorAll('button')].find(one => one.checkVisibility() && !one.disabled && one.textContent === words)
   const push = async (words, from) => { const one = await until(() => button(words, from)); if (!one) throw new Error('No button: ' + words); one.scrollIntoView({ block: 'center' }); await press(one) }
-  const section = async id => { openPreferences(); const place = await until(() => $('.set-nav [data-section="' + id + '"]')); await press(place); const more = $('.set-pane > .set-rarer'); if (more?.ariaExpanded === 'false') await press(more) }
+  const section = async id => { openPreferences(); const place = await until(() => $('.set-nav [data-section="' + id + '"]')); await press(place); const more = $('.set-pane > .set-rarer'); if (more?.ariaExpanded === 'false') { more.scrollIntoView({ block: 'center' }); await press(more) } }
   const shut = async () => { $('#settings .glass-close')?.click(); await wait(200) }
   const search = async words => { await key('k', { ctrlKey: true }); gURLBar.value = ''; await type(words); await wait(400) }
 `

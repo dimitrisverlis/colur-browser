@@ -15,8 +15,8 @@ The first version that everybody can download. It is still young: keep the brows
 **Passwords for the whole computer**
 - All of your passwords move in, also when one site has several addresses.
 - "Saved" is only said when it is true. If your passwords were locked at that moment, one press saves it after all.
-- What you change on your phone shows here at once, and what you were writing is not lost when the passwords lock.
-- Forgotten the main password? There is a page with what can still help, and a new one can be chosen with your finger, your face or your PIN.
+- What another device changes in your file shows here at once, and what you were writing is not lost when the passwords lock.
+- Forgotten the main password? There is a page with what can still help. If your finger, your face or your PIN opens the passwords, you can choose a new one with that.
 - Fields of your own, files beside an entry, and new passwords as long as you like, or made of words.
 
 **Mended**
@@ -38,8 +38,8 @@ The first version that everybody can download. It is still young: keep the brows
 **Κωδικοί για όλο τον υπολογιστή**
 - Έρχονται όλοι οι κωδικοί σας, και όταν μία σελίδα έχει πολλές διευθύνσεις.
 - Το «αποθηκεύτηκε» λέγεται μόνο όταν είναι αλήθεια. Αν ήταν κλειδωμένοι εκείνη τη στιγμή, αποθηκεύεται με ένα πάτημα.
-- Ό,τι αλλάζετε στο κινητό φαίνεται εδώ αμέσως, και ό,τι γράφατε δεν χάνεται όταν κλειδώσουν.
-- Ξεχάσατε τον κύριο κωδικό; Μια σελίδα δείχνει τι μπορεί ακόμη να βοηθήσει, και βάζετε καινούριο με το δάχτυλο, το πρόσωπο ή το PIN σας.
+- Ό,τι αλλάζει στο αρχείο σας μια άλλη συσκευή φαίνεται εδώ αμέσως, και ό,τι γράφατε δεν χάνεται όταν κλειδώσουν.
+- Ξεχάσατε τον κύριο κωδικό; Μια σελίδα δείχνει τι μπορεί ακόμη να βοηθήσει. Αν τους ανοίγετε με το δάχτυλο, το πρόσωπο ή το PIN, βάζετε με αυτό καινούριο.
 - Δικά σας πεδία, αρχεία δίπλα σε μια καταχώριση, και νέοι κωδικοί όσο μεγάλοι θέλετε, ή με λέξεις.
 
 **Διορθώθηκε**
