@@ -18,6 +18,9 @@ const four = value => {
   return bytes
 }
 
+/** What may be done with a file, as three digits. Windows knows no such thing, and there its name says whether it can be started. */
+const rightsOf = file => (statSync(file).mode & 0o777) | (process.platform === 'win32' && /\.(exe|com|bat|cmd)$/i.test(file) ? 0o111 : 0)
+
 /** The files with these names in `folder`, as one file without a signature. It is, byte for byte, what Mozilla's own small program makes of them (modules/libmar). That
  * one is only there where the whole engine was compiled, and the program for all Macs is put together somewhere else (.github/workflows/build.yml). */
 export function pack(folder, names, { channel, version }) {
@@ -30,7 +33,7 @@ export function pack(folder, names, { channel, version }) {
   const files = names.map(name => {
     const file = path.join(folder, name)
     const bytes = readFileSync(file)
-    list.push(four(at), four(bytes.length), four(statSync(file).mode & 0o777), Buffer.from(`${name}\0`))
+    list.push(four(at), four(bytes.length), four(rightsOf(file)), Buffer.from(`${name}\0`))
     at += bytes.length
     return bytes
   })

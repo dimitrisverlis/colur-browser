@@ -147,6 +147,7 @@ for (const one of updates) if (one.build <= ofBefore.find(({ system }) => system
 /** A note for each system, also for one that gets nothing new this time. */
 const notes = [...updates, ...ofBefore.filter(({ system }) => !updates.some(one => one.system === system))]
 
+files.sort((one, other) => Object.keys(FOR).indexOf(path.extname(one.name)) - Object.keys(FOR).indexOf(path.extname(other.name)))
 const draft = await ask(`${here}/releases`, { method: 'POST', body: JSON.stringify({ tag_name: tag, target_commitish: git('rev-parse', 'HEAD'), name: `${brand.name} ${version}`, body: wordsFor(files), draft: true }) })
 const put = (name, data, type) => ask(`${draft.upload_url.replace(/\{.*$/, '')}?name=${encodeURIComponent(name)}`, { method: 'POST', body: data, type })
 for (const { name, bytes: data } of [...files, ...notes.flatMap(one => one.files)]) {
