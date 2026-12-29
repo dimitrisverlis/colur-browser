@@ -114,7 +114,7 @@ One locked file for your passwords, cards, addresses, notes, one-time codes, pas
 2. It installs for you alone and needs no administrator.
 3. A short guide asks how you would like things, and brings what you have in your other browser.
 
-From then on new versions come by themselves. Once a day the browser asks this repository whether there is a newer one. Crash reports go out only if you agree, and never say which pages you saw.
+From then on new versions come by themselves: the browser asks this repository whether there is a newer one, and takes only what is signed with our key. Crash reports go out only if you agree, and never say which pages you saw.
 
 **For Mac and Linux** it is built and tested too, and not given out yet: [how far that is](docs/mac-linux.md).
 
