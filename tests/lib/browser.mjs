@@ -38,6 +38,9 @@ const freePort = () =>
 const left = new Set()
 process.once('exit', () => left.forEach(own => own.forget()))
 
+/** A Mac leaves a program that another one has started behind all others, and nobody could write in its window. */
+export const toTheFront = process.platform === 'darwin' ? ['--foreground'] : []
+
 const settingsFile = settings =>
   Object.entries(settings)
     .map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});\n`)
@@ -90,6 +93,7 @@ export async function launch({
     '--profile',
     profile,
     ...(windows ? ['--wait-for-browser'] : []),
+    ...toTheFront,
     ...(visible ? [] : ['--headless']),
     ...args,
   ]

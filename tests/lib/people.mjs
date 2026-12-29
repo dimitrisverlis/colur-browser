@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { engine, root } from '../../scripts/moz.mjs'
-import { forNow, programPath } from './browser.mjs'
+import { forNow, programPath, toTheFront } from './browser.mjs'
 import { connect } from './marionette.mjs'
 import { end, openProgram } from './open.mjs'
 import { ownFolder } from './own-folder.mjs'
@@ -107,7 +107,7 @@ export function crowd(t, make = () => null, { letters = '' } = {}) {
     },
     reach,
     async start({ address, args = [], env = {}, settings, folder, isExpected = true } = {}) {
-      const line = address ? ['-osint', '-url', address] : [...(process.platform === 'win32' ? ['--wait-for-browser'] : []), ...args]
+      const line = address ? ['-osint', '-url', address] : [...(process.platform === 'win32' ? ['--wait-for-browser'] : []), ...toTheFront, ...args]
       running.push(await openProgram(program, line, { env: { ...settingsOf(settings), ...env } }))
       return isExpected ? reach(folder) : { reach }
     },

@@ -23,11 +23,11 @@ jobs:
           - { name: linux-x64, os: ubuntu-24.04, part: 1, of: 3 }
           - { name: linux-x64, os: ubuntu-24.04, part: 2, of: 3 }
           - { name: linux-x64, os: ubuntu-24.04, part: 3, of: 3 }
-          - { name: mac-arm64, os: macos-26, part: 1, of: 3 }
-          - { name: mac-arm64, os: macos-26, part: 2, of: 3 }
-          - { name: mac-arm64, os: macos-26, part: 3, of: 3 }
-          # GitHub gives five Macs at once, and the full builds need some of them. What differs on Intel is how films play and how it draws.
-          - { name: mac-x64, os: macos-26-intel, part: 1, of: 1, only: tests/video.test.mjs tests/weak.test.mjs tests/trial.test.mjs tests/bar.test.mjs }
+          # GitHub gives five Macs at once, the full builds need some of them, and without a graphics card they are slow. So they only look at what can
+          # be different there: the window and its lists, keys, folders, films. All windows open on one screen, one after the other.
+          - { name: mac-arm64, os: macos-26, part: 1, of: 1, at-once: 1, only: 'tests/{bar,box,keys,place,right-click,weak,page-windows,settings-work}.test.mjs' }
+          - { name: mac-arm64, os: macos-26, part: 2, of: 1, at-once: 1, only: 'tests/{video,trial,fields,downloads,picture,print,hints,people,moving-extensions,crash}.test.mjs' }
+          - { name: mac-x64, os: macos-26-intel, part: 1, of: 1, at-once: 1, only: 'tests/{video,weak,trial}.test.mjs' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     permissions:
@@ -50,7 +50,7 @@ jobs:
         continue-on-error: true
         run: mkdir -p logs && node --test .github/look.mjs
       - name: Tests
-        run: mkdir -p logs && node --test --test-concurrency=2 --test-shard=${{ matrix.part }}/${{ matrix.of }} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt ${{ matrix.only || 'tests/*.test.mjs' }}
+        run: mkdir -p logs && node --test --test-concurrency=${{ matrix.at-once || 2 }} --test-shard=${{ matrix.of == 1 && 1 || matrix.part }}/${{ matrix.of }} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt ${{ matrix.only || 'tests/*.test.mjs' }}
       - name: What it had to say
         if: always()
         run: node .github/tell.mjs quick-${{ matrix.name }}-${{ matrix.part }} logs
