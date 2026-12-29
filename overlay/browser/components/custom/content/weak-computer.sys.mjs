@@ -40,8 +40,10 @@ function isOld() {
 const choice = name => prefs.getStringPref(name, 'auto')
 const isLight = name => choice(name) === 'light' || (choice(name) === 'auto' && isOld())
 
-/** Whether somebody should look if films lose pictures here. */
-const isWatched = () => choice(FILMS) === 'auto' && isOld() && !prefs.getBoolPref(LOST, false)
+/** Whether films can lose pictures here. A Mac with a processor of Intel's can have any card, also one with which macOS does not get on any more. */
+const mayLose = () => isOld() || isSlow() || (!said() && AppConstants.platform === 'macosx' && Services.appinfo.XPCOMABI.startsWith('x86'))
+/** Whether somebody should look. */
+const isWatched = () => choice(FILMS) === 'auto' && mayLose() && !prefs.getBoolPref(LOST, false)
 
 const WATCHER = 'CustomFilms'
 let isWatching = false
@@ -61,9 +63,9 @@ function watch() {
 /** Says it in the words of the engine. Without AV1 a site sends the next best form (VP9), and without that one H.264, which nearly every
  * graphics card since 2010 can decode by itself. In that form YouTube has pictures of 1080 lines at most. */
 function settle() {
-  const isLightFilm = isLight(FILMS)
-  usual.setBoolPref('media.av1.enabled', !isLightFilm)
-  const isSpared = choice(FILMS) === 'light' || (isLightFilm && prefs.getBoolPref(LOST, false))
+  const hasLost = choice(FILMS) === 'auto' && prefs.getBoolPref(LOST, false)
+  usual.setBoolPref('media.av1.enabled', !isLight(FILMS) && !hasLost)
+  const isSpared = choice(FILMS) === 'light' || hasLost
   usual.setBoolPref('media.mediasource.vp9.enabled', !isSpared)
   // Without a graphics card that decodes H.264 the engine would send VP9 all the same (patches/films.patch).
   usual.setBoolPref('media.mediasource.vp9.spared', isSpared)

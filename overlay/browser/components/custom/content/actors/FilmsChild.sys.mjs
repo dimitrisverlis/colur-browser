@@ -1,4 +1,4 @@
-/* Looks whether films lose pictures, on old computers only (weak-computer.sys.mjs). It counts while one plays in a page that somebody sees, and says nothing
+/* Looks whether films lose pictures, only on computers where they can (weak-computer.sys.mjs). It counts while one plays in a page that somebody sees, and says nothing
  * about which film it is. */
 
 const lazy = {}

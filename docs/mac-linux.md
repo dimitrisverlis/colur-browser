@@ -51,7 +51,7 @@ None of them is given to people yet. Each system has updates and a channel of it
 |---|---|
 | The processor draws the windows (`gfxInfo.getFeatures().compositor`, known once the first window is drawn) | no glass, in our windows and in pages that ask |
 | An old processor: no AVX2, or two cores | no AV1 in films, neither AV1 nor VP9 in calls, and a shared screen of 720 lines at most |
-| A film in VP9 loses one of seven pictures there (`actors/FilmsChild.sys.mjs`) | from then on H.264, and a message with a button that opens the page again |
+| A film in VP9 loses one of seven pictures, on such a computer or on any Mac with an Intel processor (`actors/FilmsChild.sys.mjs`) | from then on H.264, and a message with a button that opens the page again |
 
 `patches/films.patch` is needed for that: without a graphics card that decodes, the engine would send VP9 although it is turned off. Old computers cannot be had for tests, so a test says what it runs on (`custom.computer.test`: `strong`, `slow`, `old`). One test asks the real computer (`tests/weak.test.mjs`).
 
