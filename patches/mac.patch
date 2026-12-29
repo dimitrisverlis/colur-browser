@@ -59,3 +59,18 @@ index 5936f8a..a882883 100644
  @RESPATH@/@LPROJ_ROOT@.lproj/*
  #endif
  
+diff --git a/toolkit/moz.configure b/toolkit/moz.configure
+index 593f8b9..9cda1fd 100644
+--- a/toolkit/moz.configure
++++ b/toolkit/moz.configure
+@@ -3848,7 +3848,9 @@ with only_when(target_is_osx):
+         return f"{distribution_id[0]}.{bundle_id}{suffix}"
+ 
+     set_config("MOZ_MACBUNDLE_ID", moz_mac_bundle_id)
+-    set_define("MOZ_MACBUNDLE_ID", moz_mac_bundle_id)
++    # Nothing that is compiled reads it. But every file sees what stands here, and
++    # would be compiled anew each time that it changes.
++    set_define("MOZ_MACBUNDLE_ID", "invalid.colur.colur")
+ 
+     option(env="DMG_TOOL", nargs=1, help="Path to the dmg tool")
+     set_config("DMG_TOOL", depends_if("DMG_TOOL")(lambda x: x[0]))
