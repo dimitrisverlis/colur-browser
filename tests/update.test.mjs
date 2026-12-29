@@ -286,7 +286,6 @@ test('whoever installs the program anew while a version waits still gets it', on
   rmSync(path.join(copy, 'updated'), { recursive: true, maxRetries: 10, retryDelay: 200 })
   const second = await start()
   assert.ok(isOld())
-  await second.until(PREPARING)
   assert.deepEqual((await second.until(READY)).map(({ words }) => words), [COMING, PREPARING, READY])
   await second.leave()
   const third = await start()
