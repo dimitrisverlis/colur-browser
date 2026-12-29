@@ -1,5 +1,6 @@
 // What the browser does itself for the locked file on a Mac and on Linux, because the program that holds it ends with the browser there: copying something
-// secret that goes from the clipboard again, locking when the computer goes to sleep, and showing nothing that only Windows can do.
+// secret that goes from the clipboard again, locking when nobody has touched the computer for a while or when it goes to sleep, and showing nothing that only
+// Windows can do.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { skip as isMissing } from './lib/keys.mjs'
@@ -11,17 +12,34 @@ test('something secret that was copied goes again, unless something else was cop
   const { home, run, sound } = await begin(t)
   const seen = await run(
     `${MADE} await vault.ask('add', { all: [{ fields: { Title: { value: 'Bank' }, UserName: { value: 'maria' }, Password: { value: 'αχλάδι 🔑', isSecret: true } } }] })
-     const { clipboard } = Services, { kGlobalClipboard } = clipboard
-     const there = () => { const box = Cc['@mozilla.org/widget/transferable;1'].createInstance(Ci.nsITransferable); box.init(null); box.addDataFlavor('text/plain'); clipboard.getData(box, kGlobalClipboard, window.browsingContext.currentWindowContext); const data = {}; try { box.getTransferData('text/plain', data) } catch { return '' } return data.value.QueryInterface(Ci.nsISupportsString).data }
+     const { clipboard } = Services, { kGlobalClipboard, kSelectionClipboard } = clipboard, hasSelection = clipboard.isClipboardTypeSupported(kSelectionClipboard)
+     const there = (which = kGlobalClipboard) => { const box = Cc['@mozilla.org/widget/transferable;1'].createInstance(Ci.nsITransferable); box.init(null); box.addDataFlavor('text/plain'); clipboard.getData(box, which, window.browsingContext.currentWindowContext); const data = {}; try { box.getTransferData('text/plain', data) } catch { return '' } return data.value.QueryInterface(Ci.nsISupportsString).data }
+     // What the middle button of the mouse would write.
+     const marked = () => (hasSelection ? there(kSelectionClipboard) : '')
      window.openTrustedLinkIn('about:logins', 'tab'); await until(() => $('#vault .vault-row')); await press($('#vault .vault-row')); const thing = $('#vault .vault-thing'); await until(() => /maria/.test(thing.textContent))
      const copyIt = await until(() => [...thing.querySelectorAll('button')].find(one => /^Copy: Password/.test(one.ariaLabel ?? '')))
-     await press(copyIt); const copied = await until(there), told = said(); await wait(2200); const after = there()
-     await press(copyIt); await until(there); Cc['@mozilla.org/widget/clipboardhelper;1'].getService(Ci.nsIClipboardHelper).copyString('something else'); await wait(2200); return { copied, told, after, other: there() }`,
+     await press(copyIt); const copied = await until(() => there()), byMouse = marked(), told = said(); await wait(2200); const after = there()
+     await press(copyIt); await until(() => there()); Cc['@mozilla.org/widget/clipboardhelper;1'].getService(Ci.nsIClipboardHelper).copyString('something else'); await wait(2200); return { copied, byMouse, told, after, other: there() }`,
     home,
     PASSWORD,
   )
-  assert.deepEqual(seen, { copied: 'αχλάδι 🔑', told: seen.told, after: '', other: 'something else' })
+  assert.deepEqual(seen, { copied: 'αχλάδι 🔑', byMouse: '', told: seen.told, after: '', other: 'something else' })
   assert.match(seen.told, /[Cc]opied/)
+  await sound()
+})
+
+test('it locks when nobody has touched the computer for as long as the settings say', { skip, timeout: 120_000 }, async t => {
+  const { home, run, sound } = await begin(t)
+  // How long that is the engine knows, and here the test says it.
+  const seen = await run(
+    `const hand = { QueryInterface: ChromeUtils.generateQI(['nsIUserIdleService']), idleTime: 0 }
+     Components.manager.QueryInterface(Ci.nsIComponentRegistrar).registerFactory(Services.uuid.generateUUID(), '', '@mozilla.org/widget/useridleservice;1', { createInstance: kind => hand.QueryInterface(kind) })
+     ${MADE} await vault.ask('lockAfter', { minutes: 5 }); await until(() => vault.state().lockAfter === 5); const isOpenAfter = async ms => { hand.idleTime = ms; await wait(11_000); return vault.isOpen() }
+     const all = [await isOpenAfter(299_000), await isOpenAfter(300_000)]; await vault.ask('unlock', { password: args[1] }); all.push(vault.isOpen()); await vault.ask('lockAfter', { minutes: 0 }); await until(() => vault.state().lockAfter === 0); all.push(await isOpenAfter(9_000_000)); return all`,
+    home,
+    PASSWORD,
+  )
+  assert.deepEqual(seen, [true, false, true, true])
   await sound()
 })
 

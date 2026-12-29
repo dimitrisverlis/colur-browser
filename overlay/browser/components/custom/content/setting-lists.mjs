@@ -7,6 +7,7 @@ import { matches } from './words.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, {
+  copyHidden: 'resource://custom/vault.sys.mjs',
   PrivateBrowsingUtils: 'resource://gre/modules/PrivateBrowsingUtils.sys.mjs',
 })
 
@@ -24,13 +25,6 @@ function nod(button) {
 
 /* ---- Passwords */
 
-/** For passwords the clipboard does not keep a history and does not travel to other devices. */
-function copySecret(words) {
-  Cc['@mozilla.org/widget/clipboardhelper;1']
-    .getService(Ci.nsIClipboardHelper)
-    .copyString(words, null, Ci.nsIClipboardHelper.Sensitive)
-}
-
 /** `gone` holds the rows of those that were deleted. Each stays where it is, so that it can be taken back. */
 function passwordRow(login, gone) {
   const secret = make('span', { className: 'set-secret' }, '••••••••')
@@ -44,7 +38,7 @@ function passwordRow(login, gone) {
   })
   const copyButton = pictureButton('copy', text.copyPassword, async () => {
     if (!(await isOwner())) return
-    copySecret(login.password)
+    lazy.copyHidden(login.password)
     nod(copyButton)
   })
   const element = make(
