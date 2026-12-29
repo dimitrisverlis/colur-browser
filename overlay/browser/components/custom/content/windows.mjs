@@ -6,6 +6,7 @@ import { area, control, edges, Floating, prepare, topmost } from './floating.mjs
 import { firstPlace } from './geometry.mjs'
 import { icon, make } from './make.mjs'
 import { text } from './texts.mjs'
+import { claimKeyboard } from './typing.mjs'
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, { BrowserWindowTracker: 'resource:///modules/BrowserWindowTracker.sys.mjs' })
@@ -124,6 +125,7 @@ class GlassWindow extends Floating {
     const wanted = this.body.querySelector('[autofocus]')
     const [part, body] = [wanted, this.body].map(one => one?.getBoundingClientRect())
     ;(part && part.top >= body.top && part.bottom <= body.bottom ? wanted : this.frame).focus()
+    claimKeyboard()
   }
 
   /** For a window that opens by itself. A page can bring that about and lure somebody to press just where a button of
