@@ -123,6 +123,21 @@ test('no page takes the keyboard away from whoever types their main password', {
   await sound()
 })
 
+test('the keys for copying stay with the field in every alphabet, and whoever puts the window away types elsewhere again', { skip, timeout: 90_000 }, async t => {
+  const { run, sound } = await begin(t)
+  const seen = await run(`
+    const card = await begin(), field = [...card.querySelectorAll('input')].find(one => one.checkVisibility()); field.type = 'password'
+    const page = gBrowser.selectedBrowser, had = () => document.activeElement === field, stays = {}
+    await press(field); await type('pear')
+    for (const [name, sign, code] of [['a', 'a', 'KeyA'], ['c in Greek', 'ψ', 'KeyC'], ['v in Greek', 'ω', 'KeyV']]) { field.focus(); await key(sign, { ctrlKey: true, code, keyCode: code.charCodeAt(3) }); page.focus(); await wait(50); stays[name] = had() }
+    // Somebody who is not in a hurry presses on the line that stands for the window.
+    field.focus(); const entry = middle($('.window-entry')); mouse('mousemove', entry); mouse('mousedown', entry); await wait(400); mouse('mouseup', entry); await until(() => card.hasAttribute('away')); await wait(300)
+    await key('k', { accelKey: true }); await until(() => gURLBar.focused); await wait(200); await type('hello'); const { value } = gURLBar; await key('VK_ESCAPE'); await key('VK_ESCAPE')
+    return { stays, value, inField: field.value }`)
+  assert.deepEqual(seen, { stays: { a: true, 'c in Greek': true, 'v in Greek': true }, value: 'hello', inField: 'pear' })
+  await sound()
+})
+
 // The press by which somebody asks for their passwords is also one with which a page may open something. It can come a little earlier than the lock, at the same
 // moment, or a little later, and a page can have a window ready from before.
 test('no page gets the keyboard with the very press by which somebody asks for the lock', { skip, timeout: 240_000 }, async t => {

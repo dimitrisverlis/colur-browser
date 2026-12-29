@@ -16,9 +16,8 @@ const MENUS = [
 ]
 
 test('the menu at the top of the screen of a Mac', { timeout: 90_000 }, async t => {
-  const browser = await trial(t)
+  const browser = await trial(t, { settings: { 'custom.menubar.test': true } })
   const { hands } = browser
-  if (!isMac) await hands(`(await import('chrome://custom/content/mac-menu.mjs')).ownMenuBar(document)`)
 
   await t.test('it says what we call things, and nothing twice', async () => {
     const seen = await hands(`

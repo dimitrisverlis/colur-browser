@@ -192,7 +192,8 @@ function build() {
   buildForgetPrivate()
   buildSidePanel()
   buildLeftovers()
-  if (AppConstants.platform === 'macosx') buildMenuBar()
+  // Only a Mac shows it, but its test wants to see it everywhere.
+  if (AppConstants.platform === 'macosx' || Services.prefs.getBoolPref('custom.menubar.test', false)) buildMenuBar()
   buildPartList({ all: everyCommand(open), newPage })
   buildKeptParts(buildKeptPages())
   // Every part is made by now, and each goes to its place.

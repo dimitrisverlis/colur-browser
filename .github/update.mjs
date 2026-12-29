@@ -15,9 +15,9 @@ if (existsSync(key)) throw new Error('There is a real key here')
 
 mkdirSync(path.dirname(key), { recursive: true })
 run('openssl', ['req', '-x509', '-newkey', 'rsa:4096', '-nodes', '-sha384', '-days', '3', '-subj', '/CN=Only for this test', '-keyout', key, '-outform', 'DER', '-out', certificate])
-run('node', ['scripts/build.mjs', 'release', 'toolkit/mozapps/update/updater'])
+run('node', ['scripts/build.mjs', 'release'])
 
-// Only the program that puts updates in knows the certificate.
+// Only the program that puts updates in knows the certificate. The rest stays as it was packed.
 const dist = path.join(root, 'obj-release', 'dist')
 const whole = path.join(dist, 'colur')
 const app = isMac && path.join(whole, readdirSync(whole).find(name => name.endsWith('.app')))

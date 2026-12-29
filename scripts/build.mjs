@@ -1,7 +1,6 @@
 // Builds the browser and reports the real result.
-// Usage: [BUILD_TARGET=x86_64-apple-darwin] [BUILD_JOBS=4] node scripts/build.mjs quick|release [screens | <folder of the engine> …]
-// With "screens" only what is written in JavaScript, HTML and CSS is renewed: seconds instead of minutes. With folders of the engine only these are
-// compiled, for whoever has changed something there and wants to know soon whether it is right. No program comes out of that.
+// Usage: [BUILD_TARGET=x86_64-apple-darwin] [BUILD_JOBS=4] node scripts/build.mjs quick|release [screens]
+// With "screens" only what is written in JavaScript, HTML and CSS is renewed: seconds instead of minutes.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -16,10 +15,9 @@ import { fetchTranslations } from './lib/translations.mjs'
 import { windowsTools } from './lib/windows-tools.mjs'
 import { engine, moz, root } from './moz.mjs'
 
-const [, , kind, part, ...more] = process.argv
-const folders = part && part !== 'screens' ? [part, ...more] : []
-if (!['quick', 'release'].includes(kind) || folders.some(folder => !existsSync(path.join(engine, folder))) || (folders.length && kind === 'quick')) {
-  console.error('Usage: node scripts/build.mjs quick|release [screens]   or   node scripts/build.mjs release <folder of the engine> …')
+const [, , kind, part] = process.argv
+if (!['quick', 'release'].includes(kind) || ![undefined, 'screens'].includes(part)) {
+  console.error('Usage: node scripts/build.mjs quick|release [screens]')
   process.exit(2)
 }
 
@@ -46,12 +44,6 @@ const started = Date.now()
  * gigabytes of memory: with too many of them beside other programs, all of them fail. */
 const jobs = Number(process.env.BUILD_JOBS) || Math.max(2, Math.floor(Math.min(os.availableParallelism() * 0.75, freeMemory() / 2)))
 const build = target => moz(`./mach --no-interactive build -j${jobs} ${target}`, { env, stdio: ['ignore', output, output] })
-if (folders.length) {
-  const status = build('pre-export export') || build(folders.join(' '))
-  if (status !== 0) console.error(errorsIn(readFileSync(log, 'utf8')))
-  console.log(`${status === 0 ? 'Compiled' : 'FAILED'}: ${folders.join(', ')}, ${((Date.now() - started) / 60_000).toFixed(1)} minutes. Log: ${log}`)
-  process.exit(status)
-}
 let status = build(part ? 'faster' : '')
 // Mozilla's quick builds cannot hold a second language.
 if (status === 0 && kind === 'release' && !part) {
