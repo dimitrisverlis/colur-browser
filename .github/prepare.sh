@@ -40,7 +40,7 @@ else
     system_profiler SPDisplaysDataType | grep -i resolution || true
   fi
   # Apple's own files for programmers stay on Apple's computers, so the build takes those that are here and does not fetch any.
-  echo "MACOS_SDK_DIR=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
+  [ "$kind" = quick ] || echo "MACOS_SDK_DIR=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
   xcrun --sdk macosx --show-sdk-version
 fi
 df -h /
