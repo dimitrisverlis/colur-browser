@@ -796,6 +796,8 @@
       // The engine puts a new window in front of the others, whatever it was asked for.
       if (!front?.focused) return made
       await update(front.id, { focused: true })
+      // On Linux the system brings it there only a moment later.
+      for (let turn = 0; turn < 20 && (await getLastFocused()).id !== front.id; turn++) await new Promise(resolve => setTimeout(resolve, 25))
       return { ...made, focused: false }
     }))
     withUrl(windows, 'create', full)

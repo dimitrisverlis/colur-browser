@@ -1,6 +1,7 @@
 // The account at Mozilla (account.sys.mjs, account.mjs), with a Mozilla of our own on this computer. The real one is never asked.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
 import { mozilla } from './lib/mozilla.mjs'
 import { ago, beside, moduleComplaints } from './lib/moving.mjs'
 import { oldBrowser, oldFirefox } from './lib/old-browser.mjs'
@@ -169,6 +170,8 @@ test('what somebody turns off on this computer stays in the account, and comes b
   await run(`await openIt(); await press(lineOf('History')); await wait(600); await PlacesUtils.history.insert({ url: 'https://second.test/', visits: [{}] }); await settle()`)
   assert.deepEqual([server.things.history, await run(`return Services.prefs.getStringPref('custom.account.without')`)], [history, 'history'])
   await run(`await press(lineOf('History')); await wait(600); await settle()`)
+  // While one round is still on its way, the engine does not begin another.
+  for (let turn = 0; turn < 40 && server.things.history === history; turn++) await wait(250)
   assert.deepEqual([server.things.history, await run(`return [Services.prefs.getStringPref('custom.account.without'), (await sites()).sort()]`)], [history + 1, ['', ['first', 'second']]])
 })
 

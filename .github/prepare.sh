@@ -8,8 +8,10 @@ if [ "$(uname)" = Linux ]; then
   # None of this belongs to us, and a build needs about 40 gigabytes.
   sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift
   sudo apt-get update -qq
-  # The last one decodes films in the form that most sites send. People with Ubuntu have it from their first film on.
-  sudo apt-get install -y -qq --no-install-recommends xvfb openbox dbus-x11 m4 zstd language-pack-el-base libavcodec60 > /dev/null
+  # libavcodec decodes films in the form that most sites send. People with Ubuntu have it from their first film on. The last one makes pictures of the screen.
+  sudo apt-get install -y -qq --no-install-recommends xvfb openbox dbus-x11 m4 zstd language-pack-el-base libavcodec60 imagemagick pulseaudio > /dev/null
+  # There is no sound card, and without one every film with sound stands still. This one is heard by nobody.
+  pulseaudio --start --exit-idle-time=-1
   # Ubuntu keeps programs that it does not know from building the walls around web pages.
   sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
   if [ "$kind" = release ]; then

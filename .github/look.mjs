@@ -28,15 +28,17 @@ test('pictures', { timeout: 240_000 }, async t => {
   const about = await browser.hands(`
     const card = Cc['@mozilla.org/gfx/info;1'].getService(Ci.nsIGfxInfo), doc = document.documentElement
     const query = name => matchMedia(name).matches
-    return { system: Services.appinfo.OS + ' ' + Services.sysinfo.getProperty('version'), kind: Services.appinfo.XPCOMABI, draws: card.getFeatures().compositor, card: [card.adapterVendorID, card.adapterDeviceID].join(' '), forms: card.CodecSupportInfo.split('\\n'), memory: Math.round(Services.sysinfo.getProperty('memsize') / 2 ** 30), cores: (await Services.sysinfo.processInfo).cores, avx2: Services.sysinfo.getProperty('hasAVX2'), window: [innerWidth, innerHeight, outerWidth, outerHeight], marks: [...doc.attributes].filter(({ name }) => /title|size|solid|chrome|draw/.test(name)).map(({ name, value }) => name + '=' + value), csd: query('(-moz-gtk-csd-available)'), menus: ['widget.macos.native-context-menus', 'widget.macos.native-anchored-menus'].map(name => Services.prefs.getBoolPref(name, null)) }`)
+    return { display: Services.env.get('DISPLAY'), system: Services.appinfo.OS + ' ' + Services.sysinfo.getProperty('version'), kind: Services.appinfo.XPCOMABI, draws: card.getFeatures().compositor, card: [card.adapterVendorID, card.adapterDeviceID].join(' '), forms: card.CodecSupportInfo.split('\\n'), memory: Math.round(Services.sysinfo.getProperty('memsize') / 2 ** 30), cores: (await Services.sysinfo.processInfo).cores, avx2: Services.sysinfo.getProperty('hasAVX2'), at: [screenX, screenY], window: [innerWidth, innerHeight, outerWidth, outerHeight], marks: [...doc.attributes].filter(({ name }) => /title|size|solid|chrome|draw/.test(name)).map(({ name, value }) => name + '=' + value), csd: query('(-moz-gtk-csd-available)'), menus: ['widget.macos.native-context-menus', 'widget.macos.native-anchored-menus'].map(name => Services.prefs.getBoolPref(name, null)) }`)
   writeFileSync(path.join(folder, 'about.json'), JSON.stringify(about, null, 1))
   for (const [name, [open, shut]] of Object.entries(SCREENS)) {
     try {
       await browser.hands(open)
       await wait(300)
       writeFileSync(path.join(folder, `${name}.png`), await browser.screenshot('chrome'))
-      // The frame, the buttons and the menu of the system only show on a picture of the whole screen.
-      if (process.platform === 'darwin') execFileSync('screencapture', ['-x', path.join(folder, `${name}-screen.png`)])
+      // The frame, the lists and the glass only show on a picture of the whole screen.
+      const screen = path.join(folder, `${name}-screen.png`)
+      if (process.platform === 'darwin') execFileSync('screencapture', ['-x', screen])
+      if (process.platform === 'linux') execFileSync('import', ['-window', 'root', '-crop', `${about.window[2] + 40}x${about.window[3] + 40}+${about.at[0] - 20}+${about.at[1] - 20}`, screen], { env: { ...process.env, DISPLAY: about.display } })
       await browser.hands(shut)
       await wait(300)
     } catch (error) {

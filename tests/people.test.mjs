@@ -300,24 +300,24 @@ test('somebody can be deleted with everything of theirs, but not while their bro
   const folder = await second.run(`return PathUtils.filename(PathUtils.profileDir)`)
   const remove = `await press('Delete'); await wait(700); await press('Yes, delete all of it'); await wait(800)`
   assert.equal(await first.run(`${WINDOW} await press('Change: Work'); ${remove}; return $('#toast').textContent.includes('Close the browser of “Work” first')`), true)
-  assert.ok(people.exists(`Profiles/${folder}/prefs.js`))
+  assert.ok(people.exists(`${inList(folder)}/prefs.js`))
   second.quit()
   await wait(4000)
   // Alone again: our own name stands there, and nothing speaks of people any more.
   assert.deepEqual(await first.run(`${WINDOW} await until(() => [...win().querySelectorAll('button')].some(one => one.textContent === 'Delete')); ${remove}; await until(() => !People.me()); return [head(), brand(), People.others().length]`), ['A browser for everybody', await first.run(`return Services.strings.createBundle('chrome://branding/locale/brand.properties').GetStringFromName('brandShortName')`), 0])
-  assert.equal(people.exists(`Profiles/${folder}`), false)
+  assert.equal(people.exists(inList(folder)), false)
 })
 
 test('after the one with whom links open was deleted the browser still opens', { timeout: 150_000 }, async t => {
   const { people, first, second } = await two(t)
   const [mine, theirs] = [await first.run(`return PathUtils.filename(PathUtils.profileDir)`), await second.run(`return PathUtils.filename(PathUtils.profileDir)`)]
   await first.run(`await People.setUsualOne(People.others()[0].id); await People.askAtStart(true); await wait(500)`)
-  assert.deepEqual(people.list(), { usual: `Profiles/${theirs}`, asks: true })
+  assert.deepEqual(people.list(), { usual: inList(theirs), asks: true })
   second.quit()
   await wait(4000)
   await first.run(`await People.remove(People.others()[0]); await wait(500)`)
   // Whoever is alone is not asked who they are either. With the next one that comes here the question is back.
-  assert.deepEqual(people.list(), { usual: `Profiles/${mine}`, asks: false })
+  assert.deepEqual(people.list(), { usual: inList(mine), asks: false })
   assert.equal(await first.run(`return People.asksAtStart()`), true)
   await first.quit()
   await wait(3500)

@@ -740,7 +740,8 @@ test('the document of a page', { skip, timeout: 170_000 }, async t => {
     await attach()
     const asked = ask('send', { tabId }, 'Accessibility.getFullAXTree')
     await detach()
-    assert.equal((await asked).error, 'Detached while handling command.')
+    // Where the answer is quicker it was there before.
+    assert.ok([undefined, 'Detached while handling command.'].includes((await asked).error))
     await isQuiet()
     // Or the tab goes to a page in another process. The page behind this one is still in the first.
     await attach()

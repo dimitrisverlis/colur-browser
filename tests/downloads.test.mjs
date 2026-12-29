@@ -39,18 +39,24 @@ async function noted(length) {
   return Buffer.concat([photo.subarray(0, 2), ...Array(Math.ceil(length / note.length)).fill(note), photo.subarray(2)])
 }
 
+const isWindows = process.platform === 'win32'
 const windows = process.env.SystemRoot ?? 'C:/Windows'
 /** It says that its picture is somewhere else. Of a file like this Windows would fetch it from there, also from another computer. */
 const elsewhere = icon => `<?xml version="1.0"?><libraryDescription xmlns="http://schemas.microsoft.com/windows/2009/library"><name>x</name><iconReference>${icon}</iconReference></libraryDescription>`
 /** Its address is longer than 260 letters, because each Greek one takes six. */
 const LONG_NAME = 'Εγκατάσταση εφαρμογής ηλεκτρονικής υπογραφής.exe'
 
-const FILES = {
+/** Only Windows knows the logos of its programs, and only there is a file like the last one a danger. */
+const programs = () => ({
   // Both come with every Windows. One of them has a logo, the other one has none.
   'logo.exe': readFileSync(path.join(windows, 'regedit.exe')),
   'plain.exe': readFileSync(path.join(windows, 'System32', 'xcopy.exe')),
   [LONG_NAME]: readFileSync(path.join(windows, 'regedit.exe')),
   'Photos.library-ms': elsewhere(path.join(windows, 'regedit.exe')),
+})
+
+const FILES = {
+  ...(isWindows ? programs() : {}),
   'photo.png': png(16, 0xdc2828),
   'camera.jpg': await noted(700_000),
   'broken.jpg': 'this is no picture',
@@ -90,7 +96,7 @@ const HELP = `
   }
 `
 
-test('the pictures of downloaded files', { timeout: 90_000, skip: process.platform !== 'win32' }, async t => {
+test('the pictures of downloaded files', { timeout: 90_000 }, async t => {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'downloads-test-'))
   const names = Object.keys(FILES)
   const pages = Object.fromEntries(names.map(name => [`/${encodeURIComponent(name)}`, { type: name.endsWith('-ms') ? 'application/x-msdownload' : 'application/octet-stream', body: FILES[name] }]))
@@ -102,10 +108,12 @@ test('the pictures of downloaded files', { timeout: 90_000, skip: process.platfo
     // Nothing is read before it is seen, so the window has to be large.
     $('#downloads .glass-bar').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); await until(() => pictureOf('song.mp3').localName === 'canvas')`, browser.web.url, names, folder)
 
-  await step('a program shows its own logo right after it has arrived', `return pictureOf('logo.exe').localName`, 'canvas')
-  await step('also one with a long Greek name', `await until(() => pictureOf('${LONG_NAME}').localName === 'canvas'); return pictureOf('${LONG_NAME}').localName`, 'canvas')
-  await step('nothing is fetched for a file that a website only calls a program', `await wait(300); return look('Photos.library-ms')`, 'app-window')
-  await step('one without a logo gets our drawing', `await wait(300); return look('plain.exe')`, 'app-window')
+  if (isWindows) {
+    await step('a program shows its own logo right after it has arrived', `return pictureOf('logo.exe').localName`, 'canvas')
+    await step('also one with a long Greek name', `await until(() => pictureOf('${LONG_NAME}').localName === 'canvas'); return pictureOf('${LONG_NAME}').localName`, 'canvas')
+    await step('nothing is fetched for a file that a website only calls a program', `await wait(300); return look('Photos.library-ms')`, 'app-window')
+    await step('one without a logo gets our drawing', `await wait(300); return look('plain.exe')`, 'app-window')
+  }
   await step('a photograph is its own picture', `return ['photo.png', 'camera.jpg'].map(look)`, ['220 40 40', '128 128 128'])
   await step('a song shows its cover', `return look('song.mp3')`, '40 200 60')
   await step('a disk image for a Mac shows the logo of the program in it', `await until(() => pictureOf('newer.dmg').localName === 'canvas'); return ['program.dmg', 'newer.dmg'].map(look)`, ['40 80 220', '200 40 200'])
@@ -114,13 +122,14 @@ test('the pictures of downloaded files', { timeout: 90_000, skip: process.platfo
     `return ['empty.dmg', 'τραγούδι.mp3', 'film.mp4', 'letter.docx', 'invoice.pdf', 'packed.zip', 'nothing', 'broken.jpg', 'enormous.png', 'drawing.svg'].map(look)`,
     ['disc-3', 'music', 'film', 'file-text', 'file-text', 'archive', 'file', 'image', 'image', 'image'],
   )
+  const [first, other] = isWindows ? ['logo.exe', 'plain.exe'] : ['photo.png', 'camera.jpg']
   await step(
     'a file that takes the place of another one shows its own picture',
-    `const store = await Downloads.getList(Downloads.PUBLIC), target = PathUtils.join(folder, 'logo.exe'); await IOUtils.remove(target)
-     const again = await Downloads.createDownload({ source: base + 'plain.exe', target }); await store.add(again); await again.start(); await wait(900)
+    `const store = await Downloads.getList(Downloads.PUBLIC), target = PathUtils.join(folder, '${first}'); await IOUtils.remove(target)
+     const again = await Downloads.createDownload({ source: base + '${other}', target }); await store.add(again); await again.start(); await wait(900)
      // The newest one stands on top.
-     return look('logo.exe')`,
-    'app-window',
+     return look('${first}')`,
+    isWindows ? 'app-window' : '128 128 128',
   )
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 })

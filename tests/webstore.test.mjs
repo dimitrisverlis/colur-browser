@@ -280,6 +280,7 @@ describe('extensions from the Chrome Web Store', { concurrency: 3, skip: isRelea
          const inTheEnd = async () => {
            const popup = $('#notification-popup')
            const words = await until(() => { if (popup.state === 'open') popup.querySelector('popupnotification')?.button.click(); return said() })
+           if (!words) throw new Error('Nobody said anything: ' + JSON.stringify({ popup: popup.state, asked: [...popup.children].map(one => one.id), page: gBrowser.currentURI.spec, title: document.title, isActive: Services.focus.activeWindow === window, toast: $('#toast')?.outerHTML.slice(0, 300), log: Services.console.getMessageArray().slice(-6).map(one => String(one.message ?? one).slice(0, 200)) }))
            $('#toast > .glass-control').click()
            await until(() => !said())
            return words === text.webstore.failed.unchecked ? 'nobody has checked it' : words
