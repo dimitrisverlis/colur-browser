@@ -12,7 +12,7 @@ import { openStage } from './stage.mjs'
 import { language, words } from './words.mjs'
 
 const { FileUtils } = ChromeUtils.importESModule('resource://gre/modules/FileUtils.sys.mjs')
-const { dirsvc, env, prefs, startup } = Services
+const { dirsvc, env, prefs, startup, sysinfo } = Services
 const browserWindow = window.browsingContext.topChromeWindow
 
 /** The ways in which the engine can draw. */
@@ -31,14 +31,18 @@ function waysHere() {
   return painter().includes('software') ? [0] : [0, 2, 1]
 }
 
+/** Since macOS 14 the engine sees the screen through ScreenCaptureKit. Nobody knows whether that works on a Mac without Metal. The way before it is still there. */
+const OLDER = { 'media.getdisplaymedia.screencapturekit.enabled': false }
+
 /** What goes along with a new start, by the names that the engine has for it. It stands in no file: should the browser fall over with such a way of drawing, it opens
  * as usual the next time. */
-const [FOR_NOW, USUAL, WHICH, QUIET] = ['MOZ_DEFAULT_PREFS', 'TRIAL_USUAL', 'TRIAL_WAY', 'MOZ_CRASHREPORTER_DISABLE']
+const [FOR_NOW, USUAL, WHICH, SCREEN, QUIET] = ['MOZ_DEFAULT_PREFS', 'TRIAL_USUAL', 'TRIAL_WAY', 'TRIAL_SCREEN', 'MOZ_CRASHREPORTER_DISABLE']
 
 function openAgain(at, way) {
   if (!env.exists(USUAL)) env.set(USUAL, JSON.stringify([env.get(FOR_NOW), env.get(QUIET)]))
   const [settings] = JSON.parse(env.get(USUAL))
-  env.set(FOR_NOW, [settings, ...Object.entries(WAYS[way].settings).map(([name, value]) => `pref(${JSON.stringify(name)}, ${value});`)].join('\n'))
+  const own = { ...WAYS[way].settings, ...(env.get(SCREEN) && OLDER) }
+  env.set(FOR_NOW, [settings, ...Object.entries(own).map(([name, value]) => `pref(${JSON.stringify(name)}, ${value});`)].join('\n'))
   env.set(WHICH, String(at))
   // Our own window about a crash would open it in the same way once more. That of the system opens it as usual.
   env.set(QUIET, '1')
@@ -49,7 +53,7 @@ function openAgain(at, way) {
 function forgetWays() {
   if (!env.exists(USUAL)) return
   const [settings, quiet] = JSON.parse(env.get(USUAL))
-  for (const [name, value] of Object.entries({ [FOR_NOW]: settings, [QUIET]: quiet, [WHICH]: '', [USUAL]: '' })) env.set(name, value)
+  for (const [name, value] of Object.entries({ [FOR_NOW]: settings, [QUIET]: quiet, [WHICH]: '', [SCREEN]: '', [USUAL]: '' })) env.set(name, value)
 }
 
 /* ---- How far it is, so that it can go on after the browser has opened again: { about, name, hasCalls, ways, at, found }, with { way, step } while it measures, and
@@ -83,8 +87,12 @@ function maySeeScreen() {
   return state.value === Ci.nsIOSPermissionRequest.PERMISSION_STATE_AUTHORIZED
 }
 
+/** A test can take the new way of seeing the screen away from it. */
+const isBlindForTest = () => prefs.getBoolPref('custom.trial.blind', false)
+
 /** Newer Macs ask about the screen a second time, when the first picture of it is taken. So that happens right at the beginning, while somebody still sits there. */
 async function doesSeeScreen() {
+  if (isBlindForTest() && !env.get(SCREEN)) return false
   let stage
   try {
     stage = await openStage(browserWindow)
@@ -98,21 +106,34 @@ async function doesSeeScreen() {
   }
 }
 
+/** The browser opens again and sees the screen in the way before ScreenCaptureKit. It has told somebody to try once more, so whoever comes here has answered
+ * whatever the Mac wanted to know. */
+const hasOlderWay = () => !env.get(SCREEN) && (isBlindForTest() || (sysinfo.getProperty('name') === 'Darwin' && parseInt(sysinfo.getProperty('version')) >= 23))
+async function tryOlderWay() {
+  work(words.again)
+  env.set(SCREEN, 'older')
+  await wait(1500)
+  openAgain(0, 0)
+}
+
+/** `isAgain` is a second try, because it has not seen the screen in the first one. */
+async function begin(hasCalls, isAgain = false) {
+  work(words.leave)
+  if (hasCalls && !(await doesSeeScreen())) return isAgain && hasOlderWay() ? tryOlderWay() : intro(true)
+  const name = `${Services.appinfo.name.toLowerCase()}-trial-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}.txt`
+  const calls = hasCalls ? env.get(SCREEN) && 'made in the way before ScreenCaptureKit, which shows nothing here' : 'left out, because it may not see the screen'
+  const about = [...(await describe()), ...(calls ? [`Calls: ${calls}`] : [])]
+  return goOn({ about, name, hasCalls, ways: waysHere(), at: 0, found: [] })
+}
+
 function intro(isBlind = false) {
   title.textContent = words.title
   hint.textContent = words.hint
   found.hidden = true
-  const begin = hasCalls => async () => {
-    work(words.leave)
-    if (hasCalls && !(await doesSeeScreen())) return intro(true)
-    const name = `${Services.appinfo.name.toLowerCase()}-trial-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}.txt`
-    const about = [...(await describe()), ...(hasCalls ? [] : ['Calls: left out, because it may not see the screen'])]
-    return goOn({ about, name, hasCalls, ways: waysHere(), at: 0, found: [] })
-  }
-  const without = () => button(words.without, begin(false), { id: 'without' })
+  const without = () => button(words.without, () => begin(false), { id: 'without' })
   if (!maySeeScreen()) panel.replaceChildren(row(tile('monitor', 'amber'), words.screen, words.screenHint, without(), button(words.ask, () => mayUse.maybeRequestScreenCapturePermission(), { className: 'primary' })))
-  else if (isBlind) panel.replaceChildren(row(tile('monitor', 'amber'), words.blind, words.blindHint, without(), button(words.retry, begin(true), { id: 'retry', className: 'primary' })))
-  else panel.replaceChildren(row(tile('gauge'), words.ready, words.readyHint, button(words.begin, begin(true), { id: 'begin', className: 'primary' })))
+  else if (isBlind) panel.replaceChildren(row(tile('monitor', 'amber'), words.blind, words.blindHint, without(), button(words.retry, () => begin(true, true), { id: 'retry', className: 'primary' })))
+  else panel.replaceChildren(row(tile('gauge'), words.ready, words.readyHint, button(words.begin, () => begin(true), { id: 'begin', className: 'primary' })))
   focusMain()
 }
 
@@ -235,11 +256,12 @@ async function finish(state) {
 }
 
 const state = await read()
-if (!state) intro()
-else if (state.text) result(state)
+if (state?.text) result(state)
+else if (!state && !env.get(SCREEN)) intro()
 else {
   work(words.leave)
   // A browser that has only just opened still has other things to do.
   await wait(5000)
-  goOn(state)
+  if (state) goOn(state)
+  else begin(true)
 }
