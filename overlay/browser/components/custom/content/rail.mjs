@@ -9,14 +9,13 @@ import { openList, part } from './list.mjs'
 import { icon, make, pictureButton, stay } from './make.mjs'
 import { faceOf, followMe } from './people.mjs'
 import { change, SETTINGS } from './setting-list.mjs'
-import { KEYS_CHANGED, keysOf } from './shown-keys.mjs'
+import { KEYS_CHANGED, keysHere, keysOf } from './shown-keys.mjs'
 import { brand, text } from './texts.mjs'
 
 const { PrivateBrowsingUtils } = ChromeUtils.importESModule('resource://gre/modules/PrivateBrowsingUtils.sys.mjs')
 
 const { prefs } = Services
 const root = document.documentElement
-const isMac = Services.appinfo.OS === 'Darwin'
 
 const LEAST = 200
 const MOST = 420
@@ -151,7 +150,7 @@ export function buildRail({ tools, openMenu, search, newPage, openSettings }) {
     { type: 'button', id: 'rail-search', title: text.searchHint, on: { click: search } },
     icon('search'),
     make('span', {}, text.search),
-    make('kbd', {}, isMac ? '⌘K' : 'Ctrl K'),
+    make('kbd', {}, keysHere('Ctrl K')),
   )
   // Somebody can have chosen others for it.
   const showKeys = () => (find.lastElementChild.textContent = keysOf('key_search'))

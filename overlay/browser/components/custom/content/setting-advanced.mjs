@@ -90,7 +90,7 @@ export const words = {
     proxy: {
       title: 'Proxy',
       hint: 'Ένας άλλος υπολογιστής που στέκεται ανάμεσα σε εσάς και το διαδίκτυο, συνήθως στη δουλειά.',
-      options: { system: 'Όπως τα Windows', none: 'Χωρίς proxy', detect: 'Να βρεθεί μόνο του', file: 'Από αρχείο ρύθμισης', own: 'Αυτό που έγραψα' },
+      options: { system: 'Όπως ο υπολογιστής', none: 'Χωρίς proxy', detect: 'Να βρεθεί μόνο του', file: 'Από αρχείο ρύθμισης', own: 'Αυτό που έγραψα' },
       words: 'διακομιστής μεσολάβησης σύνδεση δίκτυο socks pac',
     },
     certificates: {
@@ -119,7 +119,7 @@ export const words = {
     proxy: {
       title: 'Proxy',
       hint: 'Another computer that stands between you and the internet, mostly at work.',
-      options: { system: 'As in Windows', none: 'No proxy', detect: 'Find it by itself', file: 'From a settings file', own: 'The one I wrote' },
+      options: { system: 'As the computer', none: 'No proxy', detect: 'Find it by itself', file: 'From a settings file', own: 'The one I wrote' },
       words: 'server connection network socks pac',
     },
     certificates: {

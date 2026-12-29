@@ -2,6 +2,7 @@
  * people mostly want next. After a while it goes where it can be found later. */
 
 import { copy, icon, iconTile, make, pictureButton, stay } from './make.mjs'
+import { keysHere } from './shown-keys.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 
@@ -14,14 +15,16 @@ ChromeUtils.defineESModuleGetters(lazy, {
   PrivateBrowsingUtils: 'resource://gre/modules/PrivateBrowsingUtils.sys.mjs',
 })
 
+const PASTE = keysHere('Ctrl V')
+
 const WORDS = {
   el: {
     working: 'Μια στιγμή…',
     /** What became of the picture: what happened, and what can be done now. */
     states: {
-      kept: ['Αντιγράφηκε και αποθηκεύτηκε', 'Πατήστε Ctrl V εκεί που τη θέλετε. Τη βρίσκετε και στις λήψεις.'],
-      private: ['Αντιγράφηκε', 'Πατήστε Ctrl V εκεί που τη θέλετε. Σε ιδιωτικό παράθυρο δεν αποθηκεύεται μόνη της.'],
-      asks: ['Αντιγράφηκε', 'Πατήστε Ctrl V εκεί που τη θέλετε, ή αποθηκεύστε τη.'],
+      kept: ['Αντιγράφηκε και αποθηκεύτηκε', `Πατήστε ${PASTE} εκεί που τη θέλετε. Τη βρίσκετε και στις λήψεις.`],
+      private: ['Αντιγράφηκε', `Πατήστε ${PASTE} εκεί που τη θέλετε. Σε ιδιωτικό παράθυρο δεν αποθηκεύεται μόνη της.`],
+      asks: ['Αντιγράφηκε', `Πατήστε ${PASTE} εκεί που τη θέλετε, ή αποθηκεύστε τη.`],
       notKept: ['Δεν αποθηκεύτηκε', 'Αντιγράφηκε, αλλά ίσως γέμισε ο δίσκος. Πατήστε «Αποθήκευση» και διαλέξτε άλλο μέρος.'],
       onlyKept: ['Μόνο αποθηκεύτηκε', 'Τη βρίσκετε στις λήψεις. Η αντιγραφή δεν έγινε. Δοκιμάστε την ξανά.'],
       neither: ['Δεν αντιγράφηκε', 'Δοκιμάστε ξανά, ή αποθηκεύστε τη.'],
@@ -41,9 +44,9 @@ const WORDS = {
   en: {
     working: 'One moment…',
     states: {
-      kept: ['Copied and saved', 'Press Ctrl V where you want it. It is in your downloads too.'],
-      private: ['Copied', 'Press Ctrl V where you want it. A private window does not save it by itself.'],
-      asks: ['Copied', 'Press Ctrl V where you want it, or save it.'],
+      kept: ['Copied and saved', `Press ${PASTE} where you want it. It is in your downloads too.`],
+      private: ['Copied', `Press ${PASTE} where you want it. A private window does not save it by itself.`],
+      asks: ['Copied', `Press ${PASTE} where you want it, or save it.`],
       notKept: ['Not saved', 'It was copied, but the disk may be full. Press Save and choose another place.'],
       onlyKept: ['Only saved', 'It is in your downloads. Copying did not work. Try it again.'],
       neither: ['Not copied', 'Try again, or save it.'],

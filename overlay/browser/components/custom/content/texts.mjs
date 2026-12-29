@@ -1,5 +1,7 @@
 /* Every word of our own windows, in both languages. */
 
+import { keysHere } from './shown-keys.mjs'
+
 /** The name of the browser, as it is in brand.json. */
 export const brand = Services.strings.createBundle('chrome://branding/locale/brand.properties').GetStringFromName('brandShortName')
 
@@ -418,7 +420,7 @@ export const TEXTS = {
         remove: 'Χωρίς πλήκτρα',
         browser: 'Αυτά τα πλήκτρα κάνουν ήδη κάτι άλλο στον browser',
         taken: name => `Αυτά τα πλήκτρα τα χρησιμοποιεί ήδη το ${name}`,
-        unfit: 'Πατήστε Ctrl ή Alt μαζί με ένα γράμμα',
+        unfit: `Πατήστε ${keysHere('Ctrl')} ή ${keysHere('Alt')} μαζί με ένα γράμμα`,
       },
       remove: 'Αφαίρεση',
       removed: 'Αφαιρέθηκε',
@@ -722,15 +724,17 @@ export const TEXTS = {
       links: 'Άνοιγμα συνδέσμων',
       linksHint: `Στο παράθυρο των Windows που θα ανοίξει, διαλέξτε ${brand}.`,
       linksPress: 'Στο παράθυρο των Windows που θα ανοίξει, πατήστε το κουμπί πάνω δεξιά.',
+      linksAsk: `Ο υπολογιστής θα ρωτήσει αν το θέλετε. Διαλέξτε ${brand}.`,
+      linksHere: 'Για να ανοίγουν εδώ όσοι πατάτε σε άλλα προγράμματα.',
       chooseLinks: 'Ορισμός',
       sendCrashes: 'Αποστολή αναφορών σφαλμάτων',
       sendCrashesHint: 'Κλείστε το αν δεν θέλετε. Δεν στέλνεται τίποτα πριν απαντήσετε εδώ.',
       sentTitle: 'Τι στέλνεται',
-      sent: ['Σε ποιο σημείο του προγράμματος έγινε', 'Οι εκδόσεις του browser και των Windows', 'Επεξεργαστής, μνήμη, κάρτα γραφικών'],
+      sent: ['Σε ποιο σημείο του προγράμματος έγινε', 'Οι εκδόσεις του browser και του συστήματος', 'Επεξεργαστής, μνήμη, κάρτα γραφικών'],
       neverTitle: 'Τι δεν στέλνεται ποτέ',
       never: ['Ποιες σελίδες βλέπετε', 'Κείμενα και κωδικοί', 'Τα αρχεία και τα πρόσθετά σας'],
       tips: [
-        ['search', 'Ένα κουτί για όλα', 'Πατήστε Ctrl K και γράψτε. Βρίσκει σελίδες, ιστορικό και ρυθμίσεις.'],
+        ['search', 'Ένα κουτί για όλα', `Πατήστε ${keysHere('Ctrl K')} και γράψτε. Βρίσκει σελίδες, ιστορικό και ρυθμίσεις.`],
         ['star', 'Κρατήστε μια σελίδα', 'Πατήστε το αστέρι και θα τη βρίσκετε στην αρχική.'],
         ['undo-2', 'Όλα παίρνονται πίσω', 'Κλείσατε κάτι κατά λάθος; Πατήστε «Αναίρεση».'],
       ],
@@ -1140,7 +1144,7 @@ export const TEXTS = {
         remove: 'Without keys',
         browser: 'These keys already do something else in the browser',
         taken: name => `${name} already uses these keys`,
-        unfit: 'Press Ctrl or Alt together with a letter',
+        unfit: `Press ${keysHere('Ctrl')} or ${keysHere('Alt')} together with a letter`,
       },
       remove: 'Remove',
       removed: 'Removed',
@@ -1435,15 +1439,17 @@ export const TEXTS = {
       links: 'Opening links',
       linksHint: `In the window of Windows that opens, choose ${brand}.`,
       linksPress: 'In the window of Windows that opens, press the button at the top right.',
+      linksAsk: `The computer will ask whether you want that. Choose ${brand}.`,
+      linksHere: 'So that those which you press in other programs open here.',
       chooseLinks: 'Set',
       sendCrashes: 'Send crash reports',
       sendCrashesHint: 'Turn it off if you prefer. Nothing is sent before you answer here.',
       sentTitle: 'What is sent',
-      sent: ['Where in the program it happened', 'The versions of the browser and of Windows', 'Processor, memory and graphics card'],
+      sent: ['Where in the program it happened', 'The versions of the browser and of the system', 'Processor, memory and graphics card'],
       neverTitle: 'What is never sent',
       never: ['Which pages you look at', 'Texts and passwords', 'Your files and extensions'],
       tips: [
-        ['search', 'One box for everything', 'Press Ctrl K and type. It finds pages, history and settings.'],
+        ['search', 'One box for everything', `Press ${keysHere('Ctrl K')} and type. It finds pages, history and settings.`],
         ['star', 'Keep a page', 'Press the star and you will find it on the home page.'],
         ['undo-2', 'Everything can be undone', 'Closed something by mistake? Press “Undo”.'],
       ],

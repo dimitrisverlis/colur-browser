@@ -86,7 +86,7 @@ const WORDS = {
     usual: 'Σύνδεσμοι από άλλα προγράμματα',
     usualHint: 'Σε ποιον browser ανοίγουν, για παράδειγμα από ένα email.',
     last: 'Στον τελευταίο που χρησιμοποιήσατε',
-    notLocked: 'Δεν είναι κλειδωμένα μεταξύ τους: όποιος ανοίγει αυτόν τον υπολογιστή με τον δικό σας λογαριασμό των Windows, τα ανοίγει όλα.',
+    notLocked: 'Δεν είναι κλειδωμένα μεταξύ τους: όποιος ανοίγει αυτόν τον υπολογιστή με τον δικό σας λογαριασμό, τα ανοίγει όλα.',
     cameBack: 'Όλα είναι εδώ όπως στο αντίγραφο ασφαλείας',
   },
   en: {
@@ -147,7 +147,7 @@ const WORDS = {
     usual: 'Links from other programs',
     usualHint: 'In whose browser they open, for example out of an email.',
     last: 'In the one that you used last',
-    notLocked: 'They are not locked from each other: whoever opens this computer with your account of Windows can open all of them.',
+    notLocked: 'They are not locked from each other: whoever opens this computer with your account can open all of them.',
     cameBack: 'Everything is here as in the backup',
   },
 }

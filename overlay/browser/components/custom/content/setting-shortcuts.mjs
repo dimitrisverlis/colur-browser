@@ -4,7 +4,7 @@
 import { allAddons } from './addons.mjs'
 import { icon, make, pictureButton, wordButton } from './make.mjs'
 import { addonWith, keyRows, written } from './setting-keys.mjs'
-import { KEYS_CHANGED, keysOf } from './shown-keys.mjs'
+import { isMac, KEYS_CHANGED, keysOf } from './shown-keys.mjs'
 import { language, text } from './texts.mjs'
 import { matches } from './words.mjs'
 
@@ -67,7 +67,7 @@ const WORDS = {
           key_fullZoomReduce: 'Μικρότερα',
           key_fullZoomReset: 'Κανονικό μέγεθος',
           printKb: 'Εκτύπωση',
-          key_printBySystem: 'Εκτύπωση με το παράθυρο των Windows',
+          key_printBySystem: 'Εκτύπωση με το παράθυρο του υπολογιστή',
           key_savePage: 'Αποθήκευση',
           key_screenshot: 'Εικόνα της σελίδας',
           key_toggleReaderMode: 'Μόνο το κείμενο',
@@ -141,7 +141,7 @@ const WORDS = {
           key_fullZoomReduce: 'Smaller',
           key_fullZoomReset: 'Usual size',
           printKb: 'Print',
-          key_printBySystem: 'Print with the window of Windows',
+          key_printBySystem: 'Print with the window of the computer',
           key_savePage: 'Save',
           key_screenshot: 'Picture of the page',
           key_toggleReaderMode: 'Only the text',
@@ -177,16 +177,18 @@ const ARROWS = { ArrowLeft: 'VK_LEFT', ArrowRight: 'VK_RIGHT', ArrowUp: 'VK_UP',
 const NAMED = /^(F\d{1,2}|Home|End|PageUp|PageDown|Insert|Delete)$/
 
 /** The same with Greek letters on the keyboard. Nothing for what is no key of its own, such as a letter alone. */
-function pressed({ key, keyCode, altKey, ctrlKey, shiftKey }) {
-  const modifiers = [ctrlKey && 'accel', altKey && 'alt', shiftKey && 'shift'].filter(Boolean).join(',')
+function pressed({ key, keyCode, altKey, ctrlKey, metaKey, shiftKey }) {
+  const isMain = isMac ? metaKey : ctrlKey
+  const modifiers = [isMain && 'accel', isMac && ctrlKey && 'control', altKey && 'alt', shiftKey && 'shift'].filter(Boolean).join(',')
+  const isHeld = isMain || ctrlKey || altKey
   const letter = String.fromCharCode(keyCode)
-  if (/^[A-Z\d]$/.test(letter)) return ctrlKey || altKey ? { modifiers, key: letter } : null
+  if (/^[A-Z\d]$/.test(letter)) return isHeld ? { modifiers, key: letter } : null
   const keycode = ARROWS[key] ?? (NAMED.test(key) ? lazy.ShortcutUtils.getKeycodeAttribute(key) : null)
-  return keycode && (/^F\d/.test(key) || ctrlKey || altKey) ? { modifiers, keycode } : null
+  return keycode && (/^F\d/.test(key) || isHeld) ? { modifiers, keycode } : null
 }
 
-/** One and the same word for the same keys, however they are written. */
-const wordFor = ({ modifiers = '', key, keycode }) => [...(modifiers ?? '').toLowerCase().replace('control', 'accel').split(/[\s,]+/).filter(Boolean).sort(), (key || keycode || '').toUpperCase()].join(' ')
+/** One and the same word for the same keys, however they are written. Only a Mac has a main key beside Ctrl. */
+const wordFor = ({ modifiers = '', key, keycode }) => [...(modifiers ?? '').toLowerCase().replace(isMac ? 'meta' : 'control', 'accel').split(/[\s,]+/).filter(Boolean).sort(), (key || keycode || '').toUpperCase()].join(' ')
 const wordOf = element => wordFor(Object.fromEntries(['modifiers', 'key', 'keycode'].map(name => [name, element.getAttribute(name)])))
 
 /** Why these keys cannot be had for this, or nothing. */

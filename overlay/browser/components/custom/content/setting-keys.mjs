@@ -3,6 +3,7 @@
 import { allAddons } from './addons.mjs'
 import { make, pictureButton } from './make.mjs'
 import { about } from './setting-rows.mjs'
+import { isMac, keysHere } from './shown-keys.mjs'
 import { text } from './texts.mjs'
 
 const lazy = {}
@@ -19,11 +20,11 @@ const KNOWN = { _execute_action: words.main, _execute_browser_action: words.main
 /** Keys of ours that the engine does not know (box.mjs, rail.mjs). */
 const OURS = ['F6', 'F10']
 
-/** What was pressed, as the engine writes it: "Ctrl+Shift+Y". The same with Greek letters on the keyboard. */
+/** What was pressed, as the engine writes it: "Ctrl+Shift+Y", or "Command+Shift+Y". The same with Greek letters on the keyboard. */
 export function written(event) {
   const letter = String.fromCharCode(event.keyCode)
   const key = /[A-Z\d]/.test(letter) ? letter : event.code.replace(/^(Digit|Numpad|Arrow)/, '')
-  return [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', key].filter(Boolean).join('+')
+  return [event.metaKey && 'Command', event.ctrlKey && (isMac ? 'MacCtrl' : 'Ctrl'), event.altKey && 'Alt', event.shiftKey && 'Shift', key].filter(Boolean).join('+')
 }
 
 /** The name of an extension that has these keys, if there is one. */
@@ -50,7 +51,7 @@ function keyRow(shortcuts, { name, description, shortcut }) {
   note.setAttribute('role', 'status')
 
   const show = () => {
-    field.textContent = now ? now.replaceAll('+', ' ') : words.none
+    field.textContent = now ? keysHere(now.replaceAll('+', ' ')) : words.none
     field.removeAttribute('listening')
     remove.disabled = !now
   }

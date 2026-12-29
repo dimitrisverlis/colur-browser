@@ -7,7 +7,7 @@ import { icon, iconTile, make, wordButton } from './make.mjs'
 import { forgetWish, hasOthers, movingParts } from './moving.mjs'
 import { SETTINGS } from './setting-list.mjs'
 import { about, choiceRow, settingRow, switchRow, watch } from './setting-rows.mjs'
-import { addIcon, chooseBrowser, isOnePress, lacksIcon, opensLinks } from './system.mjs'
+import { addIcon, chooseBrowser, howLinksCome, lacksIcon, opensLinks } from './system.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { openWindow } from './windows.mjs'
@@ -114,7 +114,7 @@ const STEPS = [
         parts: [
           lacks ? panel(answer(answers, 'icon', 'monitor', words.icon, words.iconHint)) : null,
           links === 'no'
-            ? panel(make('div', { className: 'set-row' }, about('external-link', words.links, isOnePress ? words.linksPress : words.linksHint), wordButton(words.chooseLinks, chooseBrowser)))
+            ? panel(make('div', { className: 'set-row' }, about('external-link', words.links, words[howLinksCome]), wordButton(words.chooseLinks, chooseBrowser)))
             : null,
         ],
         leave: () => (lacks && answers.icon ? addIcon() : null),

@@ -12,7 +12,7 @@ const WORDS = {
   el: {
     title: 'Πιστοποιητικά',
     own: 'Δικά σας',
-    ownHint: 'Με αυτά κάποιες σελίδες ξέρουν ποιος είστε. Όσα έχουν τα Windows ισχύουν κι εδώ, και τα αλλάζετε εκεί.',
+    ownHint: 'Με αυτά κάποιες σελίδες ξέρουν ποιος είστε. Όσα έχει ο υπολογιστής σας ισχύουν κι εδώ, και τα αλλάζετε στις ρυθμίσεις του.',
     noOwn: 'Κανένα',
     added: 'Αρχές που προσθέσατε',
     noAdded: 'Καμία',
@@ -38,7 +38,7 @@ const WORDS = {
   en: {
     title: 'Certificates',
     own: 'Your own',
-    ownHint: 'Some pages know by them who you are. Those that Windows has count here too, and are changed there.',
+    ownHint: 'Some pages know by them who you are. Those that your computer has count here too, and are changed in its settings.',
     noOwn: 'None',
     added: 'Authorities that you have added',
     noAdded: 'None',

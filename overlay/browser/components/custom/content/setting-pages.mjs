@@ -1,6 +1,7 @@
 /* Settings: the open pages, how one goes from one to another, and how one moves inside them. */
 
 import { cards, onOff, pref, prefs } from './setting-kinds.mjs'
+import { keysHere } from './shown-keys.mjs'
 
 /** After so many minutes a page that nobody looks at sleeps (page-sleep.sys.mjs). */
 const SLEEP = 'custom.pages.sleep'
@@ -35,7 +36,7 @@ export const words = {
     },
     goToNew: {
       title: 'Πηγαίνετε αμέσως στη νέα σελίδα',
-      hint: 'Όταν ανοίγετε έναν σύνδεσμο με τη ρόδα ή με Ctrl. Αλλιώς ανοίγει πίσω, και μένετε εκεί που είστε.',
+      hint: `Όταν ανοίγετε έναν σύνδεσμο με τη ρόδα ή με ${keysHere('Ctrl')}. Αλλιώς ανοίγει πίσω, και μένετε εκεί που είστε.`,
       words: 'καρτέλα tab σύνδεσμος φόντο background',
     },
     newPlace: {
@@ -89,7 +90,7 @@ export const words = {
     },
     goToNew: {
       title: 'Go to the new page at once',
-      hint: 'When you open a link with the wheel or with Ctrl. Otherwise it opens behind, and you stay where you are.',
+      hint: `When you open a link with the wheel or with ${keysHere('Ctrl')}. Otherwise it opens behind, and you stay where you are.`,
       words: 'tab link background',
     },
     newPlace: {

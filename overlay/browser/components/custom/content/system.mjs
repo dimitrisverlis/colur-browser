@@ -62,8 +62,9 @@ export async function openWithWindows(isWanted) {
   throw new Error('It is turned off in the settings of Windows')
 }
 
-/** Whether there is one button for it there. Before, one has to look for the browser in a list. */
-export const isOnePress = isWindows && Number(Services.sysinfo.getProperty('build')) >= 22000
+/** What comes when somebody wants that, by the names of the sentences about it. Windows 11 has one button for it, and in older ones one has to look for the
+ * browser in a list. A Mac asks. On Linux nothing more is needed. */
+export const howLinksCome = isWindows ? (Number(Services.sysinfo.getProperty('build')) >= 22000 ? 'linksPress' : 'linksHint') : Services.appinfo.OS === 'Darwin' ? 'linksAsk' : 'linksHere'
 
 const ICON = `${brand}.lnk`
 

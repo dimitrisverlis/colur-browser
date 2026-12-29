@@ -4,6 +4,7 @@
 import { iconTile, make, wordButton } from './make.mjs'
 import { change, SETTINGS } from './setting-list.mjs'
 import { about, onceRead, words as settingWords } from './setting-rows.mjs'
+import { keysHere } from './shown-keys.mjs'
 import { language, text } from './texts.mjs'
 
 const lazy = {}
@@ -25,7 +26,7 @@ const WORDS = {
     /** Where each kind can be found again. */
     where: {
       settings: 'Οι ρυθμίσεις αλλάζουν όποτε θέλετε.',
-      sites: 'Το μέγεθος μιας σελίδας αλλάζει μέσα σε αυτήν, με Ctrl + και Ctrl −.',
+      sites: `Το μέγεθος μιας σελίδας αλλάζει μέσα σε αυτήν, με ${keysHere('Ctrl +')} και ${keysHere('Ctrl −')}.`,
       addresses: 'Τις διευθύνσεις τις βρίσκετε στις Ρυθμίσεις, στο «Κωδικοί».',
     },
   },
@@ -39,7 +40,7 @@ const WORDS = {
     done: count => (count === 1 ? 'It is here too' : 'They are here too'),
     where: {
       settings: 'You can change the settings any time.',
-      sites: 'The size of a page changes in the page itself, with Ctrl + and Ctrl −.',
+      sites: `The size of a page changes in the page itself, with ${keysHere('Ctrl +')} and ${keysHere('Ctrl −')}.`,
       addresses: 'You find the addresses in the settings, at “Passwords”.',
     },
   },

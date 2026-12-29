@@ -8,6 +8,7 @@ import { named, quoted } from './browser-names.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { copy, icon, iconTile, make, pictureButton, siteOf, wordButton } from './make.mjs'
 import { about, pressOnce, sureButton } from './setting-rows.mjs'
+import { keysHere } from './shown-keys.mjs'
 import { canOpenOther, openOther } from './system.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
@@ -84,7 +85,7 @@ const WORDS = {
     pasteHint: 'Η διεύθυνση είναι:',
     then: {
       menu: ['Πατήστε τις τρεις τελείες μέσα στη σελίδα, πάνω δεξιά, και μετά ', '. '],
-      place: ['Στο σημείο ', ' πατήστε το κουμπί για τη λήψη. Θα ζητηθεί το PIN ή ο κωδικός των Windows. '],
+      place: ['Στο σημείο ', ' πατήστε το κουμπί για τη λήψη. Θα ζητηθεί το PIN ή ο κωδικός του υπολογιστή. '],
     },
     notWindow: 'Όχι τις τελείες του παραθύρου, που είναι πιο ψηλά.',
     save: 'Αποθηκεύστε το αρχείο όπου προτείνει.',
@@ -208,7 +209,7 @@ const WORDS = {
     pasteHint: 'The address is:',
     then: {
       menu: ['Press the three dots inside the page, at its top right, then ', '. '],
-      place: ['At ', ' press the button for the download. Windows will ask for your PIN or password. '],
+      place: ['At ', ' press the button for the download. Your computer will ask for its PIN or password. '],
     },
     notWindow: 'Not the dots of the window, which are higher up.',
     save: 'Save the file where it suggests.',
@@ -856,7 +857,7 @@ function steps(kind, person, choose) {
       ? null
       : step(
           [],
-          make('p', {}, before, key('Ctrl V'), between, key('Enter'), end),
+          make('p', {}, before, key(keysHere('Ctrl V')), between, key('Enter'), end),
           hint(
             words.pasteHint,
             ' ',

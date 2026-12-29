@@ -31,7 +31,7 @@ test('the file with passwords', { timeout: 100_000 }, async t => {
     assert.equal(first, seen.isThere ? 'Open ChromeWe also copy the address that you need there.Open' : 'Open ChromeFirst copy from here the address that you need there.Copy the address')
     assert.deepEqual(rest, [
       'Press on the address at the top, then Ctrl V and Enter.The address is: chrome://password-manager/settings',
-      'At Export passwords press the button for the download. Windows will ask for your PIN or password. Save the file where it suggests.',
+      'At Export passwords press the button for the download. Your computer will ask for its PIN or password. Save the file where it suggests.',
       'Come back hereWe will find the file as soon as it is saved.Choose the file',
     ])
   })
