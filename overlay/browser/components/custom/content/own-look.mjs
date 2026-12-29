@@ -27,6 +27,7 @@ const WORDS = {
     draft: 'Δεν το έχετε κρατήσει ακόμη.',
     again: 'Δοκιμή ξανά',
     works: 'Φαίνεται τώρα στο παράθυρο.',
+    shows: 'Να φαίνεται στο παράθυρο',
     off: 'Είναι κλειστό.',
     wrong: {
       asks: what => `Ζητά κάτι από το διαδίκτυο, και δεν γίνεται δεκτό: ${what}`,
@@ -48,6 +49,7 @@ const WORDS = {
     draft: 'You have not kept this yet.',
     again: 'Try it again',
     works: 'It shows in the window now.',
+    shows: 'Show it in the window',
     off: 'It is off.',
     wrong: {
       asks: what => `It asks for something on the internet, and is refused: ${what}`,
@@ -79,20 +81,20 @@ function fill(win) {
   const tried = new Map()
   let waiting
 
-  const list = make('div', { className: 'look-list', role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': words.pieces })
+  const list = make('div', { className: 'css-list', role: 'tablist', 'aria-orientation': 'vertical', 'aria-label': words.pieces })
   const name = make('input', { type: 'text', 'aria-label': words.name, maxlength: '60', spellcheck: 'false' })
   const field = make('textarea', { 'aria-label': words.css, spellcheck: 'false', rows: '10' })
-  const told = make('p', { className: 'look-told', role: 'status' })
+  const told = make('p', { className: 'css-told', role: 'status' })
   const count = make('span', { role: 'timer' })
-  const { element: onOff, show: showOn } = switchRow(make('strong', {}, words.works), value => change({ isOn: value }))
+  const { element: onOff, show: showOn } = switchRow(make('strong', {}, words.shows), value => change({ isOn: value }))
   const foot = make('footer', { hidden: true }, count, wordButton(asking.no, back), wordButton(asking.yes, keep, { className: 'glass-button primary' }))
   const again = make('footer', { hidden: true }, wordButton(words.again, () => change({ isOn: true })))
-  const editor = make('div', { className: 'look-editor' }, make('div', { className: 'look-head' }, make('label', { className: 'glass-search' }, icon('pencil'), name), pictureButton('trash-2', words.remove, remove)), field, told, make('div', { className: 'set-panel' }, onOff), foot, again)
+  const editor = make('div', { className: 'css-editor' }, make('div', { className: 'css-head' }, make('label', { className: 'glass-search' }, icon('pencil'), name), pictureButton('trash-2', words.remove, remove)), field, told, make('div', { className: 'set-panel' }, onOff), foot, again)
   const empty = make(
     'div',
-    { className: 'look-editor' },
+    { className: 'css-editor' },
     make('h4', {}, words.examples),
-    make('div', { className: 'look-samples' }, ...Object.entries(SAMPLES).map(([sample, css]) => wordButton(words.samples[sample], () => add(words.samples[sample], css)))),
+    make('div', { className: 'css-samples' }, ...Object.entries(SAMPLES).map(([sample, css]) => wordButton(words.samples[sample], () => add(words.samples[sample], css)))),
   )
 
   const timer = countDown(left => (count.textContent = asking.back(left)), back)
@@ -151,15 +153,14 @@ function fill(win) {
     pieces = pieces.with(at, { name: one.name, css: one.css, isOn: one.isOn, ...(!isSame && { draft: css }) })
     clearTimeout(waiting)
     const problem = whatIsWrong(css)
-    tell(problem)
-    again.hidden = true
-    if (problem) {
-      save()
-      return
+    if (!problem) {
+      if (isSame && isOn === one.isOn) tried.delete(at)
+      else tried.set(at, { css, isOn })
     }
-    if (isSame && isOn === one.isOn) tried.delete(at)
-    else tried.set(at, { css, isOn })
-    if (tried.size || isTrying()) waiting = setTimeout(attempt, PAUSE)
+    tell(problem)
+    mark()
+    again.hidden = true
+    if (!problem && (tried.size || isTrying())) waiting = setTimeout(attempt, PAUSE)
     else save()
   }
 
@@ -188,20 +189,25 @@ function fill(win) {
     again.hidden = Boolean(problem) || draft === undefined || isTrying()
   }
 
+  /** Which of them the window shows just now, also those that are only tried. */
+  const isShown = (one, index) => tried.get(index)?.isOn ?? one.isOn
+  function mark() {
+    pieces.forEach((one, index) => list.children[index].firstElementChild.replaceWith(icon(isShown(one, index) ? 'check' : 'minus')))
+    showOn(isShown(pieces[at], at))
+  }
+
   function show() {
     list.replaceChildren(
-      ...pieces.map((one, index) =>
-        make('button', { type: 'button', role: 'tab', 'aria-selected': String(index === at), on: { click: () => ((at = index), show()) } }, icon(one.isOn ? 'check' : 'minus'), make('span', {}, one.name || words.fresh)),
-      ),
+      ...pieces.map((one, index) => make('button', { type: 'button', role: 'tab', 'aria-selected': String(index === at), on: { click: () => ((at = index), show()) } }, icon('minus'), make('span', {}, one.name || words.fresh))),
       wordButton(words.add, () => add('', '')),
     )
     editor.hidden = at < 0
     empty.hidden = at >= 0
     if (at < 0) return
-    const { name: called, css, draft, isOn } = pieces[at]
+    const { name: called, css, draft } = pieces[at]
     if (document.activeElement !== name) name.value = called
     if (field.value !== (draft ?? css)) field.value = draft ?? css
-    showOn(tried.get(at)?.isOn ?? isOn)
+    mark()
     tell(css || draft ? whatIsWrong(draft ?? css) : null)
   }
 
@@ -224,8 +230,8 @@ function fill(win) {
     }
   })
 
-  win.body.classList.add('look-body')
-  win.body.append(make('p', { className: 'set-hint' }, words.about), make('div', { className: 'look-parts' }, list, editor, empty))
+  win.body.classList.add('css-body')
+  win.body.append(make('p', { className: 'set-hint' }, words.about), make('div', { className: 'css-parts' }, list, editor, empty))
   // The same window can be open in another window of the browser.
   const heard = () => {
     if (isOurs || lazy.isTrial()) return

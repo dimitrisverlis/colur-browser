@@ -196,6 +196,12 @@ test('photographs behind the home page', { timeout: 110_000 }, async t => {
     assert.ok(await run(`$('#backdrop .look-now .glass-button').click(); return Boolean(await until(async () => !net.isBusy && !net.hasFailed && (await net.lacks()) === 0))`))
   })
 
+  await t.test('what the window holds lies one below the other, over its whole width', only, async () => {
+    const seen = await run(`const pane = (await lookWindow()).querySelector('.look-parts'), room = box(pane); return [...pane.children].filter(one => one.checkVisibility()).map(one => box(one)).map((one, at, every) => one.left - room.left < 40 && one.width > room.width - 80 && (!at || one.top >= every[at - 1].bottom))`)
+    assert.ok(seen.length > 2)
+    assert.deepEqual([...new Set(seen)], [true])
+  })
+
   await t.test('how much of it shows and how far it is blurred can be pulled', only, async () => {
     const seen = await run(`
       const win = await lookWindow(), rules = [...win.querySelectorAll('.look-parts input')]; rules[0].focus(); await key('VK_HOME'); await wait(100); rules[1].focus(); await key('VK_END'); await wait(300); return JSON.parse(prefs.getStringPref('custom.home.photos'))`)
