@@ -1,0 +1,21 @@
+diff --git a/widget/cocoa/nsClipboard.mm b/widget/cocoa/nsClipboard.mm
+index 3af3007b72..b3f9991850 100644
+--- a/widget/cocoa/nsClipboard.mm
++++ b/widget/cocoa/nsClipboard.mm
+@@ -108,7 +108,15 @@ nsClipboard::SetNativeClipboardData(nsITransferable* aTransferable,
+   } else {
+     // Write everything else out to the general pasteboard.
+     MOZ_ASSERT(aWhichClipboard == kGlobalClipboard);
+-    [cocoaPasteboard declareTypes:outputKeys owner:nil];
++    if (aTransferable->GetIsPrivateData()) {
++      // What is secret stays on this Mac. Otherwise it could be pasted on every
++      // other device of the same person.
++      [cocoaPasteboard prepareForNewContentsWithOptions:
++                           NSPasteboardContentsCurrentHostOnly];
++      [cocoaPasteboard addTypes:outputKeys owner:nil];
++    } else {
++      [cocoaPasteboard declareTypes:outputKeys owner:nil];
++    }
+   }
+ 
+   for (unsigned int i = 0; i < outputCount; i++) {
