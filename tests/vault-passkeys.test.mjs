@@ -28,8 +28,9 @@ const PAGE = `<!doctype html><title>Page with keys</title><body style="margin:0"
   let stop
   document.addEventListener('give-up', () => stop.abort())
   const go = async work => { delete dataset.seen; want = JSON.parse(dataset.want); stop = new AbortController(); let seen; try { const found = await work(); seen = show(found, plain(found)) } catch (error) { seen = { error: error.name } } dataset.seen = JSON.stringify(seen) }
-  document.getElementById('make').onclick = () => go(() => navigator.credentials.create({ signal: stop.signal, publicKey: { challenge: new Uint8Array(32).fill(7), rp: { name: 'A shop', id: 'localhost' }, user: { id: new Uint8Array([want.number]), name: want.user, displayName: want.user }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], excludeCredentials: (want.not ?? []).map(id => ({ type: 'public-key', id: bytes(id) })), authenticatorSelection: { residentKey: 'required', userVerification: 'required', ...want.selection }, extensions: extensions() } }))
+  document.getElementById('make').onclick = () => go(() => navigator.credentials.create({ signal: stop.signal, publicKey: { challenge: new Uint8Array(32).fill(7), rp: { name: 'A shop', id: 'localhost' }, user: { id: new Uint8Array([want.number]), name: want.user, displayName: want.user }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], excludeCredentials: (want.not ?? []).map(id => ({ type: 'public-key', id: bytes(id) })), authenticatorSelection: { residentKey: 'required', userVerification: 'required', ...want.selection }, extensions: extensions() } }).then(goOn))
   const ask = more => navigator.credentials.get({ signal: stop.signal, publicKey: { userVerification: want.verification, challenge: new Uint8Array(32).fill(9), rpId: 'localhost', allowCredentials: (want.only ?? []).map(id => ({ type: 'public-key', id: bytes(id) })), extensions: want.prf ? { prf: extensions().prf } : undefined }, ...more })
+  const goOn = async made => { if (want.again === undefined) return made; if (want.again) await new Promise(resolve => setTimeout(resolve, want.again)); return ask() }
   document.getElementById('use').onclick = () => go(() => ask())
   document.addEventListener('ask-later', () => go(() => ask({ mediation: 'conditional' })))
   </script>`
@@ -151,6 +152,24 @@ test('somebody with several names chooses one, and none comes twice', { skip, ti
   assert.deepEqual(line, ['User name: maria', 'Passkey: localhost maria', 'Pages: localhost'])
   await run(`const line = [...document.querySelectorAll('#vault .vault-line')].find(one => /Passkey/.test(one.textContent)); await push('Delete', line); await wait(1100); await push('Yes, delete it', line); await until(async () => (await passkeys()).length === 1)`)
   assert.deepEqual(await run(`return passkeys()`), [['nikos', 'A shop']])
+  await sound()
+})
+
+// Our question has taken the keyboard from the page, and it does not have it back yet. The engine gives a passkey only to a page that is in use.
+test('a page may go on right after a yes, but not later while somebody is busy elsewhere', { skip, timeout: 120_000 }, async t => {
+  const { run, seen, sound, want } = await start(t)
+  const YES = `await on('make'); await asked(); await press(question().querySelector('.popup-notification-primary-button'))`
+  await want({ user: 'maria', number: 1, again: 0 })
+  const says = await run(`${YES}; await until(() => question()?.querySelector('.popup-notification-description').textContent.startsWith('Sign in')); return (await asked())?.says`)
+  assert.equal(says, 'Sign in to localhost')
+  await run(`await answer('yes')`)
+  const used = await seen()
+  assert.ok(used.signature, JSON.stringify(used))
+
+  await want({ user: 'nikos', number: 2, again: 1500 })
+  assert.equal(await run(`${YES}; await until(() => !question()); gURLBar.focus(); await wait(2500); return question()`), null)
+  assert.deepEqual(await seen(), { error: 'NotAllowedError' })
+  assert.equal((await run(`return passkeys()`)).length, 2)
   await sound()
 })
 

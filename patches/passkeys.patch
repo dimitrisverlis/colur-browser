@@ -1,3 +1,122 @@
+diff --git a/dom/credentialmanagement/CredentialsContainer.cpp b/dom/credentialmanagement/CredentialsContainer.cpp
+index 6bc6658f97..43da5d3a7c 100644
+--- a/dom/credentialmanagement/CredentialsContainer.cpp
++++ b/dom/credentialmanagement/CredentialsContainer.cpp
+@@ -5,6 +5,7 @@
+ #include "mozilla/dom/CredentialsContainer.h"
+ 
+ #include "mozilla/StaticPrefs_security.h"
++#include "mozilla/dom/BrowsingContext.h"
+ #include "mozilla/dom/Credential.h"
+ #include "mozilla/dom/DigitalCredentialHandler.h"
+ #include "mozilla/dom/FeaturePolicyUtils.h"
+@@ -15,6 +16,7 @@
+ #include "mozilla/dom/WindowGlobalChild.h"
+ #include "nsContentUtils.h"
+ #include "nsIDocShell.h"
++#include "nsPIDOMWindowInlines.h"
+ 
+ namespace mozilla::dom {
+ 
+@@ -41,6 +43,18 @@ static bool IsInActiveTab(nsPIDOMWindowInner* aParent) {
+   return IsInActiveTab(doc);
+ }
+ 
++bool CredentialsContainer::MayAskForPublicKey() const {
++  if (IsInActiveTab(mParent)) {
++    return true;
++  }
++  // Our own question about a passkey takes the keyboard from the page, which gets
++  // it back a moment after its answer. Some pages go on with their next request
++  // before that.
++  BrowsingContext* bc = mParent->GetBrowsingContext();
++  return bc && bc->IsActive() && mWebAuthnHandler &&
++         mWebAuthnHandler->HasJustSucceeded();
++}
++
+ static bool ConsumeUserActivation(nsPIDOMWindowInner* aParent) {
+   // Returns whether aParent has transient activation, and consumes the
+   // activation.
+@@ -158,7 +172,7 @@ already_AddRefed<Promise> CredentialsContainer::Get(
+     MOZ_ASSERT(mParent);
+     if (!FeaturePolicyUtils::IsFeatureAllowed(
+             mParent->GetExtantDoc(), u"publickey-credentials-get"_ns) ||
+-        !(IsInActiveTab(mParent) || conditionallyMediated)) {
++        !(MayAskForPublicKey() || conditionallyMediated)) {
+       promise->MaybeRejectWithNotAllowedError(
+           "CredentialsContainer request is not allowed."_ns);
+       return promise.forget();
+@@ -262,7 +276,7 @@ already_AddRefed<Promise> CredentialsContainer::Create(
+     // subsequent requests cannot be made without further user interaction.
+     // See step 2.2 of https://w3c.github.io/webauthn/#sctn-createCredential
+     bool hasRequiredActivation =
+-        IsInActiveTab(mParent) &&
++        MayAskForPublicKey() &&
+         (IsSameOriginWithAncestors(mParent) || ConsumeUserActivation(mParent));
+     if (!FeaturePolicyUtils::IsFeatureAllowed(
+             mParent->GetExtantDoc(), u"publickey-credentials-create"_ns) ||
+diff --git a/dom/credentialmanagement/CredentialsContainer.h b/dom/credentialmanagement/CredentialsContainer.h
+index 9d2e7092eb..886cb6b0b4 100644
+--- a/dom/credentialmanagement/CredentialsContainer.h
++++ b/dom/credentialmanagement/CredentialsContainer.h
+@@ -45,6 +45,10 @@ class CredentialsContainer final : public nsISupports, public nsWrapperCache {
+   ~CredentialsContainer();
+ 
+   void EnsureWebAuthnHandler();
++
++  // Whether the page is in use, or has just got a credential.
++  bool MayAskForPublicKey() const;
++
+   void EnsureDigitalCredentialHandler();
+ 
+   nsCOMPtr<nsPIDOMWindowInner> mParent;
+diff --git a/dom/webauthn/WebAuthnHandler.cpp b/dom/webauthn/WebAuthnHandler.cpp
+index 7bae79e0a8..dd7d9b39ae 100644
+--- a/dom/webauthn/WebAuthnHandler.cpp
++++ b/dom/webauthn/WebAuthnHandler.cpp
+@@ -908,6 +908,7 @@ void WebAuthnHandler::ResolveTransaction(
+   RefPtr<Promise> promise = mTransaction.ref().mPromise;
+   mTransaction.reset();
+   Unfollow();
++  mLastSuccess = TimeStamp::Now();
+ 
+   promise->MaybeResolve(aCredential);
+ }
+diff --git a/dom/webauthn/WebAuthnHandler.h b/dom/webauthn/WebAuthnHandler.h
+index cda66f4bfc..2558f65131 100644
+--- a/dom/webauthn/WebAuthnHandler.h
++++ b/dom/webauthn/WebAuthnHandler.h
+@@ -7,6 +7,7 @@
+ 
+ #include "mozilla/Maybe.h"
+ #include "mozilla/MozPromise.h"
++#include "mozilla/TimeStamp.h"
+ #include "mozilla/dom/AbortSignal.h"
+ #include "mozilla/dom/PWebAuthnTransaction.h"
+ #include "mozilla/dom/PWebAuthnTransactionChild.h"
+@@ -98,6 +99,12 @@ class WebAuthnHandler final : public AbortFollower {
+ 
+   void ActorDestroyed();
+ 
++  // Whether the page has got a credential within the last second.
++  bool HasJustSucceeded() const {
++    return !mLastSuccess.IsNull() &&
++           TimeStamp::Now() - mLastSuccess < TimeDuration::FromSeconds(1);
++  }
++
+   // AbortFollower
+   void RunAbortAlgorithm() override;
+ 
+@@ -140,6 +147,9 @@ class WebAuthnHandler final : public AbortFollower {
+ 
+   // The current transaction, if any.
+   Maybe<WebAuthnTransaction> mTransaction;
++
++  // When a request last ended with a credential.
++  TimeStamp mLastSuccess;
+ };
+ 
+ inline void ImplCycleCollectionTraverse(
 diff --git a/dom/webauthn/WebAuthnService.cpp b/dom/webauthn/WebAuthnService.cpp
 index b4b6a39f9d..0b800c99e3 100644
 --- a/dom/webauthn/WebAuthnService.cpp
