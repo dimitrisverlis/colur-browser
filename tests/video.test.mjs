@@ -204,10 +204,15 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
     await over(REST)
     // A key arrives in the page a little later than it was pressed.
     const reached = () => inside(`return [...film.openOrClosedShadowRoot.querySelectorAll('button, input')].find(one => one.matches(':focus'))?.id ?? ''`)
-    for (let n = 0, now = await reached(); n < 12 && now !== 'subtitles'; n++) {
+    const way = [await reached()]
+    while (way.length < 13 && way.at(-1) !== 'subtitles') {
       await key('KEY_Tab')
-      now = await soon(reached, now, (found, before) => found !== before)
+      way.push(await soon(reached, way.at(-1), (found, before) => found !== before))
+      // Nothing moves any more.
+      if (way.at(-1) === way.at(-2)) break
     }
+    const around = way.at(-1) === 'subtitles' ? '' : await run(`const one = document.activeElement; return [one?.id || one?.localName, Services.prefs.getIntPref('accessibility.tabfocus', -1), Boolean(Services.focus.activeWindow)].join()`)
+    assert.equal(way.at(-1), 'subtitles', `${way.join(' > ')}, in the window: ${around}, in the page: ${await inside('return document.activeElement?.localName')}`)
     await key(' ')
     await sees(`return [...part('list').children].map(one => one.textContent)`, ['No subtitles', 'English', 'Greek'])
     // Everything else leaves the picture by now. The list waits for whoever reads slowly.
@@ -340,8 +345,15 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
     // A real press would bring this window to the front again, after the small one was there.
     await run('window.focus(); await until(() => Services.focus.activeWindow === window)')
     await press('whole')
-    const said = await run(`const notice = $('#fullscreen-warning'); await until(() => notice.hasAttribute('onscreen')); await new Promise(resolve => setTimeout(resolve, 1500)); return notice.hasAttribute('onscreen') && notice.innerText.replace(/\\s+/g, ' ').trim()`)
-    assert.match(String(said), /^The page 127\.0\.0\.1:\d+ fills the whole screen To leave, press [Ee]sc Leave$/)
+    // On a Mac the whole window goes to another place first. Then the notice can begin anew.
+    const { said, told } = await run(`const notice = $('#fullscreen-warning'), begun = performance.now(), told = []; let since = 0, said = ''
+      while (performance.now() - begun < 12000 && !(said && performance.now() - since > 1400)) {
+        const isThere = notice.hasAttribute('onscreen')
+        if (isThere !== Boolean(said)) { since = performance.now(); told.push([Math.round(since - begun), isThere]); said = isThere ? notice.innerText.replace(/\\s+/g, ' ').trim() || 'nothing' : '' }
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      return { said, told }`)
+    assert.match(said, /^The page 127\.0\.0\.1:\d+ fills the whole screen To leave, press [Ee]sc Leave$/, JSON.stringify(told))
     assert.equal(await run(`return Boolean(await until(() => !$('#fullscreen-warning').hasAttribute('onscreen')))`), true)
     await key('KEY_Escape')
     await sees('return Boolean(document.fullscreenElement)', false)
