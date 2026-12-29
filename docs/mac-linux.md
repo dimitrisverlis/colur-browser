@@ -50,7 +50,7 @@ A Linux of one's own works as Windows does: `node scripts/fetch-engine.mjs`, `no
 **An old Mac draws with OpenGL, and that is its chance.** Chrome on a Mac only draws with Metal, and its code refuses every NVIDIA card and every card without the second family of Metal. Since version 152 it has nothing to fall back on, so the processor draws everything. This engine still draws with OpenGL (WebRender over Core Animation). People write that it uses the card on an iMac with a GTX 780M and OpenCore Legacy Patcher ([bug 2092355](https://bugzilla.mozilla.org/show_bug.cgi?id=2092355)). We have not seen it ourselves.
 
 - The Intel HD 3000 draws wrongly with OpenGL and can stop the whole Mac. Mozilla took its protection away in version 145. `patches/old-macs.patch` brings it back: the processor draws there.
-- **The next long-support engine (175) prefers Metal.** Then old Macs need new work. Support for this one (153) ends in September 2027.
+- **The next long-support engine (175) prefers Metal.** Then old Macs need new work. Support for this one (153) ends in September 2027. The oldest macOS stays the same for now: Mozilla's newest source, version 164 at the end of 2026, is still made for 10.15 with Intel and 11 with a processor of Apple's.
 
 **A weak computer gets less to do, by itself** (`weak-computer.sys.mjs`). Whatever somebody has chosen themselves counts more, and the settings have three steps for films and for calls: automatic, light, all.
 
