@@ -10,11 +10,12 @@ GitHub lends its computers to public repositories, and a Mac's program may only 
 |---|---|---|
 | `quick.yml` | a push to `ports` | our screens on the engine that Mozilla has compiled, for Linux, Apple Silicon and Intel; pictures of our screens; the tests. About twenty minutes |
 | `build.yml` | a push to `ports-build` for Linux, and to `ports-build-mac` for Macs | everything compiled and packed as people get it, then tested. Hours the first time, about twenty minutes for Linux afterwards. What was compiled is kept for the next time, also when something fails |
+| `again.yml` | one of these has ended | goes on with a run in which a job never got a computer, ten minutes later. GitHub only listens to it on `main` |
 
 - **What came out lies on the branch `results`**, in one folder for each job: the logs, the tests and the pictures (`.github/tell.mjs`). Everybody can read it without signing in. It never holds more than the newest. The packed programs lie beside the run on GitHub, for whoever is signed in.
 - `git push origin HEAD:refs/heads/ports-build-mac` starts a full build for Macs of what is here now. It makes a program for each kind of processor, puts the two into one (`scripts/both-macs.mjs`), so that nobody has to know which Mac they have, and tests that one on both kinds of Macs.
 - The package for Debian is installed on five systems on which nothing was before, opens a page there, and is removed again (`.github/clean.sh`).
-- Five Macs at once are lent, no more, and when none is free for a quarter of an hour the run is given up. They have no graphics card, so everything is drawn by the processor and slow. That is why they only run the tests that can end differently there (`quick.yml`), with four times as much time for each, and with waits three times as long (`PATIENCE`, `tests/lib/window.mjs`).
+- Five Macs at once are lent, no more, and when none is free for a quarter of an hour the run is given up. They have no graphics card, so everything is drawn by the processor and slow. That is why they only run the tests that can end differently there (`quick.yml`), with four times as much time for each, and with waits three times as long (`PATIENCE`, `tests/lib/marionette.mjs`). The tests run on macOS 15: on 26 those Macs are so slow that hardly anything ends.
 - Mozilla's tools do not work with the newest Python, which those Macs have. Then compilers are not fetched, and the build stops with "Cannot find ccache". The workflows choose an older one.
 - Apple's files for programmers (the SDK) stay on GitHub's Macs. Nobody may upload them anywhere.
 - On a Mac the engine needs macOS 10.15 (Intel) or 11 (Apple Silicon). Older ones cannot open it.
@@ -26,6 +27,7 @@ A Linux of one's own works as Windows does: `node scripts/fetch-engine.mjs`, `no
 - Windows of a test open on a screen in memory (Xvfb) on Linux, and on the real screen of a Mac. So no test runs on a Mac on which somebody works. All browsers of one test file share that screen, and only one of them can be in front: whichever opens takes the keyboard from the others, and whatever closes then has closed for that reason.
 - What GNOME does with the clipboard and with the time since the last touch can be seen without a screen: `mutter --headless --wayland --virtual-monitor 1400x900 -- <program>`, with `MOZ_ENABLE_WAYLAND=1` for the browser.
 - On Linux and on a Mac a test tells the program where its folders are (`MOZ_APP_DATA`, `tests/lib/own-folder.mjs`).
+- On a Mac nothing that a test has opened may stay: whatever lies in front takes the keyboard from all tests after it. A browser that opens itself again there belongs to the system and not to the test (`tests/lib/people.mjs`).
 - `browser.hands` brings a window to the front only when it was not put away. There a call for the keyboard brings a minimised one back.
 
 ## What people will get
@@ -63,6 +65,8 @@ The engine asked the system for as many pictures as it could give, in full size,
 - On a Mac it also makes them smaller itself, 1080 lines at most (`media.webrtc.capture.max-short-side`), and draws the mouse.
 - While nothing changes nothing goes out, except one picture a second for whoever comes later (`media.webrtc.capture.skip-unchanged`). For a second after a change it goes on as before, because the first pictures of something new are blurred and get sharper one by one. This helps on every system.
 
+Since macOS 14 a window of the system asks which screen or window somebody wants to share, and it waits until somebody has chosen one (`media.getdisplaymedia.screencapturekit.picker.enabled`). Older ones show our list.
+
 `tests/share.test.mjs` looks at it in a full build. Google Meet keeps shared screens from this engine at about five pictures a second ([bug 1983227](https://bugzilla.mozilla.org/show_bug.cgi?id=1983227)). That is not ours to change.
 
 ## Half an hour with somebody's Mac
@@ -72,8 +76,8 @@ How much all of this helps on an old Mac can only be measured on one. For that t
 1. Bring the disk image over on a USB stick. A Mac asks only about what came to it over the internet, so this way it opens at once. Downloaded on the Mac itself it first has to be allowed: Settings, Privacy and security, "Open anyway".
 2. Open the disk image, pull the program into the folder for programs, and open it there.
 3. Press "Ask for it", turn on the switch for recording the screen, and let the Mac close and open the program.
-4. Plug in a laptop, close the other programs and press "Start". It takes about six minutes and opens itself again two times.
-5. It leaves a file on the desktop. It says which Mac, which card and which macOS, and the numbers. Nothing in it says whose Mac it is.
+4. Plug in a laptop, close the other programs and press "Start". Stay for the first minute: newer Macs ask about the screen once more, and then "Allow" is right. It takes about six minutes and opens itself again two times. Should it not come back within two minutes, open it by hand. It goes on where it was.
+5. It leaves a file on the desktop, already after the first part. It says which Mac, which card and which macOS, and the numbers. Nothing in it says whose Mac it is.
 
 It plays H.264, VP9 and AV1 in two sizes, scrolls a page with and without glass over it, and shares the screen with itself as before our changes and as now. It does the first two in three ways of drawing: as usual, without the layers of the system (`gfx.webrender.compositor`), and by the processor (`gfx.webrender.software`). It runs in a tab like any website, because films and calls live in processes of their own there.
 
