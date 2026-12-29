@@ -311,8 +311,8 @@ function forget(mine) {
   if (isStillThere(mine)) copyHidden('')
   copied = null
 }
-// As long as a window of ours is still there.
-if (!stays) for (const topic of ['browser-lastwindow-close-granted', 'quit-application-granted', 'quit-application']) obs.addObserver(() => forget(copied), topic)
+// Together with the browser, and already when that is only asked for: afterwards there is no window of ours any more that would be in front.
+if (!stays) for (const topic of ['quit-application-requested', 'quit-application-granted', 'quit-application']) obs.addObserver(() => forget(copied), topic)
 
 /* ---- Opening it when something needs that */
 
