@@ -1,0 +1,33 @@
+# GitHub gives a job up when it has no computer free for it within a quarter of an hour, which happens with Macs. Nothing is wrong then, so the same run goes on a
+# little later, without what has ended well already. GitHub only listens to this file on the branch «main».
+name: Again
+on:
+  workflow_run:
+    workflows: [Build, Quick]
+    types: [completed]
+permissions: {}
+jobs:
+  again:
+    if: github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.run_attempt < 6
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      COMMIT: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - name: Look whether a job never got a computer
+        run: |
+          left=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq '[.jobs[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .name] | join(", ")')
+          [ -n "$left" ] || { echo "Every job had one."; exit 0; }
+          echo "Without a computer: $left"
+          sleep 600
+          # Somebody can have pushed something newer since. That one has a run of its own, and both cannot be there at once.
+          now=$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" --jq .commit.sha)
+          [ "$now" = "$COMMIT" ] || { echo "There is something newer: $now"; exit 0; }
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/rerun-failed-jobs"
