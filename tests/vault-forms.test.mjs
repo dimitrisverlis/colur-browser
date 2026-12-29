@@ -55,8 +55,8 @@ test('a card is filled in after a press, and before that the page hears nothing 
   const seen = await run(
     `${MADE} await vault.ask('add', { all: [visa] }); await go(args[2] + 'pay', 'pay'); await press(pageAt(100, 55)); await until(() => lines().length)
      const words = [...Array(popup().matchCount).keys()].map(at => popup().mInput.getCommentAt(at) + popup().mInput.getLabelAt(at)).join()
-     // Each line has a word made at random, and any three digits can be in that.
-     const hears = /1111|737|Visa|Maria|2029/i.exec(words.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi, ''))?.[0] ?? null; return { lines: lines(), note: row('1111').querySelector('small').textContent, hears }`,
+     // Each line has a word and a number made at random, and any digits can be in those.
+     const hears = /1111|737|Visa|Maria|2029/i.exec(words.replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|0\\.\\d+/gi, ''))?.[0] ?? null; return { lines: lines(), note: row('1111').querySelector('small').textContent, hears }`,
     home,
     PASSWORD,
     web.url,

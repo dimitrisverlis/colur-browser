@@ -16,6 +16,8 @@ test('gov.gr opens, and its sign-in page too', { timeout: 90_000 }, async t => {
     await wait(250)
   }
   t.diagnostic(`${page.title}, ${page.links} links`)
+  // On some days it lets in none of the computers of GitHub.
+  if (process.env.GITHUB_ACTIONS && /access denied/i.test(page.title)) return t.skip('gov.gr does not let this computer in')
   assert.match(page.title, /gov\.gr/i)
   assert.ok(page.links > 20, 'the page is filled in')
 

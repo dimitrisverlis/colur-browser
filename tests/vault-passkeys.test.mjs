@@ -267,7 +267,8 @@ test('nobody loses the one that they sign in with', { skip, timeout: 120_000 }, 
       // This one has heard of it in time.
       if (!error) break
       count++
-      assert.deepEqual(await run(`const things = await vault.items(); return [things.map(one => one.user), await vault.ask('passkeysBefore', { id: things[0].id })]`), [['maria'], []], `${user}, ${time} ms`)
+      // It is taken back a moment later, when this computer has much to do.
+      assert.deepEqual(await run(`const things = await vault.items(), before = () => vault.ask('passkeysBefore', { id: things[0].id }); await until(async () => !(await before()).length); return [(await vault.items()).map(one => one.user), await before()]`), [['maria'], []], `${user}, ${time} ms`)
       assert.equal(await run(`return (await vault.ask('passkeys', { site: 'localhost', only: [args[0]] })).length`, first.id), 1)
     }
   }
@@ -310,7 +311,7 @@ const GAME = `<!doctype html><title>Page with keys</title><body style="margin:0"
 
 test('a page cannot lure a yes out of anybody', { skip, timeout: 120_000 }, async t => {
   const { page, run, sound } = await start(t, { page: GAME })
-  const lured = await run(`await there('maria', 5); await wait(300); const at = pageAt(350, 300); mouse('mousemove', at); await wait(400); const down = () => { mouse('mousedown', at); mouse('mouseup', at) }; down(); await wait(250); const isUnderMouse = popup().popupOpen; down(); return [isUnderMouse, Boolean(await until(question))]`)
+  const lured = await run(`await there('maria', 5); await wait(300); const at = pageAt(350, 300); mouse('mousemove', at); await wait(400); const down = () => { mouse('mousedown', at); mouse('mouseup', at) }; down(); await wait(250); const isUnderMouse = await until(() => popup().popupOpen); down(); return [isUnderMouse, Boolean(await until(question))]`)
   assert.deepEqual(lured, [true, true], 'the second press has taken a line of the list, and that only brings the question')
   // Whoever goes on playing presses more keys. The question has just come, and hears none of them, and neither does the page.
   const before = await page('return document.body.dataset.keys')

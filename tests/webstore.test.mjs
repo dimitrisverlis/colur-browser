@@ -123,7 +123,8 @@ const INSIDE = `
 
 const isRelease = (process.env.BUILD ?? 'release') !== 'quick'
 
-describe('extensions from the Chrome Web Store', { concurrency: 3, skip: isRelease && 'only the quick build believes a store of our own' }, () => {
+// On Linux and on a Mac these browsers share one screen, and whichever opens takes the keyboard from the others. What waits for that closes then.
+describe('extensions from the Chrome Web Store', { concurrency: process.platform === 'win32' ? 3 : 1, skip: isRelease && 'only the quick build believes a store of our own' }, () => {
   test('which packages come in', { timeout: 90_000 }, async t => {
     const folder = mkdtempSync(path.join(os.tmpdir(), 'packages-'))
     const browser = await launch({ settings: believes })
