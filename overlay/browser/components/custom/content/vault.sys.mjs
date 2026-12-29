@@ -249,10 +249,13 @@ function lockInTime() {
   else looking = looking && lazy.clearInterval(looking)
 }
 
-/** So long something secret stays on the clipboard. A test does not wait for that. */
+/* ---- The clipboard, which the browser has to look after there too */
+
+/** So long something secret stays on it. A test does not wait for that. */
 const COPIED = 30_000
 const COPIED_IN_TESTS = 1500
-let forgetCopied = null
+/** What was copied last and may still lie there: its words, and what says on a Mac whether anybody has copied something else since. */
+let copied = null
 
 /** Something secret goes into no history of what was copied. And it is only there for the keys that paste, not also for the middle button of the mouse, which
  * on Linux writes whatever was marked last. */
@@ -266,18 +269,50 @@ export function copyHidden(words) {
 export async function copySecret(what) {
   const answer = await ask('copy', what)
   if (!answer?.words) return answer
-  const { kGlobalClipboard } = clipboard
   copyHidden(answer.words)
-  // It says whether anybody has copied something else, without looking at that.
-  const copied = clipboard.getDataSnapshotSync(['text/plain'], kGlobalClipboard)
-  if (!forgetCopied) obs.addObserver(() => forgetCopied(), 'quit-application')
-  const forget = (forgetCopied = () => {
-    // Under GNOME what is only taken away comes back: it keeps the last words of whoever has gone.
-    if (forgetCopied === forget && copied.valid) copyHidden('')
-  })
-  lazy.setTimeout(forget, isTrial() ? COPIED_IN_TESTS : COPIED)
+  const mine = (copied = { words: answer.words, sign: onClipboard() })
+  lazy.setTimeout(() => forget(mine), isTrial() ? COPIED_IN_TESTS : COPIED)
   return true
 }
+
+const onClipboard = () => clipboard.getDataSnapshotSync(['text/plain'], clipboard.kGlobalClipboard)
+
+/** Nothing when there is no text. */
+function wordsThere() {
+  const box = Cc['@mozilla.org/widget/transferable;1'].createInstance(Ci.nsITransferable)
+  box.init(null)
+  box.addDataFlavor('text/plain')
+  const found = {}
+  try {
+    onClipboard().getDataSync(box)
+    box.getTransferData('text/plain', found)
+    return found.value.QueryInterface(Ci.nsISupportsString).data
+  } catch {
+    return ''
+  }
+}
+
+/** Whether nobody has copied anything else since. A Mac says so without anybody looking at what lies there, and asks the person when a program looks. GNOME
+ * takes whatever is copied into its own keeping at once, which looks as if somebody else had copied it. So on Linux the words count. */
+const isLinux = Services.appinfo.OS === 'Linux'
+const isStillThere = ({ words, sign }) => (isLinux ? wordsThere() === words : sign.valid)
+
+/** On Wayland only the program in front may look at the clipboard and change it. */
+const mayReach = () => !isLinux || Cc['@mozilla.org/gfx/info;1'].getService(Ci.nsIGfxInfo).windowProtocol !== 'wayland' || Boolean(Services.focus.activeWindow)
+const AGAIN = 1000
+
+function forget(mine) {
+  if (!mine || copied !== mine) return
+  if (!mayReach()) {
+    lazy.setTimeout(() => forget(mine), AGAIN)
+    return
+  }
+  // An empty text, because under GNOME what is only taken away comes back: it keeps the last words of whoever has gone.
+  if (isStillThere(mine)) copyHidden('')
+  copied = null
+}
+// As long as a window of ours is still there.
+if (!stays) for (const topic of ['browser-lastwindow-close-granted', 'quit-application-granted', 'quit-application']) obs.addObserver(() => forget(copied), topic)
 
 /* ---- Opening it when something needs that */
 
