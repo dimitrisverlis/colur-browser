@@ -2,7 +2,7 @@
 
 `scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it.
 
-## 0.12.0 (not given out yet)
+## 0.12.0 (2026-12-29)
 
 For computers that are not new any more.
 
@@ -14,7 +14,7 @@ For computers that are not new any more.
 
 **Mended**
 - Ctrl Alt R closed the whole browser and opened it again, without asking. Those keys came from a tool of Mozilla for programmers, and do nothing any more.
-- Whoever saved several passwords in the locked file and closed the browser at once could lose the last ones.
+- Whoever saved several passwords in the locked file and closed the browser at once could lose the last ones. And what is cut off in the middle of saving, by a slow drive or because the light goes out, is there again the next time.
 
 ### Στα ελληνικά
 
@@ -28,7 +28,7 @@ For computers that are not new any more.
 
 **Διορθώθηκε**
 - Τα πλήκτρα Ctrl Alt R έκλειναν όλο τον browser και τον άνοιγαν ξανά, χωρίς ερώτηση. Ήταν από ένα εργαλείο της Mozilla για προγραμματιστές, και δεν κάνουν πια τίποτα.
-- Όποιος αποθήκευε πολλούς κωδικούς στο κλειδωμένο αρχείο και έκλεινε αμέσως τον browser μπορούσε να χάσει τους τελευταίους.
+- Όποιος αποθήκευε πολλούς κωδικούς στο κλειδωμένο αρχείο και έκλεινε αμέσως τον browser μπορούσε να χάσει τους τελευταίους. Και ό,τι κοπεί στη μέση της αποθήκευσης, από έναν αργό δίσκο ή από διακοπή ρεύματος, βρίσκεται εκεί την επόμενη φορά.
 
 ## 0.11.0 (2026-12-29)
 

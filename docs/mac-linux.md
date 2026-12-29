@@ -81,7 +81,7 @@ It plays H.264, VP9 and AV1 in two sizes, scrolls a page with and without glass 
 
 - The same favourites here and in Chrome (`bridge.sys.mjs` needs the registry), opening Chrome or another browser from here, and sharing with a program of the system.
 - Starting together with the computer, and the logos of downloaded programs (`.exe`).
-- Whatever needs our program for passwords when the browser is closed: passwords in other programs, keys for ssh and Git, and opening the locked file with a finger. The file itself is the same everywhere, but elsewhere the program lives only as long as the browser ([passwords.md](passwords.md#on-a-mac-and-on-linux)). Passkeys in it have not been seen working there yet.
+- Whatever needs our program for passwords when the browser is closed: passwords in other programs, keys for ssh and Git, and opening the locked file with a finger. The file itself is the same everywhere, but elsewhere the program lives only as long as the browser ([passwords.md](passwords.md#on-a-mac-and-on-linux)). Passkeys in it work on Linux too; on a Mac nobody has seen that yet.
 - Finding the right person after a crash (`patches/people.patch`).
 
 ## Keys, lists and the menu
