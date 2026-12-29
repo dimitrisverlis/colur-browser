@@ -89,7 +89,7 @@
 #tab-preview-panel {
   --panel-width: 300px;
   --panel-padding: 8px;
-  --panel-border-radius: 14px;
+  --panel-border-radius: calc(14px * var(--look-round));
 
   font: 400 14px/1.4 var(--look-font);
 }

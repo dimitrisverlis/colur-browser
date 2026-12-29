@@ -1,5 +1,6 @@
 /* Extensions in the settings: what each of them is, what it may do, and the switches for that. */
 
+import { has } from './features.mjs'
 import { allAddons, allowPrivately, doubtAbout, followAddons, isAllowedPrivately, openOptions, pictureOf, PLACES, problemOf, removeAddon, SUGGESTIONS } from './addons.mjs'
 import { suggestionRow } from './addons-button.mjs'
 import { icon, make, pictureButton, wordButton } from './make.mjs'
@@ -217,7 +218,7 @@ export function fillAddons(signal, first) {
     const { store = [], others = [] } = Object.groupBy(addons, addon => (lazy.pageOf(addon) ? 'store' : 'others'))
     usual.show(others.map(addon => addonRow(addon, open)))
     fromStore.show(store.map(addon => addonRow(addon, open)))
-    suggested.show(SUGGESTIONS.filter(({ id }) => !known.has(id)).map(suggestionRow))
+    suggested.show(SUGGESTIONS.filter(() => has('proposals')).filter(({ id }) => !known.has(id)).map(suggestionRow))
   }
   const all = make(
     'div',

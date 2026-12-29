@@ -17,7 +17,7 @@ for (const source of SOURCES) {
     const browser = await trial(t, { pages: { '/shared': PAGE }, settings: { 'media.navigator.permission.disabled': true, 'media.getusermedia.browser.enabled': true } })
     await browser.goto(`${browser.web.url}shared`)
     const ask = async (name, ...words) => {
-      const { value, error } = JSON.parse(await browser.page('return window.wrappedJSObject.answer(args[0], args[1])', name, JSON.stringify(words)))
+      const { value, error } = JSON.parse(await browser.page('return (window.wrappedJSObject ?? window).answer(args[0], args[1])', name, JSON.stringify(words)))
       if (error) throw new Error(error)
       return value
     }

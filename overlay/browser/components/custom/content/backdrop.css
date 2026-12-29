@@ -120,7 +120,7 @@
     inset: 0 21% 54%;
     border: 1px solid var(--look-rule);
     border-block-start: 0;
-    border-radius: 0 0 10px 10px;
+    border-radius: 0 0 calc(10px * var(--look-round)) calc(10px * var(--look-round));
     background: color-mix(in srgb, var(--look-surface) 72%, transparent);
     pointer-events: none;
   }
@@ -130,7 +130,7 @@
   position: absolute;
   padding: 0;
   border: 1px dashed transparent;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--look-round));
   cursor: grab;
   touch-action: none;
 
@@ -169,7 +169,7 @@
   display: block;
   height: 48px;
   border: 1px solid var(--look-rule);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--look-round));
   background: var(--drawing) bottom center / 100% auto no-repeat, var(--look-canvas);
 
   @media (prefers-color-scheme: dark) {
@@ -319,7 +319,7 @@
       inset: 6px 6px auto auto;
       width: 26px;
       height: 26px;
-      border-radius: 6px;
+      border-radius: calc(6px * var(--look-round));
       background: color-mix(in srgb, var(--look-canvas) 84%, transparent);
 
       &:hover {

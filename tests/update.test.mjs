@@ -15,11 +15,15 @@ import { launch } from './lib/browser.mjs'
 import { ownFolder } from './lib/own-folder.mjs'
 
 const program = process.env.PROGRAM
-const updates = program && path.join(path.dirname(program), '..', 'update')
+/** What belongs together: a folder with the program in it. On a Mac that is the program itself, and all that is no program lies in one part of it. */
+const isMac = process.platform === 'darwin'
+const whole = program && (isMac ? path.resolve(program, '../../..') : path.dirname(program))
+const inside = (folder, ...parts) => path.join(folder, isMac ? 'Contents/Resources' : '', ...parts)
+const updates = whole && path.join(whole, isMac ? '../..' : '..', 'update')
 const skip = !(updates && existsSync(updates)) && 'there is no packed program with an update'
 
 /** A picture that every version brings along. The old copy has something else in its place. */
-const MARK = 'browser/VisualElements/VisualElements_70.png'
+const MARK = { win32: 'browser/VisualElements/VisualElements_70.png', linux: 'browser/chrome/icons/default/default64.png', darwin: 'firefox.icns' }[process.platform]
 
 /** An update file without its signature, to be signed by somebody else. */
 function unsigned(file) {
@@ -61,20 +65,21 @@ async function shop(file) {
 /** An older copy of the program in a folder of its own, that looks for new versions at `address`. */
 function oldCopy(address) {
   const folder = mkdtempSync(path.join(os.tmpdir(), 'browser-update-'))
-  cpSync(path.dirname(program), folder, { recursive: true })
-  writeFileSync(path.join(folder, MARK), 'old')
-  mkdirSync(path.join(folder, 'distribution'), { recursive: true })
-  writeFileSync(path.join(folder, 'distribution', 'policies.json'), JSON.stringify({ policies: { AppUpdateURL: address } }))
-  return folder
+  const copy = isMac ? path.join(folder, path.basename(whole)) : folder
+  cpSync(whole, copy, { recursive: true, verbatimSymlinks: true })
+  writeFileSync(inside(copy, MARK), 'old')
+  mkdirSync(inside(copy, 'distribution'), { recursive: true })
+  writeFileSync(inside(copy, 'distribution', 'policies.json'), JSON.stringify({ policies: { AppUpdateURL: address } }))
+  return { folder, copy }
 }
 
-const mark = folder => readFileSync(path.join(folder, MARK))
+const mark = copy => readFileSync(inside(copy, MARK))
 
 /** Starts the old copy, lets it fetch the new version, closes it and starts it once more. */
 async function update(t, file) {
   const server = await shop(file)
-  const folder = oldCopy(server.address)
-  const old = path.join(folder, path.basename(program))
+  const { folder, copy } = oldCopy(server.address)
+  const old = path.join(copy, path.relative(whole, program))
   // The new version is put together in a copy of this folder. So the file about its data has to lie there from the beginning.
   const own = ownFolder({ program: old })
   const start = () => launch({ kind: 'release', program: old, visible: 'hidden', env: own.env, settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': true, 'app.update.log': true } })
@@ -84,7 +89,7 @@ async function update(t, file) {
     own.forget()
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
     // The engine keeps what it fetched in a place for all users, one folder for every copy of the program.
-    if (place && /[\\/]updates[\\/][0-9A-F]{16}$/i.test(place)) rmSync(place, { recursive: true, force: true })
+    if (place && (/[\\/]updates[\\/][0-9A-F]{8,16}$/i.test(place) || place.includes(path.basename(folder)))) rmSync(place, { recursive: true, force: true })
   })
 
   const before = await start()
@@ -105,21 +110,21 @@ async function update(t, file) {
     for (let n = 0; n < 60 && !(await manager.getHistory()).length; n++) await new Promise(resolve => setTimeout(resolve, 250))
     return { history: (await manager.getHistory()).map(({ state, errorCode }) => ({ state, errorCode })) }`)
   await after.close()
-  return { seen: found.seen, history, folder }
+  return { seen: found.seen, history, copy }
 }
 
 test('our own update goes in', { timeout: 170_000, skip }, async t => {
   const [name] = readdirSync(updates).filter(one => one.endsWith('.mar'))
-  const { seen, history, folder } = await update(t, readFileSync(path.join(updates, name)))
+  const { seen, history, copy } = await update(t, readFileSync(path.join(updates, name)))
   assert.equal(seen.at(-1), 'READY_FOR_RESTART', seen.join(' > '))
   assert.equal(history[0]?.state, 'succeeded', JSON.stringify(history))
-  assert.deepEqual(mark(folder), mark(path.dirname(program)))
+  assert.deepEqual(mark(copy), mark(whole))
 })
 
 test('one that somebody else has signed is refused', { timeout: 170_000, skip }, async t => {
   const [name] = readdirSync(updates).filter(one => one.endsWith('.mar'))
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 4096 })
-  const { seen, history, folder } = await update(t, sign(unsigned(readFileSync(path.join(updates, name))), privateKey.export({ type: 'pkcs8', format: 'pem' })))
-  assert.equal(mark(folder).toString(), 'old', `it went in: ${seen.join(' > ')} ${JSON.stringify(history)}`)
+  const { seen, history, copy } = await update(t, sign(unsigned(readFileSync(path.join(updates, name))), privateKey.export({ type: 'pkcs8', format: 'pem' })))
+  assert.equal(mark(copy).toString(), 'old', `it went in: ${seen.join(' > ')} ${JSON.stringify(history)}`)
   assert.notEqual(history[0]?.state, 'succeeded')
 })

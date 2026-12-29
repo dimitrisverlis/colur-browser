@@ -7,6 +7,7 @@ import { movingWords, openMoving } from './moving.mjs'
 import { canBeKept, isOnItsWay } from './page-bar.mjs'
 import { takeIn } from './places.mjs'
 import { pressOnce } from './setting-rows.mjs'
+import { isDelete, isMac } from './shown-keys.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { uriOf } from './uri.mjs'
@@ -48,8 +49,8 @@ const WORDS = {
     named: name => `Νέο όνομα: ${name}`,
     made: name => `Νέος φάκελος: ${name}`,
     thereIsMore: 'Υπάρχουν κι άλλα. Γράψτε λίγα γράμματα ακόμη.',
-    showBar: 'Να φαίνεται πάντα δίπλα στη διεύθυνση',
-    hideBar: 'Να μη φαίνεται δίπλα στη διεύθυνση',
+    showBar: 'Να φαίνεται σε κάθε σελίδα',
+    hideBar: 'Να μη φαίνεται σε κάθε σελίδα',
     newName: 'Νέο όνομα',
   },
   en: {
@@ -76,8 +77,8 @@ const WORDS = {
     named: name => `New name: ${name}`,
     made: name => `New folder: ${name}`,
     thereIsMore: 'There are more. Write a few more letters.',
-    showBar: 'Always show it beside the address',
-    hideBar: 'Do not show it beside the address',
+    showBar: 'Show it on every page',
+    hideBar: 'Do not show it on every page',
     newName: 'New name',
   },
 }
@@ -86,7 +87,7 @@ export const words = WORDS[language]
 const { prefs } = Services
 export const BAR = 'custom.favourites.bar'
 /** What a favourite is called while it is being dragged, and what the engine calls a page that is pulled out of its list. */
-const DRAGGED = 'application/x-custom-favourite'
+export const DRAGGED = 'application/x-custom-favourite'
 const PULLED = 'application/x-moz-tabbrowser-tab'
 /** Opening more than so many pages at once would only be a mistake. */
 const MOST_AT_ONCE = 20
@@ -184,8 +185,8 @@ function foldersFor(all, one) {
   return list
 }
 
-/** The list that opens for a favourite or a folder, in the window and on the bar. */
-export function openListFor(event, one, all, { rename } = {}) {
+/** The list that opens for a favourite or a folder, in the window and wherever they stand. `more` are lines that make sense only there. */
+export function openListFor(event, one, all, { rename, more = [] } = {}) {
   const { bar } = roots()
   const count = one.isFolder ? openable(one).length : 0
   const isShown = prefs.getBoolPref(BAR, false)
@@ -200,6 +201,7 @@ export function openListFor(event, one, all, { rename } = {}) {
           one.isFolder
             ? { icon: 'copy-plus', words: words.openAll(number.format(count)), can: () => count > 0 && count <= MOST_AT_ONCE, press: () => openAll(one) }
             : { icon: 'plus', words: words.openNew, press: () => openKept(one, 'tab') },
+          ...more,
           one.guid === bar && { icon: 'panel-top', words: isShown ? words.hideBar : words.showBar, press: () => prefs.setBoolPref(BAR, !isShown) },
           own && rename && { icon: 'pencil', words: words.rename, press: rename },
           own && { icon: 'trash-2', words: words.remove, press: () => removeKept(one) },
@@ -237,8 +239,14 @@ function addressOf(browser) {
   return /^https?:/.test(browser.userTypedValue ?? '') ? browser.userTypedValue : null
 }
 
-/** Keeps the pages that somebody has pulled out of the list there. They stay open. */
-async function keepPulled(tabs, folder, index) {
+/** The pages that somebody pulls out of the list now, in the order in which they stand there. The one under the mouse comes first from the engine. */
+export const pulledIn = ({ dataTransfer }) =>
+  Array.from({ length: dataTransfer.mozItemCount }, (_, at) => dataTransfer.mozGetDataAt(PULLED, at))
+    .filter(tab => tab?.matches?.('.tabbrowser-tab'))
+    .sort((a, b) => a._tPos - b._tPos)
+
+/** Keeps pages of the list in a folder. They stay open. `place(tab, one)` hears which favourite each of them is now. */
+export async function keepPulled(tabs, folder, index, place = () => {}) {
   const { bookmarks } = lazy.PlacesUtils
   const kept = []
   let late = 0
@@ -250,6 +258,7 @@ async function keepPulled(tabs, folder, index) {
       continue
     }
     kept.push(await bookmarks.insert({ parentGuid: folder.guid, url, title, index: index === undefined ? bookmarks.DEFAULT_INDEX : index + kept.length }))
+    place(tab, { guid: kept.at(-1).guid, address: url })
     // Somebody may have taken it off the home page once.
     takeIn(url)
   }
@@ -262,10 +271,7 @@ async function keepPulled(tabs, folder, index) {
 export async function dropKept(event, all, folder, index) {
   const { dataTransfer } = event
   if (isPulled(event)) {
-    const pulled = Array.from({ length: dataTransfer.mozItemCount }, (_, at) => dataTransfer.mozGetDataAt(PULLED, at))
-    // The one under the mouse comes first from the engine. They belong in the order in which they stand in the list.
-    const tabs = pulled.filter(tab => tab?.matches('.tabbrowser-tab')).sort((a, b) => a._tPos - b._tPos)
-    await keepPulled(tabs, folder, index)
+    await keepPulled(pulledIn(event), folder, index)
     return
   }
   const one = all.get(dataTransfer.getData(DRAGGED))
@@ -289,7 +295,7 @@ export async function dropKept(event, all, folder, index) {
 
 /** Whether this is a page out of the list. When nobody takes one, the engine makes a window of it, so it has to be taken
  * wherever it is let go here. */
-const isPulled = ({ dataTransfer }) => dataTransfer.types.includes(PULLED)
+export const isPulled = ({ dataTransfer }) => dataTransfer.types.includes(PULLED)
 
 /** For whatever lies over this place: whether it can be kept here. A page stays in its list as well. */
 export function mayDrop(event) {
@@ -520,10 +526,11 @@ export function fillFavourites(win) {
       return
     }
     const one = at >= 0 && all.get(rows[at].parentNode.dataset.guid)
-    if (key === 'Backspace' && one && open) goTo(wayTo(all.get(open)).at(-2), true)
+    // Up to the folder around this one, as in the windows for files of each system.
+    if ((isMac ? key === 'ArrowUp' && event.metaKey : key === 'Backspace') && one && open) goTo(wayTo(all.get(open)).at(-2), true)
     if (key === 'F2' && one && !isRoot(one)) rename(one)
     // The next line gets the keyboard, and a key that is held down would take one after the other.
-    if (key === 'Delete' && !event.repeat && one && !isRoot(one)) removeKept(one)
+    if (isDelete(event) && !event.repeat && one && !isRoot(one)) removeKept(one)
   })
   // A folder opens in the place where it was pressed, and many people press twice.
   pressOnce(body, signal)

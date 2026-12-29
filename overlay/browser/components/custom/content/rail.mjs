@@ -1,14 +1,18 @@
-/* Where the open pages stand: in our menu at the side, or in a strip at the top of the window. Firefox moves its
- * list of pages from one to the other as soon as the setting changes. What stands around the list is ours, and
- * what is needed in both places moves along. */
+/* What stands around the open pages: our name with the menu behind it, the search, the tools, and how wide the column with the pages is. Firefox
+ * moves its list of pages to the side or to the top as soon as the setting changes. Where each of these parts is then says the description of the
+ * window (layout.mjs, edges.mjs). */
 
+import { words as arranging } from './arrange-words.mjs'
 import { lastClosed, newWindow, privateWindow, reopen } from './commands.mjs'
+import { AT_LEFT } from './edges.mjs'
 import { allWindowsPart, entries } from './entries.mjs'
 import { between } from './geometry.mjs'
 import { openList, part } from './list.mjs'
 import { icon, make, pictureButton, stay } from './make.mjs'
+import { addPart } from './parts.mjs'
 import { faceOf, followMe } from './people.mjs'
-import { change, SETTINGS } from './setting-list.mjs'
+import { arrangeByHand, canArrange } from './setting-arrange.mjs'
+import { change, SETTINGS, settingWords } from './setting-list.mjs'
 import { KEYS_CHANGED, keysHere, keysOf } from './shown-keys.mjs'
 import { brand, text } from './texts.mjs'
 
@@ -20,7 +24,8 @@ const root = document.documentElement
 const LEAST = 200
 const MOST = 420
 
-const isAtSide = () => SETTINGS.pagesPlace.read() === 'side'
+const isAtSide = () => SETTINGS.pagesPlace.read() !== 'top'
+const isAtRight = () => !prefs.getBoolPref(AT_LEFT, true)
 
 /** Firefox asks for its own side menu by this name and keeps the list of pages in it. Ours only holds that list. */
 class PagesHolder extends HTMLElement {
@@ -41,7 +46,7 @@ customElements.define('sidebar-main', PagesHolder)
  * opens it for this window alone. Written on the window before anything is painted. */
 
 const NARROW = 'custom.rail.narrow'
-const WIDTH = 'custom.rail.width'
+export const WIDTH = 'custom.rail.width'
 const small = matchMedia('(width < 800px)')
 let isOpenAnyway = false
 
@@ -80,9 +85,11 @@ function buildEdge(side) {
     const { signal } = listen
     const before = side.getBoundingClientRect().width
     let width
+    // At the right it gets wider the other way round.
+    const way = isAtRight() ? -1 : 1
     edge.setPointerCapture(pointerId)
     edge.toggleAttribute('pulled', true)
-    edge.addEventListener('pointermove', ({ clientX }) => setWidth((width = between(before + clientX - from, LEAST, MOST))), { signal })
+    edge.addEventListener('pointermove', ({ clientX }) => setWidth((width = between(before + way * (clientX - from), LEAST, MOST))), { signal })
     const stop = () => {
       listen.abort()
       edge.removeAttribute('pulled')
@@ -95,14 +102,14 @@ function buildEdge(side) {
 
 /* ---- */
 
-/** Opens the menu for somebody who has pressed its key, or closes it. */
-export const pressMenu = () => [...document.querySelectorAll('.rail-brand')].find(one => one.checkVisibility())?.click()
+/** Opens the menu for somebody who has pressed its key, or closes it. Also when somebody has put its button away (popup.mjs). */
+export const pressMenu = () => document.getElementById('rail-brand').click()
 
 /** Our name, with the menu behind it. Whoever is not alone here sees their own name and picture there. A private window says so in its
  * place. */
-function brandButton(openMenu, properties = {}) {
+function brandButton(openMenu) {
   const isPrivate = PrivateBrowsingUtils.isWindowPrivate(window)
-  const button = make('button', { type: 'button', className: 'rail-brand', title: text.menu, 'aria-haspopup': 'dialog', on: { click: openMenu }, ...properties })
+  const button = make('button', { type: 'button', id: 'rail-brand', className: 'rail-brand', title: text.menu, 'aria-haspopup': 'dialog', on: { click: openMenu } })
   followMe(me => {
     const name = me?.name ?? brand
     button.ariaLabel = `${text.menu} ${name}`
@@ -122,28 +129,34 @@ function listOfRoom({ newPage, openSettings }) {
   return [
     part({
       id: 'new',
+      list: 'room',
       tiles: [
         { icon: 'plus', words: text.newPage, press: newPage },
         { icon: 'app-window', words: text.newWindow, press: newWindow },
         { icon: 'eye-off', words: text.privately, press: privateWindow },
       ],
-      lines: [closed && { icon: 'undo-2', words: `${text.reopen}: ${closed}`, press: () => reopen() }],
+      lines: [closed && { id: 'reopen', icon: 'undo-2', words: `${text.reopen}: ${closed}`, press: () => reopen() }],
     }),
     allWindowsPart(),
     part({
       id: 'place',
+      list: 'room',
       lines: [
-        { icon: atSide ? 'panel-top' : 'panel-left', words: atSide ? text.pagesToTop : text.pagesToSide, press: () => change(SETTINGS.pagesPlace, atSide ? 'top' : 'side') },
-        atSide && { icon: isNarrow() ? 'chevrons-right' : 'chevrons-left', words: isNarrow() ? text.unfoldRail : text.foldRail, press: fold },
-        { icon: 'settings', words: text.settings, press: () => openSettings() },
+        { id: 'pagesPlace', icon: atSide ? 'panel-top' : 'panel-left', words: atSide ? text.pagesToTop : text.pagesToSide, press: () => change(SETTINGS.pagesPlace, atSide ? 'top' : isAtRight() ? 'right' : 'side') },
+        atSide && { id: 'fold', icon: foldPicture(), words: isNarrow() ? text.unfoldRail : text.foldRail, press: fold },
+        canArrange() && { id: 'onlyPage', icon: 'maximize', words: settingWords.onlyPage.title, checked: SETTINGS.onlyPage.read(), press: () => change(SETTINGS.onlyPage, !SETTINGS.onlyPage.read()) },
+        canArrange() && { id: 'arrange', icon: 'layout-grid', words: arranging.open, press: arrangeByHand },
+        { id: 'settings', icon: 'settings', words: text.settings, press: () => openSettings() },
       ],
     }),
   ]
 }
 
+/** It points to where the column goes. */
+const foldPicture = () => (isNarrow() === isAtRight() ? 'chevrons-left' : 'chevrons-right')
+
 export function buildRail({ tools, openMenu, search, newPage, openSettings }) {
   const side = document.getElementById('sidebar-container')
-  const strip = document.getElementById('TabsToolbar')
 
   const find = make(
     'button',
@@ -156,22 +169,19 @@ export function buildRail({ tools, openMenu, search, newPage, openSettings }) {
   const showKeys = () => (find.lastElementChild.textContent = keysOf('key_search'))
   Services.obs.addObserver(showKeys, KEYS_CHANGED)
   window.addEventListener('unload', () => Services.obs.removeObserver(showKeys, KEYS_CHANGED), { once: true })
-  const heading = make('div', { className: 'rail-heading' }, make('h2', {}, text.pages), pictureButton('plus', text.newPage, newPage))
-  const toolbar = make(
-    'div',
-    { className: 'rail-tools own strip-part', role: 'toolbar', 'aria-label': text.tools },
-    ...tools.map(({ id, title, icon: picture, press }) => {
-      const button = pictureButton(picture, title, press, { id: `open-${id}`, on: stay })
-      button.append(make('span', { className: 'rail-word' }, title))
-      return button
-    }),
-  )
   const folder = pictureButton('chevrons-left', text.foldRail, fold, { id: 'rail-fold' })
-  const foot = make('footer', { className: 'rail-foot own' }, folder)
 
-  side.prepend(make('header', { className: 'rail-head own' }, brandButton(openMenu, { id: 'rail-brand' }), find, heading))
-  side.append(foot, buildEdge(side))
-  strip.prepend(make('div', { className: 'strip-head own strip-part' }, brandButton(openMenu)))
+  addPart('menu', brandButton(openMenu))
+  addPart('search', find)
+  addPart('windows', entries)
+  addPart('fold', folder)
+  for (const { id, title, icon: picture, press } of tools) {
+    const button = addPart(id, pictureButton(picture, title, press, { id: `open-${id}`, className: 'glass-control tool', on: stay }))
+    button.append(make('span', { className: 'rail-word' }, title))
+  }
+  // It goes wherever the pages go.
+  side.prepend(make('div', { className: 'rail-heading own' }, make('h2', {}, text.pages), pictureButton('plus', text.newPage, newPage)))
+  side.append(buildEdge(side))
 
   /** Firefox moves pages about by its own idea of how wide its side menu is. */
   const tellFirefox = async () => {
@@ -179,31 +189,26 @@ export function buildRail({ tools, openMenu, search, newPage, openSettings }) {
     if (isAtSide()) SidebarController._state.launcherExpanded = !isNarrow()
   }
 
-  const settle = () => {
-    if (isAtSide()) {
-      foot.before(entries)
-      foot.prepend(toolbar)
-    } else strip.append(entries, toolbar)
-    tellFirefox()
-  }
-  Services.obs.addObserver(settle, 'tabstrip-orientation-change')
-  window.addEventListener('unload', () => Services.obs.removeObserver(settle, 'tabstrip-orientation-change'))
-  settle()
-
   const followFold = () => {
-    folder.replaceChildren(icon(isNarrow() ? 'chevrons-right' : 'chevrons-left'))
+    folder.replaceChildren(icon(foldPicture()))
     folder.title = folder.ariaLabel = isNarrow() ? text.unfoldRail : text.foldRail
     tellFirefox()
   }
   followers.add(followFold)
   followFold()
+  Services.obs.addObserver(followFold, 'tabstrip-orientation-change')
+  prefs.addObserver(AT_LEFT, followFold)
+  window.addEventListener('unload', () => {
+    Services.obs.removeObserver(followFold, 'tabstrip-orientation-change')
+    prefs.removeObserver(AT_LEFT, followFold)
+  })
   SidebarController.handleToolbarButtonClick = fold
 
   // This key opens the menu in every program.
   window.addEventListener(
     'keydown',
     event => {
-      if (event.key !== 'F10' || event.shiftKey || event.ctrlKey || event.altKey) return
+      if (event.key !== 'F10' || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
       event.preventDefault()
       pressMenu()
     },
@@ -212,15 +217,15 @@ export function buildRail({ tools, openMenu, search, newPage, openSettings }) {
 
   // Pages and extensions have lists of their own. Everywhere else around them ours opens.
   side.removeAttribute('context')
-  for (const place of [side, gNavToolbox]) {
-    place.addEventListener(
-      'contextmenu',
-      event => {
-        if (!event.target.closest('.tabbrowser-tab, .window-entry, .unified-extensions-item, #urlbar, #favourites-bar')) openList(event, listOfRoom({ newPage, openSettings }))
-      },
-      true,
-    )
-  }
+  document.addEventListener(
+    'contextmenu',
+    event => {
+      const { target } = event
+      if (!target.closest?.('[data-edge], #navigator-toolbox') || target.closest('.tabbrowser-tab, .window-entry, .unified-extensions-item, #urlbar, #favourites-bar, .kept-item')) return
+      openList(event, listOfRoom({ newPage, openSettings }))
+    },
+    true,
+  )
 
   // On the whole screen (F11) the menu comes and goes together with the bars.
   const comeAndGo = (toolbox, topic, state) => {
@@ -230,7 +235,12 @@ export function buildRail({ tools, openMenu, search, newPage, openSettings }) {
     if (state !== 'shown' || !target) return
     // They stay until the mouse is well inside the page.
     target.top = gNavToolbox.getBoundingClientRect().height + 50
-    if (isAtSide()) target.left = side.getBoundingClientRect().width + 50
+    const { innerWidth, innerHeight } = window
+    for (const { dataset, offsetWidth, offsetHeight } of document.querySelectorAll('#browser > [data-edge], #edge-bottom')) {
+      if (dataset.edge === 'left' && offsetWidth) target.left = offsetWidth + 50
+      if (dataset.edge === 'right' && offsetWidth) target.right = innerWidth - offsetWidth - 50
+      if (dataset.edge === 'bottom' && offsetHeight) target.bottom = innerHeight - offsetHeight - 50
+    }
   }
   Services.obs.addObserver(comeAndGo, 'fullscreen-nav-toolbox')
   window.addEventListener('unload', () => Services.obs.removeObserver(comeAndGo, 'fullscreen-nav-toolbox'))

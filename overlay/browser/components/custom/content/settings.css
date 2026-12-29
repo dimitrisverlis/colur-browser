@@ -143,7 +143,7 @@
   }
 }
 
-.set-row:is([data-look="pictures"], [data-look="themes"], [data-look="cards"], [many]) {
+.set-row:is([data-look="pictures"], [data-look="themes"], [data-look="arrangements"], [data-look="cards"], [many]) {
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
@@ -160,7 +160,7 @@
   > .icon-tile {
     width: 32px;
     height: 32px;
-    border-radius: 8px;
+    border-radius: calc(8px * var(--look-round));
 
     > .glass-icon {
       width: 18px;
@@ -471,6 +471,151 @@
   }
 }
 
+/* The arrangements: the whole window, as small as a stamp (arrange-row.mjs). */
+.own [data-look="arrangements"] > .set-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  padding-inline-start: 46px;
+
+  .set-choice {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 8px 10px;
+    text-align: center;
+  }
+}
+
+.mini {
+  --side: light-dark(#e2e8f0, #0c1218);
+  --bar: light-dark(#f1f5f9, #10171f);
+  --line: light-dark(#cbd5e1, #37404b);
+  --mark: var(--theme-mark, #3679fe);
+
+  display: grid;
+  grid-template: "top top top" auto "left bar right" auto "left page right" 1fr "bottom bottom bottom" auto / auto 1fr auto;
+  height: 84px;
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: calc(6px * var(--look-round));
+  background: light-dark(#fff, #141c25);
+
+  > [data-mini] {
+    display: flex;
+    gap: 5px;
+    min-width: 0;
+    overflow: clip;
+    padding: 5px;
+    background: var(--side);
+
+    > span {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+  }
+
+  > .mini-column {
+    flex-direction: column;
+    width: 38px;
+
+    /* Here the pages take all the room that is left. */
+    > span:has([data-shape="pages"]) {
+      flex: 1;
+      align-items: flex-start;
+    }
+  }
+
+  > .mini-line > span {
+    flex: 1;
+  }
+
+  > [data-mini="top"] {
+    grid-area: top;
+  }
+  > [data-mini="left"] {
+    grid-area: left;
+  }
+  > [data-mini="bar"] {
+    grid-area: bar;
+    background: var(--bar);
+  }
+  > [data-mini="right"] {
+    grid-area: right;
+  }
+  > [data-mini="bottom"] {
+    grid-area: bottom;
+  }
+
+  /* What waits until the mouse comes is only an outline. */
+  &[data-hides~="top"] > [data-mini="top"],
+  &[data-hides~="left"] > [data-mini="left"],
+  &[data-hides~="bar"] > [data-mini="bar"],
+  &[data-hides~="right"] > [data-mini="right"],
+  &[data-hides~="bottom"] > [data-mini="bottom"] {
+    outline: 1px dashed var(--line);
+    outline-offset: -2px;
+    background: none;
+    opacity: 0.75;
+  }
+
+  i {
+    flex: none;
+    height: 5px;
+    border-radius: 1.5px;
+    background: var(--line);
+
+    &[data-shape="dot"] {
+      width: 5px;
+    }
+    &[data-shape="name"] {
+      width: 14px;
+    }
+    &[data-shape="field"] {
+      flex: 1;
+      min-width: 12px;
+      height: 6px;
+    }
+    &[data-shape="space"] {
+      flex: 1;
+      background: none;
+    }
+    &[data-shape="gap"] {
+      width: 4px;
+      background: none;
+    }
+    &[data-shape="line"] {
+      width: 1px;
+    }
+    /* Three of them. */
+    &[data-shape="tiles"] {
+      flex: 1;
+      height: 8px;
+      background: repeating-linear-gradient(to right, var(--line) 0 calc(33.3% - 2px), transparent calc(33.3% - 2px) calc(33.3% + 1px));
+    }
+    /* The one in front is blue, and two more. */
+    &[data-shape="pages"] {
+      flex: 1;
+      height: 21px;
+      background:
+        linear-gradient(var(--mark), var(--mark)) 0 0 / 100% 6px,
+        linear-gradient(var(--line), var(--line)) 0 9px / 100% 4px,
+        linear-gradient(var(--line), var(--line)) 0 16px / 76% 4px;
+      background-repeat: no-repeat;
+      border-radius: 0;
+    }
+  }
+
+  > .mini-line i[data-shape="pages"] {
+    height: 6px;
+    background:
+      linear-gradient(var(--mark), var(--mark)) 0 0 / 30% 100%,
+      linear-gradient(var(--line), var(--line)) 50% 0 / 30% 100%,
+      linear-gradient(var(--line), var(--line)) 100% 0 / 30% 100%;
+    background-repeat: no-repeat;
+  }
+}
+
 .own [data-look="dots"] {
   flex-wrap: wrap;
 }
@@ -493,6 +638,103 @@
   }
 }
 
+/* Lines that somebody puts into another order (sorter.mjs). */
+.sorter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 4px 12px;
+    border: 1px solid var(--look-rule);
+    border-radius: var(--look-radius-panel);
+    background: var(--glass-panel);
+    font-weight: 500;
+    cursor: grab;
+    touch-action: none;
+
+    > .glass-icon:first-child {
+      rotate: 90deg;
+      color: var(--look-ink-soft);
+    }
+
+    > span:not(.glass-icon, .icon-tile) {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    > .glass-control {
+      opacity: 0;
+    }
+
+    &:is(:hover, :focus-within) > .glass-control {
+      opacity: 1;
+    }
+
+    &:not([there]) > :is(.icon-tile, span:not(.glass-icon)) {
+      opacity: 0.45;
+    }
+
+    &[pulled] {
+      border-color: var(--look-accent);
+      background: var(--look-menu);
+      cursor: grabbing;
+    }
+
+    > .set-switch {
+      flex: none;
+    }
+  }
+}
+
+.set-menus {
+  > .set-hint {
+    margin: 0 0 10px 2px;
+  }
+
+  > .set-row {
+    margin-block-end: 10px;
+    padding: 0;
+    border: 0;
+
+    > .set-choices {
+      padding: 0;
+    }
+  }
+
+  > .glass-button {
+    margin: 12px 0 0 !important;
+  }
+}
+
+/* What becomes of somebody's own things (ask-first.mjs). */
+.ask-body {
+  justify-content: space-between;
+
+  > ul {
+    display: grid;
+    gap: 12px;
+    margin: 4px 4px 0;
+    padding: 0;
+    list-style: none;
+
+    > li {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+  }
+}
+
 /* Two rules to pull: the hue, and how strong it is. */
 .set-mixer {
   display: grid;
@@ -506,6 +748,16 @@
 
   > label {
     display: contents;
+
+    &[hidden] {
+      display: none;
+    }
+  }
+
+  > .glass-button {
+    grid-column: 1 / -1;
+    justify-self: start;
+    margin: 0 !important;
   }
 
   input[type="range"] {
@@ -518,7 +770,7 @@
     &::-moz-range-track {
       height: 12px;
       border: 1px solid var(--look-rule-strong);
-      border-radius: 6px;
+      border-radius: calc(6px * var(--look-round));
       background: var(--all);
     }
 
@@ -556,7 +808,7 @@
   display: block;
   height: 84px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--look-round));
   background:
     linear-gradient(var(--mark), var(--mark)) 6px 20px / 26px 7px,
     linear-gradient(var(--line), var(--line)) 6px 33px / 26px 5px,
@@ -601,10 +853,14 @@
     background-repeat: no-repeat;
   }
 
-  &:is([data-picture="side"], [data-picture="top"]) {
+  &:is([data-picture="side"], [data-picture="right"], [data-picture="top"]) {
     --page: light-dark(#fff, #141c25);
     --side: light-dark(#e2e8f0, #0c1218);
     --line: light-dark(#cbd5e1, #37404b);
+  }
+
+  &[data-picture="right"] {
+    scale: -1 1;
   }
 
   &[data-picture="top"] {
@@ -778,6 +1034,10 @@
 
   .own [data-look="themes"] > .set-choices {
     grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+    padding-inline-start: 0;
+  }
+
+  .own [data-look="arrangements"] > .set-choices {
     padding-inline-start: 0;
   }
 

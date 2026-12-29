@@ -24,10 +24,10 @@ jobs:
           - { name: linux-x64, os: ubuntu-24.04, part: 2, of: 3 }
           - { name: linux-x64, os: ubuntu-24.04, part: 3, of: 3 }
           # GitHub gives five Macs at once, the full builds need some of them, and without a graphics card they are slow. So they only look at what can
-          # be different there: the window and its lists, keys, folders, films. All windows open on one screen, one after the other.
-          - { name: mac-arm64, os: macos-26, part: 1, of: 1, at-once: 1, only: 'tests/{bar,box,keys,place,right-click,weak,page-windows,settings-work}.test.mjs' }
+          # be different there: the window and its lists, keys, folders, films. All windows open on one screen, one after the other. Two versions of macOS.
+          - { name: mac-arm64, os: macos-15, part: 1, of: 1, at-once: 1, only: 'tests/{bar,box,keys,place,right-click,weak,page-windows,settings-work}.test.mjs' }
           - { name: mac-arm64, os: macos-26, part: 2, of: 1, at-once: 1, only: 'tests/{video,trial,fields,downloads,picture,print,hints,people,moving-extensions,crash}.test.mjs' }
-          - { name: mac-x64, os: macos-26-intel, part: 1, of: 1, at-once: 1, only: 'tests/{video,weak,trial}.test.mjs' }
+          - { name: mac-x64, os: macos-15-intel, part: 1, of: 1, at-once: 1, only: 'tests/trial.test.mjs tests/{video,weak}.test.mjs' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     permissions:
@@ -48,11 +48,18 @@ jobs:
       - run: node scripts/fetch-engine.mjs
       # A quick build does without it, but then nobody can write Greek in it.
       - run: node -e "import('./scripts/lib/translations.mjs').then(({ fetchTranslations }) => fetchTranslations())"
-      - run: node scripts/build.mjs quick
+      # What Mozilla has compiled comes over the internet, and sometimes the line breaks in the middle.
+      - run: for try in 1 2 3; do node scripts/build.mjs quick && exit 0; sleep 20; done; exit 1
       - name: Pictures of our screens
         if: matrix.part == 1
         continue-on-error: true
         run: mkdir -p logs && node --test .github/look.mjs
+      # They have no graphics card. What takes a second elsewhere can take four there (tests/lib/window.mjs).
+      - name: More time for each test
+        if: runner.os == 'macOS'
+        run: |
+          sed -i '' -E 's/timeout: ([0-9][0-9_]+)/timeout: 4 * \1/' tests/*.test.mjs
+          echo "PATIENCE=3" >> "$GITHUB_ENV"
       - name: Tests
         run: mkdir -p logs && node --test --test-concurrency=${{ matrix.at-once || 2 }} --test-shard=${{ matrix.of == 1 && 1 || matrix.part }}/${{ matrix.of }} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt ${{ matrix.only || 'tests/*.test.mjs' }}
       - name: What it had to say

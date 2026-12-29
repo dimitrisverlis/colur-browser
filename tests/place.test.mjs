@@ -71,7 +71,8 @@ for (const place of ['side', 'top']) {
     await t.test('the menu can be folded, and pages still go to the top', async () => {
       const seen = await look(`await turn('side'); $('#rail-fold').click(); await wait(300); return layout()`)
       fine(seen, 'side')
-      assert.equal(seen.places.menu[2] - seen.places.menu[0], 60)
+      // On a Mac the buttons of the window stand above the pictures.
+      assert.equal(seen.places.menu[2] - seen.places.menu[0], process.platform === 'darwin' ? 78 : 60)
       fine(await look(`await turn('top'); return layout()`), 'top')
     })
     await t.test('a page can be opened and closed afterwards', async () => {

@@ -2,7 +2,7 @@
  * people mostly want next. After a while it goes where it can be found later. */
 
 import { copy, icon, iconTile, make, pictureButton, stay } from './make.mjs'
-import { keysHere } from './shown-keys.mjs'
+import { isDelete, keysHere } from './shown-keys.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 
@@ -249,7 +249,7 @@ class PictureCard {
     element.addEventListener('focusout', ({ relatedTarget }) => element.contains(relatedTarget) || this.#leaveLater())
     element.addEventListener('keydown', event => {
       if (event.key === 'Escape') this.close()
-      else if (event.key === 'Delete' && this.data) this.erase()
+      else if (isDelete(event) && this.data) this.erase()
       else if ((event.ctrlKey || event.metaKey) && event.code === 'KeyC' && this.data) this.copyAgain()
       else return
       event.preventDefault()

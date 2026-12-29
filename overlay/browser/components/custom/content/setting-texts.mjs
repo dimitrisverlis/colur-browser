@@ -4,6 +4,7 @@ export const SECTION_NAMES = {
   el: {
     overview: 'Με μια ματιά',
     look: 'Εμφάνιση',
+    has: 'Τι έχει ο browser',
     start: 'Αρχή και αναζήτηση',
     pages: 'Σελίδες',
     keys: 'Πλήκτρα',
@@ -19,6 +20,7 @@ export const SECTION_NAMES = {
   en: {
     overview: 'At a glance',
     look: 'Appearance',
+    has: 'What the browser has',
     start: 'Start and search',
     pages: 'Pages',
     keys: 'Keys',

@@ -14,7 +14,7 @@
   margin: 0;
   padding: 7px;
   border: 1px solid var(--look-rule-strong);
-  border-radius: 14px;
+  border-radius: calc(14px * var(--look-round));
   background: var(--look-float);
   backdrop-filter: var(--look-float-blur);
   box-shadow: var(--look-float-shadow);

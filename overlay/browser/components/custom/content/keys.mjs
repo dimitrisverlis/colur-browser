@@ -3,19 +3,23 @@
  * (patches/keys.patch), so nobody gives them to an extension by mistake (setting-keys.mjs), and lead.mjs hears of them by their names. */
 
 import { openBox } from './box.mjs'
+import { has } from './features.mjs'
 import { topmost } from './floating.mjs'
 import { setShape, shapeOf } from './pages.mjs'
 import { canPeople, openPeople } from './people.mjs'
 import { pressMenu } from './rail.mjs'
 import { canReport, openReport } from './report.mjs'
+import { canArrange } from './setting-arrange.mjs'
+import { change, SETTINGS, settingWords } from './setting-list.mjs'
 import { openSettings } from './settings.mjs'
+import { say } from './toast.mjs'
 
 const isSeen = one => one.checkVisibility({ visibilityProperty: true })
 
-/** The first button of the bar that can be pressed. From there the arrows and Tab go on. */
+/** The first button of the bar that can be pressed. From there the arrows and Tab go on. Without a bar it is the first one of all edges. */
 function goToBar() {
-  const buttons = document.querySelectorAll('#nav-bar :is(toolbarbutton, button):not([disabled], [disabled="true"])')
-  const first = [...buttons].find(isSeen)
+  const buttons = ['#nav-bar', '[data-edge]'].flatMap(place => [...document.querySelectorAll(`${place} :is(toolbarbutton, button):not([disabled], [disabled="true"])`)])
+  const first = buttons.find(isSeen)
   first?.setAttribute('tabindex', '-1')
   first?.focus({ focusVisible: true })
 }
@@ -37,6 +41,14 @@ function toggleBeside() {
   setShape(tab, shapeOf(tab) === 'full' ? 'left' : 'full')
 }
 
+/** Everything around the page goes, or comes back. Whoever has pressed this by mistake hears where it is. */
+async function toggleOnly() {
+  const { onlyPage } = SETTINGS
+  const isOn = !onlyPage.read()
+  await change(onlyPage, isOn)
+  if (isOn) say(settingWords.onlyPage.hint, { picture: 'maximize', undo: () => change(onlyPage, false) })
+}
+
 const BY_SYSTEM = 'print.prefer_system_dialog'
 
 /** Prints with the window of the system, without ours before it. The engine looks at this setting only in the moment when it begins. */
@@ -55,13 +67,14 @@ export const chromeKeys = {
   key_menu: pressMenu,
   key_menu2: pressMenu,
   key_help: () => openSettings('help'),
-  key_people: () => canPeople() && openPeople(),
+  key_people: () => has('people') && canPeople() && openPeople(),
   // It begins with the pages that are open, and finds them by a part of their name.
   key_openPages: () => openBox(),
   key_printBySystem: printBySystem,
-  key_beside: toggleBeside,
+  key_beside: () => has('windows') && toggleBeside(),
   key_bar: goToBar,
   key_waiting: goToWaiting,
   key_report: () => canReport() && openReport(),
   key_page: () => gBrowser.selectedBrowser.focus(),
+  key_only: () => canArrange() && toggleOnly(),
 }

@@ -5,6 +5,7 @@
 import { accountState, accountWords, canAccount, devicesThere, openAccount, pageOf, sendTo } from './account.mjs'
 import { bridgeLine, bridgeWords, canBridge, openBridge } from './bridge.mjs'
 import { inside, named } from './browser-names.mjs'
+import { has } from './features.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { helpLink, linkRow, linkState } from './google-connect.mjs'
 import { isHome, noteTold } from './home.mjs'
@@ -250,7 +251,7 @@ async function look() {
     moving.pagesElsewhere(20),
     linkState(),
     moving.wasClearedElsewhere(),
-    canAccount() ? accountState() : null,
+    has('account') && canAccount() ? accountState() : null,
     lazy.pagesThere().catch(() => []),
   ])
   const { person, source } = whoseIn(people, sources)
@@ -415,8 +416,8 @@ function fill(win) {
   async function putToPhone() {
     const { selectedTab: tab } = gBrowser
     const hasPage = canShare([tab])
-    const devices = hasPage ? devicesThere() : []
-    const favourites = canBridge() ? await bridgeLine() : ''
+    const devices = hasPage && has('account') ? devicesThere() : []
+    const favourites = has('bridge') && canBridge() ? await bridgeLine() : ''
     if (signal.aborted || tab !== gBrowser.selectedTab) return
     put('toPhone', { hasPage, devices, favourites }, () =>
       make(
@@ -427,7 +428,7 @@ function fill(win) {
           hasPage ? row(about('share-2', words.page, tab.label), wordButton(words.showCode, () => openShare([gBrowser.selectedTab]))) : null,
           ...devices.map(one => row(about('smartphone', words.sendTo(one.name), accountWords.names[one.kind]), wordButton(words.send, () => sendTo(one, [pageOf(gBrowser.selectedTab)])))),
           favourites ? row(about('star', bridgeWords.title, favourites), wordButton(text.open, openBridge)) : null,
-          row(about('key-round', words.passwords, words.passwordsHint), wordButton(words.showHow, openPhonePasswords)),
+          has('passwords') ? row(about('key-round', words.passwords, words.passwordsHint), wordButton(words.showHow, openPhonePasswords)) : null,
         ),
       ),
     )

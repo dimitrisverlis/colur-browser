@@ -1,0 +1,91 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* What a Mac draws itself: the three buttons of the window, and the glass behind it. */
+
+@media (-moz-platform: macos) {
+  /* ---- The glass. It lies behind everything, and shows where our bars let it through. A Mac's window has round corners also when it is as large as
+   * the screen, so its line stays the usual one, and what draws that line elsewhere is free for the glass. */
+  :root[sizemode="maximized"] {
+    &::before,
+    &::after,
+    body::before,
+    body::after {
+      content: none;
+    }
+
+    body {
+      border: 1px solid var(--look-edge);
+      border-radius: var(--look-window-corner);
+    }
+  }
+
+  :root:not([solid], [inFullscreen])::before {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    width: auto;
+    background: none;
+    appearance: auto;
+    -moz-default-appearance: -moz-sidebar;
+  }
+
+  /* ---- The three buttons. The system draws them over everything of ours, and puts them where this box is (nsNativeThemeCocoa.mm). They are not there at
+   * all as long as nothing here has their look. */
+  :root {
+    --mac-buttons: 78px;
+  }
+
+  .titlebar-button {
+    display: none;
+  }
+
+  .titlebar-buttonbox {
+    appearance: auto;
+    -moz-default-appearance: -moz-window-button-box;
+  }
+
+  .titlebar-buttonbox-container.titlebar-buttonbox-container {
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: var(--mac-buttons);
+    margin: 0;
+    padding: 0;
+    /* Around the three the window can be held. */
+    -moz-window-dragging: drag !important;
+
+    /* There the system shows them itself, together with the menu above. */
+    :root[inFullscreen] & {
+      display: none;
+    }
+  }
+
+  /* A column of pictures is as wide as the three, and whatever else is in their line stands below them. */
+  :root[narrow]:not([chromehidden~="toolbar"], [inDOMFullscreen]) {
+    @media -moz-pref("sidebar.verticalTabs") {
+      --look-rail-now: var(--mac-buttons);
+    }
+
+    &[pages-at="left"] #sidebar-container > .line:first-child:has(> .titlebar-buttonbox-container) {
+      flex-flow: column nowrap;
+      padding: 0 0 6px;
+
+      > .titlebar-buttonbox-container {
+        height: var(--look-bar-height);
+      }
+    }
+  }
+
+  /* An edge that comes over the page, or over the bar, leaves the corner to the three. */
+  :root[hides~="top"] :is(#TabsToolbar, #edge-top):not(:has(.titlebar-buttonbox-container)) > .line:first-child,
+  :root[hides~="left"] :is(#sidebar-container, #edge-left):not(:has(.titlebar-buttonbox-container)) > .line:first-child {
+    padding-inline-start: var(--mac-buttons);
+  }
+
+  /* When nothing at all stands in that corner they come when the mouse is there. */
+  #corner:not([shown]) .titlebar-buttonbox {
+    -moz-default-appearance: none;
+  }
+}

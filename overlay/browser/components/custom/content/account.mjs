@@ -1,6 +1,7 @@
 /* The window for the account at Mozilla (account.sys.mjs): what it is, before Mozilla's own page opens, and afterwards what travels, with
  * which other devices, and how it ends. Also what arrives from another device, wherever somebody is at that moment. */
 
+import { has } from './features.mjs'
 import { firstPlace, inTheMiddle } from './geometry.mjs'
 import { icon, iconTile, make, wordButton } from './make.mjs'
 import { askAboutAccount } from './moving-file.mjs'
@@ -38,7 +39,7 @@ const WORDS = {
     leavesToo: 'Με τον λογαριασμό Mozilla φεύγουν και από τις άλλες συσκευές σας.',
     toPage: 'Σύνδεση',
     again: 'Σύνδεση ξανά',
-    give: ['Συνδεθείτε στη σελίδα της Mozilla', 'Επάνω, δίπλα στο λουκέτο, πρέπει να γράφει accounts.firefox.com. Εκεί φτιάχνετε και καινούριο λογαριασμό.'],
+    give: ['Συνδεθείτε στη σελίδα της Mozilla', 'Δίπλα στο λουκέτο πρέπει να γράφει accounts.firefox.com. Εκεί φτιάχνετε και καινούριο λογαριασμό.'],
     failed: 'Δεν έγινε. Δοκιμάστε ξανά αργότερα.',
     came: when => `Τελευταία φορά ${when}.`,
     today: hour => `σήμερα στις ${hour}`,
@@ -113,7 +114,7 @@ const WORDS = {
     leavesToo: 'With your Mozilla account they also leave your other devices.',
     toPage: 'Sign in',
     again: 'Sign in again',
-    give: ["Sign in on Mozilla's page", 'At the top, beside the lock, it has to say accounts.firefox.com. You can also make a new account there.'],
+    give: ["Sign in on Mozilla's page", 'Beside the lock it has to say accounts.firefox.com. You can also make a new account there.'],
     failed: 'That did not work. Try again later.',
     came: when => `Last time ${when}.`,
     today: hour => `today at ${hour}`,
@@ -232,7 +233,7 @@ export const devicesThere = () => there
 const LINES = 3
 
 /** The lines that send these pages to one of them, for the lists of the right button. */
-export const toDevices = pages => (pages.length ? there.slice(0, LINES) : []).map(one => ({ icon: PICTURES[one.kind], words: words.sendTo(one.name), press: () => sendTo(one, pages) }))
+export const toDevices = pages => (has('account') && pages.length ? there.slice(0, LINES) : []).map(one => ({ icon: PICTURES[one.kind], words: words.sendTo(one.name), press: () => sendTo(one, pages) }))
 
 /* ---- The window */
 

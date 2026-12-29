@@ -12,7 +12,7 @@ import { crowd } from './lib/people.mjs'
 
 const FILMS = { 'h264-360.mp4': 'gizmo.mp4', 'h264-1080.mp4': 'gizmo.mp4', 'vp9-360.webm': 'vp9.webm', 'vp9-1080.webm': 'vp9.webm', 'av1-360.webm': 'av1.mp4', 'av1-1080.webm': 'av1.mp4' }
 
-test('a trial goes through all ways of drawing and leaves one file', { timeout: 300_000 }, async t => {
+test('a trial goes through all ways of drawing and leaves one file', { timeout: 900_000 }, async t => {
   if (process.env.TRIAL) process.env.PROGRAM = process.env.TRIAL
   const people = crowd(t)
   const films = path.join(people.roaming, 'films')
@@ -28,7 +28,11 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   // A Mac may not have allowed yet that anybody sees its screen. Then it goes on without calls.
   const hasCalls = await browser.run(`${inside} const one = await until(() => page()?.getElementById('begin') ?? page()?.getElementById('without')); one.click(); await until(() => state()); return one.id === 'begin'`)
   for (const at of [1, 2]) {
-    browser = await people.reach(undefined, 90_000)
+    browser = await people.reach(undefined, 240_000).catch(async error => {
+      // How far the one before has come, for whoever has to find out why.
+      const said = await browser.run(`${inside} const now = await state(); return JSON.stringify([gBrowser.selectedTab.label, now?.at, now?.step, now?.way?.steps])`).catch(({ message }) => message)
+      throw new Error(`${error.message}. The one before: ${said}`)
+    })
     assert.equal(await browser.run(`${inside} return (await until(async () => (await state())?.at === args[0] && state(), 30000))?.at`, at), at)
   }
   const { name, text } = await browser.run(`${inside} return until(async () => (await state())?.text && state(), 60000)`)
@@ -39,7 +43,8 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   // Each film in each way, and the calls once.
   assert.equal(text.match(/^ {3}vp9 1080: \d+ a second/gm).length, 3)
   if (hasCalls) assert.match(text, /^ {3}now, something moves: [\d.]+ a second, .*\d+x\d+, /m)
-  assert.ok(!text.includes('Error'), text)
+  // Not every computer can make H.264 for a call. The page says so, and that is no mistake.
+  assert.ok(!text.replaceAll('Error: This form is not there', '').includes('Error'), text)
   // Nothing of it stays, or the next start would still draw in another way.
   assert.deepEqual(await browser.run(`return ['gfx.webrender.software', 'gfx.webrender.compositor', 'media.navigator.permission.disabled', 'media.webrtc.capture.max-short-side'].filter(one => Services.prefs.prefHasUserValue(one))`), [])
 })

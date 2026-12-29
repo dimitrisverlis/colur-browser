@@ -7,7 +7,7 @@ const [ctrl, alt, shift] = [{ accelKey: true }, { altKey: true }, { shiftKey: tr
 const [ctrlShift, altShift] = [{ ...ctrl, ...shift }, { ...alt, ...shift }]
 
 /** Each key of Chrome, and what of ours or of the engine has to hear of it. What is not a key of the window itself stands in the tests below. */
-const KEYS = [
+const ALL = [
   ['New window', 'n', ctrl, 'cmd_newNavigator'],
   ['Private window', 'N', ctrlShift, 'Tools:PrivateBrowsing'],
   ['New page', 't', ctrl, 'cmd_newNavigatorTabNoEvent'],
@@ -39,6 +39,8 @@ const KEYS = [
   ['Report a problem', 'I', altShift, 'key_report'],
   ['What waits for an answer', 'A', altShift, 'key_waiting'],
   ['Two pages beside each other', 'N', altShift, 'key_beside'],
+  // Chrome has nothing like it.
+  ['Only the page', 'H', altShift, 'key_only'],
   ['Search among the open pages', 'A', ctrlShift, 'key_openPages'],
   ['The address', 'l', ctrl, 'Browser:OpenLocation'],
   ['The address too', 'd', alt, 'Browser:OpenLocation'],
@@ -65,10 +67,43 @@ const KEYS = [
   ['Look at a part of the page', 'C', ctrlShift, 'key_inspector'],
 ]
 
+/** On a Mac Chrome has other keys for these, and ours follow the same rule: no letter together with the option key alone, because that writes a sign. What is
+ * null there Chrome has not on a Mac either. */
+const [ctrlAlt, control] = [{ ...ctrl, ...alt }, { ctrlKey: true, ...alt }]
+const ON_MAC = {
+  'Home': ['H', ctrlShift],
+  'Back': ['[', ctrl],
+  'Forward': [']', ctrl],
+  'The whole screen': ['f', { ...ctrl, ctrlKey: true }],
+  'The menu': null,
+  'The menu too': null,
+  'All favourites': ['b', ctrlAlt],
+  'History': ['y', ctrl],
+  'Downloads': ['l', ctrlAlt],
+  'The bar': ['t', control],
+  'Clear the history': ['KEY_Backspace', ctrlShift],
+  'Report a problem': ['i', control],
+  'What waits for an answer': ['a', control],
+  'Two pages beside each other': ['n', control],
+  'Only the page': ['h', control],
+  'The address too': null,
+  'Search too': ['f', ctrlAlt],
+  'Print with the window of Windows': ['p', ctrlAlt],
+  'Load everything anew': null,
+  'Load everything anew as well': null,
+  'The tools': ['i', ctrlAlt],
+  'The console': ['j', ctrlAlt],
+  'Look at a part of the page': ['c', ctrlAlt],
+}
+const isMac = process.platform === 'darwin'
+/** What goes together with our own letters, as code. */
+const OURS = isMac ? '{ ctrlKey: true, altKey: true }' : '{ altKey: true, shiftKey: true }'
+const KEYS = isMac ? ALL.filter(([name]) => ON_MAC[name] !== null).map(([name, letter, how, id]) => [name, ...(ON_MAC[name] ?? [letter, how]), id]) : ALL
+
 test('the keys of Chrome', { timeout: 110_000 }, async t => {
   const browser = await trial(t, { settings: { 'custom.report.address': 'http://127.0.0.1:9/' } })
   const { hands } = browser
-  const step = (name, code, expected, ...args) => t.test(name, async () => assert.deepEqual(await hands(`const until = async test => { for (let n = 0; n < 80; n++) { const value = await test(); if (value) return value; await wait(50) } return false }; ${code}`, ...args), expected))
+  const step = (name, code, expected, { skip } = {}) => t.test(name, { skip }, async () => assert.deepEqual(await hands(`const until = async test => { for (let n = 0; n < 80; n++) { const value = await test(); if (value) return value; await wait(50) } return false }; ${code}`), expected))
 
   await t.test('each of them does what it does there', async () => {
     const heard = await hands(
@@ -110,24 +145,25 @@ test('the keys of Chrome', { timeout: 110_000 }, async t => {
      await key('f', { altKey: true }); await until(() => $('#menu')); await key('x'); await wait(200)
      const seen = { isOpen, isTheirs, isClosed, quiet, left, isGone: !$('#menu') }; window.goQuitApplication = before; return seen`,
     { isOpen: true, isTheirs: false, isClosed: true, quiet: 0, left: 1, isGone: true },
+    { skip: isMac && 'A Mac has its own menu for this, at the top of the screen' },
   )
 
   await step('F1 leads to the help', `await key('KEY_F1'); await until(() => $('#settings')); const seen = $('#settings .set-nav [aria-selected="true"]')?.dataset.section; $('#settings .glass-close').click(); await wait(200); return seen`, 'help')
-  await step('a problem can be reported', `await key('I', { altKey: true, shiftKey: true }); const seen = Boolean(await until(() => $('#report'))); $('#report .glass-close').click(); await wait(200); return seen`, true)
+  await step('a problem can be reported', `await key('I', ${OURS}); const seen = Boolean(await until(() => $('#report'))); $('#report .glass-close').click(); await wait(200); return seen`, true)
   await step('the box begins with the open pages', `await key('A', { accelKey: true, shiftKey: true }); await until(() => document.documentElement.getAttribute('box')); await wait(500); const seen = $('#urlbar').textContent.includes('Page two'); await key('KEY_Escape'); await wait(200); return seen`, true)
-  await step('two pages stand beside each other, and the same key ends it', `gBrowser.selectedTab = tabs()[1]; await wait(200); gBrowser.selectedTab = tabs()[0]; await wait(200); await key('N', { altKey: true, shiftKey: true }); await wait(400); const both = shapes(); await key('N', { altKey: true, shiftKey: true }); await wait(400); return [both, shapes()]`, ['left full full', 'full full full'])
-  await step('the keyboard goes to the bar, and back to the page', `gBrowser.selectedBrowser.focus(); await key('T', { altKey: true, shiftKey: true }); await wait(150); const inBar = Boolean(document.activeElement.closest('#nav-bar')); await key('KEY_F6', { accelKey: true }); await wait(150); return [inBar, document.activeElement === gBrowser.selectedBrowser]`, [true, true])
-  await step('the keyboard goes to what waits for an answer', `const { say } = await import('chrome://custom/content/toast.mjs'); say('Something', { undo() {} }); await wait(200); await key('A', { altKey: true, shiftKey: true }); await wait(150); const seen = Boolean(document.activeElement.closest('#toast')); await key('KEY_Escape'); await wait(150); return seen`, true)
+  await step('two pages stand beside each other, and the same key ends it', `gBrowser.selectedTab = tabs()[1]; await wait(200); gBrowser.selectedTab = tabs()[0]; await wait(200); await key('N', ${OURS}); await wait(400); const both = shapes(); await key('N', ${OURS}); await wait(400); return [both, shapes()]`, ['left full full', 'full full full'])
+  await step('the keyboard goes to the bar, and back to the page', `gBrowser.selectedBrowser.focus(); await key('T', ${OURS}); await wait(150); const inBar = Boolean(document.activeElement.closest('#nav-bar')); await key('KEY_F6', { accelKey: true }); await wait(150); return [inBar, document.activeElement === gBrowser.selectedBrowser]`, [true, true])
+  await step('the keyboard goes to what waits for an answer', `const { say } = await import('chrome://custom/content/toast.mjs'); say('Something', { undo() {} }); await wait(200); await key('A', ${OURS}); await wait(150); const seen = Boolean(document.activeElement.closest('#toast')); await key('KEY_Escape'); await wait(150); return seen`, true)
   await step(
     'Ctrl Shift P prints with the window of the system, and Ctrl P with ours',
     `const seen = [], { handleSystemPrintDialog, _openTabModalPrint } = PrintUtils
      PrintUtils.handleSystemPrintDialog = async () => (seen.push('system'), false); PrintUtils._openTabModalPrint = () => seen.push('ours')
-     gBrowser.selectedBrowser.focus(); await key('P', { accelKey: true, shiftKey: true }); await until(() => seen.length === 1); await key('p', { accelKey: true }); await until(() => seen.length === 2)
+     gBrowser.selectedBrowser.focus(); await key('P', ${isMac ? '{ accelKey: true, altKey: true }' : '{ accelKey: true, shiftKey: true }'}); await until(() => seen.length === 1); await key('p', { accelKey: true }); await until(() => seen.length === 2)
      Object.assign(PrintUtils, { handleSystemPrintDialog, _openTabModalPrint }); return [seen, Services.prefs.prefHasUserValue('print.prefer_system_dialog')]`,
     [['system', 'ours'], false],
   )
   await step('Alt and a press on a link fetches it', `const { BrowserUtils } = ChromeUtils.importESModule('resource://gre/modules/BrowserUtils.sys.mjs'); return BrowserUtils.whereToOpenLink({ altKey: true, button: 0 }, false, false)`, 'save')
-  await step('pages are changed with Ctrl Tab and Ctrl Page Down, and closed with Ctrl F4', `gBrowser.selectedTab = tabs()[0]; const at = () => tabs().indexOf(gBrowser.selectedTab), seen = []; await key('KEY_Tab', { ctrlKey: true }); seen.push(at()); await key('KEY_PageDown', { ctrlKey: true }); seen.push(at()); await key('KEY_Tab', { ctrlKey: true, shiftKey: true }); seen.push(at()); await key('KEY_PageUp', { ctrlKey: true }); seen.push(at()); gBrowser.selectedTab = tabs()[2]; const count = tabs().length; await key('KEY_F4', { ctrlKey: true }); await until(() => tabs().length < count); return [...seen, count - tabs().length]`, [1, 2, 1, 0, 1])
+  await step('pages are changed with Ctrl Tab and Ctrl Page Down, and closed with Ctrl F4', `gBrowser.selectedTab = tabs()[0]; const at = () => tabs().indexOf(gBrowser.selectedTab), seen = []; await key('KEY_Tab', { ctrlKey: true }); seen.push(at()); await key('KEY_PageDown', { ctrlKey: true }); seen.push(at()); await key('KEY_Tab', { ctrlKey: true, shiftKey: true }); seen.push(at()); await key('KEY_PageUp', { ctrlKey: true }); seen.push(at()); gBrowser.selectedTab = tabs()[2]; const count = tabs().length; await key(${isMac ? "'w', { accelKey: true }" : "'KEY_F4', { ctrlKey: true }"}); await until(() => tabs().length < count); return [...seen, count - tabs().length]`, [1, 2, 1, 0, 1])
   await step(
     'in the box Ctrl makes a whole address, Alt opens another page, and Shift another window',
     `const seen = [], { _loadURL } = gURLBar; gURLBar._loadURL = (url, event, where) => seen.push([String(url), where])

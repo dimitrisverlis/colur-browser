@@ -1,11 +1,12 @@
 # Colur (working name)
 
-A web browser for Windows in Greek and English, with an interface of its own. The engine underneath is Firefox's (Gecko, long-support version 153). Mac and Linux come later.
+A web browser in Greek and English, with an interface of its own. The engine underneath is Firefox's (Gecko, long-support version 153). It is there for Windows. For Mac and Linux it is built and tested too, and not given out yet: [how far that is](docs/mac-linux.md).
 
 **[Download the newest version](https://github.com/dimitrisverlis/colur-browser/releases/latest)** for Windows 10 and 11, 64 bit. It installs for you alone and needs no administrator. Nobody has signed the file yet, so Windows asks before it opens it: "More info", then "Run anyway". [What is new](CHANGELOG.md)
 
 What it does differently:
 
+- **Everything can stand elsewhere.** Each part of the window and of the home page is dragged to where somebody wants it: all of them in one column at the side, nothing around the page until the mouse comes there, or anything in between. Six arrangements are ready. Whatever somebody does not need, passwords for example, can be switched off altogether. [How it works](docs/arrange.md)
 - **Pages as windows.** Any page can lie over another one or share the screen with it. Downloads, history, favourites and settings are windows too, so nobody leaves the page they are on.
 - **Moving in takes one press.** Favourites, history, passwords and more come from Chrome and its relatives, or from Firefox. Whoever keeps Chrome on their phone finds here what they open there, and can have the same favourites on both. With Firefox on the phone an account at Mozilla does all of that.
 - **A browser for everybody** on the same computer, or for each of somebody's accounts.
@@ -64,12 +65,14 @@ Updates are signed with a key that is not in this repository. Without it everyth
 | [CHANGELOG.md](CHANGELOG.md) | what is new in each version |
 | [docs/design.md](docs/design.md) | what people see, and why |
 | [docs/plan.md](docs/plan.md) | the plan |
+| [docs/arrange.md](docs/arrange.md) | the window as somebody wants it: how it is described and put together, and what always has to hold |
 | [docs/webstore.md](docs/webstore.md) | extensions from the Chrome Web Store: how, and what is not allowed |
 | [docs/google-link.md](docs/google-link.md) | the link to an account at Google: how to get a key for it, and what is not known yet |
 | [docs/bridge.md](docs/bridge.md) | the same favourites here and in Chrome: the extension, how to try it by hand, and what its place in Chrome's store needs |
 | [docs/mozilla-account.md](docs/mozilla-account.md) | the account at Mozilla: what is different from Firefox, and what is not known yet |
 | [docs/passwords.md](docs/passwords.md) | passwords for the whole computer: the locked file, the program that holds it, and what it does not protect against |
 | [docs/clouds.md](docs/clouds.md) | the locked file at Google, Microsoft or Dropbox, and what the owner has to do there first |
+| [docs/mac-linux.md](docs/mac-linux.md) | Mac and Linux: how they are built without having either, what old computers get, and what only Windows can do |
 | [docs/firefox-updates.md](docs/firefox-updates.md) | bringing in a new Firefox, every two weeks |
 | [server/README.md](server/README.md) | the server for updates, crash reports and messages |
 

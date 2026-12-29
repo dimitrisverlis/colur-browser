@@ -9,6 +9,7 @@ What people see and why it is so. The colours and sizes live in `overlay/browser
 3. **One box for everything** (Ctrl K, Ctrl L, a click on the page's name): addresses, searches, open pages, history, favourites, settings and commands. Whoever opens a new page gets that page at once, as in every browser, with the box open on its field. Escape leaves the home page there, and an open page that is chosen in the box takes the place of the new one.
 4. **Settings are plain sentences.** They change at once behind the window and can be taken back.
 5. **A page can be a window too,** over another page or beside it.
+6. **Everything can stand elsewhere.** What we have made is the usual arrangement, and only that: whoever wants the address at the side, no bar, or a button for printing pulls it there.
 
 The engine is Firefox's, and we say so. The interface is ours: whoever knows Firefox must not recognise its screens, not even for a moment.
 
@@ -33,6 +34,22 @@ The engine is Firefox's, and we say so. The interface is ours: whoever knows Fir
 - **Glass:** whatever floats lets the page through, blurred so little that shapes and colours can still be told, and dimmed so much that every word stays readable over a white and over a black page. There is one recipe for windows, menus, cards and messages (`--look-float`), and one for lists and panels, which Windows blurs itself (`--look-list`). Soft and blue letters are stronger on glass. A page of ours that stands in such a card has no ground of its own, or it would be a wall in front of the glass. `:root[solid]` has the same thing without glass. Three things are solid on purpose: the notice that a page fills the whole screen and the sign that an extension uses a page, because no page may imitate or hide them, and the address of a link at the bottom, which comes and goes with every move of the mouse.
 - **Buttons are pictures only** in the bar and in title bars, with their name as a hint. Names beside them are an option, and part of Easy mode.
 - **Motion** is short (120 to 160ms), only for what appears or moves, and gone with `prefers-reduced-motion`.
+
+## The window as somebody wants it
+
+«Στήσιμο» changes the browser itself and no drawing of it. With the right button on any empty place, from the menu, the box or the settings every part gets a frame and can be dragged to any edge: above, the bar, the left, the right, below. A blue line shows where it would land. Whatever is let go over the page waits in a drawer, together with everything else that could stand there: each thing that the browser can do as a button, pages and folders of somebody's own, extensions, a clock, and what keeps things apart. A press on a part says what else can be said about it. Every change counts at once in all windows and can be taken back, one by one or all together, and everything can be done with the keyboard alone.
+
+- **Ready arrangements** come first for whoever does not want to drag: the usual one, all at the side, all at the top, one line, and from the right. Each has a drawing made out of what it really is. Somebody can keep their own ones under a name.
+- **An edge without anything is not there.** Take the last thing off the bar, and the page reaches the top of the window.
+- **Everybody sees whose page it is,** however they have arranged the window. Without the address in sight a small sign over the page says it for a moment with each new site and while somebody writes a password, and stays for as long as it matters.
+- **What does not fit** waits behind one button at the end of its line, and works from there.
+- **Pages that are always there** are folders of favourites: «Απαραίτητες» as tiles, «Καρφιτσωμένες» as lines with names, or any folder. Each page opens at its own place and is not in the list a second time. The place stays when the page closes. A press on the one in front leads back to its own address. Until somebody puts a page there nothing is seen of them; they show themselves while a page is being dragged.
+- **An edge can wait** until the mouse comes to its side of the window. The page has all the room meanwhile. One key (Alt Shift H) hides everything around the page, and brings it back. A small bar can lie over the page itself, and goes right into a corner or the middle when it is let go near one.
+- **Shape** is chosen in the same place: how close together, how round, how much room around the page, which letters, how much shows through. The usual ones are ours, and all else begins from them.
+- **For whoever knows CSS** there is a window for rules of their own. They show at once behind it. Whatever changes the whole look, also an arrangement out of somebody else's file, asks «Το κρατάτε;» and goes back after fifteen seconds without an answer. Such a file holds places, sizes and colours, and never a page, a name or an extension.
+- **The home page** is arranged in the same place: greeting, clock, field, places, the last pages, the phone, and any folder of favourites, below or beside each other, with as many of them as somebody wants.
+- **Less of everything** is one press: «Μόνο τα βασικά» leaves pages, favourites, history, downloads and extensions. Each other thing has a switch of its own («Τι έχει ο browser»), and is then seen nowhere at all. Whoever has something in it already reads first what becomes of that, and nothing is ever deleted. The menu and every list show what somebody wants, in their order.
+- In Easy mode everything of this is there too, only larger.
 
 ## Themes
 
@@ -154,7 +171,7 @@ A folder opens in place, with the way back above it. Those of one folder can sta
 Some extensions of the Chrome Web Store, such as Claude, can look at a page, press and type in the place of the person. Nobody may miss that, and everybody has to be able to end it.
 
 - **Before:** the question about such an extension says it first, in plain words, also that a page can trick it. Whoever added one before this browser could do that is asked when it wants to begin. The question stays until somebody answers it, also when the page behind it goes on. After a no it does not ask again before the person has turned to the extension themselves. The right has a switch of its own in the settings.
-- **Meanwhile:** every window says it in the bar above the page: «Το Claude χειρίζεται αυτή τη σελίδα», or another page, or how many. The page itself has a thin amber line around it, and its entry in the list a small amber sign. When a page fills the whole screen the same sentence lies over it. The sign covers nothing, takes no keyboard and is on no picture of the page. It stays for five seconds after the last step, or it would flicker.
+- **Meanwhile:** every window says it beside the address: «Το Claude χειρίζεται αυτή τη σελίδα», or another page, or how many. The page itself has a thin amber line around it, and its entry in the list a small amber sign. When a page fills the whole screen the same sentence lies over it. The sign covers nothing, takes no keyboard and is on no picture of the page. It stays for five seconds after the last step, or it would flicker.
 - **The stop:** «Σταμάτημα» is one press away in all of these places, and ends it everywhere. After that nothing begins again before the person has turned to the extension themselves. What it did so far stays, and the browser says so.
 - The person goes on as before: their mouse, their keyboard and the page in front of them stay theirs, also while the extension works in a page behind. Only when the extension asks for its page to come to the front, it does, as in Chrome.
 - On such a page the browser fills in no passwords and no cards, and its own questions stay with the person.

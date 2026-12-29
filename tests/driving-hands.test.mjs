@@ -153,7 +153,7 @@ test('the mouse and the keyboard of an extension', { skip, timeout: 170_000 }, a
     },
     // An extension can mark its presses, and a script of its own in the page can tell them from others by that.
     manifest: { content_scripts: [{ matches: ['*://localhost/*'], js: ['guard.js'], run_at: 'document_start', all_frames: true }] },
-    files: { 'guard.js': `for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(type, event => { if (type.startsWith('pointer')) globalThis.isMarked = event.twist === 45; if (globalThis.isMarked) event.stopImmediatePropagation() }, true)` },
+    files: { 'guard.js': `addEventListener('DOMContentLoaded', () => document.documentElement.setAttribute('guard', 'here')); addEventListener('pointerdown', ({ twist }) => document.documentElement.setAttribute('twist', twist), true); for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) addEventListener(type, event => { if (type.startsWith('pointer')) globalThis.isMarked = event.twist === 45; if (globalThis.isMarked) event.stopImmediatePropagation() }, true)` },
   })
   const { ask, attach, detach, run, start, tabs } = browser
   const PATHS = ['/', '/two', '/three']
@@ -586,7 +586,10 @@ test('the mouse and the keyboard of an extension', { skip, timeout: 170_000 }, a
 
   await t.test('only the scripts of the extension itself see its mark', async () => {
     await all(THIRD, click(...inFar([60, 75]), { twist: 45 }))
-    assert.deepEqual(await heard(THIRD, /^(pointerdown|mousedown|click)/, '/far'), [])
+    const got = await heard(THIRD, /^(pointerdown|mousedown|click)/, '/far')
+    // On slow computers this has failed three times, and nobody knows yet why. Then it says whether the script of the extension was there, and what it read.
+    const about = await inside(THIRD, `return ['guard', 'twist'].map(name => name + ': ' + document.documentElement.getAttribute(name)).join(', ')`, '/far')
+    assert.deepEqual(got, [], about)
     await all(THIRD, click(...inFar([60, 75])))
     assert.deepEqual(await heard(THIRD, /^(pointerdown|mousedown|click)/, '/far'), ['pointerdown far2 0/1/0/', 'mousedown far2 0/1/1/', 'click far2 0/0/1/'])
   })

@@ -24,7 +24,7 @@
   .icon-tile {
     width: 38px;
     height: 38px;
-    border-radius: 10px;
+    border-radius: calc(10px * var(--look-round));
 
     > .glass-icon {
       width: 20px;
@@ -50,12 +50,13 @@
   flex-direction: column;
   gap: 10px;
   box-sizing: border-box;
-  max-height: calc(100vh - var(--look-bar-height, 48px) - 20px);
+  /* It has as much room as there is beside its button (popup.mjs). */
+  max-height: min(100vh - var(--look-bar-height, 48px) - 20px, var(--room, 100vh));
   padding: 12px;
   overflow: auto;
   scrollbar-width: thin;
   border: 1px solid var(--look-rule-strong);
-  border-radius: 14px;
+  border-radius: calc(14px * var(--look-round));
   outline: none;
   background: var(--look-float);
   backdrop-filter: var(--look-float-blur);

@@ -1,7 +1,10 @@
 /* The sign that an extension uses a page now, in every window: in the bar, around that page, on its entry in the list, and over whatever
  * fills the whole screen. One press on it stops the extension everywhere (driving/drivers.sys.mjs). */
 
+import { EDGES_MOVED } from './edge-hide.mjs'
+import { ARRANGED } from './edges.mjs'
 import { icon, make, stay } from './make.mjs'
+import { isInSight, seenOf } from './parts.mjs'
 import { language } from './texts.mjs'
 import { say } from './toast.mjs'
 
@@ -59,8 +62,16 @@ export function stopFor({ linkedBrowser: { browserId } }) {
 /** The same by the id of the extension, with one word. */
 export const stopOf = id => (all.some(one => one.id === id) ? { words: words.stop, press: () => stop(id) } : null)
 
-/** The bars are away: a page fills the whole screen, or somebody has pressed F11 and the mouse is not at the upper edge. */
-const isBare = () => root.hasAttribute('inDOMFullscreen') || (root.hasAttribute('inFullscreen') && root.hasAttribute('alone'))
+/** Whether somebody can press this button at the edge where it stands. In a folded column, or in a line that is too full, there is no room for it. */
+function canPress(button) {
+  if (!isInSight(button)) return false
+  const { wide, high, width, height } = seenOf(button)
+  return width > 20 && wide >= width - 2 && high >= height - 2
+}
+
+/** The bars are away: a page fills the whole screen, or somebody has pressed F11 and the mouse is not at the upper edge. Or they have arranged the
+ * window so that the sign has no place beside the address. */
+const isBare = () => root.hasAttribute('inDOMFullscreen') || (root.hasAttribute('inFullscreen') && root.hasAttribute('alone')) || !canPress(document.querySelector('#driven-here > .driven-stop'))
 
 /** After a stop an extension waits until the person turns to it again, for example in its page or in its panel at the side. What an extension
  * presses by itself happens in the page alone and never comes here. */
@@ -127,7 +138,15 @@ export function buildDriven() {
     if (over.matches(':popover-open')) over.hidePopover()
     if (all.length && isBare()) over.showPopover()
   }
-  new MutationObserver(place).observe(root, { attributeFilter: ['inDOMFullscreen', 'inFullscreen', 'alone'] })
+  new MutationObserver(place).observe(root, { attributeFilter: ['inDOMFullscreen', 'inFullscreen', 'alone', 'narrow'] })
+  // What stands around it can take its room, or give it back.
+  new ResizeObserver(place).observe(document.getElementById('page-bar'))
+  // In a low window somebody can move a column up and down.
+  document.addEventListener('scroll', ({ target }) => all.length && target.matches?.('[data-edge]') && place(), true)
+  const arranged = where => where === window && place()
+  Services.obs.addObserver(arranged, ARRANGED)
+  window.addEventListener('unload', () => Services.obs.removeObserver(arranged, ARRANGED))
+  window.addEventListener(EDGES_MOVED, place)
 
   /** Its button on the entry of a page. The engine turns to a page as soon as the mouse goes down on its entry. */
   function buttonOn(tab) {
@@ -154,6 +173,8 @@ export function buildDriven() {
       tab.toggleAttribute('driven', Boolean(name))
       document.getElementById(tab.linkedPanel)?.toggleAttribute('driven', Boolean(name))
       if (name) (tab.querySelector('.tab-driven') ?? buttonOn(tab)).title = `${plain(sentence(words.here, name))}. ${words.stop}`
+      // Its entry can stand elsewhere too (kept-part.mjs).
+      gBrowser._tabAttrModified(tab, ['driven'])
     }
 
     const [first, ...others] = all

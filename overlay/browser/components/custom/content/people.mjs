@@ -1,6 +1,7 @@
 /* Everybody who has a browser of their own here (people.sys.mjs): who they are, somebody more, another name or picture, and what counts
  * for all of them. */
 
+import { has } from './features.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
 import { extensionsThere, offerExtensions } from './moving-extensions.mjs'
@@ -207,9 +208,10 @@ export async function pictureOf({ name, look }) {
 /** What the engine does not keep under a name. It is put in place when the new browser opens for the first time (beginNew). */
 const LATER = ['textSize', 'searchEngine', 'adverts']
 
-/** What goes with the settings although no switch of ours names it: how wide the list at the side is, and which exceptions the engine makes
- * for sites that strict protection would break. */
-const ALSO = ['custom.rail.narrow', 'custom.rail.width', ...['baseline.enabled', 'convenience.enabled', 'hasMigratedCategoryPrefs'].map(name => `privacy.trackingprotection.allow_list.${name}`)]
+/** What goes with the settings although no switch of ours names it: how wide the list at the side is, what the menus show, somebody's own styles, how
+ * the engine was before a part of the browser was switched off (setting-has.mjs), and which exceptions it makes for sites that strict protection would
+ * break. */
+const ALSO = ['custom.rail.narrow', 'custom.rail.width', 'custom.lists', 'custom.look.pieces', 'custom.has.noted.passwords', 'custom.has.noted.translation', ...['baseline.enabled', 'convenience.enabled', 'hasMigratedCategoryPrefs'].map(name => `privacy.trackingprotection.allow_list.${name}`)]
 
 /** Everything that this person has changed about their browser, for one more of their own. */
 async function mySettings() {
@@ -588,7 +590,7 @@ export function othersRow(after) {
 const LINES = 3
 
 /** The lines that open these addresses as somebody else, for the lists of the right button. */
-export const asOthers = addresses => (addresses.length ? lazy.people.others().slice(0, LINES) : []).map(one => ({ icon: 'user-round', words: words.openAs(one.name), press: () => openAs(one, addresses) }))
+export const asOthers = addresses => (has('people') && addresses.length ? lazy.people.others().slice(0, LINES) : []).map(one => ({ icon: 'user-round', words: words.openAs(one.name), press: () => openAs(one, addresses) }))
 
 /** Calls `show` with this person, or with nothing as long as nobody else is here, now and whenever that changes. */
 export function followMe(show) {

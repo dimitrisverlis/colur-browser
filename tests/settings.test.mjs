@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { complaints, trial } from './lib/window.mjs'
 
 /** These need the internet, another program or a restart, depend on this computer, or only open something. */
-const ELSEWHERE = ['homePicture', 'adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'siteData', 'engine', 'certificates', 'startOver', 'copies', 'usualBrowser', 'withWindows', 'alwaysTranslate', 'neverTranslate', 'voice', 'vaultBegin', 'vaultLock', 'vaultHello', 'vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh', 'vaultGit', 'vaultCloud', 'vaultBring', 'vaultPassword', 'vaultSheet', 'vaultFile', 'vaultEnd']
+const ELSEWHERE = ['homePicture', 'adverts', 'savedDetails', 'downloadFolder', 'language', 'forget', 'siteData', 'engine', 'certificates', 'ownLook', 'basics', 'homeArrange', 'startOver', 'copies', 'usualBrowser', 'withWindows', 'alwaysTranslate', 'neverTranslate', 'voice', 'vaultBegin', 'vaultLock', 'vaultHello', 'vaultKeys', 'vaultBeside', 'vaultBegins', 'vaultSsh', 'vaultGit', 'vaultCloud', 'vaultBring', 'vaultPassword', 'vaultSheet', 'vaultFile', 'vaultEnd']
 /** What somebody writes into the fields. */
 const WRITTEN = { startPage: 'www.start.test/page', dnsOwn: 'https://dns.test/query', proxyServer: 'proxy.test:8080', proxySocks: 'socks.test:1080', proxyFile: 'http://proxy.test/proxy.pac', proxyNot: 'localhost, .home.test' }
 
@@ -100,7 +100,8 @@ test('settings', { timeout: 300_000 }, async t => {
        for (const words of ['shortcuts', 'iphone', 'plugins']) { field.value = words; field.dispatchEvent(new Event('input')); await wait(150); found.push(all('.set-pane .set-row strong').map(one => one.textContent)) }
        field.value = 'shortcuts'; field.dispatchEvent(new Event('input')); await wait(150); $('.set-pane .set-row button').click(); await wait(300); found.push($('.set-pane .set-title').textContent); return found`,
     )
-    assert.deepEqual(seen, [['Keys'], ['Phone'], ['Extensions'], 'Keys'])
+    // What has a window of its own can also be off altogether, so that has a switch besides the way to it.
+    assert.deepEqual(seen, [['Keys'], ['Phone', 'Phone'], ['Extensions'], 'Keys'])
   })
 
   await t.test('a change that does not work out puts the switch back and says so', async () => {
@@ -116,7 +117,9 @@ test('settings', { timeout: 300_000 }, async t => {
     assert.deepEqual(seen, { said: 'uBlock Origin could not be fetched. Try again from the settings.', on: 'false', busy: false })
   })
 
-  await t.test('new versions do not come by themselves yet: it says where they are, and never that one has not arrived', async () => {
+  // The quick build has Mozilla's own address for new versions, so there it believes that they come.
+  const isQuick = process.env.BUILD === 'quick'
+  await t.test('new versions do not come by themselves yet: it says where they are, and never that one has not arrived', { skip: isQuick && 'only our own build knows its address' }, async () => {
     const seen = await run(
       `const { AppMenuNotifications: notes } = ChromeUtils.importESModule('resource://gre/modules/AppMenuNotifications.sys.mjs')
        const says = async id => { notes.showNotification(id, { callback() {} }, { callback() {} }); await wait(200); const isThere = document.documentElement.hasAttribute('update'); notes.removeNotification(id); return isThere }

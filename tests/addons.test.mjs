@@ -63,7 +63,7 @@ test('extensions', { timeout: 90_000 }, async t => {
       const as = shape(tab)
       gBrowser.removeTab(tab)
       return { lines, as }`)
-    assert.deepEqual(seen, { lines: ['Do not show it on the bar', 'Its settings', 'Remove'], as: 'window' })
+    assert.deepEqual(seen, { lines: ['Do not show it in the window', 'Its settings', 'Remove'], as: 'window' })
   })
 
   await t.test('whoever removes it by mistake gets it back as it was', async () => {

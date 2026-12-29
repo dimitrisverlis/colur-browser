@@ -1,7 +1,7 @@
 // The bar above the page: it always tells whose page this is, and the keyboard always goes where people can see it.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { complaints, trial } from './lib/window.mjs'
+import { complaints, patience, trial } from './lib/window.mjs'
 
 /** A page that dresses up as a bank, made by the site itself without an address of its own. */
 const MAKER = `<!doctype html><title>Page maker</title><script>
@@ -72,7 +72,7 @@ test('whose page this is', { timeout: 90_000 }, async t => {
         window.resizeTo(width, 860); await wait(400)
         if (!$('#unified-extensions-button').checkVisibility()) wrong.push(width + ': no extensions')
         if (kept && !$('.page-site b').checkVisibility()) wrong.push(width + ': whose page is it')
-        const parts = [...$('#page-bar').children, $('#favourites-bar'), ...$('#nav-bar-customization-target').children].filter(one => one.id !== 'urlbar-container' && one.checkVisibility() && box(one).width).sort((a, b) => box(a).left - box(b).left)
+        const parts = [...$('#page-bar').children, ...$('#nav-bar-customization-target').children].filter(one => !['urlbar-container', 'page-bar'].includes(one.id) && one.checkVisibility() && box(one).width).sort((a, b) => box(a).left - box(b).left)
         parts.forEach((one, at) => { const next = parts[at + 1]; if (next && box(one).right > box(next).left + 0.5) wrong.push(width + ': ' + one.id + ' over ' + next.id) })
         for (const one of $('#page-name').children) if (box(one).width && box(one).right > box($('#page-name')).right + 0.5) wrong.push(width + ': ' + one.className + ' reaches out of the name')
       }
@@ -159,7 +159,7 @@ test('downloads that nobody asked to see', { timeout: 60_000 }, async t => {
 
   await t.test('the window that opens by itself waits before it can be pressed', async () => {
     const seen = await run(`
-      Services.prefs.setIntPref('security.dialog_enable_delay', 500)
+      Services.prefs.setIntPref('security.dialog_enable_delay', ${500 * patience})
       DownloadsPanel.showPanel(); await wait(100)
       const body = $('#downloads .glass-body'), first = body.inert
       await wait(250); await press(middle(body)); const early = body.inert

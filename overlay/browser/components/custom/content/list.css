@@ -20,6 +20,18 @@ tooltip {
   --button-background-color-ghost-active: var(--look-chosen);
 }
 
+/* A Mac gives every small window a shadow, in the shape of what stands in it. So nothing may lie around that. */
+@media (-moz-platform: macos) {
+  menupopup,
+  panel,
+  tooltip {
+    background-color: transparent;
+
+    --panel-box-shadow-margin: 0px;
+    --panel-box-shadow: none;
+  }
+}
+
 @media (-moz-windows-mica-popups) {
   /* A web page may have colours of its own for what drops down from its fields. */
   :root:not([solid]) :is(menupopup:not([customoptionstyling="true"]), panel:not(.autoscroller), tooltip) {
@@ -79,7 +91,7 @@ panel.autoscroller {
 tooltip {
   padding: 6px 10px;
   border: 1px solid var(--panel-border-color);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--look-round));
   background: var(--panel-background-color);
   font-weight: 500;
   font-size: 13px;
@@ -110,7 +122,7 @@ tooltip {
     height: 26px;
     margin-block: -3px;
     padding: 5px;
-    border-radius: 6px;
+    border-radius: calc(6px * var(--look-round));
     background: color-mix(in oklab, var(--tone) 15%, transparent);
     fill: var(--tone);
   }
@@ -188,7 +200,7 @@ menuseparator {
 }
 
 .click-list {
-  --panel-border-radius: 14px;
+  --panel-border-radius: calc(14px * var(--look-round));
   --panel-padding: 10px;
 
   > menupopup {
@@ -294,7 +306,7 @@ menuseparator {
     height: 34px;
     margin: 0;
     padding: 8px;
-    border-radius: 9px;
+    border-radius: calc(9px * var(--look-round));
   }
 
   > .menu-text {

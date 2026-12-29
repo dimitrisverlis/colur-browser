@@ -29,7 +29,7 @@ export function enlargePictures(content, { make, button }) {
     return (link ?? target).matches('.picture') ? target : link?.querySelector('.picture')
   }
   content.addEventListener('click', event => {
-    const picture = !event.button && !event.ctrlKey && !event.shiftKey && pressed(event)
+    const picture = !event.button && !event.ctrlKey && !event.metaKey && !event.shiftKey && pressed(event)
     if (!picture) return
     event.preventDefault()
     show(picture)

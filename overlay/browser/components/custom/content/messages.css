@@ -111,7 +111,7 @@
   /* No border: Firefox measures the card without one. */
   outline: 1px solid var(--look-rule-strong);
   outline-offset: -1px;
-  border-radius: 14px;
+  border-radius: calc(14px * var(--look-round));
   background: var(--look-float);
   backdrop-filter: var(--look-float-blur);
   box-shadow: var(--look-float-shadow);
@@ -280,7 +280,7 @@
     width: 40px;
     height: 40px;
     border: 1px solid var(--look-rule);
-    border-radius: 10px;
+    border-radius: calc(10px * var(--look-round));
     background: var(--look-control);
     color: var(--look-accent);
 

@@ -1,0 +1,452 @@
+/* Favourites that stand in the window all the time, as tiles or as lines with their names (kept-part.mjs). */
+
+.kept-part {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  font: 500 14px/1.4 var(--look-font);
+
+  :root[easy] & {
+    font-size: 16px;
+  }
+
+  > header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 10px 0 2px;
+    padding-inline-start: 10px;
+
+    &[hidden] {
+      display: none;
+    }
+
+    > h2 {
+      min-width: 0;
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--look-ink-soft);
+
+      :root[easy] & {
+        font-size: 14px;
+      }
+    }
+
+    /* It is there for whoever looks for it. */
+    > .glass-control {
+      opacity: 0;
+    }
+  }
+
+  &:is(:hover, :focus-within) > header > .glass-control {
+    opacity: 1;
+  }
+
+  /* Nobody has put anything there yet. It shows itself when somebody pulls a page, or arranges the window. */
+  &[empty] > :not(.kept-drop) {
+    display: none;
+  }
+}
+
+.kept-items {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.kept-item {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  height: var(--look-tool);
+  padding: 0 9px;
+  border: 1px solid transparent !important;
+  border-radius: var(--look-radius-control);
+  text-align: start;
+  -moz-window-dragging: no-drag;
+
+  &[hidden] {
+    display: none !important;
+  }
+
+  > img {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    -moz-context-properties: fill;
+    fill: var(--look-ink-soft);
+    transition: opacity 120ms;
+  }
+
+  > .glass-icon {
+    color: var(--tone-amber);
+  }
+
+  /* Its page is not open. */
+  &:is(button):not([open], [aria-haspopup], [aria-expanded]) > img {
+    opacity: 0.62;
+  }
+
+  > .kept-word {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:is(button):hover {
+    background: var(--look-control-hover);
+
+    > img {
+      opacity: 1;
+    }
+  }
+
+  &[front] {
+    border-color: var(--look-chosen-edge) !important;
+    background: var(--look-chosen);
+    color: var(--look-chosen-ink);
+  }
+
+  &[drop="before"] {
+    box-shadow: inset 2px 0 var(--look-accent);
+  }
+  &[drop="after"] {
+    box-shadow: inset -2px 0 var(--look-accent);
+  }
+}
+
+/* What the page does meanwhile: something new, a sound, or it is still on its way. */
+.kept-sign {
+  flex: none;
+  display: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--look-accent);
+
+  .kept-item[news] > & {
+    display: block;
+  }
+
+  .kept-item:is([data-sound="on"], [data-sound="muted"]) > & {
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 0;
+    background: currentColor;
+    mask: url("icons/volume-2.svg") center / contain no-repeat;
+  }
+
+  .kept-item[data-sound="muted"] > & {
+    mask-image: url("icons/volume-x.svg");
+  }
+
+  .kept-item[busy] > & {
+    display: block;
+    box-sizing: border-box;
+    width: 12px;
+    height: 12px;
+    border: 2px solid color-mix(in srgb, currentColor 22%, transparent);
+    border-top-color: var(--look-accent);
+    border-radius: 50%;
+    background: none;
+    mask: none;
+    animation: tab-ring 0.9s linear infinite;
+
+    @media (prefers-reduced-motion) {
+      animation: none;
+    }
+  }
+
+  /* It uses the camera, the microphone or the screen, or an extension uses the page. Nothing else is worth more than that. */
+  .kept-item:is([data-uses="camera"], [data-uses="microphone"], [data-uses="screen"], [driven]) > & {
+    display: block;
+    width: 15px;
+    height: 15px;
+    border: 0;
+    border-radius: 0;
+    background: var(--tone-amber);
+    mask: url("icons/mouse-pointer-click.svg") center / contain no-repeat;
+    animation: none;
+  }
+  .kept-item[data-uses="camera"] > &,
+  .kept-item[data-uses="microphone"] > &,
+  .kept-item[data-uses="screen"] > & {
+    background: #e11d48;
+    mask-image: url("icons/video.svg");
+  }
+  .kept-item[data-uses="microphone"] > & {
+    mask-image: url("icons/mic.svg");
+  }
+  .kept-item[data-uses="screen"] > & {
+    mask-image: url("icons/monitor.svg");
+  }
+}
+
+/* ---- In a line of the window: beside each other */
+
+[data-edge]:not([data-edge="left"], [data-edge="right"]) .line > .kept-part {
+  flex: 0 1 auto;
+
+  .kept-item {
+    max-width: 170px;
+
+    :root[easy] & {
+      height: 42px;
+    }
+  }
+
+  &[data-as="tiles"]:not([named]) .kept-item {
+    justify-content: center;
+    width: calc(var(--look-tool) + 2px);
+    padding: 0;
+
+    > img {
+      width: var(--look-icon);
+      height: var(--look-icon);
+    }
+
+    :root[easy] & {
+      width: 42px;
+    }
+  }
+}
+
+/* ---- Tiles */
+
+[data-as="tiles"] {
+  .kept-item > .kept-word {
+    display: none;
+  }
+
+  &[named] .kept-item > .kept-word {
+    display: block;
+  }
+
+  /* It lies on the corner of the picture. */
+  .kept-item > .kept-sign {
+    position: absolute;
+    inset: 4px 4px auto auto;
+  }
+}
+
+/* ---- In a column */
+
+:is([data-edge="left"], [data-edge="right"]) > .line > .kept-part {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0 10px;
+
+  &:not([empty]) {
+    padding-block: 5px;
+  }
+
+  > .kept-items {
+    max-height: 44vh;
+    overflow: hidden auto;
+    scrollbar-width: none;
+  }
+
+  &[data-as="tiles"] > .kept-items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+    gap: 6px;
+
+    > .kept-item {
+      justify-content: center;
+      height: calc(var(--look-row) + 6px);
+      padding: 0;
+      background-color: var(--look-control);
+
+      > img {
+        width: 20px;
+        height: 20px;
+      }
+
+      > .glass-icon {
+        width: 20px;
+        height: 20px;
+      }
+
+      &:hover {
+        background-color: var(--look-control-hover);
+      }
+
+      &[front] {
+        background-color: var(--look-chosen);
+      }
+
+      :root[easy] & {
+        height: 54px;
+
+        > :is(img, .glass-icon) {
+          width: 26px;
+          height: 26px;
+        }
+      }
+    }
+  }
+
+  /* With their names below them. */
+  &[data-as="tiles"][named] > .kept-items {
+    grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+
+    > .kept-item {
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      height: 60px;
+      padding: 0 5px;
+
+      > .kept-word {
+        flex: none;
+        max-width: 100%;
+        font-size: 11.5px;
+        line-height: 1.2;
+      }
+    }
+  }
+
+  &[data-as="rows"] > .kept-items {
+    flex-direction: column;
+    gap: 2px;
+
+    > .kept-item {
+      height: var(--look-row);
+      padding-inline-start: calc(9px + 18px * var(--depth, 0));
+
+      &[drop="before"] {
+        box-shadow: inset 0 2px var(--look-accent);
+      }
+      &[drop="after"] {
+        box-shadow: inset 0 -2px var(--look-accent);
+      }
+
+      :root[easy] & {
+        height: 46px;
+      }
+    }
+  }
+
+  > .kept-rest-button {
+    display: none;
+  }
+}
+
+/* Folded there is only room for the pictures. */
+:root[narrow] #sidebar-container > .line > .kept-part.kept-part {
+  flex: none;
+  align-self: stretch;
+
+  > header {
+    display: none;
+  }
+
+  > .kept-items {
+    display: flex;
+    flex-direction: column;
+
+    > .kept-item {
+      justify-content: center;
+      padding: 0;
+
+      > .kept-word {
+        display: none;
+      }
+
+      > .kept-sign {
+        position: absolute;
+        inset: 3px 3px auto auto;
+      }
+    }
+  }
+}
+
+/* ---- Where a page can be let go while nothing is there. It lies over what stands below, because nothing may move under a page that is in
+ * somebody's hand. */
+
+.kept-drop {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px dashed var(--look-chosen-edge);
+  border-radius: var(--look-radius-control);
+  background: var(--look-menu);
+  font-size: 13px;
+  color: var(--look-chosen-ink);
+
+  > :last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  :root[arranging] [empty] > & {
+    display: flex;
+  }
+
+  :root[pulls]:not([arranging]) [empty] > & {
+    position: absolute;
+    z-index: 5;
+    inset: 0 10px auto;
+    display: flex;
+  }
+
+  /* Two of them share the room. */
+  :root[pulls]:not([arranging]) .line:has(> [empty]):has(+ .line > .kept-part[empty]) > [empty] > & {
+    inset-inline-end: calc(50% + 3px);
+  }
+
+  :root[pulls]:not([arranging]) .line:has(> .kept-part[empty]) + .line > [empty] > & {
+    inset-inline-start: calc(50% + 3px);
+  }
+
+  :root[pulls]:not([arranging]) [data-edge]:not([data-edge="left"], [data-edge="right"]) .line > [empty] > & {
+    inset: -20px auto auto 0;
+    width: max-content;
+  }
+
+  [over] > & {
+    border-style: solid;
+    border-color: var(--look-accent);
+    background: color-mix(in oklab, var(--look-accent) 18%, var(--look-menu));
+  }
+}
+
+/* The page would stay there for as long as it is open, and here it has a place for good. */
+:root:has(.line > .kept-part) #pinned-drop-indicator {
+  display: none;
+}
+
+#kept-landing {
+  position: fixed;
+  z-index: 30;
+  border-radius: 2px;
+  background: var(--look-accent);
+  pointer-events: none;
+
+  &[hidden] {
+    display: none;
+  }
+}

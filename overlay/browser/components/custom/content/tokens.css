@@ -43,7 +43,8 @@
 :root,
 :host(.anonymous-content-host),
 .film {
-  --look-font: "Fira Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* Somebody can want other letters, and other corners (shape.sys.mjs). */
+  --look-font: var(--shape-letters, "Fira Sans"), "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 
   --look-canvas: var(--theme-canvas, light-dark(#f1f5f9, #0c1218));
   --look-surface: var(--theme-surface, light-dark(#fff, #141b22));
@@ -103,9 +104,11 @@
   /* Lists, panels and the names of buttons. Windows itself blurs whatever lies behind them. */
   --look-list: var(--theme-list, light-dark(rgba(248, 250, 253, 0.7), rgba(15, 21, 31, 0.58)));
 
-  --look-radius-control: 5px;
-  --look-radius-panel: 8px;
-  --look-radius-window: 10px;
+  --look-round: var(--shape-round, 1);
+  --look-radius-control: calc(5px * var(--look-round));
+  --look-radius-panel: calc(8px * var(--look-round));
+  --look-radius-window: calc(10px * var(--look-round));
+  --look-radius-float: calc(14px * var(--look-round));
 }
 
 /* What kind of work a picture stands for decides its colour (make.mjs). */
@@ -126,6 +129,12 @@
 }
 [data-tone="plain"] {
   --tone: var(--tone-plain);
+}
+
+/* Somebody wants to see less of what lies behind. */
+:root[cover="less"] {
+  --look-float: color-mix(in srgb, var(--theme-float-solid, light-dark(#f8fafd, #111928)) 60%, var(--theme-float, light-dark(rgba(246, 248, 252, 0.7), rgba(48, 59, 77, 0.45))));
+  --look-list: color-mix(in srgb, var(--look-menu) 60%, var(--theme-list, light-dark(rgba(248, 250, 253, 0.7), rgba(15, 21, 31, 0.58))));
 }
 
 :root[solid] {

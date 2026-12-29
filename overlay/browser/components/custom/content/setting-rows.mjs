@@ -1,9 +1,11 @@
 /* How each kind of setting is drawn. The settings window, the menu and the box all show the same rows,
  * so that a switch looks and works the same wherever somebody meets it. */
 
+import { arrangeRow } from './arrange-row.mjs'
 import { backdropRow } from './backdrop.mjs'
 import { openUnder, part } from './list.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
+import { UNCHANGED } from './setting-kinds.mjs'
 import { change, isHere, SETTINGS, settingWords as words } from './setting-list.mjs'
 import { text } from './texts.mjs'
 import { themeRow } from './theme-row.mjs'
@@ -351,7 +353,13 @@ const changing = (setting, row) => async value => {
 }
 
 const KINDS = {
-  switch: setting => switchRow(aboutSetting(setting), value => change(setting, value), { slow: setting.slow, failed: failedOf(setting) }),
+  switch(setting) {
+    // Somebody can have thought better of it on the way, and then the switch goes back. Otherwise it stays as they have pressed it: some programs take a
+    // moment before they say the same.
+    const set = async value => (await change(setting, value)) === UNCHANGED && row.show(!value)
+    const row = switchRow(aboutSetting(setting), set, { slow: setting.slow, failed: failedOf(setting) })
+    return row
+  },
 
   cards(setting, { small, isAsked }) {
     const { title, notes } = words[setting.id]
@@ -361,6 +369,8 @@ const KINDS = {
   },
 
   themes: (setting, { small, isAsked }) => themeRow(isAsked ? null : aboutSetting(setting), words[setting.id], value => change(setting, value), { small, lastOwn: setting.lastOwn }),
+
+  arrangements: (setting, { small, isAsked }) => arrangeRow(isAsked ? null : aboutSetting(setting), words[setting.id], setting, value => change(setting, value), { small }),
 
   backdrop: (setting, { isAsked }) => backdropRow(isAsked ? null : aboutSetting(setting)),
 

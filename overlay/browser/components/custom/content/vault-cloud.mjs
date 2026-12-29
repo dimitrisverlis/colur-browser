@@ -44,7 +44,7 @@ const WORDS = {
     notMoved: 'Δεν έγινε. Το αρχείο έμεινε εκεί που ήταν',
 
     signIn: place => `Σύνδεση: ${place}`,
-    give: ['Δώστε την άδεια στη σελίδα που άνοιξε', site => `Επάνω, δίπλα στο λουκέτο, πρέπει να γράφει ${site}. Η άδεια είναι μόνο για όσα βάζουμε εμείς εκεί: τα άλλα αρχεία σας δεν τα βλέπουμε.`],
+    give: ['Δώστε την άδεια στη σελίδα που άνοιξε', site => `Δίπλα στο λουκέτο πρέπει να γράφει ${site}. Η άδεια είναι μόνο για όσα βάζουμε εμείς εκεί: τα άλλα αρχεία σας δεν τα βλέπουμε.`],
     until: 'Συνεχίζουμε μόλις τελειώσετε εκεί.',
     no: ['Δεν δόθηκε άδεια', 'Μπορείτε να δοκιμάσετε ξανά όποτε θέλετε.'],
     failed: ['Δεν έγινε', 'Δοκιμάστε ξανά αργότερα.'],
@@ -141,7 +141,7 @@ const WORDS = {
     notMoved: 'That did not work. The file has stayed where it was',
 
     signIn: place => `Connect: ${place}`,
-    give: ['Give the permission on the page that has opened', site => `At the top, beside the lock, it has to say ${site}. The permission is only for what we put there ourselves: we do not see your other files.`],
+    give: ['Give the permission on the page that has opened', site => `Beside the lock it has to say ${site}. The permission is only for what we put there ourselves: we do not see your other files.`],
     until: 'We go on as soon as you are done there.',
     no: ['No permission was given', 'You can try again whenever you like.'],
     failed: ['That did not work', 'Try again later.'],

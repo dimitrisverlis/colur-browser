@@ -37,5 +37,5 @@ export function buildForgetPrivate() {
     event.stopImmediatePropagation()
     if (event.type === 'command') ask(button)
   }
-  for (const type of ['mousedown', 'click', 'command']) document.getElementById('nav-bar').addEventListener(type, take, true)
+  for (const type of ['mousedown', 'click', 'command']) window.addEventListener(type, take, true)
 }

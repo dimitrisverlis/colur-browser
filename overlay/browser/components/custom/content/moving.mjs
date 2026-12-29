@@ -6,6 +6,7 @@ import { canAccount, openAccount, whatLeaves } from './account.mjs'
 import { whatEnds } from './bridge.mjs'
 import { inside, named, quoted } from './browser-names.mjs'
 import { openCopies } from './copies.mjs'
+import { has } from './features.mjs'
 import { inTheMiddle } from './geometry.mjs'
 import { openGoogleFile } from './google-file.mjs'
 import { openGooglePasswords } from './google-passwords.mjs'
@@ -684,9 +685,10 @@ export function movingParts(signal, { header, next, first }) {
   /** Everybody else, behind one line. */
   function others(rest) {
     const way = (picture, title, hint, press) => make('button', { type: 'button', className: 'set-row', on: { click: press } }, about(picture, title, hint), icon('chevron-right'))
+    const hasPeople = has('people') && canPeople()
     const files = [
       way('download', words.fromAccount, words.fromAccountHint, () => openGoogleFile()),
-      canAccount() ? way('user-round', words.fromMozilla, words.fromMozillaHint, () => openAccount(windowOf(element))) : null,
+      has('account') && canAccount() ? way('user-round', words.fromMozilla, words.fromMozillaHint, () => openAccount(windowOf(element))) : null,
       way('file', words.fromFile, words.fromFileHint, () => openFileSteps('favourites', null)),
       canPeople() ? way('archive', words.fromCopy, words.fromCopyHint, () => openCopies()) : null,
     ].filter(Boolean)
@@ -697,7 +699,7 @@ export function movingParts(signal, { header, next, first }) {
         {
           type: 'button',
           className: 'set-row',
-          disabled: isTaken(person) && !canPeople(),
+          disabled: isTaken(person) && !hasPeople,
           on: {
             click() {
               if (isTaken(person)) return openPeopleFor(person)
@@ -709,7 +711,7 @@ export function movingParts(signal, { header, next, first }) {
         },
         whoIs(person),
         isTaken(person) ? make('span', { className: 'set-hint' }, words.apart) : null,
-        isTaken(person) && !canPeople() ? null : icon('chevron-right'),
+        isTaken(person) && !hasPeople ? null : icon('chevron-right'),
       )
     const opener = make(
       'button',
@@ -732,7 +734,7 @@ export function movingParts(signal, { header, next, first }) {
       icon(isOpen ? 'chevron-up' : 'chevron-down'),
     )
     if (!isOpen) return panel(opener)
-    return panel(opener, ...rest.map(line), rest.some(isTaken) ? make('p', { className: 'set-hint moving-why' }, canPeople() ? words.apartHint : words.noOther) : null, ...files)
+    return panel(opener, ...rest.map(line), rest.some(isTaken) ? make('p', { className: 'set-hint moving-why' }, hasPeople ? words.apartHint : words.noOther) : null, ...files)
   }
 
   /** What each part was drawn from. */

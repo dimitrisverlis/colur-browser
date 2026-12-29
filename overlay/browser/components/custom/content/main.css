@@ -10,8 +10,10 @@
 @import url("tokens.css");
 @import url("window.css");
 @import url("windows.css");
+@import url("edges.css");
 @import url("bar.css");
 @import url("favourites.css");
+@import url("kept.css");
 @import url("strip.css");
 @import url("rail.css");
 @import url("pages.css");
@@ -24,6 +26,8 @@
 @import url("people.css");
 @import url("vault.css");
 @import url("menu.css");
+@import url("arrange.css");
+@import url("own-look.css");
 @import url("list.css");
 @import url("fields.css");
 @import url("addons.css");
@@ -38,3 +42,4 @@
 @import url("hints.css");
 @import url("picture.css");
 @import url("whole-screen.css");
+@import url("mac.css");

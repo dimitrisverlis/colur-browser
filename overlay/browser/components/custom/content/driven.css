@@ -46,7 +46,7 @@
     height: 28px;
     padding: 0 10px;
     border: 1px solid var(--look-rule-strong);
-    border-radius: 4px;
+    border-radius: calc(4px * var(--look-round));
     background: var(--look-control);
     font-weight: 600;
 
@@ -119,7 +119,7 @@
       display: none;
     }
   }
-  :root[easy] #page-bar:has(> #driven-here:not([hidden])) > #page-leave {
+  :root[easy] #page-bar:has(> #driven-here:not([hidden])) ~ #page-leave.glass-control {
     display: none;
   }
 }
@@ -168,13 +168,21 @@
   height: 42px;
   margin: 0 auto;
   translate: 0 10px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--look-round));
   background: var(--look-menu);
   box-shadow: var(--look-float-shadow);
 
   /* The engine's notice about the whole screen comes to the same place (whole-screen.css). */
   :root:has(#fullscreen-warning:is([onscreen], [ontop])) & {
     translate: 0 118px;
+  }
+
+  /* So does the sign that says whose page it is (whose.mjs). */
+  :root:not([inDOMFullscreen]):has(#whose:not([hidden])) & {
+    translate: 0 54px;
+  }
+  :root[easy]:not([inDOMFullscreen]):has(#whose:not([hidden])) & {
+    translate: 0 64px;
   }
 }
 
@@ -189,7 +197,7 @@
   margin: 0 6px 0 0;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--look-round));
   background: none;
   color: var(--tone-amber);
   cursor: pointer;

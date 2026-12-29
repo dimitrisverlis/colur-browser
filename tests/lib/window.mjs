@@ -3,10 +3,13 @@
 import { launch } from './browser.mjs'
 import { site } from './site.mjs'
 
+/** How many times longer a test waits on a computer that is known to be slow (PATIENCE). */
+export const patience = Number(process.env.PATIENCE) || 1
+
 const HANDS = `
   const hands = { window, parent: window, _EU_Ci: Ci, _EU_Cc: Cc, KeyboardEvent: window.KeyboardEvent, navigator: window.navigator, setTimeout: (...how) => window.setTimeout(...how) }
   Services.scriptloader.loadSubScript('chrome://remote/content/external/EventUtils.js', hands)
-  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms * ${patience}))
   const $ = selector => document.querySelector(selector)
   const all = selector => [...document.querySelectorAll(selector)]
   const middle = element => { const r = element.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] }
@@ -53,12 +56,16 @@ const HANDS = `
 
 const page = name => `<!doctype html><title>Page ${name}</title><h1>Hello</h1><p>Some words to find on this page ${name}.</p>`
 
-/** Opens it with three pages, "Page one" in use. It is closed and its data deleted when the test is over. */
-export async function trial(t, { settings = {}, pages = {}, args = [], ...options } = {}) {
-  const web = await site({ '/': page('one'), '/two': page('two'), '/three': page('three'), ...pages })
+/** The same tests with the window arranged otherwise: LAYOUT=side node --test … (layout.mjs). Not every test means that one. */
+const { LAYOUT = '' } = process.env
+
+/** Opens it with three pages, "Page one" in use. It is closed and its data deleted when the test is over. With the `profile` and the `web` of an
+ * earlier one, which has ended, it goes on where that was and opens nothing by itself. */
+export async function trial(t, { settings = {}, pages = {}, args = [], web: known, ...options } = {}) {
+  const web = known ?? await site({ '/': page('one'), '/two': page('two'), '/three': page('three'), ...pages })
   const browser = await launch({
     visible: 'hidden',
-    settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': true, 'ui.prefersReducedMotion': 1, ...settings },
+    settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': true, 'ui.prefersReducedMotion': 1, ...(LAYOUT && { 'custom.layout': LAYOUT }), ...settings },
     args: ['--width', '1320', '--height', '860', ...args],
     ...options,
   })
@@ -66,7 +73,7 @@ export async function trial(t, { settings = {}, pages = {}, args = [], ...option
     try {
       await browser.close()
     } finally {
-      await web.close()
+      if (!known) await web.close()
     }
   })
   // The engine does not always take the size of the window off the line before it looks for addresses there. Then it opens the number.
@@ -75,8 +82,9 @@ export async function trial(t, { settings = {}, pages = {}, args = [], ...option
     if (!/1320|0\\.0\\.5\\.40/.test([page.currentURI.spec, page.userTypedValue, page.webProgress.documentRequest?.name].join(' '))) return
     window.resizeTo(1320, 860); page.stop(); page.fixupAndLoadURIString('about:blank', { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })
     await new Promise(resolve => setTimeout(resolve, 800))`)
-  await browser.goto(web.url)
   const hands = (code, ...args) => browser.chrome(HANDS + code, ...args)
+  if (known) return { ...browser, web, hands }
+  await browser.goto(web.url)
   await hands(
     `document.documentElement.removeAttribute('remotecontrol')
      for (const name of ['two', 'three']) gBrowser.addTrustedTab(args[0] + name)

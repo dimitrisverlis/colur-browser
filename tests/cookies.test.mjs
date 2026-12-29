@@ -16,7 +16,7 @@ const SLOW = `<!doctype html><title>Page slow</title><output>nothing</output>
   setTimeout(() => {
     question.querySelector('.fc-cta-consent').onclick = heard('yes')
     question.querySelector('.fc-cta-do-not-consent').onclick = heard('no')
-  }, 1300)
+  }, 900)
 </script>`
 
 /** Its buttons stand in a tree of their own, where the page cannot reach them. */
@@ -55,6 +55,9 @@ test('questions about cookies', { timeout: 60_000 }, async t => {
   const heard = () => browser.page(`const said = document.querySelector('output'); for (let n = 0; n < 60 && said.textContent === 'nothing'; n++) await new Promise(r => setTimeout(r, 100)); return said.textContent`)
   /** Our message about it, which comes once the question is gone. */
   const message = () => browser.hands(`for (let n = 0; n < 15 && ($('#toast')?.hidden ?? true); n++) await wait(100); return $('#toast:not([hidden]) > span:not(.glass-icon)')?.textContent ?? null`)
+
+  // The engine reads its list of questions a moment after the start. On a slow computer the first page is there before that.
+  await browser.hands(`for (let n = 0; n < 300 && !Services.cookieBanners.rules.length; n++) await wait(50)`)
 
   await t.test('no, again and again until the page listens', async () => {
     await visit('slow')

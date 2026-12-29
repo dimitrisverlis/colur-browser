@@ -42,7 +42,7 @@ notification-message {
   max-width: min(760px, 100%);
   padding: 10px 8px 10px 12px;
   border: 1px solid var(--look-rule-strong);
-  border-radius: 14px;
+  border-radius: calc(14px * var(--look-round));
   background: var(--look-float);
   backdrop-filter: var(--look-float-blur);
   font: 500 14px/1.4 var(--look-font);

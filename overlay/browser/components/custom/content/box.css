@@ -8,8 +8,8 @@
 
 #urlbar {
   --box-top: max(60px, 9vh);
-  --box-middle: calc(var(--look-rail-now) + (100vw - var(--look-rail-now)) / 2);
-  --box-width: min(760px, 100vw - var(--look-rail-now) - 48px);
+  --box-middle: calc(var(--left-now) + (100vw - var(--left-now) - var(--right-now)) / 2);
+  --box-width: min(760px, 100vw - var(--left-now) - var(--right-now) - 48px);
   --box-height: 60px;
 
   position: fixed;
@@ -41,7 +41,7 @@
     position: absolute;
     inset: 0;
     border: 1px solid var(--look-rule-strong);
-    border-radius: 18px;
+    border-radius: calc(18px * var(--look-round));
     outline: none;
     background: var(--look-float);
     box-shadow: var(--look-float-shadow);
@@ -204,7 +204,7 @@
   gap: 12px;
   min-height: 38px;
   padding: 3px 10px 3px 8px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--look-round));
 
   &.best {
     min-height: 50px;
@@ -212,7 +212,7 @@
     .icon-tile {
       width: 34px;
       height: 34px;
-      border-radius: 9px;
+      border-radius: calc(9px * var(--look-round));
     }
 
     .box-title {
@@ -287,7 +287,7 @@
 /* A setting works right here. Its own blue would be lost on a blue line, so it gets the wash instead. */
 .box-setting {
   border: 1px solid var(--look-rule);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--look-round));
   background: var(--look-control);
   overflow: clip;
 
@@ -326,7 +326,7 @@
   position: relative;
   min-width: 0;
   border: 1px solid var(--look-rule-strong);
-  border-radius: 9px;
+  border-radius: calc(9px * var(--look-round));
   background: var(--look-control);
   overflow: clip;
   cursor: pointer;
@@ -407,7 +407,7 @@
   min-width: 0;
   padding: 10px 4px 8px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: calc(9px * var(--look-round));
   font-size: 13px;
   font-weight: 500;
   text-align: center;
@@ -434,7 +434,7 @@
   height: 44px;
   box-sizing: border-box;
   border: 1px solid var(--look-rule-strong);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--look-round));
   background: var(--look-control);
 
   .box-place[style] & {

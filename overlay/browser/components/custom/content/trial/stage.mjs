@@ -4,6 +4,8 @@
 import { wait } from './measure.mjs'
 
 const ACTOR = 'CustomTrial'
+/** On a slow computer it takes a while. */
+const PATIENCE = 30_000
 const { dirsvc, prefs } = Services
 
 /** A test has them somewhere else. */
@@ -29,23 +31,21 @@ export async function openStage(window) {
     if (error) throw new Error(error)
     return value
   }
-  for (let turn = 0; ; turn++) {
+  const leave = () => {
+    gBrowser.selectedTab = back
+    gBrowser.removeTab(tab, { animate: false })
+  }
+  for (const end = Date.now() + PATIENCE; ; await wait(200)) {
     try {
       await ask('clear')
       break
     } catch {
       // It is still on its way.
     }
-    if (turn > 100) throw new Error('The page for the trial did not come')
-    await wait(200)
+    if (Date.now() < end) continue
+    leave()
+    throw new Error('The page for the trial did not come')
   }
-  const own = {
-    browser,
-    decoder: () => actor().sendQuery('decoder'),
-    leave() {
-      gBrowser.selectedTab = back
-      gBrowser.removeTab(tab, { animate: false })
-    },
-  }
+  const own = { browser, decoder: () => actor().sendQuery('decoder'), leave }
   return new Proxy(own, { get: (_own, name) => own[name] ?? (name === 'then' ? undefined : (...words) => ask(name, ...words)) })
 }

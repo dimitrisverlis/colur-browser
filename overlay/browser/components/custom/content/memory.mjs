@@ -2,6 +2,7 @@
  * of their own. Pages of one site often share such a program, and what a page shows of others, such as adverts, can run
  * in further ones. */
 
+import { has } from './features.mjs'
 import { icon, make } from './make.mjs'
 import { text } from './texts.mjs'
 
@@ -67,7 +68,7 @@ export function buildMemory() {
 
   const show = async () => {
     const asked = tab
-    const found = await describe(asked)
+    const found = has('memory') ? await describe(asked) : null
     if (asked !== tab) return
     line.removeAttribute('old')
     line.toggleAttribute('much', Boolean(found?.isMuch))

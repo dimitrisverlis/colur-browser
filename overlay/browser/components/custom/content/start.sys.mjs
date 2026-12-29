@@ -3,7 +3,9 @@
 import { answerCookieQuestions } from './cookie-answers.sys.mjs'
 import { handleCrashes } from './crashes.sys.mjs'
 import { askAboutFiles } from './file-question.sys.mjs'
+import { startShape } from './shape.sys.mjs'
 import { startThemes } from './themes.sys.mjs'
+import { endTrial } from './trial.sys.mjs'
 import { countCores, sparePower } from './weak-computer.sys.mjs'
 import { WebstorePackage } from './webstore-package.sys.mjs'
 import { WebstoreWebsites } from './webstore-websites.sys.mjs'
@@ -74,19 +76,35 @@ function tidyAfterMoving() {
   IOUtils.remove(lazy.COPIES, { recursive: true, ignoreAbsent: true }).catch(console.error)
 }
 
+/** One of them that fails, for example because of a setting that makes no sense, does not take the others with it. */
+function each(...all) {
+  for (const begin of all) {
+    try {
+      begin()
+    } catch (error) {
+      console.error(error)
+    }
+  }
+}
+
 export const Start = {
   beforeWindows() {
-    chooseLanguage()
-    spellBoth()
-    startThemes()
-    sparePower()
-    answerCookieQuestions()
-    handleCrashes()
-    askAboutFiles()
-    noteEverythingBeforeLeaving()
-    lazy.prepareAccount()
-    // Before the engine looks for the first password in its own store (vault.sys.mjs).
-    if (Services.prefs.getBoolPref('custom.vault.on', false)) lazy.useVault(true)
+    each(
+      chooseLanguage,
+      spellBoth,
+      // The browser has ended while somebody was only trying something out.
+      () => endTrial(),
+      startThemes,
+      startShape,
+      sparePower,
+      answerCookieQuestions,
+      handleCrashes,
+      askAboutFiles,
+      noteEverythingBeforeLeaving,
+      () => lazy.prepareAccount(),
+      // Before the engine looks for the first password in its own store (vault.sys.mjs).
+      () => Services.prefs.getBoolPref('custom.vault.on', false) && lazy.useVault(true),
+    )
 
     ChromeUtils.registerWindowActor('CustomPage', {
       child: { esModuleURI: 'resource://custom/actors/PageChild.sys.mjs' },

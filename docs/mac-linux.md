@@ -9,11 +9,12 @@ GitHub lends its computers to public repositories, and a Mac's program may only 
 | Workflow | When | What it does |
 |---|---|---|
 | `quick.yml` | a push to `ports` | our screens on the engine that Mozilla has compiled, for Linux, Apple Silicon and Intel; pictures of our screens; the tests. About twenty minutes |
-| `build.yml` | a push to `ports-build` for Linux, and to `ports-build-mac` for Macs | everything compiled and packed as people get it, then tested. Hours the first time. What was compiled is kept for the next time, also when something fails |
+| `build.yml` | a push to `ports-build` for Linux, and to `ports-build-mac` for Macs | everything compiled and packed as people get it, then tested. Hours the first time, about twenty minutes for Linux afterwards. What was compiled is kept for the next time, also when something fails |
 
 - **What came out lies on the branch `results`**, in one folder for each job: the logs, the tests and the pictures (`.github/tell.mjs`). Everybody can read it without signing in. It never holds more than the newest. The packed programs lie beside the run on GitHub, for whoever is signed in.
-- `git push origin HEAD:refs/heads/ports-build-mac` starts a full build for Macs of what is here now.
-- Five Macs at once are lent, no more. They have no graphics card, so everything is drawn by the processor and slow. That is why they only run the tests that can end differently there (`quick.yml`).
+- `git push origin HEAD:refs/heads/ports-build-mac` starts a full build for Macs of what is here now. It makes a program for each kind of processor, puts the two into one (`scripts/both-macs.mjs`), so that nobody has to know which Mac they have, and tests that one on both kinds of Macs.
+- The package for Debian is installed on five systems on which nothing was before, opens a page there, and is removed again (`.github/clean.sh`).
+- Five Macs at once are lent, no more, and when none is free for a quarter of an hour the run is given up. They have no graphics card, so everything is drawn by the processor and slow. That is why they only run the tests that can end differently there (`quick.yml`), with four times as much time for each, and with waits three times as long (`PATIENCE`, `tests/lib/window.mjs`).
 - Mozilla's tools do not work with the newest Python, which those Macs have. Then compilers are not fetched, and the build stops with "Cannot find ccache". The workflows choose an older one.
 - Apple's files for programmers (the SDK) stay on GitHub's Macs. Nobody may upload them anywhere.
 - On a Mac the engine needs macOS 10.15 (Intel) or 11 (Apple Silicon). Older ones cannot open it.
@@ -35,7 +36,7 @@ A Linux of one's own works as Windows does: `node scripts/fetch-engine.mjs`, `no
 | Debian, Ubuntu, Mint | `scripts/linux.mjs` | a `.deb`. It also tells Ubuntu that this program may build walls around web pages, which Ubuntu refuses to programs that it does not know |
 | Every other Linux | `scripts/linux.mjs` | a `.tar.xz` with one folder |
 
-None of them is given to people yet. Each system has updates and a channel of its own (`server/lib/systems.mjs`, `configs/mozconfig.*`), so none takes a file that was made for another. What is missing is the way there: the file for a Mac or for Linux is made at GitHub, and the key that signs it never leaves the computer of the owner.
+None of them is given to people yet. Each system has updates and a channel of its own (`server/lib/systems.mjs`, `configs/mozconfig.*`), so none takes a file that was made for another; all Macs share one. The key that signs them never leaves the computer of the owner, so an update is made where the program is packed (`make-update.mjs --unsigned`) and signed there (`--sign`). `.github/update.mjs` tries the whole way on each system with a key that it makes up. A program that was installed as a `.deb` lies where only the system may write, so it can only say that there is a new version.
 
 ## Old computers
 
@@ -50,7 +51,7 @@ None of them is given to people yet. Each system has updates and a channel of it
 |---|---|
 | The processor draws the windows (`gfxInfo.getFeatures().compositor`, known once the first window is drawn) | no glass, in our windows and in pages that ask |
 | An old processor: no AVX2, or two cores | no AV1 in films, neither AV1 nor VP9 in calls, and a shared screen of 720 lines at most |
-| A film in VP9 loses one of seven pictures there (`actors/FilmsChild.sys.mjs`) | from then on H.264, and a message with a button that opens the page again |
+| A film in VP9 loses one of seven pictures, on such a computer or on any Mac with an Intel processor (`actors/FilmsChild.sys.mjs`) | from then on H.264, and a message with a button that opens the page again |
 
 `patches/films.patch` is needed for that: without a graphics card that decodes, the engine would send VP9 although it is turned off. Old computers cannot be had for tests, so a test says what it runs on (`custom.computer.test`: `strong`, `slow`, `old`). One test asks the real computer (`tests/weak.test.mjs`).
 
@@ -66,12 +67,13 @@ The engine asked the system for as many pictures as it could give, in full size,
 
 ## Half an hour with somebody's Mac
 
-How much all of this helps on an old Mac can only be measured on one. For that there is a version that begins with a page of its own (`scripts/trial.mjs`, `content/trial/`). Every full build for Macs makes it: `colur-…-trial-mac-….dmg`, beside the run on GitHub.
+How much all of this helps on an old Mac can only be measured on one. For that there is a version that begins with a page of its own (`scripts/trial.mjs`, `content/trial/`). Every full build for Macs makes it, one for all of them: `colur-…-trial-mac.dmg`, beside the run on GitHub (`colur-trial-mac`).
 
-1. Open the disk image and pull the program into the folder for programs. Open it (the first time through "Open anyway").
-2. Press "Ask for it", turn on the switch for recording the screen, and let the Mac close and open the program.
-3. Plug in a laptop, close the other programs and press "Start". It takes about six minutes and opens itself again two times.
-4. It leaves a file on the desktop. It says which Mac, which card and which macOS, and the numbers. Nothing in it says whose Mac it is.
+1. Bring the disk image over on a USB stick. A Mac asks only about what came to it over the internet, so this way it opens at once. Downloaded on the Mac itself it first has to be allowed: Settings, Privacy and security, "Open anyway".
+2. Open the disk image, pull the program into the folder for programs, and open it there.
+3. Press "Ask for it", turn on the switch for recording the screen, and let the Mac close and open the program.
+4. Plug in a laptop, close the other programs and press "Start". It takes about six minutes and opens itself again two times.
+5. It leaves a file on the desktop. It says which Mac, which card and which macOS, and the numbers. Nothing in it says whose Mac it is.
 
 It plays H.264, VP9 and AV1 in two sizes, scrolls a page with and without glass over it, and shares the screen with itself as before our changes and as now. It does the first two in three ways of drawing: as usual, without the layers of the system (`gfx.webrender.compositor`), and by the processor (`gfx.webrender.software`). It runs in a tab like any website, because films and calls live in processes of their own there.
 
@@ -85,5 +87,8 @@ It plays H.264, VP9 and AV1 in two sizes, scrolls a page with and without glass 
 ## Keys, lists and the menu
 
 - On Linux the engine has other keys for a few things. `patches/keys.patch` gives it Chrome's: Ctrl 1 to 9 for pages, Ctrl J for downloads, Ctrl E for the search. Ctrl Q alone closes nothing.
+- On a Mac the keys are those of Chrome for a Mac: ⌥⌘L for downloads, ⌘Y for the history, ⌥⌘B for all favourites, ⇧⌘H for home, ⌃Return for a whole address. Our own four are ⌃⌥N, ⌃⌥T, ⌃⌥A and ⌃⌥I, because the option key alone writes signs there. `tests/keys.test.mjs` knows both.
 - A Mac draws lists by itself and leaves out what we put into them. `firefox-branding.js` turns that off.
 - The menu at the top of a Mac's screen is ours (`mac-menu.mjs`). The system takes a few lines out of Firefox's own by their names, so these stay there, hidden.
+- A Mac draws the three buttons of a window itself, over everything of ours, in the box that has their look (`mac.css`). They stand in the upper left corner whatever somebody has arranged (`inCorner` in `layout.mjs`), and cannot be taken in the hand. Where nothing stands in that corner they come when the mouse is there. A Linux says itself at which side its windows have them, which ones, and in which order (`gtk-decoration-layout`).
+- Whatever looks at Ctrl in a key has to know the command key too (`metaKey`). In words `keysHere` writes the sign of it (`shown-keys.mjs`), and in a test `accelKey` is the right one of the two.

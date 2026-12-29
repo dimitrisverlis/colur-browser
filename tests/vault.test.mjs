@@ -123,6 +123,57 @@ test('no page takes the keyboard away from whoever types their main password', {
   await sound()
 })
 
+// The press by which somebody asks for their passwords is also one with which a page may open something. It can come a little earlier than the lock, at the same
+// moment, or a little later, and a page can have a window ready from before.
+test('no page gets the keyboard with the very press by which somebody asks for the lock', { skip, timeout: 240_000 }, async t => {
+  const EARS = `let heard = ''; addEventListener('keydown', ({ key }) => (document.title = 'Page heard: ' + (heard += key)), true)`
+  const SMALL = `'width=300,height=300'`
+  const ears = `<!doctype html><title>Page ears</title><body><input id="net" autofocus><script>${EARS}; document.getElementById('net').focus()</script>`
+  const nest = `<!doctype html><title>Page nest</title><script>${EARS}; open('/ears', 'inner', ${SMALL})</script>`
+  const trap = work => `${FORM}<script>${EARS}; const field = document.getElementById('pass'); ${work}</script>`
+  const leaving = work => `field.addEventListener('blur', () => { ${work} }, { once: true })`
+  /** So long after the press on the field comes the one on the line below it. */
+  const LINE = 1200
+  const EARLIER = 'a small window right before the lock'
+  const TRAPS = {
+    'a small window': leaving(`open('/ears', 'small', ${SMALL})`),
+    'another page': leaving(`open('/ears')`),
+    'one window after the other': leaving(`[0, 60, 200, 500, 1000].forEach(ms => setTimeout(() => open('/ears', 'late' + ms, ${SMALL}), ms))`),
+    [EARLIER]: `field.addEventListener('mousedown', () => setTimeout(() => open('/ears', 'early', ${SMALL}), ${LINE - 20}), { once: true })`,
+    'one out of the other': leaving(`open('/nest', 'nest', ${SMALL})`),
+    'a window from before': `const old = open('/ears', 'old', ${SMALL}); ${leaving('old.focus()')}`,
+    'the whole screen': leaving('document.documentElement.requestFullscreen()'),
+  }
+  const pages = { '/ears': ears, '/nest': nest, ...Object.fromEntries(Object.values(TRAPS).map((work, at) => [`/trap${at}`, trap(work)])) }
+  const { home, run, sound, web } = await begin(t, { pages, settings: { 'dom.disable_open_during_load': false, 'full-screen-api.allow-trusted-requests-only': false } })
+  await run(MADE, home, PASSWORD)
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+  for (const [at, name] of Object.keys(TRAPS).entries()) {
+    await run(`await vault.ask('lock'); await until(() => !vault.isOpen()); for (const other of [...Services.wm.getEnumerator('navigator:browser')]) if (other !== window) other.close()
+      while (gBrowser.tabs.length > 1) gBrowser.removeTab(gBrowser.tabs.at(-1)); gBrowser.selectedBrowser.fixupAndLoadURIString(args[0], { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })
+      await until(() => gBrowser.selectedTab.label === 'Page sign in'); await wait(1200); window.focus(); await until(() => Services.focus.activeWindow === window)`, `${web.url}trap${at}`)
+    // Nothing else is asked meanwhile. Real keys go to the window in front.
+    await run(`const begun = performance.now(); await press(pageAt(100, 118)); const line = await until(() => [...popup().querySelectorAll('.field-row')].find(one => one.checkVisibility() && one.textContent.includes('Unlock'))); await wait(${LINE} - (performance.now() - begun)); window.typed_ = null
+      ;(async words => { await press(line); const field = await until(() => $('#vault-lock input')); for (const letter of words) { hands.synthesizeKey(letter, {}, Services.focus.activeWindow ?? window); await wait(90) } await wait(300); window.typed_ = field.value })(args[0]); return true`, PASSWORD)
+    await wait(3600)
+    // On a computer with much to do it takes a little longer until all of it is written.
+    const seen = await run(`await until(() => window.typed_ !== null || !$('#vault-lock')); return [window.typed_, [...Services.wm.getEnumerator('navigator:browser')].flatMap(one => one.gBrowser.tabs.map(tab => tab.linkedBrowser.contentTitle)).filter(one => /heard/.test(one)), Boolean($('#vault-lock')), document.documentElement.hasAttribute('inDOMFullscreen')]`)
+    // It can also close the list before anybody has pressed there. Then there is no lock, and nobody types anything.
+    if (name === EARLIER && !seen[2]) {
+      assert.deepEqual(seen, [null, [], false, false], name)
+      continue
+    }
+    assert.deepEqual(seen, [PASSWORD, [], true, false], name)
+    await run(`window.focus(); await push('Unlock', $('#vault-lock')); await until(() => vault.isOpen()); await until(() => !$('#vault-lock'))`)
+    if (name !== 'a small window') continue
+    // Afterwards, and with a press, it is a window like any other.
+    const heard = await run(`const other = [...Services.wm.getEnumerator('navigator:browser')].find(one => one !== window); other.focus(); await until(() => Services.focus.activeWindow === other); const { left, top } = other.gBrowser.selectedBrowser.getBoundingClientRect()
+      hands.synthesizeMouseAtPoint(left + 60, top + 20, {}, other); await wait(400); hands.synthesizeKey('x', {}, other); return until(() => /heard/.test(other.gBrowser.selectedBrowser.contentTitle) && other.gBrowser.selectedBrowser.contentTitle)`)
+    assert.equal(heard, 'Page heard: x')
+  }
+  await sound()
+})
+
 test('everything in the window: a new thing, its secrets, a change, how it was before, the bin', { skip, timeout: 120_000 }, async t => {
   const { home, run, sound } = await begin(t, { pages: PAGES })
   const seen = await run(

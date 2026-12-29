@@ -292,7 +292,10 @@ describe('extensions from the Chrome Web Store', { concurrency: 3, skip: isRelea
       await browser.goto(`${browser.web.url}offer`)
       // Nobody can press a page before it can be seen.
       await browser.page('await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
-      return run('const { left, top } = gBrowser.selectedBrowser.getBoundingClientRect(); await press([left + 200, top + 200]); return inTheEnd()')
+      // On a slow computer a press can still be lost there. A person would press once more.
+      return run(`const { left, top } = gBrowser.selectedBrowser.getBoundingClientRect(), isHeard = () => said() || $('#notification-popup').state !== 'closed'
+        for (let n = 0; n < 4 && !isHeard(); n++) { await press([left + 200, top + 200]); for (let step = 0; step < 40 && !isHeard(); step++) await wait(50) }
+        return inTheEnd()`)
     }
     const open = () => run('openTrustedLinkIn(PathUtils.toFileURI(args[0]), "current"); return inTheEnd()', file)
 

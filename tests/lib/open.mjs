@@ -39,6 +39,25 @@ function start(program, line, how) {
   return child
 }
 
+/** Programs of Linux tell each other things over a bus. Without one of its own each program of a test would start another, and all of these would stay. */
+const busOf = env =>
+  new Promise(resolve => {
+    const bus = start('dbus-daemon', ['--session', '--nofork', '--print-address=3'], { env, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] })
+    bus.once('error', () => resolve({}))
+    bus.stdio[3].once('data', address => resolve({ DBUS_SESSION_BUS_ADDRESS: String(address).trim() }))
+    for (const one of [bus, bus.stdio[3]]) one.unref()
+  })
+
+/** The mouse of a new screen lies in its middle, and whatever opens there would hear of it. So it goes into the last corner. */
+const MOUSE_AWAY = `import ctypes
+x = ctypes.CDLL('libX11.so.6')
+x.XOpenDisplay.restype = ctypes.c_void_p
+x.XDefaultRootWindow.restype = ctypes.c_ulong
+screen = ctypes.c_void_p(x.XOpenDisplay(None))
+x.XWarpPointer(screen, 0, ctypes.c_ulong(x.XDefaultRootWindow(screen)), 0, 0, 0, 0, 9999, 9999)
+x.XCloseDisplay(screen)`
+const putMouseAway = env => new Promise(resolve => start('python3', ['-c', MOUSE_AWAY], { env }).once('error', resolve).once('exit', resolve))
+
 let screen = null
 
 /** One for each test file. Windows only come to the front there while a program looks after them (openbox). */
@@ -57,7 +76,9 @@ const hiddenScreen = () =>
       const manager = start('openbox', [], { env })
       manager.once('error', missing)
       for (const one of [server, manager, server.stdio[3]]) one.unref()
-      resolve(env)
+      putMouseAway(env)
+        .then(() => busOf(env))
+        .then(bus => resolve({ ...env, ...bus }))
     })
   }))
 
