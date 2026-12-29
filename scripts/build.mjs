@@ -59,7 +59,7 @@ if (status === 0 && kind === 'release' && !part) {
   status = build('chrome-el')
 }
 if (status === 0 && kind === 'quick') copyGenerated()
-if (status === 0) addDictionaries(path.join(root, `obj-${kind}`, 'dist', 'bin'))
+if (status === 0) addDictionaries(path.join(root, `obj-${kind}`, 'dist'))
 if (status === 0 && !part) await compileKeys(path.join(root, `obj-${kind}`, 'dist', 'bin'))
 const minutes = ((Date.now() - started) / 60_000).toFixed(1)
 
