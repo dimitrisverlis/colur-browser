@@ -24,7 +24,8 @@ const isMac = process.platform === 'darwin'
 const whole = program && (isMac ? path.resolve(program, '../../..') : path.dirname(program))
 const inside = (folder, ...parts) => path.join(folder, isMac ? 'Contents/Resources' : '', ...parts)
 const updates = whole && path.join(whole, isMac ? '../..' : '..', 'update')
-const skip = !(updates && existsSync(updates)) && 'there is no packed program with an update'
+/** Only one that is signed has its note beside it (make-update.mjs). */
+const skip = !(updates && existsSync(path.join(updates, noteOf(systemHere)))) && 'there is no packed program with a signed update'
 
 /** The program that somebody has until now. */
 const before = whole && process.env.OLD && !isMac ? path.dirname(process.env.OLD) : whole
