@@ -76,10 +76,10 @@ How much all of this helps on an old Mac can only be measured on one. For that t
 1. Bring the disk image over on a USB stick. A Mac asks only about what came to it over the internet, so this way it opens at once. Downloaded on the Mac itself it first has to be allowed: Settings, Privacy and security, "Open anyway".
 2. Open the disk image, pull the program into the folder for programs, and open it there.
 3. Press "Ask for it", turn on the switch for recording the screen, and let the Mac close and open the program.
-4. Plug in a laptop, close the other programs and press "Start". Stay for the first minute: newer Macs ask about the screen once more, and then "Allow" is right. It takes about six minutes and opens itself again two times. Should it not come back within two minutes, open it by hand. It goes on where it was.
+4. Plug in a laptop, close the other programs and press "Start". Stay for the first minute: newer Macs ask about the screen once more, and then "Allow" is right. It takes about six minutes and opens itself again two times, or not at all where the processor draws. Should it not come back within two minutes, open it by hand. It goes on where it was, and leaves out what it fell over.
 5. It leaves a file on the desktop, already after the first part. It says which Mac, which card and which macOS, and the numbers. Nothing in it says whose Mac it is.
 
-It plays H.264, VP9 and AV1 in two sizes, scrolls a page with and without glass over it, and shares the screen with itself as before our changes and as now. It does the first two in three ways of drawing: as usual, without the layers of the system (`gfx.webrender.compositor`), and by the processor (`gfx.webrender.software`). It runs in a tab like any website, because films and calls live in processes of their own there.
+It plays H.264, VP9 and AV1 in two sizes, scrolls a page with and without glass over it, and shares the screen with itself as before our changes and as now. It does the first two in three ways of drawing: as usual, without the layers of the system (`gfx.webrender.compositor`), and by the processor (`gfx.webrender.software`). Where the processor draws already there is only one way, because without those layers the engine falls over on such a Mac (seen on the Macs of GitHub). The settings for a way go along with the start (`MOZ_DEFAULT_PREFS`) and stand in no file, so nobody is left with a browser that does not open. It runs in a tab like any website, because films and calls live in processes of their own there.
 
 ## What only Windows can do
 

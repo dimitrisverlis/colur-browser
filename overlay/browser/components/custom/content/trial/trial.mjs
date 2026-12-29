@@ -12,19 +12,47 @@ import { openStage } from './stage.mjs'
 import { language, words } from './words.mjs'
 
 const { FileUtils } = ChromeUtils.importESModule('resource://gre/modules/FileUtils.sys.mjs')
-const { dirsvc, prefs, startup } = Services
+const { dirsvc, env, prefs, startup } = Services
 const browserWindow = window.browsingContext.topChromeWindow
 
-/** The ways in which the engine can draw. Each one counts from the next start on. */
+/** The ways in which the engine can draw. */
 const WAYS = [
   { name: 'as usual', settings: {} },
   { name: 'without the layers of the system', settings: { 'gfx.webrender.compositor': false } },
   { name: 'by the processor', settings: { 'gfx.webrender.software': true } },
 ]
-const SETTINGS = [...new Set(WAYS.flatMap(({ settings }) => Object.keys(settings)))]
 
-/* ---- How far it is, so that it can go on after the browser has opened again: { about, name, hasCalls, at, found }, with { way, step } while it measures, and in
- * the end { name, text } */
+/** Which of them are tried here. Where the processor draws already the last one is the first once more, and without the layers the engine falls over on a Mac. A test
+ * says itself which ones it wants. */
+function waysHere() {
+  const wanted = prefs.getStringPref('custom.trial.ways', '')
+  if (wanted) return wanted.split(',').map(Number)
+  return painter().includes('software') ? [0] : [...WAYS.keys()]
+}
+
+/** What goes along with a new start, by the names that the engine has for it. It stands in no file: should the browser fall over with such a way of drawing, it opens
+ * as usual the next time. */
+const [FOR_NOW, USUAL, WHICH, QUIET] = ['MOZ_DEFAULT_PREFS', 'TRIAL_USUAL', 'TRIAL_WAY', 'MOZ_CRASHREPORTER_DISABLE']
+
+function openAgain(at, way) {
+  if (!env.exists(USUAL)) env.set(USUAL, JSON.stringify([env.get(FOR_NOW), env.get(QUIET)]))
+  const [settings] = JSON.parse(env.get(USUAL))
+  env.set(FOR_NOW, [settings, ...Object.entries(WAYS[way].settings).map(([name, value]) => `pref(${JSON.stringify(name)}, ${value});`)].join('\n'))
+  env.set(WHICH, String(at))
+  // Our own window about a crash would open it in the same way once more. That of the system opens it as usual.
+  env.set(QUIET, '1')
+  startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart)
+}
+
+/** From here on a new start is like any other. */
+function forgetWays() {
+  if (!env.exists(USUAL)) return
+  const [settings, quiet] = JSON.parse(env.get(USUAL))
+  for (const [name, value] of Object.entries({ [FOR_NOW]: settings, [QUIET]: quiet, [WHICH]: '', [USUAL]: '' })) env.set(name, value)
+}
+
+/* ---- How far it is, so that it can go on after the browser has opened again: { about, name, hasCalls, ways, at, found }, with { way, step } while it measures, and
+ * in the end { name, text } */
 
 const NOTES = PathUtils.join(PathUtils.profileDir, 'trial.json')
 const read = () => IOUtils.readJSON(NOTES).catch(() => null)
@@ -78,7 +106,7 @@ function intro(isBlind = false) {
     if (hasCalls && !(await doesSeeScreen())) return intro(true)
     const name = `${Services.appinfo.name.toLowerCase()}-trial-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}.txt`
     const about = [...(await describe()), ...(hasCalls ? [] : ['Calls: left out, because it may not see the screen'])]
-    return goOn({ about, name, hasCalls, at: 0, found: [] })
+    return goOn({ about, name, hasCalls, ways: waysHere(), at: 0, found: [] })
   }
   const without = () => button(words.without, begin(false), { id: 'without' })
   if (!maySeeScreen()) panel.replaceChildren(row(tile('monitor', 'amber'), words.screen, words.screenHint, without(), button(words.ask, () => mayUse.maybeRequestScreenCapturePermission(), { className: 'primary' })))
@@ -123,7 +151,10 @@ const stepsOf = ({ at, hasCalls }) => [
 async function goThrough(state) {
   // The browser has stopped on the way, so the rest of this way of drawing is nothing for this computer.
   if (state.way) return { ...state.way, error: `The browser did not get past: ${state.step}` }
-  const way = { name: WAYS[state.at].name, painter: painter(), steps: [] }
+  const { name } = WAYS[state.ways[state.at]]
+  // Somebody had to open it by hand.
+  if (state.at && env.get(WHICH) !== String(state.at)) return { name, painter: 'nobody', steps: [], error: 'The browser did not open like that' }
+  const way = { name, painter: painter(), steps: [] }
   browserWindow.maximize()
   const steps = stepsOf(state)
   let stage = null
@@ -137,7 +168,7 @@ async function goThrough(state) {
     await keep({ ...state, way, step: one.name })
     const work = async () => {
       stage ??= await openStage(browserWindow)
-      await stage.say(`${words.part(state.at + 1, WAYS.length)}, ${at + 1}/${steps.length}: ${words[kind]}. ${words.leave}`)
+      await stage.say(`${words.part(state.at + 1, state.ways.length)}, ${at + 1}/${steps.length}: ${words[kind]}. ${words.leave}`)
       const found = await run(stage, one)
       await stage.clear()
       return found
@@ -160,18 +191,14 @@ async function goOn(state) {
   work(words.leave)
   navigator.wakeLock?.request('screen').catch(() => {})
   state.found.push(await goThrough(state))
-  for (const name of SETTINGS) prefs.clearUserPref(name)
   const at = state.at + 1
-  if (at === WAYS.length) return finish(state)
+  if (at === state.ways.length) return finish(state)
   // Whatever stops it from now on takes only the rest.
   await write(state, 'It has not come to its end yet.')
-
-  for (const [name, value] of Object.entries(WAYS[at].settings)) prefs.setBoolPref(name, value)
-  prefs.savePrefFile(null)
   await keep({ ...state, at, way: null, step: null })
   work(words.again)
   await wait(1500)
-  startup.quit(Ci.nsIAppStartup.eAttemptQuit | Ci.nsIAppStartup.eRestart)
+  openAgain(at, state.ways[at])
 }
 
 /** One line of the file. */
@@ -200,7 +227,7 @@ async function write({ about, name, found: ways }, ...last) {
 }
 
 async function finish(state) {
-  prefs.savePrefFile(null)
+  forgetWays()
   const written = await write(state)
   await keep(written)
   result(written)
