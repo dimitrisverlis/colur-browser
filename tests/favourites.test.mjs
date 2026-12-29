@@ -363,8 +363,9 @@ test('favourites', { timeout: 100_000 }, async t => {
       window.resizeTo(1320, 860); await wait(450); return { seen, behind }`, url)
     assert.deepEqual(seen, {
       // How many there are, how many of them with words, whether some words are cut, and what the last button says. A folder keeps its word.
-      seen: { 1800: [6, 6, false, '', true], 1500: [6, 6, true, '', true], 1200: [6, 1, false, '', true], 1100: [3, 1, false, 'The others', true], 900: [0, 0, false, 'Favourites', true] },
-      behind: 6,
+      seen: { 1800: [6, 6, false, '', true], 1500: [6, 6, true, '', true], 1200: [6, 1, false, '', true], 1100: [3, 1, false, 'The others', true], 900: isMac ? [2, 0, false, 'The others', true] : [0, 0, false, 'Favourites', true] },
+      // On a Mac the bar is narrower by the buttons of the window, which stand elsewhere. So other things have made room in it already (bar.css).
+      behind: isMac ? 4 : 6,
     })
   })
 
