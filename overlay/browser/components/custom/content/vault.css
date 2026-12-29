@@ -208,6 +208,63 @@
   gap: 6px;
 }
 
+.vault-notice:empty {
+  display: none;
+}
+
+/* Something secret in several lines. It can be read while somebody writes in it. */
+.vault-hidden:not(:focus) {
+  -webkit-text-security: disc;
+}
+
+/* A field with a name of their own, and what else belongs to a new password. */
+.vault-own {
+  grid-template-columns: minmax(110px, 1fr) 2.4fr;
+  align-items: start;
+
+  .set-choice {
+    flex: none;
+    height: 38px;
+  }
+}
+
+.own .vault-more {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: start;
+
+  > .glass-icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+.vault-wishes {
+  align-items: center;
+
+  .own & [hidden] {
+    display: none;
+  }
+}
+
+.vault-question {
+  flex: 1;
+  align-self: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.own .vault-lost {
+  &[hidden] {
+    display: none;
+  }
+
+  align-self: start;
+  margin: 0;
+  padding-inline: 10px;
+}
+
 .vault-input {
   display: flex;
   align-items: start;

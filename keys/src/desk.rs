@@ -11,7 +11,7 @@ use crate::ssh::things::{shown, thing, Shown};
 use crate::otp::Codes;
 use crate::time;
 use crate::vault::{Came, Change, Coming, Field, Vault, CODES, PASSWORD, USER};
-use crate::watch::{keep_quiet, look_over};
+use crate::watch::{is_weak, keep_quiet, look_over};
 use base64::prelude::*;
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
@@ -270,6 +270,18 @@ impl Desk {
                 keeper.change_password(&words(ask, "old")?, &words(ask, "new")?)?;
                 Ok(json!(true))
             }
+            // Nobody remembers the old one any more. That it is open is not enough: somebody else could be sitting there, so a finger has to say at this
+            // moment that it is really this person.
+            "renewPassword" => {
+                let new = words(ask, "new")?;
+                keeper.key()?;
+                let hello = keeper.settings.hello.clone().ok_or(Trouble::Unknown)?;
+                let old = self.open_with_hello(&hello)?;
+                self.keeper.change_key(&old, &new)?;
+                Ok(json!(true))
+            }
+            // Whether somebody could guess what shall be the main password.
+            "judge" => Ok(json!(is_weak(&words(ask, "password")?, "", &[], ""))),
             // What it does without the browser. The picture beside the clock hears of it and sees to it (windows/tray.rs).
             "alone" => {
                 let part = |name: &str, now: bool| part::<Option<bool>>(ask, name).map(|wanted| wanted.unwrap_or(now));
@@ -398,7 +410,17 @@ impl Desk {
                         fields.get(CODES).and_then(|field| Codes::read(&field.value)).ok_or(Trouble::Unknown)?.at(time::now()).0
                     }
                     name if passkey::is_inner(name) => return Err(Trouble::Unknown),
-                    name => keeper.vault()?.fields(&id()?).and_then(|mut fields| fields.remove(name)).ok_or(Trouble::Unknown)?.into_words(),
+                    // With `at` one of those before, by its place in the answer to "earlier" and its time. Something can have changed since that answer.
+                    name => match part::<Option<usize>>(ask, "at")? {
+                        None => keeper.vault()?.fields(&id()?),
+                        Some(at) => {
+                            let when = part::<i64>(ask, "when")?;
+                            keeper.vault()?.earlier(&id()?).into_iter().nth(at).filter(|(time, _)| *time == when).map(|(_, fields)| fields)
+                        }
+                    }
+                    .and_then(|mut fields| fields.remove(name))
+                    .ok_or(Trouble::Unknown)?
+                    .into_words(),
                 });
                 Ok(json!(self.machine.copy(&value)))
             }

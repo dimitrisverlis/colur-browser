@@ -106,6 +106,7 @@ class GlassWindow extends Floating {
     this.body.className = 'glass-body'
     this.body.inert = false
     this.isUnasked = false
+    this.beforeClose = null
     this.body.replaceChildren()
     fill(this)
   }
@@ -160,7 +161,10 @@ class GlassWindow extends Floating {
     this.setZone(this.zone === 'full' ? null : 'full')
   }
 
-  close() {
+  /** What fills it can set `beforeClose(go)`, for something that would be lost without a question. When that gives back true it has asked, and calls
+   * `go()` as soon as there is an answer. */
+  close({ isSure = false } = {}) {
+    if (!isSure && this.beforeClose?.(() => this.close({ isSure: true }))) return
     const { isInFront } = this
     this.closed.abort()
     this.leave()

@@ -194,6 +194,71 @@ fn a_finger_opens_it_until_the_password_is_another_one() {
     assert_eq!(room.ask(json!({ "do": "state" }))["hello"], json!({ "can": true, "on": false }));
 }
 
+/// Whoever has only used their finger for a year does not know the main password any more. As long as the finger opens it they can choose another one, and
+/// nobody else can.
+#[test]
+fn a_finger_says_who_may_choose_another_main_password() {
+    let mut room = Room::new("renew");
+    room.create();
+    room.ask(json!({ "do": "add", "all": [{ "fields": { "Title": { "value": "Bank" } } }] }));
+    let renew = |room: &mut Room| room.ask(json!({ "do": "renewPassword", "new": "four five six" }));
+    assert_eq!(renew(&mut room)["wrong"], "unknown", "nobody has turned Windows Hello on");
+    room.ask(json!({ "do": "helloOn", "password": "one two three" }));
+
+    // It stands open, and somebody else sits there.
+    *room.machine.is_there.lock().unwrap() = false;
+    assert_eq!(renew(&mut room)["wrong"], "locked");
+    *room.machine.is_there.lock().unwrap() = true;
+    // Nor does it do anything while it is locked: that is opened first, and everybody sees that.
+    room.ask(json!({ "do": "lock" }));
+    assert_eq!(renew(&mut room)["wrong"], "locked");
+    assert_eq!(room.ask(json!({ "do": "hello" })), true);
+    // A new PIN gives other answers, and these open nothing.
+    *room.machine.key.lock().unwrap() += 1;
+    assert_eq!(renew(&mut room)["wrong"], "otherPassword");
+    *room.machine.key.lock().unwrap() -= 1;
+
+    assert_eq!(renew(&mut room), true);
+    room.ask(json!({ "do": "lock" }));
+    assert_eq!(room.ask(json!({ "do": "unlock", "password": "one two three" }))["wrong"], "password");
+    assert_eq!(room.ask(json!({ "do": "unlock", "password": "four five six" })), true);
+    assert_eq!(room.ask(json!({ "do": "items" }))[0]["title"], "Bank");
+    // What the finger could open was the old one.
+    assert_eq!(room.ask(json!({ "do": "state" }))["hello"]["on"], false);
+}
+
+#[test]
+fn an_easy_main_password_is_called_so() {
+    let mut room = Room::new("judge");
+    let mut is_weak = |password: &str| room.ask(json!({ "do": "judge", "password": password })) == json!(true);
+    for easy in ["1234567890", "password12", "aaaaaaaaaaaa", "qwertyuiop", "κωδικος123", "abcdefghij"] {
+        assert!(is_weak(easy), "{easy}");
+    }
+    for good in ["kavala rain 47 lamps", "Tr0ub4dor&3xyz!", "ελια θρανιο πετρα λιμνη ανεμος κερι"] {
+        assert!(!is_weak(good), "{good}");
+    }
+}
+
+/// Several states can be from the same second, and something can change between the look and the press.
+#[test]
+fn a_password_from_before_can_be_copied() {
+    let mut room = Room::new("before");
+    room.create();
+    let id = room.ask(json!({ "do": "add", "all": [{ "fields": { "Title": { "value": "Shop" }, "Password": { "value": "first", "isSecret": true } } }] }))[0].clone();
+    for next in ["second", "third"] {
+        room.ask(json!({ "do": "change", "all": [[id, { "fields": { "Password": { "value": next, "isSecret": true } } }]] }));
+    }
+    let earlier = room.ask(json!({ "do": "earlier", "id": id }));
+    let seen: Vec<_> = earlier.as_array().unwrap().iter().map(|one| one["fields"]["Password"]["value"].as_str().unwrap().to_string()).collect();
+    assert_eq!(seen, ["second", "first"]);
+    for (at, password) in seen.iter().enumerate() {
+        assert_eq!(room.ask(json!({ "do": "copy", "id": id, "field": "Password", "at": at, "when": earlier[at]["when"] })), true);
+        assert_eq!(*room.machine.copied.lock().unwrap(), *password);
+    }
+    assert_eq!(room.ask(json!({ "do": "copy", "id": id, "field": "Password", "at": 0, "when": 1 }))["wrong"], "unknown");
+    assert_eq!(room.ask(json!({ "do": "copy", "id": id, "field": "Password", "at": 9, "when": earlier[0]["when"] }))["wrong"], "unknown");
+}
+
 /// Somebody who opens their passwords with a finger each day may not know the main one by heart any more. So whoever can put another file there, even for
 /// a moment, must not be able to take that away.
 #[test]

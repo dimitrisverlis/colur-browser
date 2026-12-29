@@ -1,6 +1,7 @@
 /* Settings: passwords, and what fills in forms. Whoever has the locked file (vault.sys.mjs) finds here what belongs to it. */
 
 import { list, onOff } from './setting-kinds.mjs'
+import { WORDS as vaultWords } from './vault-words.mjs'
 
 const lazy = {}
 ChromeUtils.defineLazyGetter(lazy, 'vault', () => ChromeUtils.importESModule('resource://custom/vault.sys.mjs'))
@@ -14,7 +15,9 @@ const ofVault = rest => ({ isHere: isOn, prefs: [], changed: () => false, ...res
 const now = async () => lazy.vault.state() ?? lazy.vault.ask('state')
 
 export const settings = {
-  vaultBegin: { icon: 'file-lock', kind: 'actions', isHere: () => lazy.vault.isThere() && !isOn(), actions: { begin: async () => (await windows()).openBegin() } },
+  /** It only says so. */
+  vaultMissing: { icon: 'triangle-alert', kind: 'actions', isHere: () => lazy.vault.isMissing(), actions: {} },
+  vaultBegin: { icon: 'file-lock', kind: 'actions', isHere: () => lazy.vault.isThere() && !lazy.vault.isOn(), actions: { begin: async () => (await windows()).openBegin() } },
   savePasswords: { icon: 'key-round', ...onOff('signon.rememberSignons') },
   fillPasswords: { icon: 'keyboard', isHere: () => !isOn(), ...onOff('signon.autofillForms') },
   vaultLock: list(['5', '15', '60', '240', '0'], ofVault({ icon: 'clock', read: async () => String((await now()).lockAfter), write: value => lazy.vault.ask('lockAfter', { minutes: Number(value) }) })),
@@ -68,6 +71,7 @@ export const settings = {
 
 export const words = {
   el: {
+    vaultMissing: { ...vaultWords.el.missing, actions: {}, words: 'antivirus ιός χάθηκαν κωδικοί' },
     vaultBegin: {
       title: 'Κωδικοί για όλο τον υπολογιστή',
       hint: 'Σε ένα κλειδωμένο αρχείο, μαζί με κάρτες και σημειώσεις. Ανοίγει με έναν κύριο κωδικό ή με το δάχτυλό σας.',
@@ -111,6 +115,7 @@ export const words = {
     },
   },
   en: {
+    vaultMissing: { ...vaultWords.en.missing, actions: {}, words: 'antivirus virus lost' },
     vaultBegin: {
       title: 'Passwords for the whole computer',
       hint: 'In one locked file, with cards and notes. It opens with one main password, or with your finger.',

@@ -135,6 +135,8 @@ const KINDS = {
   midi: ['music', () => text.instruments],
   xr: ['eye', () => text.realityGlasses],
   translations: ['languages', () => text.translations],
+  // Somebody has said «never» to the question about a password.
+  'login-saving': ['key-round', () => text.keepsPasswords],
 }
 
 /** A page may also open a program, a meeting for example, without asking each time. The engine has a kind for each. */

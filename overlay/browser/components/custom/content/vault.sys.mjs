@@ -47,8 +47,11 @@ function program() {
 let isFound = null
 /** Not on every computer, and not in every build. */
 export const isThere = () => (isFound ??= program().exists())
+/** Somebody has their passwords there, and the program that opens them has gone. Mostly a program against viruses has taken it away. */
+export const isMissing = () => isOn() && !isThere()
 
-/** Why something could not be done: `wrong` is one of the words of the program (keys/src/desk.rs), or «gone» when it has ended. */
+/** Why something could not be done: `wrong` is one of the words of the program (keys/src/desk.rs), «gone» when it has ended, or «missing» when it is not
+ * on this computer any more. */
 export class Trouble extends Error {
   constructor({ wrong, why }) {
     super(`Passwords: ${wrong}${why ? `, ${why}` : ''}`)
@@ -117,7 +120,7 @@ const ONLY_LOOKS = ['state', 'sum', 'check', 'isProved', 'prove', 'items', 'fiel
 
 /** Asks the program, which begins with the first question. Gives back what it says, or throws a Trouble. */
 export async function ask(what, more) {
-  if (!isThere()) throw new Trouble({ wrong: 'gone' })
+  if (!isThere()) throw new Trouble({ wrong: 'missing' })
   let started = false
   if (!way) {
     started = true
@@ -133,6 +136,11 @@ export async function ask(what, more) {
     if (TURNS.includes(what)) learn(await say('state'))
     return answer
   } catch (error) {
+    if (!program().exists()) {
+      isFound = false
+      tell()
+      throw new Trouble({ wrong: 'missing' })
+    }
     // It was closed for a new version, or by hand, and is there again a moment later.
     if (error.wrong !== 'gone' || started) throw error
     if (way === mine) way = null
@@ -175,8 +183,8 @@ export async function vaultOf(folder) {
   }
 }
 
+/** It also says something when only the contents are different, for example after a change on the phone, and then all of this is as it was. */
 function learn(state) {
-  if (JSON.stringify(state) === JSON.stringify(now)) return tell()
   now = state
   known = null
   return tell()
@@ -214,6 +222,8 @@ let asking = null
 /** Whether it is open, or somebody has opened it now. Several who need it at once share one question. */
 export function open() {
   if (isOpen()) return Promise.resolve(true)
+  // Nobody has to type a password for which there is no program.
+  if (isMissing()) return Promise.resolve(false)
   const window = lazy.BrowserWindowTracker.getTopWindow()
   const asker = window && askers.get(window)
   if (!asker) return Promise.resolve(false)

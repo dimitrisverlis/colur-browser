@@ -10,6 +10,7 @@ import { openSettings } from './settings.mjs'
 import { hasEdge, openInEdge } from './system.mjs'
 import { text } from './texts.mjs'
 import { say } from './toast.mjs'
+import { isVaultMissing, isVaultOn, sayWhenKept } from './vault.mjs'
 
 const words = text.notes
 
@@ -282,6 +283,7 @@ function locked({ detail: browser }) {
 
 /** Short confirmations are our short messages. */
 const HINTS = { 'confirmation-hint-page-bookmarked': text.pageKept, 'reset-pbm-panel-complete': text.forgetPrivate.done }
+const KEPT = ['confirmation-hint-password-created', 'confirmation-hint-password-updated']
 
 export function buildNotes() {
   customElements.define('notification-message', Note)
@@ -298,6 +300,9 @@ export function buildNotes() {
 
   ConfirmationHint.show = async (anchor, id, { l10nArgs } = {}) => {
     MozXULElement.insertFTLIfNeeded('browser/confirmationHints.ftl')
-    say(HINTS[id] ?? (await document.l10n.formatValue(id, l10nArgs)))
+    const words = HINTS[id] ?? document.l10n.formatValue(id, l10nArgs)
+    // This one comes before anything was kept, and a locked file can stay locked.
+    if (KEPT.includes(id) && (isVaultOn() || isVaultMissing())) return sayWhenKept(words)
+    return say(await words)
   }
 }

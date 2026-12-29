@@ -1065,8 +1065,13 @@ impl Keeper {
 
     /// Another password. The old one has to be right, although the file is open: somebody else could be sitting there.
     pub fn change_password(&mut self, old: &str, new: &str) -> Result<()> {
+        self.change_key(&Composite::from_password(old), new)
+    }
+
+    /// The same for whoever does not remember the old one: `old` is the key that Windows Hello has just given back.
+    pub fn change_key(&mut self, old: &Composite, new: &str) -> Result<()> {
         self.with_open(|keeper, path, open| {
-            if !open.key.is(&Composite::from_password(old)) {
+            if !open.key.is(old) {
                 return Err(Trouble::Password);
             }
             let next = Composite::from_password(new);
