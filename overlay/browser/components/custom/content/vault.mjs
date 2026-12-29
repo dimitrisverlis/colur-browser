@@ -150,8 +150,8 @@ function watchRow(item, { same, isWeak, stolen }, nameById) {
 }
 
 function fillThing(place, item, { signal, change, leave, watched, nameById }) {
-  const { ask } = lazy.vault
-  const copy = async field => ((await ask('copy', { id: item.id, field })) ? say(words.copied, { picture: 'copy' }) : null)
+  const { ask, copySecret } = lazy.vault
+  const copy = async field => ((await copySecret({ id: item.id, field })) ? say(words.copied, { picture: 'copy' }) : null)
   const line = (label, value, ...buttons) => make('div', { className: 'vault-line' }, make('span', { className: 'vault-label' }, label), value, make('span', { className: 'glass-actions' }, ...buttons.filter(Boolean)))
   const copyButton = (name, label) => pictureButton('copy', `${words.copy}: ${label}`, () => copy(name).catch(failed))
 
@@ -297,7 +297,7 @@ function fillThing(place, item, { signal, change, leave, watched, nameById }) {
     const oldLine = ({ when, at, password }) => {
       const value = make('span', { className: 'vault-value vault-secret' }, HIDDEN)
       const eye = pictureButton('eye', words.show, () => (value.textContent = value.textContent === HIDDEN ? password : HIDDEN))
-      const copyIt = async () => ((await ask('copy', { id: item.id, field: 'Password', at, when })) ? say(words.copied, { picture: 'copy' }) : null)
+      const copyIt = async () => ((await copySecret({ id: item.id, field: 'Password', at, when })) ? say(words.copied, { picture: 'copy' }) : null)
       return line(day.format(when * 1000), value, eye, pictureButton('copy', `${words.copy}: ${day.format(when * 1000)}`, () => copyIt().catch(failed)))
     }
     earlier.replaceChildren(

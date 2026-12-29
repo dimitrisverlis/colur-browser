@@ -831,6 +831,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hmac 0.12.1",
  "keepass",
+ "libc",
  "p256",
  "p384",
  "p521",

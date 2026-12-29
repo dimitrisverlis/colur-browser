@@ -9,7 +9,7 @@ import { connect } from 'node:net'
 import path from 'node:path'
 import { test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
-import { keys, keysPath, skip as withoutProgram } from './lib/keys.mjs'
+import { keys, keysPath, skipStaying as withoutProgram } from './lib/keys.mjs'
 
 const TOOLS = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'OpenSSH')
 const skip = withoutProgram || (!existsSync(path.join(TOOLS, 'ssh-add.exe')) && 'this Windows has no OpenSSH')

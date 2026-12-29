@@ -5,7 +5,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import path from 'node:path'
 import { test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
-import { keys, keysPath, skip } from './lib/keys.mjs'
+import { keys, keysPath, skipStaying as skip } from './lib/keys.mjs'
 
 // One of its own each time: another copy of this project can be tried on this computer at the same moment, with the same windows.
 const DESKTOP = `browser-keys-${process.pid}`

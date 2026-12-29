@@ -1,6 +1,6 @@
 # Passwords for the whole computer
 
-Whoever turns it on keeps their passwords, cards, notes and keys in one locked file of their own. A small program beside the browser holds it, also while the browser is closed. Whoever does not turn it on keeps the engine's own store, and nothing here runs.
+Whoever turns it on keeps their passwords, cards, notes and keys in one locked file of their own. A small program beside the browser holds it, on Windows also while the browser is closed. Whoever does not turn it on keeps the engine's own store, and nothing here runs. What is written here is about Windows. [What is different on a Mac and on Linux](#on-a-mac-and-on-linux) stands further below.
 
 ```
 colur.exe                               colur-keys.exe (keys/, in Rust, one for each person)
@@ -97,6 +97,21 @@ colur.exe                               colur-keys.exe (keys/, in Rust, one for 
 
 `people.sys.mjs` gives everybody a browser of their own, and each of them has a file, a lock, a program and a picture beside the clock of their own. The program knows a person by a word that stands among their settings (`custom.vault.person`). What it keeps for them lies in `%LOCALAPPDATA%\<brand>\Keys\<word>`: where the file is, how it locks, and the older copies, all of them locked. Deleting a person takes that away (`--forget`), and never the file itself.
 
+## On a Mac and on Linux
+
+There the same program is a child of the browser and nothing more (`keys/src/program_unix.rs`, `keys/src/unix.rs`). The file, the way in which it is locked, merging and everything about somebody else's file are the same code.
+
+- **Nobody can ask it but the browser that has started it.** The questions come in where the browser writes, and there is no name under which another program could find it. So nothing has to look who is asking.
+- **It ends with the browser**, also when that falls over, and then everything is locked. So there is no window for other programs, no keys for ssh and Git, nothing that begins with the computer, and no opening with a finger. The settings do not show these (`stays` in `vault.sys.mjs`).
+- **When it is time to lock says the browser**, because the program cannot know when somebody last touched the computer: after the time that somebody has chosen, and when the computer goes to sleep. It does not hear when only the screen is locked.
+- **One at a time.** A lock on the file `held` in the folder of a person makes sure of that. The next one waits ten seconds for one that is still going.
+- **Whatever it writes only this person can read** (`umask`), no picture of its memory is ever written down, and no other program of the same person may look into it. A program that takes the place of the browser it cannot stop, as on Windows.
+- **What is copied** the browser puts on the clipboard with the mark for secrets, and takes it away after half a minute or when it closes, unless something else was copied since (`copySecret`).
+- **Where somebody has only put a link to their file**, for example to one in the folder of a cloud, the link stays and the file at its other end is the one (`itself` in `keeper.rs`).
+- **A file is deleted by its name there**, and not by a handle. So it gets another name first, is looked at under that one, and only then goes. If it was another one after all it gets its name back, and if there is one again by then, both stay (`delete_if`).
+- What it keeps for a person lies in `~/.local/share/<brand>/Keys/<word>` (or where `XDG_DATA_HOME` says), on a Mac in `~/Library/Application Support/<brand>/Keys/<word>`.
+- Linux cannot ask who is sitting there. So whatever Windows asks a finger for needs nothing there, except the main password where the file itself wants it.
+
 ## Coming from another program
 
 `vault-bring.mjs` says what to press there and waits for the file. `inside/passwords.mjs` reads 1Password (`.1pux`) and Bitwarden (`.json`, `.zip`) beside the browser, `password-file.sys.mjs` reads tables, and the program itself reads KeePass. What is here already does not come twice: the same name and password on the same site only get what they did not have (`take_in` in `vault.rs`). What somebody had put away there is asked about. The makers of 1Password do not say what the fields of its file mean, so that part comes from what others have found out, and from no file of a real person.
@@ -110,7 +125,7 @@ A program that runs cannot be written over. The browser ends it before it closes
 | | |
 |---|---|
 | The file, merging, the keeper, the questions | `cd keys && cargo test`, with `KEEPASSXC=<keepassxc-cli.exe>` also against KeePassXC, and with `STORIES=<count>` more of the stories: a file at Google and its relatives (`cloud.rs`), one in a synced folder (`folder.rs`), and that both sides come to rest (`rest.rs`) |
-| The program from outside | `BUILD=quick node --test tests/keys-program.test.mjs`, its small windows `tests/keys-windows.test.mjs`, ssh and Git `tests/keys-ssh.test.mjs` |
+| The program from outside | `BUILD=quick node --test tests/keys-program.test.mjs`, its small windows `tests/keys-windows.test.mjs`, ssh and Git `tests/keys-ssh.test.mjs`. On a Mac and on Linux `tests/keys-child.test.mjs` |
 | In the browser | `tests/vault.test.mjs`, `tests/vault-kept.test.mjs` (that nothing goes without a word), `tests/vault-finger.test.mjs` (with a finger that is made up), `tests/vault-bring.test.mjs`, `tests/vault-ssh.test.mjs`, `tests/vault-watch.test.mjs` |
 | Passkeys | `tests/vault-passkeys.test.mjs`, only with a compiled build (`BUILD=release`) |
 | Typing into other programs | `VISIBLE=yes BUILD=quick node --test tests/keys-typing.test.mjs`. It takes the screen, the keyboard and the mouse for two minutes, so only with the yes of whoever sits there. It waits until nobody has touched anything for a while, and types nothing when another program has come to the front |

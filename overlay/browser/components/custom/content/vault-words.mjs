@@ -3,6 +3,9 @@
 import { brand, language } from './texts.mjs'
 
 const day = new Intl.DateTimeFormat(language, { dateStyle: 'long' })
+/** Windows has a place of its own for passkeys, and opens it for every browser. */
+const isWindows = Services.appinfo.OS === 'WINNT'
+const PLACES = { el: `${isWindows ? 'Windows, ' : ''}κινητό ή κλειδί USB`, en: `${isWindows ? 'Windows, ' : ''}a phone or a USB key` }
 
 export const WORDS = {
   el: {
@@ -157,10 +160,10 @@ export const WORDS = {
     fileTooLarge: 'Χωράνε αρχεία μέχρι 5 MB',
     prove: { title: 'Επιβεβαίωση', hint: site => `Το ${site} θέλει να είναι σίγουρο ότι είστε εσείς. Γράψτε τον κύριο κωδικό σας.`, over: 'Η σελίδα δεν το περιμένει πια.' },
     passkey: {
-      make: { title: 'Να κρατήσουμε passkey για το <>;', hint: user => `${user ? `Για το όνομα ${user}. ` : ''}Με αυτό μπαίνετε χωρίς κωδικό. Μένει κλειδωμένο μαζί με τους κωδικούς σας.`, yes: 'Ναι', elsewhere: 'Σε άλλο μέρος: Windows, κινητό ή κλειδί USB' },
-      replace: { title: 'Καινούριο passkey για το <>;', hint: user => `Έχετε ήδη ένα${user ? ` για το όνομα ${user}` : ''}, και το καινούριο παίρνει τη θέση του. Αν δεν το ζητήσατε εσείς, πατήστε «Άκυρο».`, yes: 'Να το αντικαταστήσει', elsewhere: 'Σε άλλο μέρος: Windows, κινητό ή κλειδί USB' },
-      use: { title: 'Είσοδος στο <>', hint: (user, count) => (count > 1 ? 'Με ποιο όνομα;' : user ? `Με το passkey για το όνομα ${user}.` : 'Με το passkey σας.'), yes: 'Είσοδος', elsewhere: 'Με άλλον τρόπο: Windows, κινητό ή κλειδί USB' },
-      open: { title: 'Είσοδος στο <>', hint: () => 'Αν το passkey σας είναι μαζί με τους κωδικούς σας, ξεκλειδώστε τους.', yes: 'Ξεκλείδωμα', elsewhere: 'Με άλλον τρόπο: Windows, κινητό ή κλειδί USB' },
+      make: { title: 'Να κρατήσουμε passkey για το <>;', hint: user => `${user ? `Για το όνομα ${user}. ` : ''}Με αυτό μπαίνετε χωρίς κωδικό. Μένει κλειδωμένο μαζί με τους κωδικούς σας.`, yes: 'Ναι', elsewhere: `Σε άλλο μέρος: ${PLACES.el}` },
+      replace: { title: 'Καινούριο passkey για το <>;', hint: user => `Έχετε ήδη ένα${user ? ` για το όνομα ${user}` : ''}, και το καινούριο παίρνει τη θέση του. Αν δεν το ζητήσατε εσείς, πατήστε «Άκυρο».`, yes: 'Να το αντικαταστήσει', elsewhere: `Σε άλλο μέρος: ${PLACES.el}` },
+      use: { title: 'Είσοδος στο <>', hint: (user, count) => (count > 1 ? 'Με ποιο όνομα;' : user ? `Με το passkey για το όνομα ${user}.` : 'Με το passkey σας.'), yes: 'Είσοδος', elsewhere: `Με άλλον τρόπο: ${PLACES.el}` },
+      open: { title: 'Είσοδος στο <>', hint: () => 'Αν το passkey σας είναι μαζί με τους κωδικούς σας, ξεκλειδώστε τους.', yes: 'Ξεκλείδωμα', elsewhere: `Με άλλον τρόπο: ${PLACES.el}` },
       cancel: 'Άκυρο',
       from: { page: (site, page) => `Σας το ζητά το ${site} μέσα από ${page ? `τη σελίδα ${page}` : 'μια άλλη σελίδα'}.`, extension: name => `Σας το ζητά το πρόσθετο «${name}».` },
       said: { made: site => `Το passkey για το ${site} είναι μαζί με τους κωδικούς σας`, exists: site => `Έχετε ήδη passkey για το ${site} στους κωδικούς σας`, none: site => `Στους κωδικούς σας δεν υπάρχει passkey για το ${site}` },
@@ -330,10 +333,10 @@ export const WORDS = {
     fileTooLarge: 'There is room for files of up to 5 MB',
     prove: { title: 'Is it you?', hint: site => `${site} wants to be sure that it is you. Type your main password.`, over: 'The page does not wait for it any more.' },
     passkey: {
-      make: { title: 'Keep a passkey for <>?', hint: user => `${user ? `For the name ${user}. ` : ''}With it you sign in without a password. It stays locked together with your passwords.`, yes: 'Yes', elsewhere: 'Somewhere else: Windows, a phone or a USB key' },
-      replace: { title: 'A new passkey for <>?', hint: user => `You already have one${user ? ` for the name ${user}` : ''}, and the new one takes its place. If you have not asked for this, press “Cancel”.`, yes: 'Replace it', elsewhere: 'Somewhere else: Windows, a phone or a USB key' },
-      use: { title: 'Sign in to <>', hint: (user, count) => (count > 1 ? 'With which name?' : user ? `With the passkey for the name ${user}.` : 'With your passkey.'), yes: 'Sign in', elsewhere: 'Another way: Windows, a phone or a USB key' },
-      open: { title: 'Sign in to <>', hint: () => 'If your passkey is among your passwords, unlock them.', yes: 'Unlock', elsewhere: 'Another way: Windows, a phone or a USB key' },
+      make: { title: 'Keep a passkey for <>?', hint: user => `${user ? `For the name ${user}. ` : ''}With it you sign in without a password. It stays locked together with your passwords.`, yes: 'Yes', elsewhere: `Somewhere else: ${PLACES.en}` },
+      replace: { title: 'A new passkey for <>?', hint: user => `You already have one${user ? ` for the name ${user}` : ''}, and the new one takes its place. If you have not asked for this, press “Cancel”.`, yes: 'Replace it', elsewhere: `Somewhere else: ${PLACES.en}` },
+      use: { title: 'Sign in to <>', hint: (user, count) => (count > 1 ? 'With which name?' : user ? `With the passkey for the name ${user}.` : 'With your passkey.'), yes: 'Sign in', elsewhere: `Another way: ${PLACES.en}` },
+      open: { title: 'Sign in to <>', hint: () => 'If your passkey is among your passwords, unlock them.', yes: 'Unlock', elsewhere: `Another way: ${PLACES.en}` },
       cancel: 'Cancel',
       from: { page: (site, page) => `${site} asks for it inside ${page ? `the page ${page}` : 'another page'}.`, extension: name => `The extension “${name}” asks for it.` },
       said: { made: site => `The passkey for ${site} is among your passwords`, exists: site => `You already have a passkey for ${site} among your passwords`, none: site => `There is no passkey for ${site} among your passwords` },

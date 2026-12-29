@@ -10,7 +10,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { root } from '../scripts/moz.mjs'
 import { chromiumPath } from './lib/chromium.mjs'
-import { keys, keysPath, skip as noKeys } from './lib/keys.mjs'
+import { keys, keysPath, skipStaying as noKeys } from './lib/keys.mjs'
 import { buildWindow, canBuild, NAME_OF_WINDOW } from './lib/typing.mjs'
 
 const skip = noKeys || (process.env.VISIBLE !== 'yes' && 'it needs the screen, the keyboard and the mouse of whoever works here, and their yes')

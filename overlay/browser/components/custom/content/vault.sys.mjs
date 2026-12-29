@@ -1,16 +1,25 @@
-/* The locked file with somebody's passwords, seen from here. A small program beside the browser holds it (keys/), also when the browser is
+/* The locked file with somebody's passwords, seen from here. A small program beside the browser holds it (keys/), on Windows also when the browser is
  * closed. This is the only place that talks with it, in lines of JSON (keys/src/desk.rs). Each person who uses the browser (people.sys.mjs) has
  * a file and a lock of their own. */
 
 const lazy = {}
+ChromeUtils.defineLazyGetter(lazy, 'idle', () => {
+  const service = Cc['@mozilla.org/widget/useridleservice;1'].getService(Ci.nsIUserIdleService)
+  return { addIdleObserver: (...how) => service.addIdleObserver(...how), removeIdleObserver: (...how) => service.removeIdleObserver(...how) }
+})
 ChromeUtils.defineESModuleGetters(lazy, {
   AsyncShutdown: 'resource://gre/modules/AsyncShutdown.sys.mjs',
   BrowserWindowTracker: 'resource:///modules/BrowserWindowTracker.sys.mjs',
   me: 'resource://custom/people.sys.mjs',
+  setTimeout: 'resource://gre/modules/Timer.sys.mjs',
   Subprocess: 'resource://gre/modules/Subprocess.sys.mjs',
 })
 
-const { dirsvc, obs, prefs } = Services
+const { clipboard, dirsvc, obs, prefs } = Services
+
+/** Whether the program stays when the browser closes. Then it also writes into other programs, begins with the computer, gives keys to ssh and Git, and
+ * knows by itself when to lock. Elsewhere it is there for this browser alone, and ends with it (keys/src/program_unix.rs). */
+export const stays = Services.appinfo.OS === 'WINNT'
 
 /** Whoever shows something of it hears here that it is different now. */
 export const CHANGED = 'custom-vault'
@@ -40,7 +49,7 @@ export const BROUGHT = 'passwords.kdbx'
 /** It lies beside the browser (scripts/keys.mjs). */
 function program() {
   const file = dirsvc.get('GreBinD', Ci.nsIFile)
-  file.append('{{exe}}-keys.exe')
+  file.append(stays ? '{{exe}}-keys.exe' : '{{exe}}-keys')
   return file
 }
 
@@ -109,7 +118,11 @@ async function begin() {
       stdin.write(`${JSON.stringify({ n, do: what, ...more })}\n`).catch(() => reject(new Trouble({ wrong: 'gone' })))
     })
   await say('speak', whose())
-  return { mine, say }
+  const hangUp = async () => {
+    await stdin.close().catch(() => {})
+    await exitPromise
+  }
+  return { mine, say, hangUp }
 }
 
 /** After these it is open or locked, or its place is right again. */
@@ -163,6 +176,11 @@ obs.addObserver(() => way && ask('speak', whose()).catch(console.error), 'custom
 
 /** Ends the program for this person, for example before a new version takes its place. With the next question it is there again. */
 export async function end() {
+  if (!stays) {
+    // It goes by itself when nobody talks with it any more.
+    const talk = await way?.catch(() => null)
+    return talk?.hangUp()
+  }
   if (!isThere() || !(way || prefs.prefHasUserValue(PERSON))) return
   const home = prefs.getStringPref(HOME, '')
   const { exitPromise } = await lazy.Subprocess.call({ command: program().path, arguments: ['--end', ...(home ? ['--home', home] : person())] })
@@ -189,6 +207,7 @@ export async function vaultOf(folder) {
 function learn(state) {
   now = state
   known = null
+  if (!stays) lockInTime()
   return tell()
 }
 
@@ -212,6 +231,44 @@ export function items() {
 
 /** So that everybody knows from the beginning whether it is open. */
 export const wake = () => (isOn() && isThere() ? ask('state').then(learn, console.error) : Promise.resolve())
+
+/* ---- Where the program ends with the browser, it has to hear from here when it is time to lock */
+
+const lockNow = { observe: () => way && isOpen() && ask('lock').catch(console.error) }
+let after = 0
+
+/** Nobody has touched the computer for as long as the settings say. */
+function lockInTime() {
+  const minutes = isOpen() ? now.lockAfter : 0
+  if (minutes === after) return
+  const { addIdleObserver, removeIdleObserver } = lazy.idle
+  if (after) removeIdleObserver(lockNow, after * 60)
+  after = minutes
+  if (after) addIdleObserver(lockNow, after * 60)
+}
+if (!stays) obs.addObserver(lockNow, 'sleep_notification')
+
+/** So long something secret stays on the clipboard. A test does not wait for that. */
+const COPIED = 30_000
+const COPIED_IN_TESTS = 1500
+let forgetCopied = null
+
+/** Copies something out of it: { id, field }, and { at, when } for one of the values before (keys/src/desk.rs). It goes from the clipboard again by itself, or
+ * together with the browser, unless something else was copied since. Gives back whether it is there. */
+export async function copySecret(what) {
+  const answer = await ask('copy', what)
+  if (!answer?.words) return answer
+  const { kGlobalClipboard } = clipboard
+  Cc['@mozilla.org/widget/clipboardhelper;1'].getService(Ci.nsIClipboardHelper).copyString(answer.words, null, Ci.nsIClipboardHelper.Sensitive)
+  // It says whether anybody has copied something else, without looking at that.
+  const copied = clipboard.getDataSnapshotSync(['text/plain'], kGlobalClipboard)
+  if (!forgetCopied) obs.addObserver(() => forgetCopied(), 'quit-application')
+  const forget = (forgetCopied = () => {
+    if (forgetCopied === forget && copied.valid) clipboard.emptyClipboard(kGlobalClipboard)
+  })
+  lazy.setTimeout(forget, isTrial() ? COPIED_IN_TESTS : COPIED)
+  return true
+}
 
 /* ---- Opening it when something needs that */
 

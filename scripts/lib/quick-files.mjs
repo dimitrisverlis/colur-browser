@@ -1,7 +1,7 @@
 // For the quick version only. Web pages may read what lies in the program's own folder or in engine/, and nothing else.
 // The quick build links to files that it generated elsewhere, so these become copies. Without that the reading view, for
 // example, finds no text.
-import { copyFileSync, lstatSync, readdirSync, readlinkSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, readdirSync, readlinkSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { root } from '../moz.mjs'
 
@@ -15,7 +15,8 @@ export function copyGenerated(folder = path.join(build, 'dist', 'bin')) {
     if (about.isDirectory()) copied += copyGenerated(file)
     if (!about.isSymbolicLink()) continue
     const target = path.resolve(folder, readlinkSync(file))
-    if (!target.toLowerCase().startsWith(build.toLowerCase() + path.sep)) continue
+    // On Linux a browser that is open from here leaves a link beside itself that leads nowhere, and only says which one it is.
+    if (!target.toLowerCase().startsWith(build.toLowerCase() + path.sep) || !existsSync(target)) continue
     rmSync(file)
     copyFileSync(target, file)
     copied++

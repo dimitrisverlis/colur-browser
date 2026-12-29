@@ -9,9 +9,11 @@ import { brand } from '../../scripts/lib/brand.mjs'
 import { programPath } from './browser.mjs'
 
 /** Beside the browser, as people have it. */
-export const keysPath = () => process.env.KEYS ?? path.join(path.dirname(process.env.PROGRAM ?? programPath(process.env.BUILD ?? 'release')), `${brand.exe}-keys.exe`)
+export const keysPath = () => process.env.KEYS ?? path.join(path.dirname(process.env.PROGRAM ?? programPath(process.env.BUILD ?? 'release')), `${brand.exe}-keys${process.platform === 'win32' ? '.exe' : ''}`)
 
 export const skip = !existsSync(keysPath()) && 'this build has no program for passwords'
+/** On a Mac and on Linux it ends with the browser, and nothing but the browser talks with it (tests/keys-child.test.mjs). */
+export const skipStaying = skip || (process.platform !== 'win32' && 'only on Windows it stays when the browser closes')
 
 /** `program` is another copy of it, by what gives back its path in the folder of the test. */
 export function keys(t, program = keysPath) {

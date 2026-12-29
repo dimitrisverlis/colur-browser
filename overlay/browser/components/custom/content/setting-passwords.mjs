@@ -12,6 +12,9 @@ const windows = () => import('./vault-open.mjs')
 
 /** What the program says of itself. It is not kept among the settings of the browser, because it counts for all browsers here. */
 const ofVault = rest => ({ isHere: isOn, prefs: [], changed: () => false, ...rest })
+const isWindows = Services.appinfo.OS === 'WINNT'
+/** What only a program can do that stays when the browser closes. */
+const ofStaying = rest => ofVault({ isHere: () => isOn() && lazy.vault.stays, ...rest })
 const now = async () => lazy.vault.state() ?? lazy.vault.ask('state')
 
 export const settings = {
@@ -29,7 +32,7 @@ export const settings = {
     write: async value => (await windows()).askForHello(value),
   }),
   vaultPasskeys: { icon: 'fingerprint', isHere: () => isOn() && lazy.passkeys.canKeep, ...onOff('custom.vault.passkeys') },
-  vaultKeys: ofVault({
+  vaultKeys: ofStaying({
     icon: 'keyboard',
     kind: 'switch',
     read: async () => (await now()).keys.on,
@@ -39,9 +42,9 @@ export const settings = {
       if (value) (await windows()).lookWhetherTaken('keys')
     },
   }),
-  vaultBeside: ofVault({ icon: 'mouse-pointer-click', kind: 'switch', read: async () => (await now()).beside, write: value => lazy.vault.ask('alone', { beside: value }) }),
-  vaultBegins: ofVault({ icon: 'power', kind: 'switch', read: async () => (await now()).begins, write: value => lazy.vault.ask('alone', { begins: value }) }),
-  vaultSsh: ofVault({
+  vaultBeside: ofStaying({ icon: 'mouse-pointer-click', kind: 'switch', read: async () => (await now()).beside, write: value => lazy.vault.ask('alone', { beside: value }) }),
+  vaultBegins: ofStaying({ icon: 'power', kind: 'switch', read: async () => (await now()).begins, write: value => lazy.vault.ask('alone', { begins: value }) }),
+  vaultSsh: ofStaying({
     icon: 'file-lock',
     kind: 'switch',
     read: async () => (await now()).ssh.on,
@@ -50,7 +53,7 @@ export const settings = {
       if (value) (await windows()).lookWhetherTaken('ssh')
     },
   }),
-  vaultGit: ofVault({ icon: 'git-branch', isRare: true, kind: 'actions', actions: { open: async () => (await import('./vault-ssh.mjs')).openGit() } }),
+  vaultGit: ofStaying({ icon: 'git-branch', isRare: true, kind: 'actions', actions: { open: async () => (await import('./vault-ssh.mjs')).openGit() } }),
   vaultCloud: ofVault({ icon: 'smartphone', kind: 'actions', actions: { open: async () => (await import('./vault-cloud.mjs')).openCloud() } }),
   vaultBring: ofVault({ icon: 'download', kind: 'actions', actions: { bring: async () => (await import('./vault-bring.mjs')).openBring() } }),
   vaultPassword: ofVault({ icon: 'key-round', kind: 'actions', actions: { change: async () => (await windows()).openChange() } }),
@@ -78,7 +81,7 @@ export const words = {
       actions: { begin: 'Ξεκινήστε' },
       words: 'password manager διαχειριστής κλειδωμένο 1password bitwarden keepass κύριος',
     },
-    vaultLock: { title: 'Κλείδωμα των κωδικών', hint: 'Όταν δεν αγγίζετε τον υπολογιστή. Κλειδώνουν και μαζί με τα Windows.', options: { 5: 'Μετά από 5 λεπτά', 15: 'Μετά από 15 λεπτά', 60: 'Μετά από 1 ώρα', 240: 'Μετά από 4 ώρες', 0: 'Μόνο μαζί με τα Windows' }, words: 'password κύριος ώρα' },
+    vaultLock: { title: 'Κλείδωμα των κωδικών', hint: isWindows ? 'Όταν δεν αγγίζετε τον υπολογιστή. Κλειδώνουν και μαζί με τα Windows.' : 'Όταν δεν αγγίζετε τον υπολογιστή. Κλειδώνουν και όταν κοιμάται, και μόλις κλείσει ο browser.', options: { 5: 'Μετά από 5 λεπτά', 15: 'Μετά από 15 λεπτά', 60: 'Μετά από 1 ώρα', 240: 'Μετά από 4 ώρες', 0: 'Μόνο μαζί με τα Windows' }, words: 'password κύριος ώρα' },
     vaultHello: { title: 'Άνοιγμα με δάχτυλο, πρόσωπο ή PIN', hint: 'Αντί για τον κύριο κωδικό, όπως ανοίγετε τα Windows.', words: 'windows hello δακτυλικό αποτύπωμα βιομετρικά' },
     vaultPasskeys: { title: 'Passkeys', hint: 'Με αυτά μπαίνετε σε σελίδες χωρίς κωδικό. Μένουν κι αυτά στο κλειδωμένο αρχείο, αν το θέλετε κάθε φορά.', words: 'webauthn fido κλειδί χωρίς κωδικό' },
     vaultKeys: { title: 'Ctrl Shift Space, από παντού', hint: 'Γράφει έναν κωδικό και σε άλλα προγράμματα, όπως το Steam. Διαλέγετε εσείς ποιον.', words: 'πλήκτρα προγράμματα autotype shortcut hotkey' },
@@ -122,7 +125,7 @@ export const words = {
       actions: { begin: 'Begin' },
       words: 'manager locked 1password bitwarden keepass main master',
     },
-    vaultLock: { title: 'Lock the passwords', hint: 'When you do not touch the computer. They lock together with Windows, too.', options: { 5: 'After 5 minutes', 15: 'After 15 minutes', 60: 'After 1 hour', 240: 'After 4 hours', 0: 'Only together with Windows' }, words: 'main time' },
+    vaultLock: { title: 'Lock the passwords', hint: isWindows ? 'When you do not touch the computer. They lock together with Windows, too.' : 'When you do not touch the computer. They lock when it sleeps, too, and as soon as the browser closes.', options: { 5: 'After 5 minutes', 15: 'After 15 minutes', 60: 'After 1 hour', 240: 'After 4 hours', 0: 'Only together with Windows' }, words: 'main time' },
     vaultHello: { title: 'Open with a finger, a face or a PIN', hint: 'Instead of the main password, as you open Windows.', words: 'windows hello fingerprint biometric' },
     vaultPasskeys: { title: 'Passkeys', hint: 'With these you sign in to pages without a password. They stay in the locked file too, if you say so each time.', words: 'webauthn fido key without password' },
     vaultKeys: { title: 'Ctrl Shift Space, from anywhere', hint: 'Types a password into other programs too, such as Steam. You choose which one.', words: 'keys programs autotype shortcut hotkey' },

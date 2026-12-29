@@ -54,6 +54,9 @@ opt-level = 1
 # Locking a file is work on purpose. Without this every test would wait for it.
 opt-level = 3
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies.windows-numerics]
 version = "0.3"
 

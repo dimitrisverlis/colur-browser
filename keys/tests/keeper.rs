@@ -779,7 +779,49 @@ fn a_damaged_one_of_ours_is_like_none() {
     }
 }
 
+/// What we had last cannot be written for a while. On a Mac and on Linux no program can hold a file for itself alone, but something else can be in the way.
+#[cfg(unix)]
+#[test]
+fn what_we_had_last_does_not_get_lost_or_stay_behind_when_it_cannot_be_written() {
+    let folder = Folder::new("held");
+    let mut keeper = begin(&folder);
+    let older = std::fs::read(folder.file()).unwrap();
+    // First it is written beside the old one.
+    let rest = rest_path(&folder);
+    let in_the_way = rest.with_file_name(format!("{}.new", rest.file_name().unwrap().to_string_lossy()));
+    std::fs::create_dir(&in_the_way).unwrap();
+    keeper.change(|vault| vault.add(&word(TITLE, "Bank"))).unwrap();
+    assert!(keeper.is_waiting());
+    std::fs::remove_dir(&in_the_way).unwrap();
+    keeper.look(None).unwrap();
+    assert!(!keeper.is_waiting());
+    assert_eq!(there(&rest, "one"), ["Bank"]);
+    keeper.lock();
+    // The program of a cloud puts the state of the other computer there.
+    std::fs::write(folder.file(), &older).unwrap();
+    keeper.unlock(key("one"), None, None).unwrap();
+    keeper.look(None).unwrap();
+    assert_eq!(there(&folder.file(), "one"), ["Bank"]);
+}
+
+/// Somebody has put a link to their file there, because it lies in the folder of a cloud. The link stays, and the file at its other end is the one.
+#[cfg(unix)]
+#[test]
+fn a_link_to_the_file_stays_a_link() {
+    let folder = Folder::new("link");
+    let mut keeper = begin(&folder);
+    keeper.lock();
+    let real = folder.file().with_file_name("real.kdbx");
+    std::fs::rename(folder.file(), &real).unwrap();
+    std::os::unix::fs::symlink(&real, folder.file()).unwrap();
+    keeper.unlock(key("one"), None, None).unwrap();
+    keeper.change(|vault| vault.add(&word(TITLE, "Bank"))).unwrap();
+    assert!(std::fs::symlink_metadata(folder.file()).unwrap().is_symlink());
+    assert_eq!(there(&real, "one"), ["Bank"]);
+}
+
 /// Another program holds what we had last, for example one that makes copies of everything.
+#[cfg(windows)]
 #[test]
 fn what_we_had_last_does_not_get_lost_or_stay_behind_when_somebody_holds_it() {
     use std::os::windows::fs::OpenOptionsExt;

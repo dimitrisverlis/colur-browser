@@ -441,7 +441,7 @@ async function fillBegin(win) {
 
   const parts = pressOnce(make('div', { className: 'moving' }), signal)
   const foot = make('div', { className: 'people-foot' }, go)
-  parts.append(...[panel(ways.element, ready_, typed), panel(place, state()?.hello.can ? hello.element : null, have, places.length ? there : null), count ? make('p', { className: 'set-hint' }, begin.come(count)) : null, make('p', { className: 'set-hint' }, begin.alone), foot].filter(Boolean))
+  parts.append(...[panel(ways.element, ready_, typed), panel(place, state()?.hello.can ? hello.element : null, have, places.length ? there : null), count ? make('p', { className: 'set-hint' }, begin.come(count)) : null, lazy.vault.stays ? make('p', { className: 'set-hint' }, begin.alone) : null, foot].filter(Boolean))
   win.body.append(headOf('key-round', brought ? begin.brought : begin.about), parts)
   if (brought) {
     openOld(brought.file)

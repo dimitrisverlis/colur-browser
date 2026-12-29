@@ -271,8 +271,29 @@ fn patiently<T>(waits: Waits, mut work: impl FnMut() -> io::Result<T>) -> io::Re
     work()
 }
 
+/// The file itself, where somebody has only put a link to it. Otherwise one step into its place would put a file where the link was, and whoever looks at
+/// the other end of it, such as the program of a cloud, would hear of nothing any more.
+#[cfg(unix)]
+fn itself(path: &Path) -> PathBuf {
+    let is_link = std::fs::symlink_metadata(path).is_ok_and(|about| about.is_symlink());
+    if is_link { std::fs::canonicalize(path).ok() } else { None }.unwrap_or_else(|| path.into())
+}
+
+/// On Windows hardly anybody has such links, and nobody without the rights for it can make one.
+#[cfg(windows)]
+fn itself(path: &Path) -> PathBuf {
+    path.into()
+}
+
+/// A step from one name to another is only written down for good together with the folder. Windows does that by itself.
+fn keep_step(_path: &Path) {
+    #[cfg(unix)]
+    let _ = _path.parent().and_then(|folder| std::fs::File::open(folder).ok()).map(|folder| folder.sync_all());
+}
+
 /// First beside it, and then with one step into its place, if `may` still says so then. Gives back whether it did.
 fn put_if(path: &Path, bytes: &[u8], waits: Waits, mut may: impl FnMut() -> Result<bool>) -> Result<bool> {
+    let path = &itself(path);
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".new");
     let beside = path.with_file_name(name);
@@ -287,6 +308,7 @@ fn put_if(path: &Path, bytes: &[u8], waits: Waits, mut may: impl FnMut() -> Resu
         let may = may()?;
         if may {
             patiently(waits, || std::fs::rename(&beside, path))?;
+            keep_step(path);
         }
         Ok(may)
     };
@@ -340,6 +362,55 @@ fn open_patiently(path: &Path, key: &Composite) -> Result<(Vec<u8>, crate::kdbx:
 
 /// Deletes the file if it is still the one with this sum. It is the very one that was looked at which goes, and not whatever has this name by then.
 /// Gives back what lies there instead.
+#[cfg(unix)]
+fn delete_if(path: &Path, sum: &Sum) -> io::Result<Option<Vec<u8>>> {
+    let path = &itself(path);
+    // Here only names can be deleted. So first it gets one that nobody else knows, and whatever comes to its place from then on is another file.
+    let mut number = [0; 8];
+    getrandom::fill(&mut number).map_err(|_| io::Error::other("the system gives no number at random"))?;
+    let aside = named_beside(path, &format!("aside-{:016x}", u64::from_ne_bytes(number)));
+    match std::fs::rename(path, &aside) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        done => done?,
+    }
+    let mut bytes = vec![];
+    let seen = std::fs::File::open(&aside).and_then(|file| io::Read::take(file, most::FILE).read_to_end(&mut bytes));
+    if seen.is_ok() && sha256(&[&bytes]) == *sum {
+        std::fs::remove_file(&aside)?;
+    } else {
+        put_back(&aside, path)?;
+    }
+    keep_step(path);
+    seen?;
+    // Somebody can have put another one there at the same moment.
+    match std::fs::read(path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(_) => Ok(None),
+    }
+}
+
+/// The same place, with a few more words in the name.
+#[cfg(unix)]
+fn named_beside(path: &Path, more: &str) -> PathBuf {
+    let ending = path.extension().map_or(String::new(), |ending| format!(".{}", ending.to_string_lossy()));
+    path.with_file_name(format!("{} ({more}){ending}", path.file_stem().unwrap_or_default().to_string_lossy()))
+}
+
+/// Gives a file its name back, unless there is another one of that name by now. Then both stay, because nobody knows which one somebody wants.
+#[cfg(unix)]
+fn put_back(aside: &Path, path: &Path) -> io::Result<()> {
+    // A second name for it is refused when there is a file already. A step would just take its place.
+    match std::fs::hard_link(aside, path) {
+        Ok(()) => std::fs::remove_file(aside),
+        // Some disks, such as sticks, know no second names.
+        Err(error) if error.kind() != io::ErrorKind::AlreadyExists && !path.exists() => std::fs::rename(aside, path),
+        Err(_) => std::fs::rename(aside, named_beside(path, &crate::time::now().to_string())),
+    }
+}
+
+/// Deletes the file if it is still the one with this sum. It is the very one that was looked at which goes, and not whatever has this name by then.
+/// Gives back what lies there instead.
+#[cfg(windows)]
 fn delete_if(path: &Path, sum: &Sum) -> io::Result<Option<Vec<u8>>> {
     use std::os::windows::fs::OpenOptionsExt;
     const MAY_READ: u32 = 1;
@@ -362,6 +433,7 @@ fn delete_if(path: &Path, sum: &Sum) -> io::Result<Option<Vec<u8>>> {
     }
 }
 
+#[cfg(windows)]
 fn delete(file: std::fs::File) -> io::Result<()> {
     use std::os::windows::io::AsRawHandle;
     use windows::Win32::Foundation::HANDLE;

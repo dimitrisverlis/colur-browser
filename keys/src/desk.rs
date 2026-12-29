@@ -52,6 +52,10 @@ pub trait Machine: Send {
     fn copy(&self, _words: &str) -> bool {
         false
     }
+    /// Whether whoever asks gets the words and does that themselves.
+    fn leaves_copying(&self) -> bool {
+        false
+    }
 }
 
 /// Without any of that.
@@ -450,7 +454,7 @@ impl Desk {
                     .ok_or(Trouble::Unknown)?
                     .into_words(),
                 });
-                Ok(json!(self.machine.copy(&value)))
+                Ok(if self.machine.leaves_copying() { json!({ "words": &*value }) } else { json!(self.machine.copy(&value)) })
             }
             "password" => Ok(json!(make::password(&serde_json::from_value::<Wish>(ask.clone()).map_err(|_| Trouble::Unknown)?))),
 

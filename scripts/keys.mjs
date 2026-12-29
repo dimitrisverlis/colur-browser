@@ -1,12 +1,13 @@
-// Compiles the program that keeps the passwords (keys/, in Rust) and puts it beside the browser. Windows only, for now.
+// Compiles the program that keeps the passwords (keys/, in Rust) and puts it beside the browser.
 // Usage: node scripts/keys.mjs quick|release     build.mjs does this too, at its end
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { brand, fill, fourNumbers } from './lib/brand.mjs'
 import { ico, png } from './lib/icons.mjs'
+import { rustTools } from './lib/rust.mjs'
 import { windowsTools } from './lib/windows-tools.mjs'
 import { root } from './moz.mjs'
 
@@ -48,8 +49,8 @@ ${parts.join('\n')}
 }
 
 /** What the program is made of, as its makers want it to be told, with each text only once. */
-function licences(env) {
-  const asked = ['metadata', '--format-version', '1', '--locked', '--filter-platform', 'x86_64-pc-windows-msvc']
+function licences(env, target) {
+  const asked = ['metadata', '--format-version', '1', '--locked', '--filter-platform', target]
   const { packages, resolve: { nodes, root: first } } = JSON.parse(execFileSync(env.CARGO, asked, { cwd: path.join(root, 'keys'), env, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }))
   const [node, about] = [new Map(nodes.map(one => [one.id, one])), new Map(packages.map(one => [one.id, one]))]
   const used = new Set()
@@ -74,36 +75,49 @@ function licences(env) {
   return [`${NAME} is made with the work of these people.`, `${list.join('\n')}\n\n${words}`, ...[...texts].map(([text, names]) => `${[...new Set(names)].join(', ')}\n\n${text}`)].join(`\n\n${'-'.repeat(80)}\n\n`)
 }
 
+const isWindows = process.platform === 'win32'
+const isMac = process.platform === 'darwin'
+/** What Rust calls this computer, or the one for which the browser is built (build.mjs). */
+const TARGET = process.env.BUILD_TARGET || { win32: 'x86_64-pc-windows-msvc', darwin: `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-apple-darwin`, linux: `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-unknown-linux-gnu` }[process.platform]
+
+/** Where the program and its texts belong. On a Mac the browser is a folder of its own, in which only programs may lie beside programs. */
+function placesIn(bin) {
+  const name = `${brand.exe}-keys`
+  const app = isMac && readdirSync(path.dirname(bin)).find(one => one.endsWith('.app'))
+  const [programs, rest] = app ? ['MacOS', 'Resources'].map(one => path.join(path.dirname(bin), app, 'Contents', one)) : [bin, bin]
+  return { program: path.join(programs, isWindows ? `${name}.exe` : name), texts: path.join(rest, `${name}-licences.txt`) }
+}
+
 /** Gives back the way to the program. Without a compiler for it there is none, and the browser does without. */
 export async function compileKeys(bin) {
-  if (process.platform !== 'win32') return null
   const { rust } = JSON.parse(readFileSync(path.join(root, 'engine.lock'), 'utf8'))
   let compiler
   try {
-    compiler = windowsTools(rust)
+    compiler = isWindows ? windowsTools(rust) : rustTools(rust)
   } catch (error) {
     console.log(`Without the program for passwords: ${error.message}`)
     return null
   }
-  const made = await resources(path.join(os.homedir(), '.mozbuild', 'clang', 'bin'))
   const target = path.join(out, 'target')
   // Nothing of Microsoft's own libraries has to be on the computer for it, and nothing is loaded from the folder in which it lies. The packages
   // that it is made of are kept apart from the user's own, as in build.mjs.
   const packages = path.join(os.homedir(), '.mozbuild', 'cargo')
   // Whoever reads the program would find in it where these lie, and with that the name of whoever has built it.
   const unnamed = [[packages, 'packages'], [root, 'colur'], [os.homedir(), 'home']].map(([from, to]) => `--remap-path-prefix=${from}=${to}`)
-  const flags = ['-C', 'target-feature=+crt-static', '-C', 'control-flow-guard=yes', ...unnamed].join('\x1f')
+  const flags = [...(isWindows ? ['-C', 'target-feature=+crt-static', '-C', 'control-flow-guard=yes'] : []), ...unnamed].join('\x1f')
   const env = { ...process.env, CARGO: compiler.CARGO, CARGO_HOME: packages, RUSTC: compiler.RUSTC, CARGO_TARGET_DIR: target, CARGO_ENCODED_RUSTFLAGS: flags, KEYS_NAME: brand.name, KEYS_FOLDER: brand.dataFolder }
-  execFileSync(compiler.CARGO, ['rustc', '--quiet', '--release', '--locked', '--bin', 'keys', '--', '-C', `link-arg=${made}`, '-C', 'link-arg=/MANIFEST:NO', '-C', 'link-arg=/DEPENDENTLOADFLAG:0x800'], {
-    cwd: path.join(root, 'keys'),
-    env,
-    stdio: 'inherit',
-  })
-  const program = path.join(bin, `${brand.exe}-keys.exe`)
-  const from = path.join(target, 'release', 'keys.exe')
+  const more = isWindows ? ['-C', `link-arg=${await resources(path.join(os.homedir(), '.mozbuild', 'clang', 'bin'))}`, '-C', 'link-arg=/MANIFEST:NO', '-C', 'link-arg=/DEPENDENTLOADFLAG:0x800'] : []
+  // The same macOS as the browser itself needs.
+  if (isMac) env.MACOSX_DEPLOYMENT_TARGET = TARGET.startsWith('aarch64') ? '11.0' : '10.15'
+  // Only for another processor, or the place of what comes out would be a different one.
+  const other = process.env.BUILD_TARGET ? ['--target', TARGET] : []
+  execFileSync(compiler.CARGO, ['rustc', '--quiet', '--release', '--locked', ...other, '--bin', 'keys', '--', ...more], { cwd: path.join(root, 'keys'), env, stdio: 'inherit' })
+  const { program, texts } = placesIn(bin)
+  const from = path.join(target, ...(other.length ? [TARGET] : []), 'release', isWindows ? 'keys.exe' : 'keys')
   // One that is still running cannot be written over, and mostly it is the same.
   if (!existsSync(program) || !readFileSync(program).equals(readFileSync(from))) copyFileSync(from, program)
-  writeFileSync(path.join(bin, `${brand.exe}-keys-licences.txt`), licences(env))
+  if (!isWindows) chmodSync(program, 0o755)
+  writeFileSync(texts, licences(env, TARGET))
   return program
 }
 

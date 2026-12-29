@@ -5,7 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, 
 import path from 'node:path'
 import { test } from 'node:test'
 import { brand } from '../scripts/lib/brand.mjs'
-import { keys, keysPath, skip } from './lib/keys.mjs'
+import { keys, keysPath, skipStaying as skip } from './lib/keys.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const until = async (test, ms = 5000) => {
