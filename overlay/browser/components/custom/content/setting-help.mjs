@@ -1,4 +1,4 @@
-/* Settings: a copy of everything, what goes to whoever makes this browser, and beginning anew. */
+/* Settings: a copy of everything, what goes to whoever makes this browser, of what it is made, and beginning anew. */
 
 import { onOff, prefs } from './setting-kinds.mjs'
 
@@ -19,6 +19,11 @@ export const settings = {
     },
     // An answer that somebody has given, and no matter of taste.
     changed: () => false,
+  },
+  source: {
+    icon: 'file-code',
+    kind: 'actions',
+    actions: { code: () => openTrustedLinkIn('{{website}}', 'tab'), licences: () => openTrustedLinkIn('about:license', 'tab') },
   },
   startOver: {
     icon: 'rotate-ccw',
@@ -42,6 +47,12 @@ export const words = {
       hint: 'Όταν ο browser κλείνει ξαφνικά, στέλνει τεχνικές πληροφορίες για να διορθωθεί. Ποτέ διευθύνσεις, κείμενα ή κωδικούς.',
       words: 'crash κλείνει μόνος του πρόβλημα',
     },
+    source: {
+      title: 'Ανοιχτός κώδικας',
+      hint: 'Καθένας μπορεί να δει πώς είναι φτιαγμένος ο browser, να τον αλλάξει και να τον δώσει παρακάτω, με την άδεια MPL 2.0.',
+      actions: { code: 'Ο κώδικας', licences: 'Οι άδειες' },
+      words: 'open source άδεια χρήσης mozilla github δωρεάν',
+    },
     startOver: {
       title: 'Όλες οι ρυθμίσεις όπως στην αρχή',
       hint: 'Αγαπημένα, ιστορικό, κωδικοί και πρόσθετα μένουν όπως είναι.',
@@ -61,6 +72,12 @@ export const words = {
       title: 'Send crash reports',
       hint: 'When the browser closes suddenly, it sends technical details so that it can be fixed. Never addresses, text or passwords.',
       words: 'crash closes by itself problem',
+    },
+    source: {
+      title: 'Open source',
+      hint: 'Everybody can see how the browser is made, change it and pass it on, under the licence MPL 2.0.',
+      actions: { code: 'The code', licences: 'The licences' },
+      words: 'license rights mozilla github free',
     },
     startOver: {
       title: 'All settings as they were at first',

@@ -4,6 +4,8 @@ A web browser for Windows in Greek and English, with an interface of its own. Th
 
 **[Download the newest version](https://github.com/dimitrisverlis/colur-browser/releases/latest)** for Windows 10 and 11, 64 bit. It installs for you alone and needs no administrator. Nobody has signed the file yet, so Windows asks before it opens it: "More info", then "Run anyway". [What is new](CHANGELOG.md)
 
+From then on new versions come by themselves. Once a day the browser asks the page with the releases whether there is a newer one, and takes only what was signed with our key.
+
 What it does differently:
 
 - **Everything can stand elsewhere.** Each part of the window and of the home page is dragged to where somebody wants it: all of them in one column at the side, nothing around the page until the mouse comes there, or anything in between. Six arrangements are ready. Whatever somebody does not need, passwords for example, can be switched off altogether. [How it works](docs/arrange.md)
@@ -53,9 +55,9 @@ npm run build:release
 npm run package                   # program folder and installer in obj-release/dist
 ```
 
-A new version goes to everybody with `node scripts/release.mjs`: with the part of [CHANGELOG.md](CHANGELOG.md) about it, and only when everything that it was made of is on `main`.
+A new version goes to everybody with two more steps. `node scripts/make-update.mjs` makes the file that installed browsers fetch, and signs it. `node scripts/release.mjs` makes the release, with the part of [CHANGELOG.md](CHANGELOG.md) about it, and only when everything that it was made of is on `main`.
 
-Updates are signed with a key that is not in this repository. Without it everything can be built, but no installed browser accepts the result as an update.
+The key for signing is not in this repository. Without it everything can be built, but no installed browser accepts the result as an update. Whoever makes a browser of their own out of this one needs a key of their own (`release_primary.der` in `overlay/` is the public half), and addresses and a name of their own in `brand.json`.
 
 ## Where to read on
 
@@ -73,14 +75,20 @@ Updates are signed with a key that is not in this repository. Without it everyth
 | [docs/passwords.md](docs/passwords.md) | passwords for the whole computer: the locked file, the program that holds it, and what it does not protect against |
 | [docs/clouds.md](docs/clouds.md) | the locked file at Google, Microsoft or Dropbox, and what the owner has to do there first |
 | [docs/firefox-updates.md](docs/firefox-updates.md) | bringing in a new Firefox, every two weeks |
-| [server/README.md](server/README.md) | the server for updates, crash reports and messages |
+| [server/README.md](server/README.md) | the server for crash reports and messages |
 
-## Licences
+## Licence
 
-Firefox belongs to Mozilla and is under the [MPL 2.0](https://www.mozilla.org/MPL/2.0/). So are our changes to its files in `patches/`, and those files in `overlay/` that began as Mozilla's or hold parts of them: they say so at the top.
+This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-The reader for PDF files (PDF.js) and Readability are under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and so are our changes to them in `patches/pdf.patch` and `patches/reading.patch`.
+That sentence counts for every file in this repository that does not say anything else, and [LICENSE](LICENSE) holds the whole text. In short: anybody may use, change and pass on the browser, also for money. Whoever gives a changed file of ours to somebody gives them that file as source too, under the same licence. The licence is about the code. It does not give anybody the name and the logo of this browser.
 
-The Greek dictionary comes from Mozilla's translations and is by Steve Stavropoulos and others (MPL 1.1, GPL 2.0 or LGPL 2.1; its text lies beside it). The letters are Fira Sans (SIL Open Font License) and the pictures are from Lucide (ISC); both texts lie beside them. The program for passwords (`keys/`) is made of crates under MIT, Apache 2.0, BSD and Zlib, whose texts are packed beside it, and has a list of words by the Electronic Frontier Foundation (CC BY). For all other files of ours no licence has been chosen yet.
+Not ours, and under licences of their own:
+
+- **Firefox** belongs to Mozilla and is under the same licence. So are our changes to its files in `patches/`, and those files in `overlay/` that began as Mozilla's or hold parts of them.
+- **The reader for PDF files (PDF.js) and Readability:** [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0), and so are our changes to them in `patches/pdf.patch` and `patches/reading.patch`.
+- **The letters** are Fira Sans (SIL Open Font License), and **the pictures** on buttons are from Lucide (ISC). Both texts lie beside them.
+- **The Greek dictionary** comes from Mozilla's translations and is by Steve Stavropoulos and others (MPL 1.1, GPL 2.0 or LGPL 2.1). Its text lies beside it.
+- **The program for passwords** (`keys/`) is made of crates under MIT, Apache 2.0, BSD and Zlib, whose texts are packed beside it. `keys/src/words.en.txt` is by the Electronic Frontier Foundation (CC BY), and the files in `keys/tests/files` come from the crate `keepass` (MIT).
 
 This is not a product of Mozilla.
