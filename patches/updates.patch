@@ -1,0 +1,29 @@
+diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/update/UpdateService.sys.mjs
+index 0000000000..0000000000 100644
+--- a/toolkit/mozapps/update/UpdateService.sys.mjs
++++ b/toolkit/mozapps/update/UpdateService.sys.mjs
+@@ -1960,7 +1960,9 @@ function updateIsAtLeastAsOldAs(update, version, buildID) {
+   let versionComparison = Services.vc.compare(update.appVersion, version);
+   return (
+     versionComparison < 0 ||
+-    (versionComparison == 0 && update.buildID == buildID)
++    // Everybody gets the same note, and no server looks first who asks (scripts/release.mjs). With the same engine an older version of ours is no
++    // update either. The numbers are times.
++    (versionComparison == 0 && update.buildID <= buildID)
+   );
+ }
+ 
+diff --git a/toolkit/mozapps/update/updater/updater-common.build b/toolkit/mozapps/update/updater/updater-common.build
+index 0000000000..0000000000 100644
+--- a/toolkit/mozapps/update/updater/updater-common.build
++++ b/toolkit/mozapps/update/updater/updater-common.build
+@@ -131,6 +131,9 @@ DEFINES["NS_NO_XPCOM"] = True
+ DisableStlWrapping()
+ for var in ("MAR_CHANNEL_ID", "MOZ_APP_VERSION", "ACCEPTED_MAR_CHANNEL_IDS", "MOZ_APP_BASENAME"):
+     DEFINES[var] = '"%s"' % CONFIG[var]
++# Our own version stands behind that of the engine, here and in each update (scripts/make-update.mjs). So nobody can send people back to an older one of
++# ours, also not whoever gets into the place from which the updates come: its version belongs to what is signed.
++DEFINES["MOZ_APP_VERSION"] = '"%s.{{version}}"' % CONFIG["MOZ_APP_VERSION"]
+ 
+ LOCAL_INCLUDES += [
+     "/toolkit/mozapps/update/common",

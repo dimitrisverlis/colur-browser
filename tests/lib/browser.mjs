@@ -78,6 +78,8 @@ export async function launch({
       'custom.elsewhere.test': path.join(profile, 'nobody'),
       // Computers for tests mostly have no graphics card. They all look alike, except in the test about that (weak.test.mjs).
       'custom.computer.test': 'strong',
+      // It would ask GitHub whether there is a newer one than this, and fetch it (update.test.mjs has a GitHub of its own).
+      'app.update.disabledForTesting': true,
       // Every new folder would fetch four megabytes of certificates from Mozilla.
       'security.remote_settings.intermediates.enabled': false,
       ...settings,

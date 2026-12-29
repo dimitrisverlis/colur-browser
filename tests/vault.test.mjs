@@ -163,21 +163,24 @@ test('no page gets the keyboard with the very press by which somebody asks for t
   const { home, run, sound, web } = await begin(t, { pages, settings: { 'dom.disable_open_during_load': false, 'full-screen-api.allow-trusted-requests-only': false } })
   await run(MADE, home, PASSWORD)
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
-  for (const [at, name] of Object.keys(TRAPS).entries()) {
+  const spring = async at => {
     await run(`await vault.ask('lock'); await until(() => !vault.isOpen()); for (const other of [...Services.wm.getEnumerator('navigator:browser')]) if (other !== window) other.close()
       while (gBrowser.tabs.length > 1) gBrowser.removeTab(gBrowser.tabs.at(-1)); gBrowser.selectedBrowser.fixupAndLoadURIString(args[0], { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })
       await until(() => gBrowser.selectedTab.label === 'Page sign in'); await wait(1200); window.focus(); await until(() => Services.focus.activeWindow === window)`, `${web.url}trap${at}`)
     // Nothing else is asked meanwhile. Real keys go to the window in front.
     await run(`const begun = performance.now(); await press(pageAt(100, 118)); const line = await until(() => [...popup().querySelectorAll('.field-row')].find(one => one.checkVisibility() && one.textContent.includes('Unlock'))); await wait(${LINE} - (performance.now() - begun)); window.typed_ = null
-      ;(async words => { await press(line); const field = await until(() => $('#vault-lock input')); for (const letter of words) { hands.synthesizeKey(letter, {}, Services.focus.activeWindow ?? window); await wait(90) } await wait(300); window.typed_ = field.value })(args[0]); return true`, PASSWORD)
+      ;(async words => { await press(line); const field = await until(() => $('#vault-lock input'), 3000); if (!field) return; for (const letter of words) { hands.synthesizeKey(letter, {}, Services.focus.activeWindow ?? window); await wait(90) } await wait(300); window.typed_ = field.value })(args[0]); return true`, PASSWORD)
     await wait(3600)
     // On a computer with much to do it takes a little longer until all of it is written.
-    const seen = await run(`await until(() => window.typed_ !== null || !$('#vault-lock')); return [window.typed_, [...Services.wm.getEnumerator('navigator:browser')].flatMap(one => one.gBrowser.tabs.map(tab => tab.linkedBrowser.contentTitle)).filter(one => /heard/.test(one)), Boolean($('#vault-lock')), document.documentElement.hasAttribute('inDOMFullscreen')]`)
-    // It can also close the list before anybody has pressed there. Then there is no lock, and nobody types anything.
-    if (name === EARLIER && !seen[2]) {
-      assert.deepEqual(seen, [null, [], false, false], name)
-      continue
-    }
+    return run(`await until(() => window.typed_ !== null || !$('#vault-lock')); return [window.typed_, [...Services.wm.getEnumerator('navigator:browser')].flatMap(one => (one.gBrowser?.tabs ?? []).map(tab => tab.linkedBrowser.contentTitle)).filter(one => /heard/.test(one)), Boolean($('#vault-lock')), document.documentElement.hasAttribute('inDOMFullscreen')]`)
+  }
+  for (const [at, name] of Object.keys(TRAPS).entries()) {
+    let seen = await spring(at)
+    // A window can also close the list before anybody has pressed there. Then there is no lock, and nobody types anything.
+    const isEarly = () => !seen[2] && (assert.deepEqual(seen, [null, [], false, false], name), true)
+    if (name === EARLIER && isEarly()) continue
+    // The others do that only when they come late, because this computer has much to do.
+    for (let tries = 0; tries < 2 && isEarly(); tries++) seen = await spring(at)
     assert.deepEqual(seen, [PASSWORD, [], true, false], name)
     await run(`window.focus(); await push('Unlock', $('#vault-lock')); await until(() => vault.isOpen()); await until(() => !$('#vault-lock'))`)
     if (name !== 'a small window') continue

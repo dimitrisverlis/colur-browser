@@ -1,10 +1,6 @@
 # The server side
 
-One small program for three things:
-
-- it takes **crash logs** and what people write in "Report a problem", and shows both on one private page,
-- it tells every installed browser whether there is a **new version**, and hands it over,
-- it forgets everything after 90 days, and never writes down who sent something.
+One small program that takes **crash logs** and what people write in "Report a problem", and shows both on one private page. It forgets everything after 90 days, and never writes down who sent something. New versions come from the releases of the repository, and not from here ([docs/firefox-updates.md](../docs/firefox-updates.md)).
 
 It needs [Node 24](https://nodejs.org) and nothing else.
 
@@ -51,13 +47,7 @@ Then open http://127.0.0.1:8787. The name can be anything, the password is yours
 
    The browser accepts only HTTPS. Turn off the access log for this name if you can: it would hold the addresses of the computers.
 
-5. Write the address into `brand.json` (`crashUrl`, `reportUrl` with `/report` at the end, `updateHost`) and build the browser anew. Until then it sends nothing and asks for no updates.
-
-## Giving out a new version
-
-`node scripts/make-update.mjs https://<your address>/files/` makes two files in `obj-release/dist/update/`, for the system on which it runs: Windows, Linux and each kind of Mac have their own. Copy the large one first, then the note (`update-win-x64.xml` for Windows), both to `updates/` in the data folder (make it once: `mkdir /var/lib/browser-server/updates`). From that moment every browser on that system fetches it within a day.
-
-To take a version back, delete its note. Browsers that have it already keep it.
+5. Write the address into `brand.json` (`crashUrl`, and `reportUrl` with `/report` at the end) and build the browser anew. Until then it sends nothing.
 
 ## Tests
 

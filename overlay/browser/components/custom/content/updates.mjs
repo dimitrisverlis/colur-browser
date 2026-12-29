@@ -28,12 +28,7 @@ const KINDS = {
   'update-other-instance': ['app-window', words.elsewhere, words.elsewhereHint, null],
 }
 
-/** Whether there is a place from which new versions come by themselves (brand.json). */
-const isSetUp = () => !Services.appinfo.updateURL.includes('.invalid')
-/** Without such a place the engine looks in vain, and after some days it would say each time that a new version has not arrived. */
-const isTrue = id => id !== 'update-manual' || isSetUp()
-
-const waiting = () => lazy.AppMenuNotifications.notifications.find(({ id }) => Object.hasOwn(KINDS, id) && isTrue(id))
+const waiting = () => lazy.AppMenuNotifications.notifications.find(({ id }) => Object.hasOwn(KINDS, id))
 
 /** A browser that has closed its windows still has some work of its own. */
 const LAST_WORK = 20_000
@@ -69,6 +64,9 @@ export function updateLine() {
   const [picture, , , label] = KINDS[note?.id] ?? []
   return label ? { picture, label, press: () => press(note, false) } : null
 }
+
+/** What is new in the version that somebody has. */
+const openNews = () => openTrustedLinkIn('{{website}}/releases/tag/v{{version}}', 'tab')
 
 /* ---- The card */
 
@@ -124,7 +122,7 @@ export function buildUpdates() {
     const { appBuildID: now } = Services.appinfo
     const before = prefs.getStringPref('custom.build', now)
     prefs.setStringPref('custom.build', now)
-    if (before !== now) say(words.done, { picture: 'circle-check' })
+    if (before !== now) say(words.done, { button: [words.news, openNews] })
   })
 }
 
@@ -142,7 +140,10 @@ const STATES = {
   [STATUS.READY_FOR_RESTART]: [words.readyHint, words.now, changeOver],
   [STATUS.DOWNLOAD_AND_INSTALL]: [words.available, words.download, updater => updater.allowUpdateDownload()],
   [STATUS.DOWNLOAD_FAILED]: [words.failed, words.openPage, openPage],
-  [STATUS.MANUAL_UPDATE]: [words.failed, words.openPage, openPage],
+  [STATUS.MANUAL_UPDATE]: [words.notHere, words.openPage, openPage],
+  // Whoever looks after the computers of an office can want it so, and so can whoever has packed it for a system with updates of its own.
+  [STATUS.UPDATE_DISABLED_BY_POLICY]: [words.byHand, words.openPage, openPage],
+  [STATUS.NO_UPDATER]: [words.byHand, words.openPage, openPage],
   [STATUS.INTERNAL_ERROR]: [words.cannotLook, words.again, updater => updater.check()],
   [STATUS.CHECKING_FAILED]: [words.cannotLook, words.again, updater => updater.check()],
   [STATUS.UNSUPPORTED_SYSTEM]: [words.tooOld],
@@ -153,28 +154,26 @@ export function versionHead(signal) {
   const state = make('p', { role: 'status' })
   const bar = make('progress', { hidden: true })
   const row = make('div', { className: 'update-state' }, state, bar)
-  if (isSetUp()) {
-    const updater = new lazy.AppUpdater()
-    const show = (status, done, all) => {
-      const [sentence, label, press] = STATES[status] ?? ['']
-      bar.hidden = status !== STATUS.DOWNLOADING
-      if (all > 0) {
-        bar.max = all
-        bar.value = done
-      }
-      state.replaceChildren(sentence, ...(label ? [actButton(label, () => press(updater))] : []))
+  const updater = new lazy.AppUpdater()
+  const show = (status, done, all) => {
+    const [sentence, label, press] = STATES[status] ?? ['']
+    bar.hidden = status !== STATUS.DOWNLOADING
+    if (all > 0) {
+      bar.max = all
+      bar.value = done
     }
-    updater.addListener(show)
-    updater.check()
-    signal.addEventListener('abort', () => {
-      updater.removeListener(show)
-      updater.stop()
-    })
-  } else state.replaceChildren(words.byHand, actButton(words.openPage, openPage))
+    state.replaceChildren(sentence, ...(label ? [actButton(label, () => press(updater))] : []))
+  }
+  updater.addListener(show)
+  updater.check()
+  signal.addEventListener('abort', () => {
+    updater.removeListener(show)
+    updater.stop()
+  })
   return make(
     'header',
     { className: 'set-headline' },
     make('img', { src: 'chrome://branding/content/icon128.png', alt: '', width: 56, height: 56 }),
-    make('div', {}, make('h3', {}, `${brand} ${version}`), make('p', {}, text.builtOn), make('p', {}, `${text.engine} ${Services.appinfo.version}`), row),
+    make('div', {}, make('h3', {}, `${brand} ${version}`), make('p', {}, text.builtOn), make('p', {}, `${text.engine} ${Services.appinfo.version}`), row, wordButton(words.news, openNews)),
   )
 }

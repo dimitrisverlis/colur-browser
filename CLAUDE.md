@@ -28,7 +28,7 @@ A web browser built from Firefox ESR, for Windows. Mac and Linux are built and t
 | `obj-quick/`, `obj-release/` | The two builds. Quick: Mozilla's compiled program with our interface, ready in half a minute. Release: compiled here, what people get |
 | `tests/` | Tests that use the real browser like a person |
 | `setup/` | Our own installer and remover for Windows, in C++ (`setup/README.md`) |
-| `server/` | What will run on our server: updates, crash reports, messages |
+| `server/` | What could run on a server of ours: crash reports, messages. New versions come from the releases at GitHub (`docs/firefox-updates.md`) |
 
 ## Working on it
 
@@ -40,6 +40,7 @@ node scripts/build.mjs quick              # builds the quick version
 node scripts/build.mjs release            # builds everything (an hour the first time, a few minutes later on)
 node scripts/build.mjs release screens    # only what is not compiled (a minute)
 node scripts/package.mjs                  # packs the release build: program folder and installer
+node scripts/make-update.mjs              # makes and signs the update that installed browsers fetch, out of what was packed
 node scripts/release.mjs --look           # says what it would give to everybody as this version; without --look it does
 node scripts/setup.mjs --pictures         # compiles only the installer and draws all its screens
 node scripts/patch.mjs <name> <file> …    # saves what was changed by hand in engine/ as patches/<name>.patch

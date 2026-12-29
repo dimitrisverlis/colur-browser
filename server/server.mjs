@@ -1,15 +1,12 @@
-// The server side of the browser: it takes crash reports and what people write, shows both on one private page, and
-// tells installed browsers whether there is a new version. It needs Node 24 and nothing else. See README.md.
+// The server side of the browser: it takes crash reports and what people write, and shows both on one private page. It needs Node 24 and nothing else.
+// See README.md. New versions come from the releases of the repository and not from here.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readCrash } from './lib/crash.mjs'
-import { sendFile } from './lib/file.mjs'
 import { privatePage } from './lib/page.mjs'
 import { openStore } from './lib/store.mjs'
-import { noteOf, systemOf } from './lib/systems.mjs'
 
 const MB = 2 ** 20
 const LARGEST = { crash: 2 * MB, report: 12 * MB, form: 10_000 }
@@ -70,7 +67,6 @@ const words = (value, longest) => (typeof value === 'string' && value.trim() ? v
 export function createServer({ data, password, now = Date.now }) {
   if (!password || password.length < 12) throw new Error('PASSWORD must have at least 12 letters')
   const store = openStore(data, now)
-  const updates = path.join(data, 'updates')
 
   /** The web server in front of this one writes the real address at the end of the line. */
   const addressOf = request => String(request.headers['x-forwarded-for'] ?? request.socket.remoteAddress).split(',').at(-1).trim()
@@ -145,29 +141,9 @@ export function createServer({ data, password, now = Date.now }) {
   }
   const PRIVATE = ['GET /', 'POST /fixed', 'POST /done']
 
-  /** /update/6/<name>/<version>/<build>/<system>/…/update.xml, asked by every browser once a day. */
-  function update(build, target) {
-    const nothing = '<?xml version="1.0" encoding="UTF-8"?>\n<updates/>\n'
-    const system = systemOf(target)
-    const file = system && path.join(updates, noteOf(system))
-    if (!file || !existsSync(file)) return nothing
-    const note = readFileSync(file, 'utf8')
-    const [, newest] = /buildID="(\d{14})"/.exec(note) ?? []
-    return newest > build ? note : nothing
-  }
-
-  async function answer(request, response) {
+  async function answer(request) {
     const { pathname } = new URL(request.url, 'http://server')
     const name = `${request.method} ${pathname}`
-
-    const [, build, target] = /^GET \/update\/6\/[^/]+\/[^/]+\/(\d{14})\/([^/]+)\/.*update\.xml$/.exec(name) ?? []
-    if (build) return { type: 'text/xml; charset=utf-8', body: update(build, target) }
-
-    const [, file] = /^(?:GET|HEAD) \/files\/([\w.-]+\.mar)$/.exec(name) ?? []
-    if (file && existsSync(path.join(updates, file))) {
-      await sendFile(path.join(updates, file), request, response)
-      return null
-    }
 
     const [, picture] = /^GET \/picture\/([\w-]+)$/.exec(name) ?? []
     if (picture || PRIVATE.includes(name)) {
@@ -185,14 +161,13 @@ export function createServer({ data, password, now = Date.now }) {
   const server = http.createServer(async (request, response) => {
     let result
     try {
-      result = await answer(request, response)
+      result = await answer(request)
     } catch (error) {
       if (!(error instanceof Refused)) console.error(error)
       // Whoever sends too much gets an answer as well. The rest of what they send is thrown away.
       request.resume()
       result = { status: error.status ?? 500, type: 'text/plain', body: error instanceof Refused ? error.message : 'something went wrong here' }
     }
-    if (!result) return
     const { status = 200, type, body = '', headers = {} } = result
     response.writeHead(status, {
       ...(type ? { 'content-type': type } : {}),

@@ -1,16 +1,27 @@
+diff --git a/build/application.ini.in b/build/application.ini.in
+index 6df13230a4..0000000000 100644
+--- a/build/application.ini.in
++++ b/build/application.ini.in
+@@ -52,5 +52,5 @@
+ 
+ #if MOZ_UPDATER
+ [AppUpdate]
+-URL=https://@MOZ_APPUPDATE_HOST@/update/6/%PRODUCT%/%VERSION%/%BUILD_ID%/%BUILD_TARGET%/%LOCALE%/%CHANNEL%/%OS_VERSION%/%SYSTEM_CAPABILITIES%/%DISTRIBUTION%/%DISTRIBUTION_VERSION%/update.xml
++URL={{downloadPage}}/download/update-@UPDATE_SYSTEM@.xml
+ #endif
 diff --git a/build/moz.build b/build/moz.build
-index 0182121940..ff43293c9a 100644
+index 0182121940..0000000000 100644
 --- a/build/moz.build
 +++ b/build/moz.build
-@@ -92,7 +92,7 @@ if CONFIG["MOZ_APP_BASENAME"]:
+@@ -92,6 +92,8 @@ if CONFIG["MOZ_APP_BASENAME"]:
          if CONFIG[var]:
              appini_defines[var] = True
  
--    appini_defines["MOZ_APPUPDATE_HOST"] = "aus5.mozilla.org"
-+    appini_defines["MOZ_APPUPDATE_HOST"] = "{{updateHost}}"
++    # Each system has a note of its own about its newest version (scripts/lib/systems.mjs).
++    appini_defines["UPDATE_SYSTEM"] = {"WINNT": "win-x64", "Linux": "linux-x64", "Darwin": "mac"}.get(CONFIG["OS_ARCH"], "none")
+     appini_defines["MOZ_APPUPDATE_HOST"] = "aus5.mozilla.org"
      if CONFIG["MOZ_APPUPDATE_HOST"]:
          appini_defines["MOZ_APPUPDATE_HOST"] = CONFIG["MOZ_APPUPDATE_HOST"]
- 
 diff --git a/toolkit/mozapps/update/common/commonupdatedir.cpp b/toolkit/mozapps/update/common/commonupdatedir.cpp
 index 0ba9fcef94..263f3a5731 100644
 --- a/toolkit/mozapps/update/common/commonupdatedir.cpp

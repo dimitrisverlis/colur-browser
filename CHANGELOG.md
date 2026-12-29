@@ -14,6 +14,7 @@ For computers that are not new any more.
 
 **Mended**
 - Ctrl Alt R closed the whole browser and opened it again, without asking. Those keys came from a tool of Mozilla for programmers, and do nothing any more.
+- Whoever saved several passwords in the locked file and closed the browser at once could lose the last ones.
 
 ### Στα ελληνικά
 
@@ -27,6 +28,7 @@ For computers that are not new any more.
 
 **Διορθώθηκε**
 - Τα πλήκτρα Ctrl Alt R έκλειναν όλο τον browser και τον άνοιγαν ξανά, χωρίς ερώτηση. Ήταν από ένα εργαλείο της Mozilla για προγραμματιστές, και δεν κάνουν πια τίποτα.
+- Όποιος αποθήκευε πολλούς κωδικούς στο κλειδωμένο αρχείο και έκλεινε αμέσως τον browser μπορούσε να χάσει τους τελευταίους.
 
 ## 0.11.0 (2026-12-29)
 
@@ -52,6 +54,10 @@ The browser as you want it. Whoever changes nothing sees what they saw before.
 **Less of what you do not need**
 - "What the browser has" in the settings has a switch for passwords, the phone, people, the Mozilla account, translation, reading and more. "Only the basics" switches all of them off with one press. Nothing of yours is deleted.
 - Choose what the menu and the lists of the right button show, and in which order.
+
+**New versions by themselves**
+- From this version on the browser fetches the next ones itself. It asks this page once a day, takes only what is signed with our key, and asks you for the moment to change over. If you have 0.10.0, download this one by hand, for the last time.
+- The code is open source now: anybody may use it, change it and pass it on, under the Mozilla Public License 2.0.
 
 **Mended**
 - If you keep your passwords in the locked file, please take this version. A malicious website could open a small window at the very moment in which you typed your main password, and read it there. Now nothing that a website brings up hears a key until you press in it yourself.
@@ -80,6 +86,10 @@ The browser as you want it. Whoever changes nothing sees what they saw before.
 **Λιγότερα από όσα δεν χρειάζεστε**
 - Στις ρυθμίσεις, το «Τι έχει ο browser» έχει διακόπτη για κωδικούς, κινητό, άτομα, λογαριασμό Mozilla, μετάφραση, ανάγνωση και άλλα. Το «Μόνο τα βασικά» τα κλείνει όλα με ένα πάτημα. Τίποτα δικό σας δεν σβήνεται.
 - Διαλέγετε τι δείχνουν το μενού και οι λίστες του δεξιού κλικ, και με ποια σειρά.
+
+**Οι νέες εκδόσεις έρχονται μόνες τους**
+- Από αυτή την έκδοση και μετά ο browser φέρνει μόνος του τις επόμενες. Ρωτά μία φορά τη μέρα αυτή τη σελίδα, δέχεται μόνο ό,τι έχει τη δική μας υπογραφή, και σας ρωτά πότε να αλλάξει. Αν έχετε τη 0.10.0, κατεβάστε αυτή την έκδοση με το χέρι, για τελευταία φορά.
+- Ο κώδικας είναι πια ανοιχτός: καθένας μπορεί να τον χρησιμοποιήσει, να τον αλλάξει και να τον δώσει παρακάτω, με την άδεια Mozilla Public License 2.0.
 
 **Διορθώθηκε**
 - Αν έχετε τους κωδικούς σας στο κλειδωμένο αρχείο, πάρτε αυτή την έκδοση. Μια κακόβουλη σελίδα μπορούσε να ανοίξει ένα μικρό παράθυρο ακριβώς τη στιγμή που γράφατε τον κύριο κωδικό σας, και να τον διαβάσει. Τώρα ό,τι κι αν ανοίξει μια σελίδα δεν ακούει κανένα πλήκτρο, μέχρι να πατήσετε εσείς μέσα του.

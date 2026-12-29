@@ -1,14 +1,15 @@
 // Makes the update that installed browsers fetch, out of what `package.mjs` packed: one signed file, and the note for browsers on the same system that
-// says where it is (server/lib/systems.mjs). Nothing is sent anywhere.
+// says where it is (scripts/lib/systems.mjs). Nothing is sent anywhere: release.mjs does that.
 // Usage: node scripts/make-update.mjs [<address of the folder it will lie in>]
 //        node scripts/make-update.mjs --unsigned                    where the key is not, because it never leaves the computer of the owner
 //        node scripts/make-update.mjs --sign <file> [<address>]     signs there what was made elsewhere
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { noteOf, systemHere } from '../server/lib/systems.mjs'
 import { brand } from './lib/brand.mjs'
 import { isSignedBy, sign } from './lib/mar.mjs'
+import { noteOf, systemHere } from './lib/systems.mjs'
 import { moz, root } from './moz.mjs'
 
 const dist = path.join(root, 'obj-release', 'dist')
@@ -20,6 +21,8 @@ const stop = words => {
 const need = file => (existsSync(file) ? file : stop(`Missing: ${file}`))
 /** What is known about a file lies beside it until it is signed. */
 const factsOf = file => file.replace(/\.mar$/, '.json')
+/** The key never leaves the folder in which it was made, also not for a second copy of this project on the same computer (git worktree). */
+const keyFile = () => path.join(path.dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).trim()), 'secrets', 'update-primary.key')
 
 /** The file without a signature. */
 function make() {
@@ -36,7 +39,7 @@ function make() {
   mkdirSync(folder, { recursive: true })
   const unix = text => text.replaceAll('\\', '/')
   const status = moz(`tools/update-packaging/make_full_update.sh -q "${unix(file)}" "${unix(program)}"`, {
-    env: { MAR: unix(path.join(dist, 'host', 'bin', process.platform === 'win32' ? 'mar.exe' : 'mar')), MOZ_PRODUCT_VERSION: engine, MAR_CHANNEL_ID: channel },
+    env: { MAR: unix(path.join(dist, 'host', 'bin', process.platform === 'win32' ? 'mar.exe' : 'mar')), MOZ_PRODUCT_VERSION: `${engine}.${version}`, MAR_CHANNEL_ID: channel },
     stdio: ['ignore', 'ignore', 'inherit'],
   })
   if (status !== 0) process.exit(status)
@@ -44,21 +47,23 @@ function make() {
   return file
 }
 
-function signIt(file, where = `https://${brand.updateHost}/files/`) {
-  const key = readFileSync(need(path.join(root, 'secrets', 'update-primary.key')))
+function signIt(file, where) {
+  const key = readFileSync(need(keyFile()))
   const { system, version, engine, build } = JSON.parse(readFileSync(need(factsOf(file)), 'utf8'))
+  // Usually it lies in the release of its version (release.mjs).
+  where ??= `${brand.website}/releases/download/v${version}/`
   const signed = sign(readFileSync(file), key)
   // The public half of the key is inside every installed browser. If it does not fit, nobody could use this file.
   if (!isSignedBy(signed, readFileSync(path.join(root, 'overlay/toolkit/mozapps/update/updater/release_primary.der')))) throw new Error('The key does not fit the certificate in the program')
   writeFileSync(file, signed)
   rmSync(factsOf(file))
 
-  // The engine compares its own versions, and the number of the build when those are the same.
+  // The engine compares its own versions, and the number of the build when those are the same (patches/updates.patch).
   writeFileSync(
     path.join(path.dirname(file), noteOf(system)),
     `<?xml version="1.0" encoding="UTF-8"?>
 <updates>
-  <update type="minor" displayVersion="${version}" appVersion="${engine}" platformVersion="${engine}" buildID="${build}" detailsURL="${brand.website}">
+  <update type="minor" displayVersion="${version}" appVersion="${engine}" platformVersion="${engine}" buildID="${build}" detailsURL="${brand.website}/releases/tag/v${version}">
     <patch type="complete" URL="${where}${path.basename(file)}" hashFunction="SHA512" hashValue="${createHash('sha512').update(signed).digest('hex')}" size="${signed.length}"/>
   </update>
 </updates>

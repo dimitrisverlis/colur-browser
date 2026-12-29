@@ -111,38 +111,3 @@ test('after 90 days everything is gone, and no address of a computer was ever wr
   assert.match(await page(), /ξαφνικά \(0\)[\s\S]*άνθρωποι \(0\)/)
   assert.deepEqual(readdirSync(path.join(data, 'pictures')), [])
 })
-
-test('a browser hears of a newer version only', async t => {
-  const { base, data } = await start(t)
-  const ask = async (build, target = 'WINNT_x86_64-msvc-x64') => (await fetch(`${base}/update/6/Colur/153.9.0/${build}/${target}/el/release/x/default/default/update.xml`)).text()
-  assert.match(await ask('20261223190317'), /<updates\/>/)
-  mkdirSync(path.join(data, 'updates'), { recursive: true })
-  writeFileSync(path.join(data, 'updates', 'update-win-x64.xml'), '<updates><update buildID="20270101000000"/></updates>')
-  writeFileSync(path.join(data, 'updates', 'new.mar'), 'MAR1')
-  assert.match(await ask('20261223190317'), /20270101000000/)
-  assert.match(await ask('20270101000000'), /<updates\/>/)
-  // What is new on Windows is nothing for the others. Each of them has a note of its own.
-  for (const other of ['Darwin_aarch64-gcc3', 'Darwin_x86_64-gcc3', 'Linux_x86_64-gcc3', 'Haiku_x86-gcc2', '%2e%2e%2fupdate-win-x64']) assert.match(await ask('20261223190317', other), /<updates\/>/, other)
-  writeFileSync(path.join(data, 'updates', 'update-linux-x64.xml'), '<updates><update buildID="20270202000000"/></updates>')
-  assert.match(await ask('20261223190317', 'Linux_x86_64-gcc3'), /20270202000000/)
-  assert.match(await ask('20261223190317'), /20270101000000/)
-  assert.equal(await (await fetch(`${base}/files/new.mar`)).text(), 'MAR1')
-})
-
-test('an update can be fetched in parts, as Windows does it', async t => {
-  const { base, data } = await start(t)
-  mkdirSync(path.join(data, 'updates'), { recursive: true })
-  writeFileSync(path.join(data, 'updates', 'new.mar'), '0123456789')
-  const ask = async (range, method = 'GET') => {
-    const answer = await fetch(`${base}/files/new.mar`, { method, headers: range ? { range } : {} })
-    return [answer.status, answer.headers.get('content-length'), answer.headers.get('content-range'), await answer.text()]
-  }
-  assert.deepEqual(await ask(null, 'HEAD'), [200, '10', null, ''])
-  assert.deepEqual(await ask(null), [200, '10', null, '0123456789'])
-  assert.deepEqual(await ask('bytes=2-4'), [206, '3', 'bytes 2-4/10', '234'])
-  assert.deepEqual(await ask('bytes=7-'), [206, '3', 'bytes 7-9/10', '789'])
-  assert.deepEqual(await ask('bytes=-2'), [206, '2', 'bytes 8-9/10', '89'])
-  assert.deepEqual(await ask('bytes=0-2147483646'), [206, '10', 'bytes 0-9/10', '0123456789'])
-  assert.deepEqual((await ask('bytes=10-')).slice(0, 3), [416, '0', 'bytes */10'])
-  assert.deepEqual((await ask('bytes=1-2,4-5')).slice(0, 2), [200, '10'])
-})

@@ -37,7 +37,7 @@ A Linux of one's own works as Windows does: `node scripts/fetch-engine.mjs`, `no
 | Debian, Ubuntu, Mint | `scripts/linux.mjs` | a `.deb`. It also tells Ubuntu that this program may build walls around web pages, which Ubuntu refuses to programs that it does not know |
 | Every other Linux | `scripts/linux.mjs` | a `.tar.xz` with one folder |
 
-None of them is given to people yet. Each system has updates and a channel of its own (`server/lib/systems.mjs`, `configs/mozconfig.*`), so none takes a file that was made for another; all Macs share one. The key that signs them never leaves the computer of the owner, so an update is made where the program is packed (`make-update.mjs --unsigned`) and signed there (`--sign`). `.github/update.mjs` tries the whole way on each system with a key that it makes up. A program that was installed as a `.deb` lies where only the system may write, so it can only say that there is a new version.
+None of them is given to people yet. Each system has updates and a channel of its own (`scripts/lib/systems.mjs`, `configs/mozconfig.*`), so none takes a file that was made for another; all Macs share one. The key that signs them never leaves the computer of the owner, so an update is made where the program is packed (`make-update.mjs --unsigned`) and signed there (`--sign`). `.github/update.mjs` tries the whole way on each system with a key that it makes up. A program that was installed as a `.deb` lies where only the system may write, so it can only say that there is a new version.
 
 ## Old computers
 
