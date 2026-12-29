@@ -350,7 +350,8 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
   await t.test('the whole screen: who fills it and how one gets out, and the notice leaves by itself', async () => {
     await open('film')
     // A real press would bring this window to the front again, after the small one was there.
-    await run('window.focus(); await until(() => Services.focus.activeWindow === window)')
+    await run(`window.focus(); await until(() => Services.focus.activeWindow === window); window.told_ = []; const begun = performance.now()
+      for (const name of ['activate', 'deactivate', 'fullscreen', 'MozDOMFullscreen:Entered', 'MozDOMFullscreen:Exited']) window.addEventListener(name, () => told_?.push([Math.round(performance.now() - begun), name]), true)`)
     await press('whole')
     // On a Mac the whole window goes to another place first. Then the notice can begin anew. It waits until the window is in use, and on a Mac of GitHub nobody is there
     // to press in it.
@@ -361,7 +362,8 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
         if (isThere !== Boolean(said)) { since = performance.now(); told.push([Math.round(since - begun), isThere]); said = isThere ? notice.innerText.replace(/\\s+/g, ' ').trim() || 'nothing' : '' }
         await new Promise(resolve => setTimeout(resolve, 50))
       }
-      return { said, told }`)
+      const events = window.told_; window.told_ = null
+      return { said, told: [told, events, { whole: window.fullScreen, page: document.documentElement.hasAttribute('inDOMFullscreen'), front: Services.focus.activeWindow === window }] }`)
     assert.match(said, /^The page 127\.0\.0\.1:\d+ fills the whole screen To leave, press [Ee]sc Leave$/, JSON.stringify(told))
     assert.equal(await run(`return Boolean(await until(() => !$('#fullscreen-warning').hasAttribute('onscreen')))`), true)
     await key('KEY_Escape')
