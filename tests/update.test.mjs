@@ -259,6 +259,8 @@ test('when whoever has fetched it closes theirs, the other browser goes on with 
   await first.leave()
   for (let n = 0; n < 60 && !(await other.engine()); n++) await wait(200)
   assert.equal(await other.engine(), true)
+  // Our own look takes a moment longer. Right in the middle of it the next one would fetch it once more.
+  await wait(3000)
   // The engine's own look of the day.
   await other.chrome(`await Cc['@mozilla.org/updates/update-service;1'].getService(Ci.nsIApplicationUpdateService).checkForBackgroundUpdates(); await new Promise(resolve => setTimeout(resolve, 3000))`)
   assert.equal(fetched(), before)
@@ -322,7 +324,8 @@ test('where only the system may change the program people hear of a new version 
 })
 
 test('one that is refused is not fetched again and again, and the next one comes at once', byItself, async t => {
-  const { copy, fetched, renew, start } = await stay(t, signedByOthers())
+  // On Linux it would be here before anybody saw it coming.
+  const { copy, fetched, renew, start } = await stay(t, signedByOthers(), { pace: 40 })
   const browser = await start()
   const said = await browser.until(FAILED)
   assert.deepEqual(said.map(({ words }) => words), [COMING, PREPARING, FAILED])
