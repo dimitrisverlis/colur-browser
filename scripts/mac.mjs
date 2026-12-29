@@ -18,11 +18,11 @@ export function seal(app, name = '-') {
   run('codesign', '--verify', '--deep', '--strict', app)
 }
 
-/** Gives back the way to the disk image: the program, and beside it the folder into which people pull it. */
-export function packImage(app, folder) {
+/** Gives back the way to the disk image: the program, and beside it the folder into which people pull it. `kind` stands in its name. */
+export function packImage(app, folder, kind = '') {
   const names = { arm64: 'apple-silicon', x86_64: 'intel' }
   const which = processorsOf(app)
-  const image = path.join(folder, `${brand.exe}-${brand.version}-mac${which.length > 1 ? '' : `-${names[which[0]] ?? which[0]}`}.dmg`)
+  const image = path.join(folder, `${brand.exe}-${brand.version}${kind}-mac${which.length > 1 ? '' : `-${names[which[0]] ?? which[0]}`}.dmg`)
   const stage = mkdtempSync(path.join(os.tmpdir(), 'image-'))
   try {
     mkdirSync(folder, { recursive: true })

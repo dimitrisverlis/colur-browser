@@ -1,9 +1,11 @@
-/* What a trial counts: how much of the processor something takes, and which pictures get lost. */
+/* What a trial counts: how much of the processor and of the graphics card something takes. */
 
 const lazy = {}
 ChromeUtils.defineESModuleGetters(lazy, { Subprocess: 'resource://gre/modules/Subprocess.sys.mjs' })
 
-export const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+/** A test does not wait as long, and its numbers mean nothing. */
+const pace = Services.prefs.getIntPref('custom.trial.pace', 100) / 100
+export const wait = ms => new Promise(resolve => setTimeout(resolve, ms * pace))
 
 /** What a small program of the system says. Nothing when it is not there. */
 export async function ask(command, ...words) {
@@ -34,11 +36,23 @@ async function used() {
   return all
 }
 
-/** Lets something go on for a while and gives back what it took meanwhile, in hundredths of one core, together and for each part. */
+/** How busy the graphics card is at this moment, in hundredths, as far as its driver tells a Mac. Some count in smaller pieces. */
+async function busy() {
+  const said = await ask('/usr/sbin/ioreg', '-r', '-d', '1', '-w', '0', '-c', 'IOAccelerator')
+  const all = [...said.matchAll(/"(?:Device Utilization %|GPU Activity\(%\)|GPU Core Utilization)"\s*=\s*(\d+)/g)].map(([, one]) => (one > 100 ? one / 1e7 : Number(one)))
+  return all.length ? Math.max(...all) : null
+}
+
+/** Lets something go on for a while and gives back what it took meanwhile, in hundredths of one core: together (`all`), and each part for itself. */
 export async function costOf(ms) {
   const [before, at] = [await used(), performance.now()]
-  await wait(ms)
+  const looks = []
+  for (let turn = 0; turn < 3; turn++) {
+    await wait(ms / 3)
+    looks.push(await busy())
+  }
   const [after, lasted] = [await used(), (performance.now() - at) / 1000]
   const parts = Object.fromEntries(Object.entries(after).map(([name, time]) => [name, Math.round(((time - (before[name] ?? 0)) / lasted) * 100)]).filter(([, one]) => one > 0))
-  return { all: Object.values(parts).reduce((sum, one) => sum + one, 0), parts, lasted }
+  const known = looks.filter(one => one !== null)
+  return { all: Object.values(parts).reduce((sum, one) => sum + one, 0), parts, lasted, card: known.length ? Math.round(known.reduce((sum, one) => sum + one, 0) / known.length) : null }
 }

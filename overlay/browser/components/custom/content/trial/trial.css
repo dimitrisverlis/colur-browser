@@ -1,6 +1,7 @@
-/* The page for a trial of this computer. */
+/* The page for a trial of this computer. The rest is in recovery.css. */
 
 progress {
+  display: block;
   width: 100%;
   margin-top: 18px;
   accent-color: var(--look-accent);
@@ -17,11 +18,19 @@ progress {
   border-radius: var(--look-radius-panel);
   background: #000;
 
-  > * {
+  > browser {
     display: block;
     width: 100%;
     height: 100%;
   }
+}
+
+/* As wide as our windows are over a page, and made in the same way. */
+.glass-over {
+  position: absolute;
+  inset: 0 45% 0 0;
+  background: rgb(248 250 252 / 0.6);
+  backdrop-filter: blur(24px) saturate(1.6);
 }
 
 #found {

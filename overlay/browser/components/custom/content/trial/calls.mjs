@@ -3,83 +3,43 @@
 import { costOf, wait } from './measure.mjs'
 
 const { prefs } = Services
-const UNCHANGED = 'media.webrtc.capture.skip-unchanged'
-const MOST = 'media.webrtc.capture.max-short-side'
-
-/** `moves` is whether something moves on the screen, `isNew` whether our changes count, and `most` how large the picture may be. */
-export const CALLS = [
-  { name: 'before, moving', form: 'VP8', isNew: false, most: 0, moves: true },
-  { name: 'now, moving', form: 'VP8', isNew: true, most: 1080, moves: true },
-  { name: 'light, moving', form: 'VP8', isNew: true, most: 720, moves: true },
-  { name: 'before, still', form: 'VP8', isNew: false, most: 0, moves: false },
-  { name: 'now, still', form: 'VP8', isNew: true, most: 1080, moves: false },
-  { name: 'now, VP9', form: 'VP9', isNew: true, most: 1080, moves: true },
-  { name: 'now, AV1', form: 'AV1', isNew: true, most: 1080, moves: true },
-  { name: 'now, H264', form: 'H264', isNew: true, most: 1080, moves: true },
-]
-
 const RATE = 15
 
-export const shareScreen = () => navigator.mediaDevices.getUserMedia({ video: { mediaSource: 'screen', frameRate: { ideal: RATE, max: RATE } } })
+const UNCHANGED = 'media.webrtc.capture.skip-unchanged'
+const MOST = 'media.webrtc.capture.max-short-side'
+const BY_CARD = { 'media.webrtc.hw.h264.enabled': true, 'media.webrtc.encoder_creation_strategy': 1 }
 
-/** Squares that go around, as a film in a window would. */
-function move(stage) {
-  const canvas = Object.assign(document.createElement('canvas'), { width: 960, height: 540 })
-  const pen = canvas.getContext('2d')
-  let goesOn = true
-  const draw = time => {
-    if (!goesOn) return
-    pen.fillStyle = '#101820'
-    pen.fillRect(0, 0, 960, 540)
-    for (let at = 0; at < 60; at++) {
-      pen.fillStyle = `hsl(${at * 6 + time / 20} 80% 55%)`
-      pen.fillRect(440 + Math.cos(time / 700 + at) * (60 + at * 6), 230 + Math.sin(time / 500 + at * 1.3) * (40 + at * 3), 46, 46)
-    }
-    requestAnimationFrame(draw)
-  }
-  stage.replaceChildren(canvas)
-  requestAnimationFrame(draw)
-  return () => {
-    goesOn = false
-    stage.replaceChildren()
-  }
-}
+/** `moves` is whether something moves on the screen. The rest are settings of the engine. */
+export const CALLS = [
+  { name: 'before, something moves', form: 'VP8', moves: true, settings: { [UNCHANGED]: false, [MOST]: 0 } },
+  { name: 'now, something moves', form: 'VP8', moves: true, settings: { [UNCHANGED]: true, [MOST]: 1080 } },
+  { name: 'light, something moves', form: 'VP8', moves: true, settings: { [UNCHANGED]: true, [MOST]: 720 } },
+  { name: 'before, all is still', form: 'VP8', moves: false, settings: { [UNCHANGED]: false, [MOST]: 0 } },
+  { name: 'now, all is still', form: 'VP8', moves: false, settings: { [UNCHANGED]: true, [MOST]: 1080 } },
+  { name: 'now, VP9', form: 'VP9', moves: true, settings: { [UNCHANGED]: true, [MOST]: 1080 } },
+  { name: 'now, AV1', form: 'AV1', moves: true, settings: { [UNCHANGED]: true, [MOST]: 1080 } },
+  { name: 'now, H.264', form: 'H264', moves: true, settings: { [UNCHANGED]: true, [MOST]: 1080 } },
+  { name: 'now, H.264 by the card', form: 'H264', moves: true, settings: { [UNCHANGED]: true, [MOST]: 1080, ...BY_CARD } },
+]
 
-export async function call(stage, { name, form, isNew, most, moves }) {
-  prefs.setBoolPref(UNCHANGED, isNew)
-  prefs.setIntPref(MOST, most)
-  const [here, there] = [new RTCPeerConnection(), new RTCPeerConnection()]
-  let stop = () => {}
-  let stream
+/** The page may see the screen without a question for as long as this call lasts. */
+const MAY_SEE = { 'media.navigator.permission.disabled': true }
+
+export async function call(stage, { name, form, moves, settings }) {
+  const all = Object.entries({ ...settings, ...MAY_SEE })
+  for (const [one, value] of all) typeof value === 'number' ? prefs.setIntPref(one, value) : prefs.setBoolPref(one, value)
   try {
-    stream = await shareScreen()
-    const { sender } = here.addTransceiver(stream.getVideoTracks()[0], { direction: 'sendonly', streams: [stream] })
-    const wanted = RTCRtpSender.getCapabilities('video').codecs.filter(({ mimeType }) => mimeType === `video/${form}`)
-    if (!wanted.length) return { name, error: 'not there' }
-    here.getTransceivers()[0].setCodecPreferences(wanted)
-    here.onicecandidate = ({ candidate }) => candidate && there.addIceCandidate(candidate)
-    there.onicecandidate = ({ candidate }) => candidate && here.addIceCandidate(candidate)
-    await here.setLocalDescription()
-    await there.setRemoteDescription(here.localDescription)
-    await there.setLocalDescription()
-    await here.setRemoteDescription(there.localDescription)
-    if (moves) stop = move(stage)
-    // The first seconds are more expensive than the rest.
+    // They have to reach the process of the page first.
+    await wait(300)
+    await stage.call({ form, moves, rate: RATE })
+    // The first seconds cost more than all others.
     await wait(4000)
-    const sent = async () => [...(await sender.getStats()).values()].find(({ type }) => type === 'outbound-rtp')
-    const before = await sent()
-    const { all, parts, lasted } = await costOf(5000)
-    const after = await sent()
-    const pictures = after.framesEncoded - before.framesEncoded
-    return { name, perSecond: Math.round((pictures / lasted) * 10) / 10, cost: all, parts, size: `${after.frameWidth}x${after.frameHeight}`, each: pictures ? Math.round(((after.totalEncodeTime - before.totalEncodeTime) / pictures) * 1000) : 0 }
-  } catch (error) {
-    return { name, error: `${error.name}: ${error.message}` }
+    const before = await stage.sent()
+    const cost = await costOf(5000)
+    const after = await stage.sent()
+    const pictures = after.pictures - before.pictures
+    return { ...cost, name, perSecond: Math.round((pictures / cost.lasted) * 10) / 10, size: after.size, each: pictures ? Math.round(((after.time - before.time) / pictures) * 1000) : 0, bits: Math.round(((after.bytes - before.bytes) * 8) / cost.lasted / 1000) }
   } finally {
-    stop()
-    stream?.getTracks().forEach(track => track.stop())
-    here.close()
-    there.close()
-    prefs.clearUserPref(UNCHANGED)
-    prefs.clearUserPref(MOST)
+    for (const [one] of all) prefs.clearUserPref(one)
   }
 }

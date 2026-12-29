@@ -1,0 +1,61 @@
+/* What the page for a trial says. What it finds out is for whoever makes the browser, and stands in the file in English. */
+
+import { language } from '../texts.mjs'
+
+const WORDS = {
+  el: {
+    name: 'Δοκιμή',
+    title: 'Πώς τα πάει αυτός ο υπολογιστής;',
+    hint: 'Παίζει μικρές ταινίες, κάνει μια κλήση με τον εαυτό του και μετράει πόσο κουράζεται. Στο τέλος αφήνει ένα αρχείο στην επιφάνεια εργασίας.',
+    ready: 'Κρατάει περίπου έξι λεπτά',
+    readyHint: 'Ο browser θα κλείσει και θα ανοίξει μόνος του δύο φορές. Κλείστε πρώτα τα άλλα προγράμματα, βάλτε τον φορητό στο ρεύμα, και μην αγγίξετε τίποτα ώσπου να τελειώσει.',
+    begin: 'Ξεκίνα',
+    screen: 'Πρώτα χρειάζεται μια άδεια για την οθόνη',
+    screenHint: 'Το Mac θα ρωτήσει. Ανοίξτε τον διακόπτη δίπλα στο όνομα του browser, και αφήστε το Mac να τον κλείσει και να τον ανοίξει ξανά.',
+    ask: 'Ζήτα την άδεια',
+    without: 'Χωρίς κλήσεις',
+    part: (at, all) => `Μέρος ${at} από ${all}`,
+    films: 'Παίζει ταινίες',
+    drawing: 'Κουνάει μια σελίδα',
+    calls: 'Μοιράζεται την οθόνη με τον εαυτό του',
+    again: 'Κλείνει και ανοίγει ξανά',
+    leave: 'Μην αγγίξετε τίποτα. Συνεχίζει μόνο του.',
+    done: 'Τελείωσε. Ευχαριστούμε!',
+    doneHint: name => `Το αρχείο «${name}» είναι στην επιφάνεια εργασίας. Στείλτε το σε αυτόν που σας έδωσε τη δοκιμή.`,
+    notKept: 'Τελείωσε, αλλά το αρχείο δεν γράφτηκε',
+    notKeptHint: 'Πατήστε «Αντιγραφή» και στείλτε τα παρακάτω με ένα μήνυμα.',
+    show: 'Πού είναι;',
+    copy: 'Αντιγραφή',
+    copied: 'Αντιγράφηκε',
+    anew: 'Από την αρχή',
+  },
+  en: {
+    name: 'Trial',
+    title: 'How is this computer doing?',
+    hint: 'It plays short films, makes a call with itself and counts how much work that is. At the end it leaves a file on the desktop.',
+    ready: 'It takes about six minutes',
+    readyHint: 'The browser closes and opens again by itself two times. Close the other programs first, plug in a laptop, and do not touch anything until it is done.',
+    begin: 'Start',
+    screen: 'First it needs leave to see the screen',
+    screenHint: 'The Mac will ask. Turn on the switch beside the name of the browser, and let the Mac close it and open it again.',
+    ask: 'Ask for it',
+    without: 'Without calls',
+    part: (at, all) => `Part ${at} of ${all}`,
+    films: 'It plays films',
+    drawing: 'It moves a page',
+    calls: 'It shares the screen with itself',
+    again: 'It closes and opens again',
+    leave: 'Do not touch anything. It goes on by itself.',
+    done: 'Done. Thank you!',
+    doneHint: name => `The file “${name}” is on the desktop. Send it to whoever gave you this trial.`,
+    notKept: 'Done, but the file could not be written',
+    notKeptHint: 'Press “Copy” and send what stands below in a message.',
+    show: 'Where is it?',
+    copy: 'Copy',
+    copied: 'Copied',
+    anew: 'From the beginning',
+  },
+}
+
+export const words = WORDS[language]
+export { language }

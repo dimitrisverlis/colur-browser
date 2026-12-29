@@ -1,9 +1,10 @@
 # The whole browser, compiled for Linux and for both kinds of Macs, and packed as people get it. Hours, not minutes, so it only runs when somebody pushes to
-# the branch «ports-build». What the compilers said lies on the branch «results», and the packed programs lie beside the run for whoever is signed in.
+# the branch «ports-build», or to «ports-build-linux» or «ports-build-mac» for only one of them. What the compilers said lies on the branch «results», and the
+# packed programs lie beside the run for whoever is signed in.
 name: Build
 on:
   push:
-    branches: [ports-build]
+    branches: [ports-build, ports-build-linux, ports-build-mac]
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,11 +24,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: linux-x64, os: ubuntu-24.04, jobs: 4 }
-          - { name: mac-arm64, os: macos-26, jobs: 3 }
-          # Compiled beside the other one and not on an Intel Mac, because GitHub will not have these for much longer.
-          - { name: mac-x64, os: macos-26, jobs: 3, target: x86_64-apple-darwin }
+        # The Mac for Intel is compiled beside the other one and not on an Intel Mac, because GitHub will not have these for much longer.
+        include: ${{ fromJSON(format('[{0}]',
+          github.ref_name == 'ports-build-linux' && '{"name":"linux-x64","os":"ubuntu-24.04","jobs":4}' ||
+          github.ref_name == 'ports-build-mac' && '{"name":"mac-arm64","os":"macos-26","jobs":3},{"name":"mac-x64","os":"macos-26","jobs":3,"target":"x86_64-apple-darwin"}' ||
+          '{"name":"linux-x64","os":"ubuntu-24.04","jobs":4},{"name":"mac-arm64","os":"macos-26","jobs":3},{"name":"mac-x64","os":"macos-26","jobs":3,"target":"x86_64-apple-darwin"}')) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
     permissions:
@@ -62,6 +63,9 @@ jobs:
             obj-release/dist/*.dmg
           compression-level: 0
           retention-days: 14
+      - name: What the computer was asked before the build
+        if: failure()
+        run: mkdir -p logs && cp obj-release/config.log logs/config.log || true
       - name: What it had to say
         if: always()
         run: node .github/tell.mjs build-${{ matrix.name }} logs
