@@ -145,8 +145,11 @@ export function buildTyping() {
     const { activeWindow: other } = Services.focus
     if (isMuted(other)) sendBack(other)
   }
-  window.addEventListener('deactivate', () => setTimeout(look), how)
-  window.addEventListener('activate', look, how)
+  const lookSoon = () => setTimeout(look)
+  window.addEventListener('deactivate', lookSoon, how)
+  // A Mac notes that a window is in use only after everybody has heard of it. When another one comes to the front before that, the note stays, and the first one hears
+  // no key the next time that somebody presses in it (sendToplevelActivateEvents in nsCocoaWindow.mm). Until then this one is muted anyway.
+  window.addEventListener('activate', AppConstants.platform === 'macosx' ? lookSoon : look, how)
   look()
 
   // A page that fills the screen covers the field, and could show one of its own there.
