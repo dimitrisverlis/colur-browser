@@ -65,9 +65,10 @@ const HELP = `
   const win = () => $('#own-look')
   const open = async () => { await press('#open-settings'); await until(() => $('#settings')); $('#settings [data-section="advanced"]').click(); await wait(200); $('[data-setting="ownLook"] button').click(); await until(win); await wait(200); $('#settings .glass-close').click(); await wait(150) }
   const write = async css => { const field = win().querySelector('textarea'); field.value = css; field.dispatchEvent(new Event('input', { bubbles: true })); await wait(800) }
-  const told = () => win().querySelector('.look-told').textContent
-  const foot = () => win().querySelector('.look-editor > footer')
-  const again = () => win().querySelector('.look-editor > footer:last-child')
+  const told = () => win().querySelector('.css-told').textContent
+  const foot = () => win().querySelector('.css-editor > footer')
+  const again = () => win().querySelector('.css-editor > footer:last-child')
+  const sign = () => /([a-z-]+)\.svg/.exec(win().querySelector('.css-list .glass-icon').style.getPropertyValue('--icon'))[1]
   const colour = () => getComputedStyle($('#nav-bar')).backgroundColor
   const pieces = () => JSON.parse(prefs.getStringPref('custom.look.pieces', '[]'))
   /** A picker that answers at once, with the file that somebody would have chosen. */
@@ -117,11 +118,11 @@ test('somebody writes styles of their own', { timeout: 150_000 }, async t => {
 
   await t.test('they show at once behind the window, and stay when somebody says so', async () => {
     const seen = await run(`
-      await open(); const usual = colour(); win().querySelectorAll('.look-samples button')[1].click(); await wait(800)
-      await write('#nav-bar { background: rgb(1, 2, 3) }'); const tried = [colour(), foot().hidden, foot().textContent.includes('15') || foot().textContent.includes('14')]
+      await open(); const usual = colour(); win().querySelectorAll('.css-samples button')[1].click(); await wait(800)
+      await write('#nav-bar { background: rgb(1, 2, 3) }'); const tried = [colour(), foot().hidden, foot().textContent.includes('15') || foot().textContent.includes('14'), sign(), win().querySelector('[role="switch"]').ariaChecked]
       foot().querySelector('.primary').click(); await wait(200)
       return { changed: usual !== 'rgb(1, 2, 3)', tried, kept: [colour(), foot().hidden, pieces().length, pieces()[0].isOn] }`)
-    assert.deepEqual(seen, { changed: true, tried: ['rgb(1, 2, 3)', false, true], kept: ['rgb(1, 2, 3)', true, 1, true] })
+    assert.deepEqual(seen, { changed: true, tried: ['rgb(1, 2, 3)', false, true, 'check', 'true'], kept: ['rgb(1, 2, 3)', true, 1, true] })
   })
 
   await t.test('without an answer they go again, also when they have hidden everything', { timeout: 40_000 }, async () => {
@@ -148,7 +149,7 @@ test('somebody writes styles of their own', { timeout: 150_000 }, async t => {
       await write('#nav-bar { background: url(https://evil.test/x) }'); const said = [told(), foot().hidden, colour()]
       await write('#nav-bar { background: rgb(4, 5, 6) }'); foot().querySelector('.primary').click(); await wait(200); said.push(colour())
       win().querySelector('[role="switch"]').click(); await wait(800); said.push(colour() === 'rgb(4, 5, 6)'); foot().querySelector('.primary').click(); await wait(200); said.push(pieces()[0].isOn)
-      win().querySelector('.look-head > .glass-control').click(); await wait(200); said.push(pieces().length); win().querySelector('.glass-close').click(); return said`)
+      win().querySelector('.css-head > .glass-control').click(); await wait(200); said.push(pieces().length); win().querySelector('.glass-close').click(); return said`)
     assert.deepEqual(seen, ['It asks for something on the internet, and is refused: url(https://evil.test/x)', true, 'rgb(1, 2, 3)', 'rgb(4, 5, 6)', false, false, 0])
   })
 

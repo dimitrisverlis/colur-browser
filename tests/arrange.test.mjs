@@ -294,6 +294,27 @@ test('with the keyboard alone, and in other windows', { timeout: 200_000 }, asyn
     assert.deepEqual(seen, [36, false, 30, true, 44, 36, false])
   })
 
+  await t.test('what there is to say about a part lies inside the window, in every arrangement and in a small window too', { timeout: 60_000 }, async () => {
+    const wrong = await run(`
+      const wrong = []
+      for (const layout of ['usual', 'side', 'top', 'right']) for (const [width, height] of [[1320, 860], [760, 500]]) {
+        prefs.setStringPref('custom.layout', layout); window.resizeTo(width, height); await wait(400)
+        await press('#rail-brand'); await until(() => $('#menu')); all('#menu .menu-line').find(one => /layout-grid/.test(one.querySelector('.glass-icon').style.getPropertyValue('--icon'))).click(); await until(() => $('#arranging')); await wait(300)
+        for (const one of all('[data-arrange]').filter(one => box(one).width > 8 && box(one).height > 8 && !one.dataset.arrange.startsWith('home:'))) {
+          one.click(); const ways = await until(() => $('#arrange-ways'), 1500), name = [layout, width, one.dataset.arrange].join(' ')
+          if (!ways) { wrong.push(name + ' has nothing to say'); continue }
+          const isWhole = () => ways.scrollHeight <= ways.clientHeight + 1
+          await wait(60); await until(isWhole, 500); const { left, right, top, bottom } = box(ways)
+          if (left < 0 || top < 0 || right > innerWidth || bottom > innerHeight) wrong.push(name + ' reaches out of it: ' + JSON.stringify(box(ways)))
+          else if (height > 600 && !isWhole()) wrong.push(name + ' is cut: ' + JSON.stringify([box(one), box(ways), ways.scrollHeight]))
+          await key('KEY_Escape'); await until(() => !$('#arrange-ways'))
+        }
+        $('.arrange-body .primary').click(); await until(() => !$('#arranging'))
+      }
+      prefs.clearUserPref('custom.layout'); window.resizeTo(1320, 860); await wait(400); return wrong`)
+    assert.deepEqual(wrong, [])
+  })
+
   await t.test('a second window follows at once, and a small one of a page stays as it is', async () => {
     await browser.goto(`${browser.web.url}opens`)
     const seen = await run(`

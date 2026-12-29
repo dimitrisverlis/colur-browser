@@ -238,6 +238,14 @@
   flex-direction: column;
   gap: 12px;
   padding: 12px;
+
+  /* The answers to the question of a small window. */
+  > .note-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 4px 2px;
+  }
 }
 
 .glass-search {

@@ -15,30 +15,45 @@ export function closePopup() {
   open = null
 }
 
-/** Below its button if it fits there, otherwise above it, or beside it when the button stands in the middle of a column. In a very low window it
- * gets the side with more room, and what is in it can be moved. Somebody can have put the button away, and then it lies in the corner of the page. */
+/** A button as high as this is a whole piece of the window, such as a part of the home page (arrange.mjs). */
+const HIGH = 120
+
+/** Below its button if it fits there, otherwise above it, or beside it when the button stands in the middle of a column. A button that is itself a
+ * large piece has room for it, and otherwise it gets the side with more room. It never reaches out of the window: what does not fit can be moved.
+ * Somebody can have put the button away, and then it lies in the corner of the page. */
 function place(button, element) {
-  const put = (name, value) => element.style.setProperty(name, `${value}px`)
+  const { style, scrollTop } = element
+  const put = (name, value) => style.setProperty(name, `${value}px`)
+  for (const name of ['left', 'top', 'bottom', '--room']) style.removeProperty(name)
   const { offsetWidth: width, offsetHeight: height } = element
   const across = left => put('left', between(left, MARGIN, innerWidth - width - MARGIN))
-  if (!isInSight(button)) {
-    const { left, top } = document.getElementById('tabbrowser-tabbox').getBoundingClientRect()
-    put('top', top + MARGIN)
-    return across(left + MARGIN)
+  const down = top => {
+    put('top', top)
+    put('--room', innerHeight - top - MARGIN)
   }
-  const { left, right, top, bottom } = button.getBoundingClientRect()
+  const inside = top => down(between(top, MARGIN, innerHeight - height - MARGIN))
+
+  const isThere = isInSight(button)
+  const { left, right, top, bottom } = (isThere ? button : document.getElementById('tabbrowser-tabbox')).getBoundingClientRect()
   const below = innerHeight - bottom - GAP - MARGIN
   const above = top - GAP - MARGIN
-  const isRoomBehind = right + GAP + width + MARGIN <= innerWidth
-  if (height > Math.max(below, above) && height <= innerHeight - 2 * MARGIN && (isRoomBehind || left - GAP - width >= MARGIN)) {
-    put('top', between(top, MARGIN, innerHeight - height - MARGIN))
-    return across(isRoomBehind ? right + GAP : left - GAP - width)
+  const beside = right + GAP + width + MARGIN <= innerWidth ? right + GAP : left - GAP - width
+  const isTight = height > Math.max(below, above)
+  if (!isThere || (isTight && beside < MARGIN && bottom - top > HIGH)) {
+    across(left + MARGIN)
+    inside(top + MARGIN)
+  } else if (isTight && beside >= MARGIN) {
+    across(beside)
+    inside(top)
+  } else {
+    across(left)
+    if (height <= below || below >= above) down(bottom + GAP)
+    else {
+      put('bottom', innerHeight - top + GAP)
+      put('--room', above)
+    }
   }
-  const isBelow = height <= below || below >= above
-  if (isBelow) put('top', bottom + GAP)
-  else put('bottom', innerHeight - top + GAP)
-  if (height > (isBelow ? below : above)) put('max-height', isBelow ? below : above)
-  return across(left)
+  element.scrollTop = scrollTop
 }
 
 /** Opens it beside the button, or closes it. `fill` gets a signal that ends with it, and returns what it holds. */
@@ -53,6 +68,12 @@ export function togglePopup(button, { id, label, fill }) {
   open = { button, element, shown }
   document.body.append(element)
   place(button, element)
+  // Part of what it holds can come a moment later, and then it may need another place. As soon as somebody has touched it, it stays where it is.
+  let isStill = false
+  const sizes = new ResizeObserver(() => requestAnimationFrame(() => signal.aborted || isStill || place(button, element)))
+  sizes.observe(element)
+  signal.addEventListener('abort', () => sizes.disconnect())
+  for (const name of ['pointermove', 'keydown']) element.addEventListener(name, () => (isStill = true), { signal, once: true })
   button.ariaExpanded = 'true'
   signal.addEventListener('abort', () => (button.ariaExpanded = 'false'))
 

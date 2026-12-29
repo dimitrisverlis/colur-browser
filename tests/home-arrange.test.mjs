@@ -135,6 +135,17 @@ test('arranging the home page', { timeout: 200_000 }, async t => {
     assert.deepEqual(looks, [true, true, 6])
   })
 
+  await t.test('and that lies inside the window, whole, however large the part is', async () => {
+    const seen = await run(`
+      const seen = {}
+      for (const id of ['hello', 'field', 'places', 'last']) {
+        await bring(id, id === 'hello'); await press(grip(id)); await until(about); await wait(200); const { left, right, top, bottom } = box(about())
+        seen[id] = [left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight, about().scrollHeight <= about().clientHeight + 1]; await key('VK_ESCAPE'); await settle()
+      }
+      return seen`)
+    assert.deepEqual(seen, { hello: [true, true], field: [true, true], places: [true, true], last: [true, true] })
+  })
+
   await t.test('whatever is let go beside the page waits in the drawer, and comes back from there', async () => {
     const said = await run(`
       await bring('hello', true); const { left, top } = page(); await pull('hello', [left + 12, top + 300]); const out = [rows().includes('hello'), Boolean(frame('hello')), Boolean($('[data-choice="home:hello"]'))]
