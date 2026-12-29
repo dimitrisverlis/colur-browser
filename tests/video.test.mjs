@@ -203,7 +203,7 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
   await t.test('subtitles, with the keyboard alone', async () => {
     await over(REST)
     // A key arrives in the page a little later than it was pressed.
-    const reached = () => inside(`return film.openOrClosedShadowRoot.activeElement?.id ?? ''`)
+    const reached = () => inside(`return [...film.openOrClosedShadowRoot.querySelectorAll('button, input')].find(one => one.matches(':focus'))?.id ?? ''`)
     for (let n = 0, now = await reached(); n < 12 && now !== 'subtitles'; n++) {
       await key('KEY_Tab')
       now = await soon(reached, now, (found, before) => found !== before)

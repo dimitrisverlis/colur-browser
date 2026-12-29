@@ -78,7 +78,7 @@ test('edges that wait for the mouse', { timeout: 200_000 }, async t => {
     assert.deepEqual(seen, { first: 'localhost', there: null, menu: true, closed: true })
   })
 
-  await t.test('Windows does not look for the buttons of the window where they are not', async () => {
+  await t.test('Windows does not look for the buttons of the window where they are not', { skip: process.platform !== 'win32' && 'only Windows asks a window for that' }, async () => {
     const seen = await run(`
       const { ctypes } = ChromeUtils.importESModule('resource://gre/modules/ctypes.sys.mjs')
       const user = ctypes.open('user32.dll')
