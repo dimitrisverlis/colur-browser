@@ -26,10 +26,15 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
     writeFileSync(path.join(films, 'stage.html'), stagePage)
     Object.assign(settings, { 'custom.guide.done': true, 'browser.startup.homepage': 'chrome://custom/content/trial/trial.html', 'browser.startup.page': 1, 'custom.trial.films': films })
   }
-  let browser = await people.start({ settings })
+  // The finished version has the second one by itself. It counts from the start on, so it cannot come with the other settings.
+  const env = { MOZ_DEFAULT_PREFS: 'pref("remote.prefs.recommended", false); pref("media.getdisplaymedia.screencapturekit.picker.enabled", false);' }
+  let browser = await people.start({ settings, ...(process.env.TRIAL ? {} : { env }) })
   const inside = `const page = () => gBrowser.selectedBrowser.contentDocument, state = () => IOUtils.readJSON(PathUtils.join(PathUtils.profileDir, 'trial.json')).catch(() => null);`
-  // A Mac may not have allowed yet that anybody sees its screen. Then it goes on without calls.
-  const hasCalls = await browser.run(`${inside} const one = await until(() => page()?.getElementById('begin') ?? page()?.getElementById('without')); one.click(); await until(() => state()); return one.id === 'begin'`)
+  // A Mac may not have allowed yet that anybody sees its screen, and not every one shows it when it says that it does. Then it goes on without calls.
+  const hasCalls = await browser.run(`${inside} const button = name => page()?.getElementById(name)
+    const one = await until(() => button('begin') ?? button('without')), { id } = one; one.click()
+    await until(async () => (await state()) || button('retry'), 90000); if (await state()) return id === 'begin'
+    button('without').click(); await until(() => state()); return false`)
   for (const at of [1, 2]) {
     browser = await people.reach(undefined, 240_000).catch(async error => {
       // How far the one before has come, for whoever has to find out why.
@@ -47,10 +52,8 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   for (const words of ['Drawn as usual', 'Drawn without the layers of the system', 'Drawn by the processor (webrender_software']) assert.ok(text.includes(words), words)
   // Each film in each way, and the calls once.
   assert.equal(text.match(/^ {3}vp9 1080: \d+ a second/gm).length, 3)
-  // Not every computer lets anybody see its screen, also when it says so. Then it does not wait for each call.
-  const isBlind = /^ {3}before, something moves: It did not come to an end$/m.test(text)
-  if (isBlind) assert.equal(text.match(/^ {3}.*: Left out$/gm).length, 8)
-  else if (hasCalls) assert.match(text, /^ {3}now, something moves: [\d.]+ a second, .*\d+x\d+, /m)
+  if (hasCalls) assert.match(text, /^ {3}now, something moves: [\d.]+ a second, .*\d+x\d+, /m)
+  else assert.match(text, /^Calls: left out/m)
   // Not every computer can make H.264 for a call. The page says so, and that is no mistake.
   assert.ok(!text.replaceAll('Error: This form is not there', '').includes('Error'), text)
   // Nothing of it stays, or the next start would still draw in another way.

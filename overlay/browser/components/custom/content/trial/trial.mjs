@@ -3,7 +3,7 @@
 
 import { copy, make } from '../make.mjs'
 import { button, focusMain, row, tile } from '../recovery.mjs'
-import { CALLS, call } from './calls.mjs'
+import { CALLS, call, seeScreen } from './calls.mjs'
 import { describe, painter } from './computer.mjs'
 import { draw, DRAWINGS } from './drawing.mjs'
 import { FILMS, playFilm } from './films.mjs'
@@ -23,8 +23,8 @@ const WAYS = [
 ]
 const SETTINGS = [...new Set(WAYS.flatMap(({ settings }) => Object.keys(settings)))]
 
-/* ---- How far it is, so that it can go on after the browser has opened again: { about, hasCalls, at, found }, with { way, step } while it measures, and in the
- * end { name, text } */
+/* ---- How far it is, so that it can go on after the browser has opened again: { about, name, hasCalls, at, found }, with { way, step } while it measures, and in
+ * the end { name, text } */
 
 const NOTES = PathUtils.join(PathUtils.profileDir, 'trial.json')
 const read = () => IOUtils.readJSON(NOTES).catch(() => null)
@@ -54,19 +54,36 @@ function maySeeScreen() {
   return state.value === Ci.nsIOSPermissionRequest.PERMISSION_STATE_AUTHORIZED
 }
 
-function intro() {
+/** Newer Macs ask about the screen a second time, when the first picture of it is taken. So that happens right at the beginning, while somebody still sits there. */
+async function doesSeeScreen() {
+  let stage
+  try {
+    stage = await openStage(browserWindow)
+    await stage.say(words.look)
+    await inTime(seeScreen(stage))
+    return true
+  } catch {
+    return false
+  } finally {
+    stage?.leave()
+  }
+}
+
+function intro(isBlind = false) {
   title.textContent = words.title
   hint.textContent = words.hint
   found.hidden = true
   const begin = hasCalls => async () => {
     work(words.leave)
-    goOn({ about: await describe(), hasCalls, at: 0, found: [] })
+    if (hasCalls && !(await doesSeeScreen())) return intro(true)
+    const name = `${Services.appinfo.name.toLowerCase()}-trial-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}.txt`
+    const about = [...(await describe()), ...(hasCalls ? [] : ['Calls: left out, because it may not see the screen'])]
+    return goOn({ about, name, hasCalls, at: 0, found: [] })
   }
-  panel.replaceChildren(
-    maySeeScreen()
-      ? row(tile('gauge'), words.ready, words.readyHint, button(words.begin, begin(true), { id: 'begin', className: 'primary' }))
-      : row(tile('monitor', 'amber'), words.screen, words.screenHint, button(words.without, begin(false), { id: 'without' }), button(words.ask, () => mayUse.maybeRequestScreenCapturePermission(), { className: 'primary' })),
-  )
+  const without = () => button(words.without, begin(false), { id: 'without' })
+  if (!maySeeScreen()) panel.replaceChildren(row(tile('monitor', 'amber'), words.screen, words.screenHint, without(), button(words.ask, () => mayUse.maybeRequestScreenCapturePermission(), { className: 'primary' })))
+  else if (isBlind) panel.replaceChildren(row(tile('monitor', 'amber'), words.blind, words.blindHint, without(), button(words.retry, begin(true), { id: 'retry', className: 'primary' })))
+  else panel.replaceChildren(row(tile('gauge'), words.ready, words.readyHint, button(words.begin, begin(true), { id: 'begin', className: 'primary' })))
   focusMain()
 }
 
@@ -146,6 +163,8 @@ async function goOn(state) {
   for (const name of SETTINGS) prefs.clearUserPref(name)
   const at = state.at + 1
   if (at === WAYS.length) return finish(state)
+  // Whatever stops it from now on takes only the rest.
+  await write(state, 'It has not come to its end yet.')
 
   for (const [name, value] of Object.entries(WAYS[at].settings)) prefs.setBoolPref(name, value)
   prefs.savePrefFile(null)
@@ -170,13 +189,21 @@ function lineOf({ name, error, perSecond, lost, all, parts, card, isHelped, by, 
   return `   ${name}: ${facts.filter(Boolean).join(', ')}`
 }
 
-async function finish({ about, found: ways }) {
+/** Writes the file with everything that was found until now. Gives back its words, and its name when it is there. */
+async function write({ about, name, found: ways }, ...last) {
+  const lines = [...about, ...ways.flatMap(({ name: way, painter: by, steps, error }) => ['', `Drawn ${way} (${by})`, ...steps.map(lineOf), ...(error ? [`   ${error}`] : [])])]
+  const text = [...lines, ...last.flatMap(one => ['', one])].join('\n')
+  return IOUtils.writeUTF8(fileOf(name).path, `${text}\n`).then(
+    () => ({ name, text }),
+    () => ({ name: '', text }),
+  )
+}
+
+async function finish(state) {
   prefs.savePrefFile(null)
-  const text = [...about, ...ways.flatMap(({ name, painter: by, steps, error }) => ['', `Drawn ${name} (${by})`, ...steps.map(lineOf), ...(error ? [`   ${error}`] : [])])].join('\n')
-  let name = `${Services.appinfo.name.toLowerCase()}-trial-${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}.txt`
-  await IOUtils.writeUTF8(fileOf(name).path, `${text}\n`).catch(() => (name = ''))
-  await keep({ name, text })
-  result({ name, text })
+  const written = await write(state)
+  await keep(written)
+  result(written)
 }
 
 const state = await read()

@@ -25,12 +25,29 @@ export const CALLS = [
 /** The page may see the screen without a question for as long as this call lasts. */
 const MAY_SEE = { 'media.navigator.permission.disabled': true }
 
-export async function call(stage, { name, form, moves, settings }) {
+/** Does something while these settings are different. */
+async function having(settings, work) {
   const all = Object.entries({ ...settings, ...MAY_SEE })
   for (const [one, value] of all) typeof value === 'number' ? prefs.setIntPref(one, value) : prefs.setBoolPref(one, value)
   try {
     // They have to reach the process of the page first.
     await wait(300)
+    return await work()
+  } finally {
+    for (const [one] of all) prefs.clearUserPref(one)
+  }
+}
+
+/** Until the first picture of the screen has gone out. A Mac can ask somebody about it once more at that moment. */
+export const seeScreen = stage =>
+  having({}, async () => {
+    await stage.call({ form: 'VP8', moves: true, rate: RATE })
+    while (!(await stage.sent()).pictures) await wait(500)
+    await stage.clear()
+  })
+
+export const call = (stage, { name, form, moves, settings }) =>
+  having(settings, async () => {
     await stage.call({ form, moves, rate: RATE })
     // The first seconds cost more than all others.
     await wait(4000)
@@ -39,7 +56,4 @@ export async function call(stage, { name, form, moves, settings }) {
     const after = await stage.sent()
     const pictures = after.pictures - before.pictures
     return { ...cost, name, perSecond: Math.round((pictures / cost.lasted) * 10) / 10, size: after.size, each: pictures ? Math.round(((after.time - before.time) / pictures) * 1000) : 0, bits: Math.round(((after.bytes - before.bytes) * 8) / cost.lasted / 1000) }
-  } finally {
-    for (const [one] of all) prefs.clearUserPref(one)
-  }
-}
+  })

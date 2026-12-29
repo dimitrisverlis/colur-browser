@@ -52,6 +52,8 @@ const SETTINGS = {
   'browser.startup.page': 1,
   'browser.shell.checkDefaultBrowser': false,
   'custom.guide.done': true,
+  // Since macOS 14 the system brings a window of its own for each call, in which somebody has to choose a screen.
+  'media.getdisplaymedia.screencapturekit.picker.enabled': false,
 }
 const settingsFile = `// Trial\n${Object.entries(SETTINGS).map(([name, value]) => `defaultPref(${JSON.stringify(name)}, ${JSON.stringify(value)})\n`).join('')}`
 
