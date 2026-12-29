@@ -70,20 +70,74 @@ jobs:
           name: colur-${{ matrix.name }}
           path: |
             obj-release/dist/*.tar.xz
+            obj-release/dist/*.deb
             obj-release/dist/*.dmg
           compression-level: 0
           retention-days: 14
-      # The Mac for Intel could only be tried on this computer through Rosetta, which says little about a real one.
+      # It measures films and calls on a Mac that somebody lends us.
+      - name: The version for trials
+        if: runner.os == 'macOS'
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg && node scripts/trial.mjs
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'macOS'
+        with:
+          name: colur-trial-${{ matrix.name }}
+          path: obj-release/dist/*-trial-*.dmg
+          compression-level: 0
+          retention-days: 60
+      # The Mac for Intel is tried on a real one further below.
       - name: Tests with what people get
-        if: matrix.name != 'mac-x64'
+        if: ${{ !cancelled() && matrix.name != 'mac-x64' }}
         run: |
-          PROGRAM="$(ls -d "$PWD"/obj-release/dist/colur/*.app/Contents/MacOS/colur "$PWD"/obj-release/dist/colur/colur 2>/dev/null | head -1)" \
-          node --test --test-concurrency=2 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt "tests/*.test.mjs"
+          PROGRAM="$(ls -d "$PWD"/obj-release/dist/colur/*.app/Contents/MacOS/colur "$PWD"/obj-release/dist/colur/colur 2>/dev/null | head -1)"
+          export PROGRAM
+          node --test --test-concurrency=${{ runner.os == 'macOS' && 1 || 2 }} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt ${{ runner.os == 'macOS' && 'tests/{bar,box,keys,video,weak,share,fields,settings-work,people,crash}.test.mjs' || 'tests/*.test.mjs' }}
+      - name: The version for trials, as somebody opens it
+        if: ${{ !cancelled() && matrix.name == 'mac-arm64' }}
+        run: |
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/kit obj-release/dist/*-trial-*.dmg
+          TRIAL="$(ls -d /tmp/kit/*.app/Contents/MacOS/colur)" node --test --test-reporter=spec tests/trial.test.mjs | tee logs/trial.txt
       - name: What the computer was asked before the build
         if: failure()
         run: mkdir -p logs && cp obj-release/config.log logs/config.log || true
       - name: What it had to say
         if: always()
         run: node .github/tell.mjs build-${{ matrix.name }} logs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  intel:
+    name: mac-x64 on an Intel Mac
+    needs: build
+    if: ${{ !cancelled() && github.ref_name != 'ports-build-linux' }}
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: bash .github/prepare.sh quick
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/fetch-engine.mjs
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: colur-*mac-x64
+          path: from-build
+          merge-multiple: true
+      - name: Tests with what people get
+        run: |
+          mkdir -p logs
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/colur "$(ls from-build/*.dmg | grep -v trial)"
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/kit "$(ls from-build/*.dmg | grep trial)"
+          TRIAL="$(ls -d /tmp/kit/*.app/Contents/MacOS/colur)" node --test --test-reporter=spec tests/trial.test.mjs | tee logs/trial.txt
+          PROGRAM="$(ls -d /tmp/colur/*.app/Contents/MacOS/colur)" node --test --test-concurrency=1 --test-reporter=spec tests/{video,weak,share,bar}.test.mjs | tee logs/tests.txt
+      - name: What it had to say
+        if: always()
+        run: node .github/tell.mjs build-mac-intel logs
         env:
           GITHUB_TOKEN: ${{ github.token }}

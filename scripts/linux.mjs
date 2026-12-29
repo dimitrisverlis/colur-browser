@@ -124,6 +124,7 @@ export function packDeb(program, folder) {
     }
     put(`usr/share/doc/${exe}/copyright`, `${name} is made from Mozilla's source code of Firefox, under the Mozilla Public License 2.0.\nAll licences: open about:license in the browser.\nIts own source code: ${brand.website}\n`)
     const size = tidy(path.join(stage, 'usr'))
+    chmodSync(stage, 0o755)
     const about = {
       Package: exe,
       Version: version,

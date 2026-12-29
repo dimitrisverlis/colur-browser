@@ -64,7 +64,7 @@ function intro() {
   panel.replaceChildren(
     maySeeScreen()
       ? row(tile('gauge'), words.ready, words.readyHint, button(words.begin, begin(true), { id: 'begin', className: 'primary' }))
-      : row(tile('monitor', 'amber'), words.screen, words.screenHint, button(words.without, begin(false)), button(words.ask, () => mayUse.maybeRequestScreenCapturePermission(), { className: 'primary' })),
+      : row(tile('monitor', 'amber'), words.screen, words.screenHint, button(words.without, begin(false), { id: 'without' }), button(words.ask, () => mayUse.maybeRequestScreenCapturePermission(), { className: 'primary' })),
   )
   focusMain()
 }

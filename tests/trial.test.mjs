@@ -1,5 +1,6 @@
 // The page that measures films and calls on a computer that somebody lends us (content/trial, scripts/trial.mjs). Its numbers mean nothing here, because it
 // does not wait as long as it should. What counts is that it goes all the way: three ways of drawing, with two new starts in between, and one file.
+// With TRIAL it is the finished version for trials (scripts/trial.mjs), which begins by itself and has its own films.
 import assert from 'node:assert/strict'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -11,18 +12,21 @@ import { crowd } from './lib/people.mjs'
 
 const FILMS = { 'h264-360.mp4': 'gizmo.mp4', 'h264-1080.mp4': 'gizmo.mp4', 'vp9-360.webm': 'vp9.webm', 'vp9-1080.webm': 'vp9.webm', 'av1-360.webm': 'av1.mp4', 'av1-1080.webm': 'av1.mp4' }
 
-test('a trial goes through all ways of drawing and leaves one file', { timeout: 230_000 }, async t => {
+test('a trial goes through all ways of drawing and leaves one file', { timeout: 300_000 }, async t => {
+  if (process.env.TRIAL) process.env.PROGRAM = process.env.TRIAL
   const people = crowd(t)
   const films = path.join(people.roaming, 'films')
   mkdirSync(films, { recursive: true })
-  for (const [name, from] of Object.entries(FILMS)) copyFileSync(path.join(engine, 'dom/media/test', from), path.join(films, name))
-  writeFileSync(path.join(films, 'stage.html'), stagePage)
-
-  const page = 'chrome://custom/content/trial/trial.html'
-  const settings = { 'custom.guide.done': true, 'browser.startup.homepage': page, 'browser.startup.page': 1, 'custom.trial.films': films, 'custom.trial.pace': 8, 'custom.trial.folder': films }
+  const settings = { 'custom.trial.pace': 8, 'custom.trial.folder': films }
+  if (!process.env.TRIAL) {
+    for (const [name, from] of Object.entries(FILMS)) copyFileSync(path.join(engine, 'dom/media/test', from), path.join(films, name))
+    writeFileSync(path.join(films, 'stage.html'), stagePage)
+    Object.assign(settings, { 'custom.guide.done': true, 'browser.startup.homepage': 'chrome://custom/content/trial/trial.html', 'browser.startup.page': 1, 'custom.trial.films': films })
+  }
   let browser = await people.start({ settings })
   const inside = `const page = () => gBrowser.selectedBrowser.contentDocument, state = () => IOUtils.readJSON(PathUtils.join(PathUtils.profileDir, 'trial.json')).catch(() => null);`
-  await browser.run(`${inside} (await until(() => page()?.getElementById('begin'))).click(); await until(() => state())`)
+  // A Mac may not have allowed yet that anybody sees its screen. Then it goes on without calls.
+  const hasCalls = await browser.run(`${inside} const one = await until(() => page()?.getElementById('begin') ?? page()?.getElementById('without')); one.click(); await until(() => state()); return one.id === 'begin'`)
   for (const at of [1, 2]) {
     browser = await people.reach(undefined, 90_000)
     assert.equal(await browser.run(`${inside} return (await until(async () => (await state())?.at === args[0] && state(), 30000))?.at`, at), at)
@@ -34,7 +38,8 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   for (const words of ['Drawn as usual', 'Drawn without the layers of the system', 'Drawn by the processor (webrender_software']) assert.ok(text.includes(words), words)
   // Each film in each way, and the calls once.
   assert.equal(text.match(/^ {3}vp9 1080: \d+ a second/gm).length, 3)
-  assert.match(text, /^ {3}now, something moves: [\d.]+ a second, .*\d+x\d+, /m)
+  if (hasCalls) assert.match(text, /^ {3}now, something moves: [\d.]+ a second, .*\d+x\d+, /m)
+  assert.ok(!text.includes('Error'), text)
   // Nothing of it stays, or the next start would still draw in another way.
   assert.deepEqual(await browser.run(`return ['gfx.webrender.software', 'gfx.webrender.compositor', 'media.navigator.permission.disabled', 'media.webrtc.capture.max-short-side'].filter(one => Services.prefs.prefHasUserValue(one))`), [])
 })
