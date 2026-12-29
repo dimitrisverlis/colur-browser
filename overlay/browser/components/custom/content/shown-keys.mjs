@@ -13,6 +13,9 @@ const SIGNS = { Command: '⌘', MacCtrl: '⌃', Ctrl: '⌘', Alt: '⌥', Shift: 
 /** «Ctrl Shift N», as it stands on the keyboard here. */
 export const keysHere = keys => (isMac ? keys.split(' ').map(one => SIGNS[one] ?? one).join('') : keys)
 
+/** Whether this key deletes something. The one that says so on a Mac is what is called Backspace elsewhere. */
+export const isDelete = ({ key }) => key === 'Delete' || (isMac && key === 'Backspace')
+
 /** "Ctrl+Shift+N" as somebody reads it. The plus between two keys goes, and the one that is a key itself stays. */
 export const inWords = keys => keys.replace(/\+(?=.)/g, ' ')
 

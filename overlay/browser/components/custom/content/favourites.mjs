@@ -7,6 +7,7 @@ import { movingWords, openMoving } from './moving.mjs'
 import { canBeKept, isOnItsWay } from './page-bar.mjs'
 import { takeIn } from './places.mjs'
 import { pressOnce } from './setting-rows.mjs'
+import { isDelete, isMac } from './shown-keys.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 import { uriOf } from './uri.mjs'
@@ -525,10 +526,11 @@ export function fillFavourites(win) {
       return
     }
     const one = at >= 0 && all.get(rows[at].parentNode.dataset.guid)
-    if (key === 'Backspace' && one && open) goTo(wayTo(all.get(open)).at(-2), true)
+    // Up to the folder around this one, as in the windows for files of each system.
+    if ((isMac ? key === 'ArrowUp' && event.metaKey : key === 'Backspace') && one && open) goTo(wayTo(all.get(open)).at(-2), true)
     if (key === 'F2' && one && !isRoot(one)) rename(one)
     // The next line gets the keyboard, and a key that is held down would take one after the other.
-    if (key === 'Delete' && !event.repeat && one && !isRoot(one)) removeKept(one)
+    if (isDelete(event) && !event.repeat && one && !isRoot(one)) removeKept(one)
   })
   // A folder opens in the place where it was pressed, and many people press twice.
   pressOnce(body, signal)

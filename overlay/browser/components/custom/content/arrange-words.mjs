@@ -1,5 +1,6 @@
 /* The words for arranging the window (arrange.mjs), and what each part of it is called there (part-list.mjs). */
 
+import { isMac } from './shown-keys.mjs'
 import { language } from './texts.mjs'
 
 const WORDS = {
@@ -27,7 +28,7 @@ const WORDS = {
     isOut: name => `${name}: μπήκε στο συρτάρι`,
     isAt: (name, edge, at, count) => `${name}: ${edge}, ${at} από ${count}`,
     stays: 'Η λίστα με τις σελίδες μένει πάντα κάπου.',
-    menuIsOut: 'Το μενού ανοίγει και με το Alt F.',
+    menuIsOut: isMac ? 'Όσα έχει υπάρχουν και στη γραμμή στην κορυφή της οθόνης.' : 'Το μενού ανοίγει και με το Alt F.',
     withName: 'Με το όνομά του',
     withNames: 'Με τα ονόματά τους',
     size: { column: 'Πλάτος', line: 'Ύψος' },
@@ -92,7 +93,7 @@ const WORDS = {
     isOut: name => `${name}: in the drawer now`,
     isAt: (name, edge, at, count) => `${name}: ${edge}, ${at} of ${count}`,
     stays: 'The list of pages always stays somewhere.',
-    menuIsOut: 'The menu also opens with Alt F.',
+    menuIsOut: isMac ? 'What is in it also stands in the line at the top of the screen.' : 'The menu also opens with Alt F.',
     withName: 'With its name',
     withNames: 'With their names',
     size: { column: 'Width', line: 'Height' },

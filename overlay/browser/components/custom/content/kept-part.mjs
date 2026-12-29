@@ -12,6 +12,7 @@ import { allParts, isColumn } from './layout.mjs'
 import { openList } from './list.mjs'
 import { icon, make, pictureButton } from './make.mjs'
 import { addMaker } from './parts.mjs'
+import { isDelete } from './shown-keys.mjs'
 import { language, text } from './texts.mjs'
 import { say } from './toast.mjs'
 
@@ -359,7 +360,7 @@ function makePart(name) {
     const across = isInColumn() && isTiles() ? stops.filter(one => Math.abs(one.getBoundingClientRect().top - top) < 2).length : 1
     const isUpright = isInColumn() && !isTiles()
     const step = isUpright ? { ArrowDown: 1, ArrowUp: -1 }[event.key] : { ArrowRight: 1, ArrowLeft: -1, ...(isInColumn() && { ArrowDown: across, ArrowUp: -across }) }[event.key]
-    if (event.key === 'Delete') {
+    if (isDelete(event)) {
       const tab = keptPageOf(document.activeElement.dataset.guid)
       if (tab) close(tab)
       return
