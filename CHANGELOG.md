@@ -2,14 +2,16 @@
 
 `scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it.
 
-## Next version
+## 0.13.2 (2026-12-29)
 
-Not out yet. Whoever makes the next version gives this part its number, and adds what else is new.
+A small one.
 
 - When a page asks to see your screen, the question says what that means: the others see whatever it shows, also messages that come in.
 - On the whole screen (F11), whoever keeps the bars in sight now has them beside the page. Until now they lay over it.
 
 ### Στα ελληνικά
+
+Μια μικρή έκδοση.
 
 - Όταν μια σελίδα ζητά να δει την οθόνη σας, η ερώτηση λέει τι σημαίνει αυτό: οι άλλοι βλέπουν ό,τι δείχνει, ακόμα και μηνύματα που έρχονται.
 - Στην πλήρη οθόνη (F11), όποιος κρατάει τις μπάρες στη θέση τους τις έχει πια δίπλα στη σελίδα. Μέχρι τώρα τη σκέπαζαν.
