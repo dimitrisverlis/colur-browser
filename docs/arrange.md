@@ -38,7 +38,7 @@ A new part needs `addPart` where it is made, a line in `USUAL` of `part-list.mjs
 - Everybody sees whose page it is. The sign over the page comes for four seconds with a new site and while somebody writes a password, and stays while the connection is not safe, while the page sees or hears somebody, or while it asks something. The questions of a page hang from it then. Whether the address is in sight is measured and not guessed (`isAddressInSight`): it can stand in a column that is too narrow for it, or that somebody has moved up, and on the whole screen it goes with its edge. The same holds for the sign that an extension uses a page: its button can always be pressed, beside the address or over the page (`driven.mjs`).
 - A small window that a page has opened has the usual bar, whatever somebody has made of their own.
 - Whoever changes nothing sees what they saw before. `:root[arranged="usual"]` is for rules that are only right there.
-- The buttons of the window, once somebody has put them away, come out of the upper right corner.
+- The buttons of the window, once somebody has put them away, come out of the upper right corner. On a Mac, and on a Linux that has them at the left, they always stand in the upper left one, whatever the description says (`inCorner`).
 - Nothing is lost: what does not stand in the window is in the drawer, in the menu and in the box, and Alt F opens the menu also without its button.
 
 ## What the engine wants
