@@ -39,6 +39,15 @@ function start(program, line, how) {
   return child
 }
 
+/** Programs of Linux tell each other things over a bus. Without one of its own each program of a test would start another, and all of these would stay. */
+const busOf = env =>
+  new Promise(resolve => {
+    const bus = start('dbus-daemon', ['--session', '--nofork', '--print-address=3'], { env, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] })
+    bus.once('error', () => resolve({}))
+    bus.stdio[3].once('data', address => resolve({ DBUS_SESSION_BUS_ADDRESS: String(address).trim() }))
+    for (const one of [bus, bus.stdio[3]]) one.unref()
+  })
+
 let screen = null
 
 /** One for each test file. Windows only come to the front there while a program looks after them (openbox). */
@@ -57,7 +66,7 @@ const hiddenScreen = () =>
       const manager = start('openbox', [], { env })
       manager.once('error', missing)
       for (const one of [server, manager, server.stdio[3]]) one.unref()
-      resolve(env)
+      busOf(env).then(bus => resolve({ ...env, ...bus }))
     })
   }))
 

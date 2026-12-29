@@ -177,9 +177,9 @@ test('everybody is found again by the program in another folder, and its icon op
   second.quit()
   await first.quit()
   await wait(3500)
-  // The engine knows a copy of the program by the folder in which it lies.
+  // The engine knows a copy of the program by the folder in which it lies, as a number without zeros at its beginning.
   const rewrite = (file, ...swaps) => existsSync(file) && writeFileSync(file, swaps.reduce((all, [from, to]) => all.replace(from, to), readFileSync(file, 'utf8')))
-  for (const name of ['profiles.ini', 'installs.ini']) rewrite(path.join(people.roaming, name), [/^\[(Install)?[0-9A-F]{16}\]/m, '[$1AAAAAAAAAAAAAAAA]'])
+  for (const name of ['profiles.ini', 'installs.ini']) rewrite(path.join(people.roaming, name), [/^\[(Install)?[0-9A-F]{8,16}\]/m, '[$1AAAAAAAAAAAAAAAA]'])
   for (const one of readdirSync(peopleIn(people.roaming))) rewrite(path.join(peopleIn(people.roaming), one, 'compatibility.ini'), [/^(Last(?:Platform|App)Dir)=.*$/gm, '$1=C:\\Elsewhere'])
 
   const again = await people.start({ settings: { 'custom.guide.done': true } })

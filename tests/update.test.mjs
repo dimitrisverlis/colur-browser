@@ -89,7 +89,7 @@ async function update(t, file) {
     own.forget()
     rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 })
     // The engine keeps what it fetched in a place for all users, one folder for every copy of the program.
-    if (place && (/[\\/]updates[\\/][0-9A-F]{16}$/i.test(place) || place.includes(path.basename(folder)))) rmSync(place, { recursive: true, force: true })
+    if (place && (/[\\/]updates[\\/][0-9A-F]{8,16}$/i.test(place) || place.includes(path.basename(folder)))) rmSync(place, { recursive: true, force: true })
   })
 
   const before = await start()
