@@ -6,11 +6,13 @@
 
 - When a site makes a passkey and signs you in with it right away, the browser asks you about both. Until now the site was refused the second one.
 - On the whole screen (F11) with "Hide the bars" off, the sides that hide until the mouse goes there now stay hidden. Until now all of them came into sight.
+- Pressing the large button of a video twice plays it, however slow the double click of your system is. Until now, with a slow one, the video stopped and filled the whole screen.
 
 ### Στα ελληνικά
 
 - Όταν μια σελίδα φτιάχνει passkey και σας συνδέει αμέσως με αυτό, ο browser σας ρωτά και για τα δύο. Μέχρι τώρα αρνιόταν στη σελίδα το δεύτερο.
 - Στην πλήρη οθόνη (F11), με σβηστό το «Να κρύβονται οι μπάρες», όσες πλευρές κρύβονται ώσπου να πάει εκεί το ποντίκι μένουν πια κρυμμένες. Μέχρι τώρα φαίνονταν όλες.
+- Το διπλό πάτημα στο μεγάλο κουμπί ενός βίντεο το παίζει, όσο αργό διπλό κλικ κι αν έχετε στο σύστημά σας. Μέχρι τώρα, με αργό διπλό κλικ, το βίντεο σταματούσε και γέμιζε όλη την οθόνη.
 
 ## 0.13.3 (2026-12-29)
 
