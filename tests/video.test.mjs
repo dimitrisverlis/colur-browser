@@ -345,10 +345,12 @@ test('videos and sounds', { timeout: 170_000 }, async t => {
     // A real press would bring this window to the front again, after the small one was there.
     await run('window.focus(); await until(() => Services.focus.activeWindow === window)')
     await press('whole')
-    // On a Mac the whole window goes to another place first. Then the notice can begin anew.
+    // On a Mac the whole window goes to another place first. Then the notice can begin anew. It waits until the window is in use, and on a Mac of GitHub nobody is there
+    // to press in it.
     const { said, told } = await run(`const notice = $('#fullscreen-warning'), begun = performance.now(), told = []; let since = 0, said = ''
       while (performance.now() - begun < 12000 && !(said && performance.now() - since > 1400)) {
         const isThere = notice.hasAttribute('onscreen')
+        if (!isThere && performance.now() - begun > 3000 && Services.focus.activeWindow !== window) window.focus()
         if (isThere !== Boolean(said)) { since = performance.now(); told.push([Math.round(since - begun), isThere]); said = isThere ? notice.innerText.replace(/\\s+/g, ' ').trim() || 'nothing' : '' }
         await new Promise(resolve => setTimeout(resolve, 50))
       }

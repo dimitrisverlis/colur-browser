@@ -132,8 +132,8 @@ jobs:
   mac:
     name: One program for all Macs
     needs: [build, films]
-    # Also when something about updates went wrong: the two halves are there before that.
-    if: ${{ !cancelled() && github.ref_name == 'ports-build-mac' }}
+    # Also when something about updates went wrong: the two halves are there before that. But not when one of them never got a computer.
+    if: ${{ !cancelled() && needs.build.result != 'cancelled' && github.ref_name == 'ports-build-mac' }}
     runs-on: macos-15-intel
     timeout-minutes: 90
     permissions:
