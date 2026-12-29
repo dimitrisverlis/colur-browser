@@ -48,8 +48,8 @@ ${parts.join('\n')}
   return made
 }
 
-/** What the program is made of, as its makers want it to be told, with each text only once. */
-function licences(env, target) {
+/** The packages that are in the program for a system. */
+function packagesFor(target, env) {
   const asked = ['metadata', '--format-version', '1', '--locked', '--filter-platform', target]
   const { packages, resolve: { nodes, root: first } } = JSON.parse(execFileSync(env.CARGO, asked, { cwd: path.join(root, 'keys'), env, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }))
   const [node, about] = [new Map(nodes.map(one => [one.id, one])), new Map(packages.map(one => [one.id, one]))]
@@ -61,7 +61,12 @@ function licences(env, target) {
   }
   add(first)
   used.delete(first)
-  const all = [...used].map(id => about.get(id)).sort((a, b) => a.name.localeCompare(b.name))
+  return [...used].map(id => [id, about.get(id)])
+}
+
+/** What the program is made of, as its makers want it to be told, with each text only once. */
+function licences(env, targets) {
+  const all = [...new Map(targets.flatMap(target => packagesFor(target, env))).values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
   const texts = new Map()
   for (const one of all) {
     const folder = path.dirname(one.manifest_path)
@@ -79,6 +84,8 @@ const isWindows = process.platform === 'win32'
 const isMac = process.platform === 'darwin'
 /** What Rust calls this computer, or the one for which the browser is built (build.mjs). */
 const TARGET = process.env.BUILD_TARGET || { win32: 'x86_64-pc-windows-msvc', darwin: `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-apple-darwin`, linux: `${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}-unknown-linux-gnu` }[process.platform]
+
+const MACS = ['aarch64-apple-darwin', 'x86_64-apple-darwin']
 
 /** Where the program and its texts belong. On a Mac the browser is a folder of its own, in which only programs may lie beside programs. */
 function placesIn(bin) {
@@ -117,7 +124,8 @@ export async function compileKeys(bin) {
   // One that is still running cannot be written over, and mostly it is the same.
   if (!existsSync(program) || !readFileSync(program).equals(readFileSync(from))) copyFileSync(from, program)
   if (!isWindows) chmodSync(program, 0o755)
-  writeFileSync(texts, licences(env, TARGET))
+  // Of the two halves of the program for Macs each has a few packages that the other one has not. They are put into one, and that wants the same text in both.
+  writeFileSync(texts, licences(env, isMac ? MACS : [TARGET]))
   return program
 }
 
