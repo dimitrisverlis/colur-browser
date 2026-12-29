@@ -52,12 +52,15 @@ const HANDS = `
 
 const page = name => `<!doctype html><title>Page ${name}</title><h1>Hello</h1><p>Some words to find on this page ${name}.</p>`
 
+/** The same tests with the window arranged otherwise: LAYOUT=side node --test … (layout.mjs). Not every test means that one. */
+const { LAYOUT = '' } = process.env
+
 /** Opens it with three pages, "Page one" in use. It is closed and its data deleted when the test is over. */
 export async function trial(t, { settings = {}, pages = {}, args = [], ...options } = {}) {
   const web = await site({ '/': page('one'), '/two': page('two'), '/three': page('three'), ...pages })
   const browser = await launch({
     visible: 'hidden',
-    settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': true, 'ui.prefersReducedMotion': 1, ...settings },
+    settings: { 'intl.locale.requested': 'en-US', 'custom.guide.done': true, 'ui.prefersReducedMotion': 1, ...(LAYOUT && { 'custom.layout': LAYOUT }), ...settings },
     args: ['--width', '1320', '--height', '860', ...args],
     ...options,
   })
