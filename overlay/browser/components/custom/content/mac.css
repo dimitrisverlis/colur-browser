@@ -1,0 +1,84 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* What is different on a Mac. */
+
+@media (-moz-platform: macos) {
+  /* ---- The three buttons of the window. The system draws them over everything of ours, and puts them where this box is (nsNativeThemeCocoa.mm). They
+   * stand in the upper left corner (inCorner in layout.mjs), and are not there at all while nothing here has their look. */
+  :root {
+    --mac-buttons: 78px;
+  }
+
+  .titlebar-button {
+    display: none;
+  }
+
+  .titlebar-buttonbox {
+    appearance: auto;
+    -moz-default-appearance: -moz-window-button-box;
+  }
+
+  .titlebar-buttonbox-container.titlebar-buttonbox-container {
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: var(--mac-buttons);
+    margin: 0;
+    padding: 0;
+
+    /* There the system shows them itself, together with the menu above. */
+    :root[inFullscreen] & {
+      display: none;
+    }
+  }
+
+  /* In a column they share the first line with our name, and it ends where the bar beside it does. */
+  :is(#sidebar-container, #edge-left) > .line:first-child:has(> .titlebar-buttonbox-container) {
+    gap: 0;
+    height: var(--look-bar-height);
+    padding: 0 6px 0 0;
+
+    :root:not([no-bar]) & {
+      border-bottom: 1px solid var(--look-rule);
+    }
+  }
+
+  /* A column of pictures is as wide as the three, and whatever else is in their line stands below them. */
+  :root[narrow]:not([chromehidden~="toolbar"], [inDOMFullscreen]) {
+    @media -moz-pref("sidebar.verticalTabs") {
+      --look-rail-now: var(--mac-buttons);
+    }
+
+    &[pages-at="left"] #sidebar-container > .line:first-child:has(> .titlebar-buttonbox-container) {
+      flex-direction: column;
+      flex-wrap: nowrap;
+      height: auto;
+      padding: 0 0 6px;
+
+      > .titlebar-buttonbox-container {
+        height: var(--look-bar-height);
+      }
+    }
+  }
+
+  /* An edge that comes over the page, or over the bar, leaves the corner to the three. */
+  :root[hides~="top"] :is(#TabsToolbar, #edge-top):not(:has(.titlebar-buttonbox-container)) > .line:first-child,
+  :root[hides~="left"] :is(#sidebar-container, #edge-left):not(:has(.titlebar-buttonbox-container)) > .line:first-child {
+    padding-inline-start: var(--mac-buttons);
+  }
+
+  /* When nothing at all stands in that corner they come when the mouse is there. */
+  #corner {
+    inset: 0 auto auto 0;
+    padding: 8px 0;
+    border-width: 0 1px 1px 0;
+    border-start-end-radius: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: calc(12px * var(--look-round));
+
+    &:not([shown]) .titlebar-buttonbox {
+      -moz-default-appearance: none;
+    }
+  }
+}

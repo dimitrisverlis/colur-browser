@@ -144,8 +144,8 @@ export function takeOut(layout, id, tidyUp = tidy) {
 /** Where something goes of which nobody has said it: into the bar, behind everything that belongs to the page. Without a bar it goes to the pages,
  * favourites above them and everything else below. A folder of favourites always goes there when the pages stand in a column. */
 export function roomFor(layout, id) {
-  /** The extensions and the buttons of the window keep the end of a line. */
-  const behind = line => [line.indexOf('addons'), line.indexOf('controls'), line.length].find(at => at >= 0)
+  /** The extensions and the buttons of the window keep the end of a line. On a Mac these buttons stand at its beginning, and nothing goes before them. */
+  const behind = line => [line.indexOf('addons'), line.indexOf('controls') || -1, line.length].find(at => at >= 0)
   const bar = partsAt(layout, 'bar')
   const { edge, row } = whereIs(layout, PAGES)
   if (bar.length && !(id.startsWith('kept:') && isColumn(edge))) return { edge: 'bar', row: 0, at: behind(bar), isNew: false }
@@ -249,10 +249,22 @@ export function read(text) {
 
 export const write = layout => JSON.stringify(layout)
 
+/** A Mac draws the buttons of the window itself, and they stand in its upper left corner, whatever a description says. So they go to the beginning of
+ * the line that is there. An edge that waits for the mouse would take them along: one that stays is better, and `isOnly` is when all of them wait. A
+ * small window only shows its bar. */
+export function inCorner(layout, { isOnly = false, isSmall = false } = {}) {
+  const rest = takeOut(layout, 'controls')
+  const some = (isSmall ? ['bar'] : ['top', 'left', 'bar']).filter(edge => partsAt(rest, edge).length)
+  const edge = some.find(one => !isOnly && !rest.hides?.includes(one)) ?? some[0]
+  return edge ? put(rest, 'controls', { edge, isNew: isColumn(edge) && isBlock(rest.edges[edge][0][0]) }) : rest
+}
+
 /** The description by which the window is put together. `chosen` is what stands in the setting: nothing for the usual one, the name of one that is
  * ready, or a description. `place` is the edge where the engine has the pages now. Of those above and below the page it knows only one, and which
  * one that is stands in the description. */
-export function layoutFor({ chosen = '', place = 'left', isEasy = false, isSmall = false }) {
+export const layoutFor = ({ isMac = false, ...how }) => (isMac ? inCorner(anywhere(how), how) : anywhere(how))
+
+function anywhere({ chosen = '', place = 'left', isEasy = false, isSmall = false }) {
   if (isSmall) return withPagesAt(tidy({ edges: SMALL(isEasy) }), isColumn(place) ? place : 'left')
   const own = chosen.startsWith('{') ? read(chosen) : null
   if (own) return withPagesAt(own, place === 'top' && pagesAt(own) === 'bottom' ? 'bottom' : place)

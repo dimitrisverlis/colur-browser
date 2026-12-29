@@ -7,6 +7,7 @@
 import { allParts, EDGES, isBlock, isColumn, layoutFor, PAGES, pagesAt, whereIs, write } from './layout.mjs'
 import { make } from './make.mjs'
 import { addPart, move, partOf, putAway } from './parts.mjs'
+import { isMac } from './shown-keys.mjs'
 import { text } from './texts.mjs'
 
 const lazy = {}
@@ -33,7 +34,7 @@ const chosen = () => prefs.getStringPref(LAYOUT, '')
 /** One that a page has opened. */
 const isSmall = !toolbar.visible
 
-export const layoutNow = () => layoutFor({ chosen: chosen(), place: placeNow(), isEasy: prefs.getBoolPref(EASY, false), isSmall })
+export const layoutNow = () => layoutFor({ chosen: chosen(), place: placeNow(), isEasy: prefs.getBoolPref(EASY, false), isSmall, isMac, isOnly: prefs.getBoolPref(ONLY, false) })
 
 /** Somebody arranges the window now (arrange.mjs). Then every edge shows itself, also one where nothing stands. */
 let isOpen = false
@@ -56,12 +57,14 @@ function placeOf(edge, hasPages) {
   return { host: strip, first: holder, last: holder }
 }
 
-/** So wide is a column in which somebody has not said it: enough for a few words, or only for pictures under each other. */
-const [WIDE, SLIM] = [200, 57]
+/** So wide is a column in which somebody has not said it: enough for a few words, or only for pictures under each other. On a Mac the buttons of the
+ * window can stand above these (mac.css). */
+const [WIDE, SLIM, SLIM_WITH_BUTTONS] = [200, 57, 78]
 /** In Easy mode a bar is never lower than this. */
 const EASY_BAR = 60
 
-/** Somebody can have put the buttons of the window away. Then they lie in the corner where every window has them, and come when the mouse is there. */
+/** Somebody can have put the buttons of the window away. Then they lie in the corner where every window of this system has them, and come when the mouse is
+ * there. */
 const corner = make('div', { id: 'corner', className: 'own', hidden: true })
 /** They stand at an edge that has slid away (edge-hide.mjs). */
 let areGone = false
@@ -180,7 +183,8 @@ function mark({ edges, sizes = {}, ways = {} }, place) {
     const all = edges[edge]
     const isOurs = edge !== place && (all || isWhole)
     const isSlim = all?.every(line => line.length === 1 && !isBlock(line[0]) && !['address', 'search', 'menu', 'clock'].includes(line[0]) && !ways[line[0]]?.named)
-    setLength(`--${edge}-own`, isOurs && (sizes[edge] ?? (!all ? EMPTY : isSlim ? SLIM : WIDE)))
+    const slim = isMac && all?.flat().includes('controls') ? SLIM_WITH_BUTTONS : SLIM
+    setLength(`--${edge}-own`, isOurs && (sizes[edge] ? Math.max(sizes[edge], isSlim ? slim : 0) : !all ? EMPTY : isSlim ? slim : WIDE))
   }
   for (const edge of ['top', 'bottom']) setLength(`--${edge}-own`, sizes[edge])
   setLength('--look-bar-height', sizes.bar && Math.max(sizes.bar, prefs.getBoolPref(EASY, false) ? EASY_BAR : 0))
@@ -249,6 +253,9 @@ export const around = rects => ({ left: Math.min(...rects.map(({ left }) => left
 /** Where everything of this description lies in the window, for landing.mjs. What nobody can see is not among it. */
 export const isThere = ({ left, top, right, bottom }) => right > left && bottom > top
 
+/** A Mac keeps its own buttons where every window has them (layout.mjs), so nobody can take them in their hand. */
+const isFixed = id => isMac && id === 'controls'
+
 export function measure(layout) {
   const place = pagesAt(layout)
   const extensions = extensionButtons()
@@ -259,6 +266,7 @@ export function measure(layout) {
     if (!isThere(rect)) return []
     const lines = (layout.edges[edge] ?? []).flatMap((ids, row) => {
       const parts = ids.flatMap((id, at) => {
+        if (isFixed(id)) return []
         const elements = id === PAGES ? [first, last] : [elementOf(id, extensions)]
         // The favourites can be on the home page for the moment, and in a low window a part of a column is out of sight.
         const rects = elements.filter(one => host.contains(one)).map(one => within(one.getBoundingClientRect(), rect)).filter(isThere)
@@ -301,7 +309,7 @@ function followCorner() {
     getMouseTargetRect() {
       if (corner.hidden) return { left: 1, right: 0, top: 1, bottom: 0 }
       const { width, height } = isShown ? SHOWN : CORNER
-      return { left: innerWidth - width, right: innerWidth, top: -20, bottom: height }
+      return { ...(isMac ? { left: 0, right: width } : { left: innerWidth - width, right: innerWidth }), top: -20, bottom: height }
     },
     onMouseEnter: () => show(true),
     onMouseLeave: () => show(false),

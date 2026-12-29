@@ -2,7 +2,7 @@
 // anywhere twice, and what was written down comes back as it was.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { allParts, EDGES, isColumn, layoutFor, mayStand, nextOf, PAGE_EDGES, pagesAt, partsAt, put, read, READY, takeOut, tidy, whereIs, withPagesAt, write } from '../overlay/browser/components/custom/content/layout.mjs'
+import { allParts, EDGES, inCorner, isColumn, layoutFor, mayStand, nextOf, PAGE_EDGES, pagesAt, partsAt, put, read, READY, roomFor, takeOut, tidy, whereIs, withPagesAt, write } from '../overlay/browser/components/custom/content/layout.mjs'
 
 /** The same story again for the same number. */
 function chance(seed) {
@@ -55,6 +55,33 @@ test('a small window that a page has opened says whose page it is, whatever some
     assert.deepEqual(partsAt(layout, 'bar').slice(0, 4), ['back', 'forward', 'reload', 'address'])
     assert.equal(partsAt(layout, 'bar').at(-1), 'controls')
   }
+})
+
+test('on a Mac the buttons of the window stand in its upper left corner, whatever somebody has made of it', () => {
+  const at = (chosen, how) => {
+    const layout = layoutFor({ chosen: typeof chosen === 'string' ? chosen : JSON.stringify(chosen), isMac: true, ...how })
+    look(layout, `on a Mac: ${JSON.stringify(chosen)}`)
+    return layout.edges
+  }
+  const usual = at('')
+  assert.deepEqual(usual.left.slice(0, 2), [['controls', 'menu'], ['search']])
+  assert.equal(usual.bar[0].at(-1), 'addons')
+  // The line above everything is as wide as the window. With the pages at the right the bar begins at the left.
+  assert.deepEqual(at('', { place: 'top' }).top[0].slice(0, 2), ['controls', 'menu'])
+  assert.deepEqual(at('', { place: 'right' }).bar[0].slice(0, 2), ['controls', 'back'])
+  assert.deepEqual(at('side').left[0], ['controls', 'menu'])
+  assert.deepEqual(at('', { isSmall: true }).bar[0].slice(0, 2), ['controls', 'back'])
+  // What needs a line for itself keeps it.
+  assert.deepEqual(at({ edges: { left: [['pages'], ['menu']], bar: [['address', 'controls']] } }).left, [['controls'], ['pages'], ['menu']])
+  // An edge that waits for the mouse does not take them along, as long as there is another one.
+  const hidden = { edges: { left: [['menu'], ['pages']], bar: [['address', 'controls']] }, hides: ['left'] }
+  assert.deepEqual(at(hidden).bar, [['controls', 'address']])
+  assert.deepEqual(at({ ...hidden, hides: ['left', 'bar'] }).left[0], ['controls', 'menu'])
+  assert.deepEqual(at(hidden, { isOnly: true }).left[0], ['controls', 'menu'])
+  // With nothing up there they come out of the corner by themselves.
+  assert.equal(whereIs(layoutFor({ chosen: '{"edges":{"right":[["pages"]],"bottom":[["address","controls"]]}}', place: 'right', isMac: true }), 'controls'), null)
+  // Whatever somebody puts into that line goes behind them.
+  assert.equal(roomFor(layoutFor({ chosen: '{"edges":{"right":[["pages"]],"bar":[["controls","address"]]}}', place: 'right', isMac: true }), 'clock').at, 2)
 })
 
 test('the engine only knows that the pages are in a line, and whether that is above or below stands in the description', () => {
@@ -118,6 +145,13 @@ test('thousands of stories: moving, taking out, and going to another edge', () =
         assert.equal(pagesAt(layout), place)
       }
       look(layout, story.join(', '))
+      // On a Mac the same with its buttons in the corner: once is enough, and nothing else moves.
+      const onMac = inCorner(layout, { isOnly: random(4) === 0 })
+      look(onMac, `on a Mac: ${story.join(', ')}`)
+      const others = all => EDGES.map(edge => (all.edges[edge] ?? []).map(line => line.filter(id => id !== 'controls')).filter(line => line.length))
+      assert.deepEqual(others(onMac), others(layout), story.join(', '))
+      const { edge, row, at } = whereIs(onMac, 'controls') ?? { edge: 'nowhere', row: 0, at: 0 }
+      assert.deepEqual([['top', 'left', 'bar', 'nowhere'].includes(edge), row, at], [true, 0, 0], story.join(', '))
     }
   }
 })
