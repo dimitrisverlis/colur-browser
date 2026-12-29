@@ -2,6 +2,14 @@
 
 `scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it.
 
+## 0.13.3 (2026-12-29)
+
+**The box does sums.** Press Ctrl K and type 12*7, and the line below says = 84. It changes while you type, and Enter copies the number. Until now that line only said "undefined".
+
+### Στα ελληνικά
+
+**Το κουτί κάνει πράξεις.** Πατήστε Ctrl K και γράψτε 12*7, και η γραμμή από κάτω λέει = 84. Αλλάζει όσο γράφετε, και το Enter αντιγράφει τον αριθμό. Μέχρι τώρα εκείνη η γραμμή έγραφε μόνο «undefined».
+
 ## 0.13.2 (2026-12-29)
 
 **If your browser fetches 0.13.1 again and again, this one ends it.** The number inside of 0.13.1 was not the one that we had given out with it, so it took itself for an older version. Now each version has one number everywhere, and the browser never takes the one that it has for a new one.

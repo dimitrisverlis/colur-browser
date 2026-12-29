@@ -61,7 +61,7 @@ One locked file for your passwords, cards, addresses, notes, one-time codes, pas
   <img src="docs/pictures/en/box-light.webp" width="100%" alt="The box over a page: small pictures of all open pages, and below them the favourites and the pages that are used most.">
 </picture>
 
-**Ctrl K** finds your open pages, favourites, history, settings and commands, and searches the web. Type “dark”, and the switch for it is right there in the list. If your keyboard was in the wrong language, it asks what you meant.
+**Ctrl K** finds your open pages, favourites, history, settings and commands, searches the web, and does sums. Type “dark”, and the switch for it is right there in the list. If your keyboard was in the wrong language, it asks what you meant.
 
 ## And everything else
 
