@@ -12,8 +12,8 @@ import { site } from './lib/site.mjs'
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 /** With a theme, and with a picture behind the home page. */
-const DRESSED = `Services.prefs.setStringPref('custom.theme', 'forest'); Services.prefs.setStringPref('custom.home.picture', 'own'); await IOUtils.writeUTF8(PathUtils.join(PathUtils.profileDir, 'home-picture.webp'), 'the sea')`
-const DRESS = `[Services.prefs.getStringPref('custom.theme'), Services.prefs.getStringPref('custom.home.picture'), await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, 'home-picture.webp')).catch(() => null)]`
+const DRESSED = `Services.prefs.setStringPref('custom.theme', 'forest'); Services.prefs.setStringPref('custom.home.picture', 'own'); await IOUtils.makeDirectory(PathUtils.join(PathUtils.profileDir, 'home-pictures')); await IOUtils.writeUTF8(PathUtils.join(PathUtils.profileDir, 'home-pictures', 'p1.webp'), 'the sea'); await IOUtils.writeJSON(PathUtils.join(PathUtils.profileDir, 'home-pictures', 'list.json'), { items: [{ id: 'p1', name: 'sea.jpg' }], now: 'p1' })`
+const DRESS = `[Services.prefs.getStringPref('custom.theme'), Services.prefs.getStringPref('custom.home.picture'), await IOUtils.readUTF8(PathUtils.join(PathUtils.profileDir, 'home-pictures', 'p1.webp')).catch(() => null)]`
 
 test('one more browser for the same person, beside this one and with nothing of it', { timeout: 100_000 }, async t => {
   const { people, first, second } = await two(t, { asks: true, before: `${DRESSED}; Services.prefs.setBoolPref('custom.easy', true); const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs'); await PlacesUtils.history.insert({ url: 'https://mine.test/', visits: [{}] })` })

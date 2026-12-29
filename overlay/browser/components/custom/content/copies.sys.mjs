@@ -19,6 +19,7 @@ import { PlacesBackupResource } from 'resource:///modules/backup/PlacesBackupRes
 import { PreferencesBackupResource } from 'resource:///modules/backup/PreferencesBackupResource.sys.mjs'
 import { SessionStoreBackupResource } from 'resource:///modules/backup/SessionStoreBackupResource.sys.mjs'
 import { SiteSettingsBackupResource } from 'resource:///modules/backup/SiteSettingsBackupResource.sys.mjs'
+import { ONLY, OWN_FOLDER } from './home-pictures.sys.mjs'
 import { me } from './people.sys.mjs'
 
 const lazy = {}
@@ -100,8 +101,8 @@ class SignIns extends CookiesBackupResource {
 
 /** What has come from other browsers (moving-in.sys.mjs). */
 const LEDGER = 'moved-in.sqlite'
-/** Behind the home page (home-picture.mjs). */
-const PICTURE = 'home-picture.webp'
+/** Their photographs behind the home page (home-pictures.sys.mjs), and the only one that older copies have. */
+const PICTURES = [OWN_FOLDER, ONLY]
 /** How the next copy is locked without asking for the password again. The password itself does not stand in it. */
 const LOCK = 'copies-lock.json'
 
@@ -114,12 +115,12 @@ class Ours extends BackupResource {
   }
   async backup(place, folder, isLocked) {
     await copySqliteDatabases(folder, place, [LEDGER])
-    await copyFiles(folder, place, [PICTURE])
+    await copyFiles(folder, place, PICTURES)
     if (isLocked) await copyFiles(folder, place, [LOCK])
     return me() ?? {}
   }
   async recover(_entry, place, folder) {
-    await copyFiles(place, folder, [LEDGER, LOCK, PICTURE])
+    await copyFiles(place, folder, [LEDGER, LOCK, ...PICTURES])
     return null
   }
 }

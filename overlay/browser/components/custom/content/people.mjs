@@ -3,7 +3,6 @@
 
 import { inTheMiddle } from './geometry.mjs'
 import { icon, iconTile, make, pictureButton, wordButton } from './make.mjs'
-import { hasPicture, NAME as HOME_PICTURE } from './home-picture.mjs'
 import { extensionsThere, offerExtensions } from './moving-extensions.mjs'
 import { openFileSteps } from './moving-file.mjs'
 import { SETTINGS } from './setting-list.mjs'
@@ -18,6 +17,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   choicesIn: 'resource://custom/firefox-files.sys.mjs',
   copyExtensions: 'resource://custom/own-extensions.sys.mjs',
   copyInto: 'resource://custom/firefox-files.sys.mjs',
+  copyPictures: 'resource://custom/home-pictures.sys.mjs',
   vaultOf: 'resource://custom/vault.sys.mjs',
   ownExtensions: 'resource://custom/own-extensions.sys.mjs',
   peopleElsewhere: 'resource://custom/old-browser.sys.mjs',
@@ -479,7 +479,7 @@ function fill(win, person) {
           const fillFolder = async folder => {
             const { lacksPasswords } = isAll ? await lazy.copyInto(source.folder, folder) : {}
             const { settings: more, without = [] } = kind === 'me' && isWithExtensions ? await lazy.copyExtensions(folder) : {}
-            if (kind === 'me' && (await hasPicture())) await IOUtils.copy(PathUtils.join(PathUtils.profileDir, HOME_PICTURE), PathUtils.join(folder, HOME_PICTURE))
+            if (kind === 'me') await lazy.copyPictures(folder)
             lack.push(...without)
             return { ...more, ...(lacksPasswords && { [LACKS]: true }) }
           }

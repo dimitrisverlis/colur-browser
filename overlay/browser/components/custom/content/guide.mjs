@@ -20,6 +20,8 @@ const ASKED = 'custom.crashes.asked'
 const words = text.guide
 const panel = (...rows) => make('div', { className: 'set-panel' }, ...rows)
 const rows = (ids, signal) => ids.map(id => panel(settingRow(SETTINGS[id], signal)))
+/** For a question that is about one setting only. It has said already what that is for. */
+const asked = (id, signal) => panel(settingRow(SETTINGS[id], signal, { isAsked: true }))
 
 /* ---- Language. The words of this window are set when it opens, so another language needs a new one. */
 
@@ -81,7 +83,9 @@ const STEPS = [
       return { parts: [element] }
     },
   },
-  { id: 'look', icon: 'palette', fill: ({ signal }) => ({ parts: rows(['theme', 'colours', 'pagesPlace'], signal) }) },
+  { id: 'theme', icon: 'palette', fill: ({ signal }) => ({ parts: [asked('theme', signal), panel(settingRow(SETTINGS.colours, signal, { small: true }))] }) },
+  { id: 'picture', icon: 'wallpaper', fill: ({ signal }) => ({ parts: [asked('homePicture', signal)] }) },
+  { id: 'pages', icon: 'panel-left', fill: ({ signal }) => ({ parts: [asked('pagesPlace', signal)] }) },
   { id: 'start', icon: 'house', fill: ({ signal }) => ({ parts: rows(['startWith', 'searchEngine'], signal) }) },
   {
     id: 'adverts',

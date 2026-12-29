@@ -136,10 +136,13 @@ pref("custom.bridge.store", "{{bridgeStore}}");
 pref("custom.glass", true);
 pref("custom.easy", false);
 pref("custom.toolbar.names", false);
-// The name of a theme, or "own" with a hue and how strong it is (themes.sys.mjs), and what stands behind the home page.
+// The name of a theme, or "own" with a hue and how strong it is (themes.sys.mjs). Behind the home page stands a drawing ("theme"), photographs of the
+// person ("own"), new ones from the internet ("net") or nothing ("none"). What somebody has changed about them is written down as in home-look.mjs.
 pref("custom.theme", "blue");
 pref("custom.theme.own", "190 60");
 pref("custom.home.picture", "theme");
+pref("custom.home.drawing", "");
+pref("custom.home.photos", "");
 pref("custom.home.favourites", true);
 pref("custom.home.clock", true);
 pref("custom.home.places", true);
