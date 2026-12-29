@@ -149,7 +149,8 @@ test('no page gets the keyboard with the very press by which somebody asks for t
     await run(`const begun = performance.now(); await press(pageAt(100, 118)); const line = await until(() => [...popup().querySelectorAll('.field-row')].find(one => one.checkVisibility() && one.textContent.includes('Unlock'))); await wait(${LINE} - (performance.now() - begun)); window.typed_ = null
       ;(async words => { await press(line); const field = await until(() => $('#vault-lock input')); for (const letter of words) { hands.synthesizeKey(letter, {}, Services.focus.activeWindow ?? window); await wait(90) } await wait(300); window.typed_ = field.value })(args[0]); return true`, PASSWORD)
     await wait(3600)
-    const seen = await run(`return [window.typed_, [...Services.wm.getEnumerator('navigator:browser')].flatMap(one => one.gBrowser.tabs.map(tab => tab.linkedBrowser.contentTitle)).filter(one => /heard/.test(one)), Boolean($('#vault-lock')), document.documentElement.hasAttribute('inDOMFullscreen')]`)
+    // On a computer with much to do it takes a little longer until all of it is written.
+    const seen = await run(`await until(() => window.typed_ !== null || !$('#vault-lock')); return [window.typed_, [...Services.wm.getEnumerator('navigator:browser')].flatMap(one => one.gBrowser.tabs.map(tab => tab.linkedBrowser.contentTitle)).filter(one => /heard/.test(one)), Boolean($('#vault-lock')), document.documentElement.hasAttribute('inDOMFullscreen')]`)
     // It can also close the list before anybody has pressed there. Then there is no lock, and nobody types anything.
     if (name === EARLIER && !seen[2]) {
       assert.deepEqual(seen, [null, [], false, false], name)
