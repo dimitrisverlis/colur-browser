@@ -91,9 +91,10 @@ function rowFor(trouble, file) {
 }
 
 /** Somebody has chosen another main password with nothing but what opens Windows, and it can have been somebody else (keys/src/desk.rs). */
-function rowForRenewed(when) {
-  const { title, hint, copy } = vaultWords.renewed
-  return make('div', { className: 'set-row' }, icon('triangle-alert'), make('div', { className: 'set-words' }, make('strong', {}, title(when)), make('span', { className: 'set-hint' }, hint)), make('span', { className: 'set-actions' }, wordButton(copy, () => showCopyBefore().catch(console.error))))
+function rowForRenewed(when, hasCopy) {
+  const { title, hint, copyHint, copy } = vaultWords.renewed
+  const show = hasCopy ? make('span', { className: 'set-actions' }, wordButton(copy, () => showCopyBefore().catch(console.error))) : null
+  return make('div', { className: 'set-row' }, icon('triangle-alert'), make('div', { className: 'set-words' }, make('strong', {}, title(when)), make('span', { className: 'set-hint' }, hasCopy ? `${hint} ${copyHint}` : hint)), show)
 }
 
 /** For the top of a window: there as long as something is wrong. */
@@ -102,12 +103,12 @@ export function placeBar(signal) {
   const bar = pressOnce(make('div', { className: 'set-panel vault-place', role: 'status', hidden: true }), signal)
   let last = ''
   const hear = () => {
-    const { trouble, file, renewed } = state() ?? {}
-    const now = [trouble, renewed].join()
+    const { trouble, file, renewed, hasCopyBefore } = state() ?? {}
+    const now = [trouble, renewed, hasCopyBefore].join()
     if (last === now) return
     last = now
     bar.hidden = !trouble && !renewed
-    bar.replaceChildren(...(trouble ? [rowFor(trouble, file)] : []), ...(renewed ? [rowForRenewed(renewed)] : []))
+    bar.replaceChildren(...(trouble ? [rowFor(trouble, file)] : []), ...(renewed ? [rowForRenewed(renewed, hasCopyBefore)] : []))
   }
   Services.obs.addObserver(hear, CHANGED)
   signal.addEventListener('abort', () => Services.obs.removeObserver(hear, CHANGED))

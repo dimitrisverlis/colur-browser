@@ -142,7 +142,8 @@ function fillLock(win, done) {
     noFile() {
       const elsewhere = async () => {
         const file = await chooseFile()
-        if (file) begin((work = password => ask('take', { file, password })))
+        const { free } = await usualPlace()
+        if (file) begin((work = password => ask('take', { file, password, free })))
       }
       offer(why('noFile'), wordButton(unlock.elsewhere, elsewhere), go)
     },
@@ -414,7 +415,7 @@ async function fillBegin(win) {
       go.textContent = begin.making
       try {
         const right = isTaken
-          ? await asTyped(word, password => (brought ? lazy.takeWaiting(password, usual.free) : ask('take', { file: path, password })))
+          ? await asTyped(word, password => (brought ? lazy.takeWaiting(password, usual.free) : ask('take', { file: path, password, free: usual.free })))
           : await ask('create', { file: path, password: word, name: words.title }).then(() => word)
         await lazy.moveIn()
         lazy.startSync().catch(console.error)

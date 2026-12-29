@@ -113,6 +113,7 @@ impl Desk {
             "hello": { "can": self.machine.can_hello(), "on": settings.hello.is_some() },
             // When somebody has chosen another main password with nothing but a finger or a PIN. It can have been somebody else who knows the PIN.
             "renewed": self.keeper.renewed(),
+            "hasCopyBefore": self.keeper.copy_before().is_some(),
             "keys": { "on": settings.has_keys, "areTaken": self.machine.are_keys_taken(), "areHere": self.machine.has_keys() },
             "begins": settings.begins,
             "beside": settings.has_beside,
@@ -170,7 +171,8 @@ impl Desk {
             }
             // A file that is there already, for example from another computer.
             "take" => {
-                keeper.take(&part::<PathBuf>(ask, "file")?, Composite::from_password(&words(ask, "password")?))?;
+                let free = part::<Option<PathBuf>>(ask, "free")?;
+                keeper.take_out(&part::<PathBuf>(ask, "file")?, Composite::from_password(&words(ask, "password")?), free.as_deref())?;
                 Ok(json!(true))
             }
             // Before it goes to where a phone fetches it.

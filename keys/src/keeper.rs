@@ -104,8 +104,12 @@ pub struct Settings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Renewed {
     pub when: i64,
-    /// The name of the older copy from right before that.
+    /// The same as it stands in the file. The clock of that computer can have gone wrong.
+    pub mark: i64,
+    /// The name of the older copy from right before that, when it happened here.
     pub copy: Option<i64>,
+    /// All of which this computer knows already.
+    pub marks: Vec<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -450,28 +454,37 @@ impl Keeper {
     }
 
     fn begin(&mut self, open: Open) {
-        // It can have happened on another device, or before somebody has taken this file anew.
-        let known = self.settings.renewed.as_ref().map(|one| one.when);
-        if let Some(when) = retired::renewed(&open.vault).filter(|when| known.is_none_or(|known| known < *when)) {
-            self.settings.renewed = Some(Renewed { when, copy: None });
-            let _ = self.keep_settings();
-        }
+        self.hear_of_renewals(&open.vault);
         self.open = Some(open);
         self.opening = crate::vault::fresh_id();
         (self.strange, self.is_mended) = (None, false);
         self.prove(true);
     }
 
+    /// It can have happened on another device, or before somebody has taken this file anew. One that seems to lie in the future counts from today, and takes
+    /// nobody the news of a later one.
+    fn hear_of_renewals(&mut self, vault: &Vault) {
+        let marks = retired::renewals(vault);
+        let is_new = |mark: &&i64| self.settings.renewed.as_ref().is_none_or(|known| !known.marks.contains(mark));
+        let Some((when, mark)) = marks.iter().filter(is_new).map(|mark| ((*mark).min(time::now()), *mark)).max() else { return };
+        self.settings.renewed = Some(match self.settings.renewed.take() {
+            Some(last) if last.when >= when => Renewed { marks, ..last },
+            _ => Renewed { when, mark, copy: None, marks },
+        });
+        let _ = self.keep_settings();
+    }
+
     /// When the main password was changed without the old one, as long as that has to be said. It can have been somebody who only knows the PIN.
     pub fn renewed(&self) -> Option<i64> {
-        self.settings.renewed.as_ref().map(|one| one.when).filter(|when| (-1..RENEWED).contains(&((time::now() - when) / DAY)))
+        let when = self.settings.renewed.as_ref()?.when.min(time::now());
+        ((time::now() - when) / DAY < RENEWED).then_some(when)
     }
 
     /// The older copy from right before that. It opens with the main password that somebody had until then.
     pub fn copy_before(&self) -> Option<PathBuf> {
         self.renewed()?;
-        let Renewed { when, copy } = self.settings.renewed.clone()?;
-        self.copies().into_iter().rev().find(|(name, _)| copy.map_or(*name <= when, |copy| *name == copy)).map(|(_, path)| path)
+        let Renewed { mark, copy, .. } = self.settings.renewed.as_ref()?;
+        self.copies().into_iter().rev().find(|(name, _)| copy.map_or(name <= mark, |copy| *name == copy)).map(|(_, path)| path)
     }
 
     /// Another word after each opening.
@@ -586,6 +599,27 @@ impl Keeper {
         }
         self.begin(open);
         self.settle(matches!(kin, Kin::Renewed | Kin::Stranger))
+    }
+
+    /// The same for a file that somebody has chosen. One of our own older copies goes to `free` first: here it would be thrown away one day, and together
+    /// with a person who is deleted.
+    pub fn take_out(&mut self, path: &Path, key: Composite, free: Option<&Path>) -> Result<()> {
+        let real = |path: &Path| std::fs::canonicalize(path).ok();
+        let is_ours = [COPIES, OTHERS].iter().filter_map(|folder| real(&self.home.join(folder))).any(|folder| real(path).is_some_and(|path| path.starts_with(folder)));
+        if !is_ours {
+            return self.take(path, key);
+        }
+        let free = free.ok_or(Trouble::Exists)?;
+        let bytes = read_file(path)?;
+        // With a wrong password nothing goes anywhere.
+        Vault::open(&bytes, &key)?;
+        if let Some(folder) = free.parent() {
+            std::fs::create_dir_all(folder)?;
+        }
+        if !put_if(free, &bytes, LONG, || Ok(!free.exists()))? {
+            return Err(Trouble::Exists);
+        }
+        self.take(free, key)
     }
 
     /// Nothing is here any more to look into, and the file stays where it is. What we had last goes to the older copies, or it would come into another
@@ -1103,9 +1137,13 @@ impl Keeper {
     /// The same for whoever does not remember the old one: `old` is the key that Windows Hello has just given back. Everybody who opens the file in the next
     /// weeks hears of it, and can still get at what was there before.
     pub fn renew(&mut self, old: &Composite, new: &str) -> Result<()> {
-        self.change_key(old, new, retired::note_renewal)?;
+        // The copy comes first, and the note is no earlier than its name. So whoever only has the note finds the right one, too.
+        self.lay_aside(&self.path()?)?;
         let copy = self.copies().last().map(|(name, _)| *name);
-        self.settings.renewed = Some(Renewed { when: time::now(), copy });
+        let mark = time::now().max(copy.unwrap_or(0));
+        self.change_key(old, new, |vault| retired::note_renewal(vault, mark))?;
+        let marks = self.open.as_ref().map(|open| retired::renewals(&open.vault)).unwrap_or_default();
+        self.settings.renewed = Some(Renewed { when: time::now(), mark, copy, marks });
         self.keep_settings()
     }
 

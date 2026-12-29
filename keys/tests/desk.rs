@@ -258,7 +258,23 @@ fn a_finger_says_who_may_choose_another_main_password() {
     room.ask(json!({ "do": "forget" }));
     assert_eq!(renewed(&mut room), Value::Null);
     assert_eq!(room.ask(json!({ "do": "take", "file": file, "password": "four five six" })), true);
-    assert_eq!((renewed(&mut room), before(&mut room)), (when, Some(copy)));
+    assert_eq!((renewed(&mut room), before(&mut room)), (when, Some(copy.clone())));
+    // Whoever goes back to that copy gets it out of our folder first: there it would be thrown away one day.
+    room.ask(json!({ "do": "forget" }));
+    let free = room.folder.join("Passwords").join("mine again.kdbx");
+    let take = |room: &mut Room, more: Value| {
+        let mut ask = json!({ "do": "take", "file": copy, "password": "one two three" });
+        more.as_object().unwrap().iter().for_each(|(name, value)| ask[name] = value.clone());
+        room.ask(ask)
+    };
+    assert_eq!(take(&mut room, json!({}))["wrong"], "exists");
+    assert_eq!(take(&mut room, json!({ "free": free, "password": "not mine" }))["wrong"], "password");
+    assert!(!free.exists());
+    assert_eq!(take(&mut room, json!({ "free": free })), true);
+    assert_eq!((room.ask(json!({ "do": "state" }))["file"].clone(), free.exists(), copy.exists()), (json!(free), true, true));
+    assert_eq!(renewed(&mut room), Value::Null, "it is from before that");
+    room.ask(json!({ "do": "forget" }));
+    assert_eq!(room.ask(json!({ "do": "take", "file": file, "password": "four five six" })), true);
     // Whoever does not get in, because they do not remember it, opens it for that with one finger.
     room.ask(json!({ "do": "helloOn", "password": "four five six" }));
     room.ask(json!({ "do": "lock" }));
@@ -269,6 +285,46 @@ fn a_finger_says_who_may_choose_another_main_password() {
     let other = room.folder.join("b.kdbx");
     room.ask(json!({ "do": "create", "file": other, "password": "seven eight nine", "name": "Other" }));
     assert_eq!(renewed(&mut room), Value::Null);
+}
+
+/// The clock of a computer can be days ahead. That neither hides the news nor lets it stand there for ever, and it hides no later one.
+#[test]
+fn a_wrong_clock_hides_nothing() {
+    const DAY: i64 = 86_400;
+    let mut room = Room::new("clock");
+    room.create();
+    let file = room.folder.join("a.kdbx");
+    let now = 1_800_000_000;
+    let at = |days: i64| keys::time::stop_at(Some(now + days * DAY));
+    let renewed = |room: &mut Room| room.ask(json!({ "do": "state" }))["renewed"].as_i64().map(|when| (when - now) / DAY);
+    let renew = |room: &mut Room, old: &str, new: &str| {
+        room.ask(json!({ "do": "helloOn", "password": old }));
+        assert_eq!((room.ask(json!({ "do": "renewBegin" })), room.ask(json!({ "do": "renewPassword", "new": new }))), (json!(true), json!(true)));
+    };
+    at(400);
+    renew(&mut room, "one two three", "four five six");
+    at(0);
+    assert_eq!(renewed(&mut room), Some(0));
+    // The same on a computer that only gets the file.
+    room.ask(json!({ "do": "forget" }));
+    assert_eq!(room.ask(json!({ "do": "take", "file": file, "password": "four five six" })), true);
+    assert_eq!(renewed(&mut room), Some(0));
+    let open = |room: &mut Room, password: &str| {
+        room.ask(json!({ "do": "lock" }));
+        assert_eq!(room.ask(json!({ "do": "unlock", "password": password })), true);
+    };
+    at(29);
+    open(&mut room, "four five six");
+    assert_eq!(renewed(&mut room), Some(0));
+    at(31);
+    open(&mut room, "four five six");
+    assert_eq!(renewed(&mut room), None);
+    renew(&mut room, "four five six", "six seven eight");
+    room.ask(json!({ "do": "forget" }));
+    at(33);
+    assert_eq!(room.ask(json!({ "do": "take", "file": file, "password": "six seven eight" })), true);
+    assert!(renewed(&mut room).is_some());
+    keys::time::stop_at(None);
 }
 
 /// Whoever knows only their finger would never come in again without it.

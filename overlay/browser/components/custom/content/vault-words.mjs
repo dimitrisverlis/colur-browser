@@ -131,7 +131,8 @@ export const WORDS = {
     keptAnew: 'Στο μεταξύ το είχε διαγράψει άλλη συσκευή. Το κρατήσαμε ως καινούριο',
     renewed: {
       title: when => `Ο κύριος κωδικός άλλαξε στις ${day.format(when * 1000)} με το δάχτυλο ή το PIN, χωρίς τον παλιό`,
-      hint: 'Αν δεν ήσασταν εσείς, κάποιος ξέρει το PIN των Windows σας: αλλάξτε πρώτα αυτό, και μετά τον κύριο κωδικό. Το αντίγραφο από πριν ανοίγει με τον κωδικό που είχατε.',
+      hint: 'Αν δεν ήσασταν εσείς, κάποιος ξέρει το PIN των Windows σας: αλλάξτε πρώτα αυτό, και μετά τον κύριο κωδικό.',
+      copyHint: 'Το αντίγραφο από πριν ανοίγει με τον κωδικό που είχατε.',
       copy: 'Αντίγραφο από πριν',
     },
     whose: name => `Ο κωδικός αποθηκεύτηκε, αλλά η σελίδα δεν είπε για ποιο όνομα. Είναι ο καινούριος για το «${name}»;`,
@@ -303,7 +304,8 @@ export const WORDS = {
     keptAnew: 'Another device had deleted it meanwhile. We have kept it as a new one',
     renewed: {
       title: when => `The main password was changed on ${day.format(when * 1000)} with a finger or the PIN, without the old one`,
-      hint: 'If it was not you, somebody knows the PIN of your Windows: change that first, and then the main password. The copy from before opens with the password that you had.',
+      hint: 'If it was not you, somebody knows the PIN of your Windows: change that first, and then the main password.',
+      copyHint: 'The copy from before opens with the password that you had.',
       copy: 'The copy from before',
     },
     whose: name => `The password was saved, but the page did not say for which name. Is it the new one for “${name}”?`,

@@ -63,18 +63,18 @@ fn put(vault: &mut Vault, mut these: Vec<Retired>) {
 }
 
 /// Somebody has only shown a finger or a PIN for the new one.
-pub fn note_renewal(vault: &mut Vault) {
+pub fn note_renewal(vault: &mut Vault, when: i64) {
     let list = vault.file.tree.child_mut("Meta").child_mut("CustomData");
     let mut item = Element::new("Item");
-    item.push(Element::with("Key", &format!("{RENEWED}{}", time::now())));
+    item.push(Element::with("Key", &format!("{RENEWED}{when}")));
     item.push(Element::with("Value", "yes"));
     list.push(item);
 }
 
-/// When that was the last time.
-pub fn renewed(vault: &Vault) -> Option<i64> {
-    let list = vault.file.tree.child("Meta")?.child("CustomData")?;
-    list.all("Item").filter_map(|item| item.words("Key").strip_prefix(RENEWED)?.parse().ok()).max()
+/// When that was, each time, by the clock of the computer on which it happened.
+pub fn renewals(vault: &Vault) -> Vec<i64> {
+    let list = vault.file.tree.child("Meta").and_then(|meta| meta.child("CustomData"));
+    list.into_iter().flat_map(|list| list.all("Item")).filter_map(|item| item.words("Key").strip_prefix(RENEWED)?.parse().ok()).collect()
 }
 
 /// The one from just before the one that counts now.
