@@ -1,0 +1,85 @@
+# The whole browser, compiled for Linux and for both kinds of Macs, and packed as people get it. Hours, not minutes, so it only runs when somebody pushes to
+# the branch «ports-build». What the compilers said lies on the branch results-build, and the packed programs lie beside the run for whoever is signed in.
+name: Build
+on:
+  push:
+    branches: [ports-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Without it Mozilla's tools want to show a message at their end, and nobody is there to close it.
+  MOZ_NOSPAM: '1'
+  BUILD: release
+  # What was compiled once is not compiled again.
+  SCCACHE_IDLE_TIMEOUT: '0'
+  SCCACHE_CACHE_SIZE: 3G
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, os: ubuntu-24.04, jobs: 4 }
+          - { name: mac-arm64, os: macos-26, jobs: 3 }
+          # Compiled beside the other one and not on an Intel Mac, because GitHub will not have these for much longer.
+          - { name: mac-x64, os: macos-26, jobs: 3, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 350
+    env:
+      BUILD_TARGET: ${{ matrix.target }}
+      BUILD_JOBS: ${{ matrix.jobs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: bash .github/prepare.sh release
+      - uses: actions/cache@v6
+        with:
+          path: ~/compiled
+          key: compiled-${{ matrix.name }}-${{ github.sha }}
+          restore-keys: compiled-${{ matrix.name }}-
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/fetch-engine.mjs
+      - name: What we have changed in the engine, first of all
+        run: node scripts/build.mjs release dom/media/systemservices dom/media/mediasource third_party/libwebrtc/modules/desktop_capture/desktop_capture_gn ${{ runner.os == 'macOS' && 'third_party/libwebrtc/modules/desktop_capture/desktop_capture_objc_gn widget/cocoa' || '' }}
+      - run: node scripts/build.mjs release
+      - run: node scripts/package.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: colur-${{ matrix.name }}
+          path: |
+            obj-release/dist/*.tar.xz
+            obj-release/dist/*.dmg
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-${{ matrix.name }}
+          path: logs
+          retention-days: 5
+  tell:
+    needs: build
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: results
+          pattern: logs-*
+      - run: node .github/tell.mjs results-build results
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

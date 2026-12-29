@@ -40,8 +40,8 @@
 /* The drawing engine keeps the web page in a layer of its own, where a blur cannot reach it. These
  * two lines together make it draw the page and what lies over it as one picture; one of them alone does
  * not (measured). Only while there is glass over the page, because drawing the page then costs more. */
-#tabbrowser-tabbox:has(> #glass-layer > .glass-window:not([away]), .page-window:not([away]), > :is(#toast, #aloud):not([hidden]), notification-message, findbar:not([hidden]), .dialogOverlay[topmost]),
-:root[box] #tabbrowser-tabbox {
+:root:not([solid]) #tabbrowser-tabbox:has(> #glass-layer > .glass-window:not([away]), .page-window:not([away]), > :is(#toast, #aloud):not([hidden]), notification-message, findbar:not([hidden]), .dialogOverlay[topmost]),
+:root[box]:not([solid]) #tabbrowser-tabbox {
   opacity: 0.999;
   will-change: opacity;
 }

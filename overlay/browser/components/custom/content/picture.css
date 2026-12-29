@@ -8,7 +8,7 @@
   }
 
   /* Glass sees the page behind it only while both are drawn as one (windows.css). */
-  &:is([picture], :has(> #picture-card)) {
+  :root:not([solid]) &:is([picture], :has(> #picture-card)) {
     opacity: 0.999;
     will-change: opacity;
   }

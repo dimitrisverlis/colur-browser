@@ -8,7 +8,7 @@ import { test } from 'node:test'
 import { crx, maker, nameOfExtension, nameOfStore, skip, store as storeKeys, zip } from './lib/crx.mjs'
 import { writeLevelDb } from './lib/leveldb.mjs'
 import { beside } from './lib/moving.mjs'
-import { oldBrowser, oldFirefox, PICTURE } from './lib/old-browser.mjs'
+import { oldBrowser, oldFirefox, PICTURE, placeOf } from './lib/old-browser.mjs'
 import { mozillaStore, noInternet, storePage } from './lib/store-page.mjs'
 import { complaints } from './lib/window.mjs'
 
@@ -296,7 +296,7 @@ test('from a Firefox and from browsers that were built from it', { skip, timeout
         { id: 'own@mozilla.test', name: 'A part of the browser', location: 'app-builtin' },
         { id: 'colours@test.invalid', name: 'Colours', type: 'theme' },
       ])
-      const zen = path.join(data, 'zen')
+      const zen = placeOf(data, 'Zen')
       hadInFirefox(path.join(zen, 'Profiles', 'one'), [{ id: 'calm@test.invalid', name: 'Calm' }])
       writeFileSync(path.join(zen, 'profiles.ini'), '[Profile0]\r\nName=one\r\nIsRelative=1\r\nPath=Profiles/one\r\n')
     },

@@ -608,7 +608,7 @@ test('a letter that comes while the last one is still being read is not lost', {
   await other.bookmarks.update(other.find('Milk'), { title: 'Goat milk' })
   await extension.look()
   // The second one arrives as soon as this browser has the first one in its hands.
-  const seen = await run(`const [first, second] = [args[0] + '/in.json', args[0] + '/reading.json'].map(one => one.replaceAll('/', '\\\\')); const later = await IOUtils.readUTF8(first); await IOUtils.writeUTF8(first, args[1]); const read = Bridge.look(); await until(() => IOUtils.exists(second), 1); let wasThere = await IOUtils.exists(second); await IOUtils.writeUTF8(first, later); await read; const isLeft = await IOUtils.exists(first); await Bridge.look(); return [isLeft, await IOUtils.exists(first), await IOUtils.exists(second)]`, box(), first)
+  const seen = await run(`const [first, second] = ['in.json', 'reading.json'].map(name => PathUtils.join(args[0], name)); const later = await IOUtils.readUTF8(first); await IOUtils.writeUTF8(first, args[1]); const read = Bridge.look(); await until(() => IOUtils.exists(second), 1); let wasThere = await IOUtils.exists(second); await IOUtils.writeUTF8(first, later); await read; const isLeft = await IOUtils.exists(first); await Bridge.look(); return [isLeft, await IOUtils.exists(first), await IOUtils.exists(second)]`, box(), first)
   assert.deepEqual(seen, [true, false, false])
   await settle()
   for (const line of ['bar/News/The paper <https://paper.test/>', 'bar/Goat milk <https://milk.test/>']) assert.ok((await ours()).includes(line), line)

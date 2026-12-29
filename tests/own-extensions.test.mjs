@@ -6,7 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { skip } from './lib/crx.mjs'
 import { EVERYTHING, extension, LOOK, NOTES, UNSIGNED } from './lib/keeping.mjs'
-import { oldFirefox } from './lib/old-browser.mjs'
+import { oldFirefox, placeOf } from './lib/old-browser.mjs'
 import { two } from './lib/people.mjs'
 
 test('a second browser of the same person has their extensions, and everything that these have stored', { skip, timeout: 100_000 }, async t => {
@@ -105,7 +105,7 @@ test('whoever has got everything from a Firefox hears that the extensions from t
       const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs')
       await PlacesUtils.withConnectionWrapper('test', database => database.execute('PRAGMA wal_checkpoint(TRUNCATE)')); await wait(1000)
       // The one that was made for this test (lib/safe.mjs).
-      const [there] = await IOUtils.getChildren(PathUtils.join(Services.dirsvc.get('AppData', Ci.nsIFile).path, 'Mozilla', 'Firefox', 'Profiles'))
+      const [there] = await IOUtils.getChildren(PathUtils.join(Services.prefs.getStringPref('custom.elsewhere.test'), ...${JSON.stringify([...placeOf('', 'Firefox').split(path.sep), 'Profiles'])}))
       for (const name of ['places.sqlite', 'favicons.sqlite', 'cert9.db', 'key4.db']) await IOUtils.copy(PathUtils.join(PathUtils.profileDir, name), PathUtils.join(there, name))
       window.chosen = 'Firefox'`,
   })

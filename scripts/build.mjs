@@ -1,6 +1,7 @@
 // Builds the browser and reports the real result.
-// Usage: [BUILD_TARGET=x86_64-apple-darwin] node scripts/build.mjs quick|release [screens]
-// With "screens" only what is written in JavaScript, HTML and CSS is renewed: seconds instead of minutes.
+// Usage: [BUILD_TARGET=x86_64-apple-darwin] [BUILD_JOBS=4] node scripts/build.mjs quick|release [screens | <folder of the engine> …]
+// With "screens" only what is written in JavaScript, HTML and CSS is renewed: seconds instead of minutes. With folders of the engine only these are
+// compiled, for whoever has changed something there and wants to know soon whether it is right. No program comes out of that.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
@@ -15,9 +16,10 @@ import { fetchTranslations } from './lib/translations.mjs'
 import { windowsTools } from './lib/windows-tools.mjs'
 import { engine, moz, root } from './moz.mjs'
 
-const [, , kind, part] = process.argv
-if (!['quick', 'release'].includes(kind) || ![undefined, 'screens'].includes(part)) {
-  console.error('Usage: node scripts/build.mjs quick|release [screens]')
+const [, , kind, part, ...more] = process.argv
+const folders = part && part !== 'screens' ? [part, ...more] : []
+if (!['quick', 'release'].includes(kind) || folders.some(folder => !existsSync(path.join(engine, folder))) || (folders.length && kind === 'quick')) {
+  console.error('Usage: node scripts/build.mjs quick|release [screens]   or   node scripts/build.mjs release <folder of the engine> …')
   process.exit(2)
 }
 
@@ -42,8 +44,14 @@ const output = openSync(log, 'w')
 const started = Date.now()
 /** So many compilers at once. Some processor threads stay free, so that the computer can be used during a long build. And a compiler can take two
  * gigabytes of memory: with too many of them beside other programs, all of them fail. */
-const jobs = Math.max(2, Math.floor(Math.min(os.availableParallelism() * 0.75, freeMemory() / 2)))
+const jobs = Number(process.env.BUILD_JOBS) || Math.max(2, Math.floor(Math.min(os.availableParallelism() * 0.75, freeMemory() / 2)))
 const build = target => moz(`./mach --no-interactive build -j${jobs} ${target}`, { env, stdio: ['ignore', output, output] })
+if (folders.length) {
+  const status = build('pre-export export') || build(folders.join(' '))
+  if (status !== 0) console.error(errorsIn(readFileSync(log, 'utf8')))
+  console.log(`${status === 0 ? 'Compiled' : 'FAILED'}: ${folders.join(', ')}, ${((Date.now() - started) / 60_000).toFixed(1)} minutes. Log: ${log}`)
+  process.exit(status)
+}
 let status = build(part ? 'faster' : '')
 // Mozilla's quick builds cannot hold a second language.
 if (status === 0 && kind === 'release' && !part) {
@@ -55,9 +63,16 @@ if (status === 0) addDictionaries(path.join(root, `obj-${kind}`, 'dist', 'bin'))
 if (status === 0 && !part) await compileKeys(path.join(root, `obj-${kind}`, 'dist', 'bin'))
 const minutes = ((Date.now() - started) / 60_000).toFixed(1)
 
-if (status !== 0) console.error(readFileSync(log, 'utf8').split('\n').slice(-60).join('\n'))
+if (status !== 0) console.error(errorsIn(readFileSync(log, 'utf8')))
 console.log(`${status === 0 ? 'Built' : 'FAILED'}: ${kind}, ${minutes} minutes. Log: ${log}`)
 process.exit(status)
+
+/** What the compilers complained about, with a few lines around it, or the end of it all. */
+function errorsIn(words) {
+  const lines = words.split('\n')
+  const places = lines.flatMap((line, at) => (/\berror\b[:\[]|FAILED|undefined symbol/.test(line) ? [at] : [])).slice(0, 30)
+  return (places.length ? places.flatMap(at => [...lines.slice(Math.max(0, at - 2), at + 8), '…']) : lines.slice(-60)).join('\n')
+}
 
 /** What the program file says about itself, such as its version, comes from module.ver. The engine's build does not notice when only
  * that has changed. */
@@ -69,7 +84,9 @@ function forgetNotes() {
 
 /** In gigabytes. Windows gives programs no more than what fits into its memory and its page file together, also when there is memory left. */
 function freeMemory() {
-  const { freemem } = os
+  const { freemem, totalmem } = os
+  // A Mac calls only that free which nobody has used yet, and gives the rest away as soon as somebody wants it.
+  if (process.platform === 'darwin') return (totalmem() / 1024 ** 3) * 0.7
   if (process.platform !== 'win32') return freemem() / 1024 ** 3
   const asked = '(Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory'
   return Number(execFileSync('powershell', ['-NoProfile', '-Command', asked]).toString()) / 1024 ** 2
@@ -100,6 +117,8 @@ function settingsFile() {
   const settings = [kind, process.platform].map(name => path.join(root, 'configs', `mozconfig.${name}`)).filter(file => existsSync(file))
   let text = fill(settings.map(file => readFileSync(file, 'utf8')).join('\n'))
   if (process.env.BUILD_TARGET) text += `\n# For another processor than the one in this computer\nac_add_options --target=${process.env.BUILD_TARGET}\n`
+  // What was compiled once is kept there, for computers that begin with an empty folder each time (.github).
+  if (kind === 'release' && process.env.SCCACHE_DIR) text += '\nac_add_options --with-ccache=sccache\n'
   if (kind === 'release') {
     const tools = process.platform === 'win32' ? windowsTools(lock.rust) : rustTools(lock.rust)
     const lines = Object.entries(tools).map(([name, value]) => `export ${name}="${value}"\n`)

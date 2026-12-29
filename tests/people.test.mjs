@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import path from 'node:path'
 import { test } from 'node:test'
 import { ago } from './lib/moving.mjs'
-import { oldBrowser, oldFirefox } from './lib/old-browser.mjs'
-import { crowd, KINDS, two, WINDOW } from './lib/people.mjs'
+import { oldBrowser, oldFirefox, placeOf } from './lib/old-browser.mjs'
+import { crowd, KINDS, peopleIn, two, WINDOW } from './lib/people.mjs'
 import { site } from './lib/site.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -179,7 +179,7 @@ test('everybody is found again by the program in another folder, and its icon op
   // The engine knows a copy of the program by the folder in which it lies.
   const rewrite = (file, ...swaps) => existsSync(file) && writeFileSync(file, swaps.reduce((all, [from, to]) => all.replace(from, to), readFileSync(file, 'utf8')))
   for (const name of ['profiles.ini', 'installs.ini']) rewrite(path.join(people.roaming, name), [/^\[(Install)?[0-9A-F]{16}\]/m, '[$1AAAAAAAAAAAAAAAA]'])
-  for (const one of readdirSync(path.join(people.roaming, 'Profiles'))) rewrite(path.join(people.roaming, 'Profiles', one, 'compatibility.ini'), [/^(Last(?:Platform|App)Dir)=.*$/gm, '$1=C:\\Elsewhere'])
+  for (const one of readdirSync(peopleIn(people.roaming))) rewrite(path.join(peopleIn(people.roaming), one, 'compatibility.ini'), [/^(Last(?:Platform|App)Dir)=.*$/gm, '$1=C:\\Elsewhere'])
 
   const again = await people.start({ settings: { 'custom.guide.done': true } })
   assert.match(await again.run(`return (await until(() => $('#toast')?.textContent.includes('We found') && $('#toast').textContent)) ?? $('#toast')?.textContent`), /Maria and Work/)
@@ -224,7 +224,7 @@ test('what was answered in the guide is the last word about things from another 
 
 test('a browser that could not be made leaves nothing behind, and nobody is taken for somebody else', { timeout: 100_000 }, async t => {
   const { people, first } = await two(t)
-  const folders = () => readdirSync(path.join(people.roaming, 'Profiles')).length
+  const folders = () => readdirSync(peopleIn(people.roaming)).length
   const before = folders()
   const seen = await first.run(`
     const picture = new File([new Uint8Array(4)], 'face.png', { type: 'image/png' })
@@ -338,8 +338,8 @@ test('from a Firefox everything comes into a new browser, the passwords and sign
       await PlacesUtils.withConnectionWrapper('test', database => database.execute('PRAGMA wal_checkpoint(TRUNCATE)'))
       await wait(2500)
       const { peopleElsewhere } = ChromeUtils.importESModule('resource://custom/old-browser.sys.mjs')
-      const root = Services.dirsvc.get('AppData', Ci.nsIFile).path
-      const there = (await IOUtils.getChildren(PathUtils.join(root, 'Mozilla', 'Firefox', 'Profiles')))[0]
+      const root = Services.prefs.getStringPref('custom.elsewhere.test')
+      const there = (await IOUtils.getChildren(PathUtils.join(root, ...${JSON.stringify([...placeOf('', 'Firefox').split(path.sep), 'Profiles'])})))[0]
       for (const name of ['places.sqlite', 'favicons.sqlite', 'cookies.sqlite', 'cookies.sqlite-wal', 'cert9.db', 'key4.db', 'logins.json']) if (await IOUtils.exists(PathUtils.join(PathUtils.profileDir, name))) await IOUtils.copy(PathUtils.join(PathUtils.profileDir, name), PathUtils.join(there, name))
       if ((await peopleElsewhere()).map(({ browser }) => browser.id).join() !== 'firefox') throw new Error('No Firefox there')
       window.chosen = 'Firefox'`,

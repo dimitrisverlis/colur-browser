@@ -4,6 +4,9 @@ import { cards, mayAsk, onOff, prefs } from './setting-kinds.mjs'
 
 const AUTOPLAY = 'media.autoplay.default'
 
+/** How much of this computer something may take (weak-computer.sys.mjs). */
+const effort = (name, icon) => cards(['auto', 'light', 'all'], { icon, prefs: [name], read: () => prefs.get(name) ?? 'auto', write: value => prefs.set(name, value) })
+
 export const settings = {
   askNotifications: { icon: 'bell', ...mayAsk('desktop-notification') },
   askLocation: { icon: 'map-pin', ...mayAsk('geo') },
@@ -17,6 +20,8 @@ export const settings = {
   }),
   noPopups: { icon: 'app-window', ...onOff('dom.disable_open_during_load') },
   filmButton: { icon: 'picture-in-picture-2', ...onOff('media.videocontrols.picture-in-picture.video-toggle.enabled') },
+  films: effort('custom.films', 'film'),
+  calls: effort('custom.calls', 'presentation'),
 
   lockedFilms: { icon: 'film', isRare: true, ...onOff('media.eme.enabled') },
   askNetwork: { icon: 'router', isRare: true, ...mayAsk('local-network') },
@@ -60,6 +65,18 @@ export const words = {
       title: 'Κουμπί μικρού παραθύρου στα βίντεο',
       hint: 'Φαίνεται όταν το ποντίκι είναι πάνω σε ένα βίντεο.',
       words: 'picture in picture εικόνα σε εικόνα πάνω από όλα',
+    },
+    films: {
+      title: 'Βίντεο',
+      hint: 'Τα ελαφριά κουράζουν λιγότερο τον υπολογιστή. Το YouTube φτάνει τότε ως τα 1080p.',
+      options: { auto: 'Όπως μπορεί ο υπολογιστής', light: 'Ελαφριά', all: 'Όλα' },
+      words: 'youtube vp9 av1 h264 κολλάει αργό παλιός υπολογιστής ποιότητα codec',
+    },
+    calls: {
+      title: 'Βιντεοκλήσεις',
+      hint: 'Στις ελαφριές, η εικόνα σας και η οθόνη που μοιράζεστε στέλνονται πιο μικρές.',
+      options: { auto: 'Όπως μπορεί ο υπολογιστής', light: 'Ελαφριές', all: 'Πλήρεις' },
+      words: 'meet zoom teams κοινή χρήση οθόνης κολλάει αργό παλιός υπολογιστής screen sharing',
     },
     lockedFilms: {
       title: 'Κλειδωμένες ταινίες',
@@ -109,6 +126,18 @@ export const words = {
       title: 'Button for a small window on videos',
       hint: 'It shows while the mouse is on a video.',
       words: 'picture in picture on top',
+    },
+    films: {
+      title: 'Videos',
+      hint: 'Light ones ask less of the computer. YouTube then goes up to 1080p.',
+      options: { auto: 'As the computer can', light: 'Light', all: 'All' },
+      words: 'youtube vp9 av1 h264 slow old computer quality codec stutter',
+    },
+    calls: {
+      title: 'Video calls',
+      hint: 'In light ones your picture and the screen that you share go out smaller.',
+      options: { auto: 'As the computer can', light: 'Light', all: 'Full' },
+      words: 'meet zoom teams screen sharing slow old computer',
     },
     lockedFilms: { title: 'Locked films', hint: 'Services with a subscription need them, for example Netflix.', words: 'drm widevine netflix disney series' },
     askNetwork: { title: 'Devices in your home', hint: 'Pages may ask to talk to your printer, your receiver or your router.', words: 'local network router nas' },

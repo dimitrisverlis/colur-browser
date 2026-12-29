@@ -247,9 +247,9 @@ class Person {
 
 /** Where each of them keeps its data, inside the folder that the system has for that. */
 const PLACES = {
-  win32: { Chrome: ['Google', 'Chrome', 'User Data'], Edge: ['Microsoft', 'Edge', 'User Data'], Chromium: ['Chromium', 'User Data'], Firefox: ['Mozilla', 'Firefox'] },
-  darwin: { Chrome: ['Application Support', 'Google', 'Chrome'], Edge: ['Application Support', 'Microsoft Edge'], Chromium: ['Application Support', 'Chromium'], Firefox: ['Application Support', 'Firefox'] },
-  linux: { Chrome: ['.config', 'google-chrome'], Edge: ['.config', 'microsoft-edge'], Chromium: ['.config', 'chromium'], Firefox: ['.mozilla', 'firefox'] },
+  win32: { Chrome: ['Google', 'Chrome', 'User Data'], Edge: ['Microsoft', 'Edge', 'User Data'], Chromium: ['Chromium', 'User Data'], Firefox: ['Mozilla', 'Firefox'], Zen: ['zen'] },
+  darwin: { Chrome: ['Application Support', 'Google', 'Chrome'], Edge: ['Application Support', 'Microsoft Edge'], Chromium: ['Application Support', 'Chromium'], Firefox: ['Application Support', 'Firefox'], Zen: ['Application Support', 'zen'] },
+  linux: { Chrome: ['.config', 'google-chrome'], Edge: ['.config', 'microsoft-edge'], Chromium: ['.config', 'chromium'], Firefox: ['.mozilla', 'firefox'], Zen: ['.zen'] },
 }[process.platform]
 export const placeOf = (where, name) => path.join(where, ...PLACES[name])
 

@@ -151,7 +151,7 @@
 /* It blurs what lies behind it, which only works while the window is drawn as one picture. That picture may have no holes:
  * the side list and the bar let the glass of Windows through, and there their words would stand sharp behind the blurred
  * ones. So for as long as it is open, a ground lies under everything, in the colour that this glass has by itself. */
-:root:has(.popup, #update:not([hidden]), #window-modal-dialog[open]) body {
+:root:not([solid]):has(.popup, #update:not([hidden]), #window-modal-dialog[open]) body {
   opacity: 0.999;
   will-change: opacity;
 

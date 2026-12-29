@@ -7,7 +7,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { skip } from './lib/crx.mjs'
 import { EVERYTHING, extension, LOOK, NOTES, UNSIGNED } from './lib/keeping.mjs'
-import { crowd } from './lib/people.mjs'
+import { crowd, peopleIn } from './lib/people.mjs'
 import { site } from './lib/site.mjs'
 
 /** Windows keeps the key to somebody's cards under a name. The one of a test is not that of whoever works here. */
@@ -166,8 +166,8 @@ test('it comes back in the place of this browser, whose things are gone afterwar
   assert.notEqual(seen.folder, before)
   assert.deepEqual({ ...seen, folder: '' }, { said: 'Everything is here as in the backup', me: null, people: 1, folder: '', weekly: true, instead: false, later: false })
   assert.deepEqual(await second(SEEN), ALL)
-  assert.ok(!existsSync(path.join(people.roaming, 'Profiles', before)))
-  assert.deepEqual(people.list(), { usual: `Profiles/${seen.folder}`, asks: false })
+  assert.ok(!existsSync(path.join(peopleIn(people.roaming), before)))
+  assert.deepEqual(people.list(), { usual: process.platform === 'linux' ? seen.folder : `Profiles/${seen.folder}`, asks: false })
   // The one for the next week needs no password.
   const next = await second(`Services.prefs.setStringPref('custom.copies.weekly', JSON.stringify({ ...Copies.weekly(), when: 0 })); await Copies.renew(); const made = Copies.weekly().files.at(-1); const { isLocked } = await Copies.look(made); await forgetKeys(); return { isLocked, made }`)
   assert.equal(next.isLocked, true)

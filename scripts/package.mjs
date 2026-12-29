@@ -6,10 +6,14 @@ import path from 'node:path'
 import { apply } from './apply.mjs'
 import { brand } from './lib/brand.mjs'
 import { runtimeFiles } from './lib/windows-tools.mjs'
+import { packImage, seal } from './mac.mjs'
 import { moz, root } from './moz.mjs'
 import { compileSetup, packInstaller } from './setup.mjs'
 
 const windows = process.platform === 'win32'
+const mac = process.platform === 'darwin'
+/** What people get, and what the engine makes on the way there. */
+const PACKED = /\.(zip|exe|dmg|tar\.\w+|tgz)$/
 
 const dist = path.join(root, 'obj-release', 'dist')
 if (!existsSync(path.join(dist, 'bin'))) {
@@ -23,7 +27,7 @@ if (changed || removed) {
   process.exit(2)
 }
 
-for (const name of readdirSync(dist).filter(name => /\.(zip|installer\.exe)$/.test(name))) rmSync(path.join(dist, name))
+for (const name of readdirSync(dist).filter(name => PACKED.test(name) && !name.endsWith('-setup.exe'))) rmSync(path.join(dist, name))
 if (windows) {
   for (const file of runtimeFiles()) copyFileSync(file, path.join(dist, 'bin', path.basename(file)))
   // Our own program for installing and removing. The updater looks for it under this name.
@@ -42,6 +46,11 @@ const status = moz('./mach --no-interactive package-multi-locale --locales en-US
 })
 if (status !== 0) console.error(readFileSync(log, 'utf8').split('\n').slice(-60).join('\n'))
 else if (windows) packInstaller(path.join(dist, brand.exe))
+else if (mac) {
+  const app = path.join(dist, brand.exe, `${brand.fullName}.app`)
+  seal(app)
+  packImage(app, dist)
+}
 console.log(`${status === 0 ? 'Packed' : 'FAILED'}: ${((Date.now() - started) / 60_000).toFixed(1)} minutes. Log: ${log}`)
-if (status === 0) for (const name of readdirSync(dist).filter(name => /\.(zip|exe)$/.test(name))) console.log(path.join(dist, name))
+if (status === 0) for (const name of readdirSync(dist).filter(name => PACKED.test(name))) console.log(path.join(dist, name))
 process.exit(status)

@@ -69,6 +69,11 @@ main {
     border-radius: 18px;
     background: color-mix(in srgb, var(--look-canvas) 80%, transparent);
     backdrop-filter: blur(18px) saturate(1.5);
+
+    @media (prefers-reduced-transparency) or (prefers-contrast) {
+      background: var(--look-canvas);
+      backdrop-filter: none;
+    }
   }
 }
 

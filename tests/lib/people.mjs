@@ -11,6 +11,8 @@ import { end, openProgram } from './open.mjs'
 import { ownFolder } from './own-folder.mjs'
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+/** Where the browser keeps the folders of all people. Linux has no folder more for that. */
+export const peopleIn = roaming => (process.platform === 'linux' ? roaming : path.join(roaming, 'Profiles'))
 
 const HELP = `
   const People = ChromeUtils.importESModule('resource://custom/people.sys.mjs')
@@ -57,6 +59,7 @@ export function crowd(t, make = () => null, { letters = '' } = {}) {
       'ui.prefersReducedMotion': 1,
       'widget.windows.window_occlusion_tracking.enabled': false,
       'custom.elsewhere.test': data,
+      'custom.computer.test': 'strong',
       ...settings,
     }),
     MOZ_CRASHREPORTER_DISABLE: '1',
@@ -66,7 +69,7 @@ export function crowd(t, make = () => null, { letters = '' } = {}) {
 
   const reached = new Set()
   function whereNow(folder) {
-    const all = path.join(roaming, 'Profiles')
+    const all = peopleIn(roaming)
     for (const name of existsSync(all) ? readdirSync(all) : []) {
       const file = path.join(all, name, 'MarionetteActivePort')
       if ((folder && name !== folder) || !existsSync(file)) continue

@@ -1,0 +1,2 @@
+# Only for Macs, in both builds. The disk image is made by scripts/mac.mjs, after the program has got its seal. The engine only puts the program together.
+export MOZ_PKG_FORMAT=TGZ

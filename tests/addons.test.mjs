@@ -9,7 +9,7 @@ const HELP = `
   const [folder] = args
   const { AddonManager } = ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs')
   const until = async (test, ms = 5000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await wait(50) } }
-  const bring = async name => { const where = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile); where.initWithPath(folder + '\\\\' + name); const addon = await AddonManager.installTemporaryAddon(where); await WebExtensionPolicy.getByID(addon.id).readyPromise; await wait(200) }
+  const bring = async name => { const where = Cc['@mozilla.org/file/local;1'].createInstance(Ci.nsIFile); where.initWithPath(PathUtils.join(folder, name)); const addon = await AddonManager.installTemporaryAddon(where); await WebExtensionPolicy.getByID(addon.id).readyPromise; await wait(200) }
   const popup = () => $('#addons')
   const openPopup = async () => { if (!popup()) await press('#unified-extensions-button'); await until(popup); await wait(150) }
   const row = name => [...popup().querySelectorAll('li')].find(one => one.querySelector('.glass-title').textContent === name)

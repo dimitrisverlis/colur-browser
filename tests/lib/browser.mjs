@@ -73,6 +73,8 @@ export async function launch({
       'widget.windows.window_occlusion_tracking.enabled': false,
       // No test ever looks at the other browsers of whoever works here, not even for their list of names (old-browser.sys.mjs).
       'custom.elsewhere.test': path.join(profile, 'nobody'),
+      // Computers for tests mostly have no graphics card. They all look alike, except in the test about that (weak.test.mjs).
+      'custom.computer.test': 'strong',
       // Every new folder would fetch four megabytes of certificates from Mozilla.
       'security.remote_settings.intermediates.enabled': false,
       ...settings,

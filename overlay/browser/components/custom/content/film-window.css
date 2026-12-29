@@ -65,7 +65,7 @@ body {
 
   /* The drawing engine keeps the film in a layer of its own, where a blur cannot reach it. These two lines make it
    * draw the film and the glass as one picture, but only while there is glass (as in windows.css). */
-  &:has(#controls:is(:hover, [showing]):not([resting]), #controls:not([resting]) :focus-visible, #controls[donthide]) {
+  &:not([solid]):has(#controls:is(:hover, [showing]):not([resting]), #controls:not([resting]) :focus-visible, #controls[donthide]) {
     opacity: 0.999;
     will-change: opacity;
   }

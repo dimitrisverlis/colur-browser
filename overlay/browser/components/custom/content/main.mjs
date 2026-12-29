@@ -13,6 +13,7 @@ import { buildFavouritesBar } from './favourites-bar.mjs'
 import { fillFavourites } from './favourites.mjs'
 import { buildFields } from './fields.mjs'
 import { buildFilmButton } from './film-button.mjs'
+import { buildFilms } from './films.mjs'
 import { buildFind } from './find.mjs'
 import { drawOwnBar, followFrame } from './frame.mjs'
 import { welcome } from './guide.mjs'
@@ -72,6 +73,7 @@ const MARKS = {
 const mark = () => {
   for (const [name, isOn] of Object.entries(MARKS)) document.documentElement.toggleAttribute(name, isOn())
 }
+ChromeUtils.importESModule('resource://custom/weak-computer.sys.mjs').spareGlass()
 mark()
 drawOwnBar()
 prefs.addObserver('custom.', mark)
@@ -164,6 +166,7 @@ function build() {
   buildMemory()
   buildWholeScreen()
   buildFilmButton()
+  buildFilms()
   buildRightClick({ openHere: () => openWindow(here) })
   buildKnownLines()
   buildBackList()

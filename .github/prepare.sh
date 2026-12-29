@@ -35,4 +35,6 @@ if [ "$kind" = release ]; then
   rust=$(node -p 'JSON.parse(require("fs").readFileSync("engine.lock", "utf8")).rust')
   rustup toolchain install "$rust" --profile minimal
   [ -z "${BUILD_TARGET:-}" ] || rustup target add "$BUILD_TARGET" --toolchain "$rust"
+  mkdir -p ~/compiled
+  echo "SCCACHE_DIR=$HOME/compiled" >> "$GITHUB_ENV"
 fi
