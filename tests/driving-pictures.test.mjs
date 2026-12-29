@@ -425,6 +425,7 @@ test('pictures, paper and other devices', { skip, timeout: 170_000 }, async t =>
     const look = () =>
       run(`const side = $('#sidebar-box'), { left, top, width, height } = side.getBoundingClientRect()
            return [0.1, 0.5, 0.9].map(part => side.contains(document.elementFromPoint(left + width * part, top + height / 2)))`)
+    const wide = await inPage('return innerWidth')
     await run(
       `Services.prefs.setBoolPref('sidebar.position_start', false)
        await SidebarController.show('viewBookmarksSidebar')
@@ -435,6 +436,8 @@ test('pictures, paper and other devices', { skip, timeout: 170_000 }, async t =>
     assert.deepEqual([(await find()).size[0], ...(await look())], [3000, true, true, true])
     await send('Emulation.clearDeviceMetricsOverride')
     await run(`SidebarController.hide(); Services.prefs.clearUserPref('sidebar.position_start')`)
+    // The panel moves away, and on a slow computer the page would still be narrow in the next step.
+    await until(`innerWidth === ${wide}`)
   })
 
   await t.test('a page can be on a phone, and the zoom of the person comes back afterwards', async () => {

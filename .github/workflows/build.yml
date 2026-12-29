@@ -1,6 +1,7 @@
 # The whole browser, compiled for Linux and for both kinds of Macs, and packed as people get it. Hours, not minutes, so it only runs when somebody pushes to
 # the branch «ports-build» for Linux, or to «ports-build-mac» for Macs. Each of them keeps what it has compiled, and no branch gets that of another. What the
 # compilers said lies on the branch «results», and the packed programs lie beside the run for whoever is signed in.
+# For Macs there are three steps: one program for each kind of processor, one out of the two, and the tests of that on both kinds of Macs.
 name: Build
 on:
   push:
@@ -8,6 +9,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# With this a step also fails when something before a pipe does.
+defaults:
+  run:
+    shell: bash
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -47,6 +52,8 @@ jobs:
         with:
           python-version: '3.12'
       - run: bash .github/prepare.sh release
+      # Both halves of the program for Macs have to say the same about themselves.
+      - run: echo "MOZ_BUILD_DATE=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d%H%M%S)" >> "$GITHUB_ENV"
       - uses: actions/cache/restore@v6
         with:
           path: ~/compiled
@@ -73,29 +80,17 @@ jobs:
             obj-release/dist/*.dmg
           compression-level: 0
           retention-days: 14
-      # It measures films and calls on a Mac that somebody lends us.
-      - name: The version for trials
-        if: runner.os == 'macOS'
-        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg && node scripts/trial.mjs
-      - uses: actions/upload-artifact@v7
-        if: runner.os == 'macOS'
-        with:
-          name: colur-trial-${{ matrix.name }}
-          path: obj-release/dist/*-trial-*.dmg
-          compression-level: 0
-          retention-days: 60
-      # The Mac for Intel is tried on a real one further below.
+      - name: The package for Debian on systems on which nothing was installed before
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: mkdir -p logs && bash .github/clean.sh obj-release/dist/*.deb 2>&1 | tee logs/clean.txt
       - name: Tests with what people get
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: |
+          PROGRAM="$PWD/obj-release/dist/colur/colur" node --test --test-concurrency=2 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt tests/*.test.mjs
+      # After everything that people get was put away: it writes over the certificate for updates.
+      - name: A new version finds its way
         if: ${{ !cancelled() && matrix.name != 'mac-x64' }}
-        run: |
-          PROGRAM="$(ls -d "$PWD"/obj-release/dist/colur/*.app/Contents/MacOS/colur "$PWD"/obj-release/dist/colur/colur 2>/dev/null | head -1)"
-          export PROGRAM
-          node --test --test-concurrency=${{ runner.os == 'macOS' && 1 || 2 }} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt ${{ runner.os == 'macOS' && 'tests/{bar,box,keys,video,weak,share,fields,settings-work,people,crash}.test.mjs' || 'tests/*.test.mjs' }}
-      - name: The version for trials, as somebody opens it
-        if: ${{ !cancelled() && matrix.name == 'mac-arm64' }}
-        run: |
-          hdiutil attach -quiet -nobrowse -mountpoint /tmp/kit obj-release/dist/*-trial-*.dmg
-          TRIAL="$(ls -d /tmp/kit/*.app/Contents/MacOS/colur)" node --test --test-reporter=spec tests/trial.test.mjs | tee logs/trial.txt
+        run: node .github/update.mjs 2>&1 | tee logs/update.txt
       - name: What the computer was asked before the build
         if: failure()
         run: mkdir -p logs && cp obj-release/config.log logs/config.log || true
@@ -105,12 +100,66 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
-  intel:
-    name: mac-x64 on an Intel Mac
+  mac:
+    name: One program for all Macs
     needs: build
-    if: ${{ !cancelled() && github.ref_name == 'ports-build-mac' }}
-    runs-on: macos-26-intel
-    timeout-minutes: 120
+    if: ${{ github.ref_name == 'ports-build-mac' }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/fetch-engine.mjs
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: colur-mac-*
+          path: from-build
+          merge-multiple: true
+      - run: mkdir -p logs && node scripts/both-macs.mjs from-build/*.dmg 2>&1 | tee logs/both.txt
+      # It measures films and calls on a Mac that somebody lends us.
+      - name: The version for trials
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet ffmpeg && node scripts/trial.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: colur-mac
+          path: |
+            obj-release/dist/*-mac.dmg
+            !obj-release/dist/*-trial-*
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: colur-trial-mac
+          path: obj-release/dist/*-trial-mac.dmg
+          compression-level: 0
+          retention-days: 60
+      - name: What it had to say
+        if: always()
+        run: node .github/tell.mjs build-mac logs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  tests:
+    name: Tests on ${{ matrix.name }}
+    needs: mac
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: mac-arm64, os: macos-26, only: 'tests/{bar,box,keys,video,weak,share,fields,settings-work,people,crash}.test.mjs' }
+          - { name: mac-intel, os: macos-26-intel, only: 'tests/{video,weak,share,bar}.test.mjs' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
     permissions:
       contents: write
     steps:
@@ -122,21 +171,27 @@ jobs:
           node-version: 24
       - run: bash .github/prepare.sh quick
       - run: npm ci --no-audit --no-fund
+      # The tests read what stands in the engine's own files.
       - run: node scripts/fetch-engine.mjs
       - uses: actions/download-artifact@v8
         with:
-          pattern: colur-*mac-x64
+          pattern: colur-*mac
           path: from-build
           merge-multiple: true
-      - name: Tests with what people get
+      # They have no graphics card. What takes a second elsewhere can take four there.
+      - run: sed -i '' -E 's/timeout([:]) ([0-9][0-9_]+)/timeout\1 4 * \2/' tests/*.test.mjs
+      - name: The version for trials, as somebody opens it
         run: |
           mkdir -p logs
-          hdiutil attach -quiet -nobrowse -mountpoint /tmp/colur "$(ls from-build/*.dmg | grep -v trial)"
-          hdiutil attach -quiet -nobrowse -mountpoint /tmp/kit "$(ls from-build/*.dmg | grep trial)"
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/kit "$(ls from-build/*-trial-mac.dmg)"
           TRIAL="$(ls -d /tmp/kit/*.app/Contents/MacOS/colur)" node --test --test-reporter=spec tests/trial.test.mjs | tee logs/trial.txt
-          PROGRAM="$(ls -d /tmp/colur/*.app/Contents/MacOS/colur)" node --test --test-concurrency=1 --test-reporter=spec tests/{video,weak,share,bar}.test.mjs | tee logs/tests.txt
+      - name: Tests with what people get
+        if: ${{ !cancelled() }}
+        run: |
+          hdiutil attach -quiet -nobrowse -mountpoint /tmp/colur "$(ls from-build/*.dmg | grep -v trial)"
+          PROGRAM="$(ls -d /tmp/colur/*.app/Contents/MacOS/colur)" node --test --test-concurrency=1 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt ${{ matrix.only }}
       - name: What it had to say
         if: always()
-        run: node .github/tell.mjs build-mac-intel logs
+        run: node .github/tell.mjs build-${{ matrix.name }}-tests logs
         env:
           GITHUB_TOKEN: ${{ github.token }}
