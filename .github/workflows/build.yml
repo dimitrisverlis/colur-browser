@@ -37,6 +37,7 @@ jobs:
     timeout-minutes: 350
     permissions:
       contents: write
+      actions: write
     env:
       BUILD_TARGET: ${{ matrix.target }}
       BUILD_JOBS: ${{ matrix.jobs }}
@@ -68,6 +69,13 @@ jobs:
         with:
           path: ~/compiled
           key: compiled-${{ matrix.name }}-${{ github.run_id }}
+      # Each run keeps all of it anew, and above ten gigabytes GitHub throws away what nobody has used for the longest time, which would be that of a Mac.
+      - name: Only the newest of its kind stays
+        if: ${{ !cancelled() }}
+        run: bash .github/keep-newest.sh "compiled-${{ matrix.name }}-"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
       - run: node scripts/package.mjs
       - uses: actions/upload-artifact@v7
         with:
