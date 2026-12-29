@@ -37,8 +37,9 @@ const env = {
 // Quick builds use the engine files that Mozilla built from exactly this source version.
 if (kind === 'quick') env.MOZ_ARTIFACT_REVISION = lock.commit
 // The engine is called more than once below, and would give each time a number of its own: the first to the program, the last only to application.ini
-// (lib/build-number.mjs). It is the time here, and has to grow from one version to the next.
-if (kind === 'release' && !part) env.MOZ_BUILD_DATE = numberNow()
+// (lib/build-number.mjs). It is the time here, and has to grow from one version to the next. The two halves of the program for Macs are built on two computers
+// and need the same one, so there somebody else says it (.github/workflows/build.yml).
+if (kind === 'release' && !part) env.MOZ_BUILD_DATE = process.env.MOZ_BUILD_DATE ?? numberNow()
 
 const log = path.join(logs, `build-${kind}.log`)
 const output = openSync(log, 'w')
