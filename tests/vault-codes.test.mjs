@@ -31,29 +31,36 @@ const HELP = `
 
 async function start(t) {
   const browser = await begin(t, { pages: PAGES })
-  return { ...browser, run: (code, ...args) => browser.run(HELP + code, ...args) }
+  const run = (code, ...args) => browser.run(HELP + code, ...args)
+  /** What the page has got, and which code counts by then. One that ends in a moment is not written: the next one comes instead (vault-codes.sys.mjs). */
+  const written = async (code, id) => {
+    let words
+    for (const end = Date.now() + 8000; !(words = await browser.page(code)) && Date.now() < end; ) await new Promise(resolve => setTimeout(resolve, 100))
+    return { words, now: await run('return codeNow(args[0])', id) }
+  }
+  return { ...browser, run, written }
 }
 
 test('the code is written after a press, and the page does not hear it before', { skip, timeout: 90_000 }, async t => {
-  const { home, page, run, sound, web } = await start(t)
+  const { home, run, sound, web, written } = await start(t)
   const seen = await run(
     `${MADE} const [id] = await vault.ask('add', { all: [shop(args[2])] }); await go(args[2] + 'code', 'code'); await press(pageAt(100, 65)); await until(() => lines().length); const shown = lines(), note = row('One-time').textContent
-     const hears = [...Array(popup().matchCount).keys()].map(at => popup().mInput.getCommentAt(at) + popup().mInput.getLabelAt(at) + popup().mInput.getValueAt(at)).join(); const { code } = await vault.ask('code', { id }); await take('One-time code'); return { all: shown, note, hears: hears.includes(code) || /maria/.test(hears), codes: [code, await codeNow(id)] }`,
+     const hears = [...Array(popup().matchCount).keys()].map(at => popup().mInput.getCommentAt(at) + popup().mInput.getLabelAt(at) + popup().mInput.getValueAt(at)).join(); const { code } = await vault.ask('code', { id }); await take('One-time code'); return { id, code, all: shown, note, hears: hears.includes(code) || /maria/.test(hears) }`,
     home,
     PASSWORD,
     web.url,
   )
   assert.deepEqual([seen.all, seen.note, seen.hears], [['One-time code'], 'One-time codefor maria', false])
-  const written = await page(`return document.getElementById('first').value`)
-  assert.ok(seen.codes.includes(written), `${written} is none of ${seen.codes}`)
+  const { words, now } = await written(`return document.getElementById('first').value`, seen.id)
+  assert.ok([seen.code, now].includes(words), `${words} is neither ${seen.code} nor ${now}`)
   await sound()
 })
 
 test('a site with one field for each digit gets one in each', { skip, timeout: 90_000 }, async t => {
-  const { home, page, run, sound, web } = await start(t)
-  const codes = await run(`${MADE} const [id] = await vault.ask('add', { all: [shop(args[2])] }); await go(args[2] + 'digits', 'digits'); await press(pageAt(55, 55)); const { code } = await vault.ask('code', { id }); await take('One-time code'); return [code, await codeNow(id)]`, home, PASSWORD, web.url)
-  const written = await page(`return [...document.querySelectorAll('input')].map(one => one.value).join('')`)
-  assert.ok(codes.includes(written), `${written} is none of ${codes}`)
+  const { home, run, sound, web, written } = await start(t)
+  const { id, code } = await run(`${MADE} const [id] = await vault.ask('add', { all: [shop(args[2])] }); await go(args[2] + 'digits', 'digits'); await press(pageAt(55, 55)); const { code } = await vault.ask('code', { id }); await take('One-time code'); return { id, code }`, home, PASSWORD, web.url)
+  const { words, now } = await written(`return [...document.querySelectorAll('input')].map(one => one.value).join('')`, id)
+  assert.ok([code, now].includes(words), `${words} is neither ${code} nor ${now}`)
   await sound()
 })
 
