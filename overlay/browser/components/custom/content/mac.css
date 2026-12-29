@@ -2,10 +2,38 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
-/* The three buttons of the window on a Mac. The system draws them over everything of ours, and puts them where this box is (nsNativeThemeCocoa.mm). They
- * are not there at all as long as nothing here has their look. */
+/* What a Mac draws itself: the three buttons of the window, and the glass behind it. */
 
 @media (-moz-platform: macos) {
+  /* ---- The glass. It lies behind everything, and shows where our bars let it through. A Mac's window has round corners also when it is as large as
+   * the screen, so its line stays the usual one, and what draws that line elsewhere is free for the glass. */
+  :root[sizemode="maximized"] {
+    &::before,
+    &::after,
+    body::before,
+    body::after {
+      content: none;
+    }
+
+    body {
+      border: 1px solid var(--look-edge);
+      border-radius: var(--look-window-corner);
+    }
+  }
+
+  :root:not([solid], [inFullscreen])::before {
+    content: "";
+    position: fixed;
+    z-index: -1;
+    inset: 0;
+    width: auto;
+    background: none;
+    appearance: auto;
+    -moz-default-appearance: -moz-sidebar;
+  }
+
+  /* ---- The three buttons. The system draws them over everything of ours, and puts them where this box is (nsNativeThemeCocoa.mm). They are not there at
+   * all as long as nothing here has their look. */
   :root {
     --mac-buttons: 78px;
   }
