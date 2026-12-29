@@ -71,10 +71,33 @@ function takeWindows() {
 }
 if (wanted.includes('Windows')) takeWindows()
 
+/* ---- The same sign-in with which Git pushes to this repository. It is asked for here, goes only to GitHub, and is written down nowhere. Without one nobody
+ * gets a window for it on their screen. Whoever only looks needs none, but GitHub answers a stranger no more than sixty times an hour. */
+
+function signIn() {
+  const env = { ...process.env, GCM_INTERACTIVE: 'never', GIT_TERMINAL_PROMPT: '0' }
+  const filled = execFileSync('git', ['credential', 'fill'], { cwd: root, env, encoding: 'utf8', input: `protocol=https\nhost=github.com\npath=${owner}/${repository}.git\n\n`, stdio: ['pipe', 'pipe', 'inherit'] })
+  return /^password=(.+)$/m.exec(filled)?.[1] ?? stop('Git knows no sign-in for GitHub on this computer.')
+}
+const token = isLook ? null : signIn()
+
+async function ask(address, { method = 'GET', body, type = 'application/json' } = {}) {
+  const answer = await fetch(address, { method, body, headers: { Accept: 'application/vnd.github+json', ...(token && { Authorization: `Bearer ${token}` }), 'X-GitHub-Api-Version': '2022-11-28', ...(body && { 'Content-Type': type }) } })
+  if (!answer.ok) throw new Error(`GitHub: ${answer.status} ${(await answer.json().catch(() => ({}))).message ?? ''} (${method} ${new URL(address).pathname})`)
+  return answer.status === 204 ? null : answer.json()
+}
+/** GitHub leads to another place for these, and that one gets no sign-in. */
+async function fetchIt(address) {
+  const answer = await fetch(address, { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual' })
+  const file = answer.status === 302 ? await fetch(answer.headers.get('location')) : answer
+  if (!file.ok) throw new Error(`GitHub: ${file.status} for ${new URL(address).pathname}`)
+  return Buffer.from(await file.arrayBuffer())
+}
+
 /* ---- What was made elsewhere. Everybody can see what there is, and only whoever is signed in gets the files. */
 
 const here = `https://api.github.com/repos/${owner}/${repository}`
-const others = await findMade(here, async address => (await fetch(address, { headers: { Accept: 'application/vnd.github+json' } })).json(), wanted, isUntested)
+const others = await findMade(here, ask, wanted, isUntested)
 for (const { system, commit, artifact } of others) {
   if (!artifact) stop(`GitHub has nothing for ${system}${isUntested ? '' : ' that has passed its tests'}.`)
   if (!isOfNow(commit)) stop(`What GitHub has for ${system} was made out of ${commit.slice(0, 9)}, and something in the program has changed since then.`)
@@ -114,27 +137,6 @@ const versionOf = (name, { body, tag_name: from }) => body.split(`/${name})** `)
 
 console.log(`\n${owner}/${repository} ${tag} for ${wanted.join(', ')}\n\n${news}`)
 if (isLook) process.exit(0)
-
-/* ---- The same sign-in with which Git pushes to this repository. It is asked for here, goes only to GitHub, and is written down nowhere. Without one nobody
- * gets a window for it on their screen. */
-
-const env = { ...process.env, GCM_INTERACTIVE: 'never', GIT_TERMINAL_PROMPT: '0' }
-const filled = execFileSync('git', ['credential', 'fill'], { cwd: root, env, encoding: 'utf8', input: `protocol=https\nhost=github.com\npath=${owner}/${repository}.git\n\n`, stdio: ['pipe', 'pipe', 'inherit'] })
-const token = /^password=(.+)$/m.exec(filled)?.[1]
-if (!token) stop('Git knows no sign-in for GitHub on this computer.')
-
-async function ask(address, { method = 'GET', body, type = 'application/json' } = {}) {
-  const answer = await fetch(address, { method, body, headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', ...(body && { 'Content-Type': type }) } })
-  if (!answer.ok) throw new Error(`GitHub: ${answer.status} ${(await answer.json().catch(() => ({}))).message ?? ''} (${method} ${new URL(address).pathname})`)
-  return answer.status === 204 ? null : answer.json()
-}
-/** GitHub leads to another place for these, and that one gets no sign-in. */
-async function fetchIt(address) {
-  const answer = await fetch(address, { headers: { Authorization: `Bearer ${token}` }, redirect: 'manual' })
-  const file = answer.status === 302 ? await fetch(answer.headers.get('location')) : answer
-  if (!file.ok) throw new Error(`GitHub: ${file.status} for ${new URL(address).pathname}`)
-  return Buffer.from(await file.arrayBuffer())
-}
 
 const { private: isPrivate } = await ask(here)
 if (isPrivate) stop('The repository is private, so nobody could get it from there.')
