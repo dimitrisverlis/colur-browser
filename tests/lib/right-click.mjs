@@ -27,8 +27,8 @@ const HELP = `
   const said = () => $('#toast:not([hidden]) > span:not(.glass-icon)')?.textContent ?? null
   const now = () => gBrowser.currentURI.spec.replace(base, '/')
   const arrived = address => until(() => now() === address)
-  /** A busy computer needs longer for a page than an idle one. */
-  const loaded = () => until(() => tabs().every(tab => tab.label.startsWith('Page')), 20000)
+  /** A busy computer needs longer for a page than an idle one. The engine hears no press on a page that it has not drawn yet. */
+  const loaded = async () => { const all = await until(() => tabs().every(tab => tab.label.startsWith('Page')), 20000); await wait(400); return all }
 `
 
 /** Opens the browser for steps of a test. Each of them starts with one page, whose address is `at`. In its code stand
