@@ -9,6 +9,7 @@
 - **Mac and Linux:** whoever moved the browser into another folder found it empty, as if it was new: no favourites, no passwords. Nothing was lost, but the browser did not look where it was. Now it always goes on with what was used last.
 - **Mac:** whoever opens the browser right out of the disk image is asked whether it should go into "Applications". Without that it could never get a new version. The window of the disk image shows with an arrow where the browser goes.
 - **Mac:** if you have kept a card or connected a cloud, your Mac can ask once for the password of its keychain after this version. After that it does not ask again, whichever version comes.
+- **Mac:** your Mac asks once more whether the browser may use your camera, your microphone and your screen. That still happens after every new version.
 
 ### Στα ελληνικά
 
@@ -17,6 +18,7 @@
 - **Mac και Linux:** όποιος μετακινούσε τον browser σε άλλον φάκελο τον έβρισκε άδειο, σαν καινούριο: χωρίς αγαπημένα και κωδικούς. Δεν είχε χαθεί τίποτα, αλλά ο browser δεν κοιτούσε εκεί που ήταν. Τώρα συνεχίζει πάντα με ό,τι χρησιμοποιήθηκε τελευταίο.
 - **Mac:** όποιος ανοίγει τον browser κατευθείαν μέσα από το αρχείο `.dmg` ερωτάται αν θέλει να μπει στις «Εφαρμογές». Χωρίς αυτό δεν θα έπαιρνε ποτέ νέα έκδοση. Και το παράθυρο του αρχείου δείχνει με ένα βέλος πού μπαίνει ο browser.
 - **Mac:** αν έχετε κρατήσει κάρτα ή έχετε συνδέσει ένα cloud, μετά από αυτή την έκδοση το Mac μπορεί να ζητήσει μία φορά τον κωδικό της Κλειδοθήκης του. Μετά δεν ξαναρωτά, όποια έκδοση κι αν έρθει.
+- **Mac:** το Mac ξαναρωτά αν ο browser μπορεί να χρησιμοποιεί την κάμερα, το μικρόφωνο και την οθόνη σας. Αυτό γίνεται ακόμη μετά από κάθε νέα έκδοση.
 
 ## 0.14.0 (2026-12-30)
 
