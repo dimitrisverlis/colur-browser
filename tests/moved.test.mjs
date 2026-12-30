@@ -1,5 +1,5 @@
 // On a Mac and on Linux people put the program where they like, and move it later on. For the engine every place is a browser of its own, which begins with nothing. Here
-// everything of theirs has to be there all the same (patches/moved.patch). On Windows our installer chooses the place.
+// everything of theirs has to be there all the same (patches/moved.patch). On Windows our installer chooses the place, and there it is still as in the engine.
 import assert from 'node:assert/strict'
 import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
