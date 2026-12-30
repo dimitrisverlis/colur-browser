@@ -1,0 +1,48 @@
+# After a version has gone out: does whoever has the one before get it by themselves? The version before is fetched from its release, waits for the new one out of the real release,
+# and has to be that one after a press on its card. It runs when somebody pushes to the branch «ports-out». What it saw lies on the branch «results» (given-out-…).
+name: Given out
+on:
+  push:
+    branches: [ports-out]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+concurrency:
+  group: given-out
+  cancel-in-progress: true
+jobs:
+  look:
+    name: given-out-${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-24.04, patience: 1, screen: xvfb-run -a -s "-screen 0 1400x900x24" }
+          - { name: mac-x64, os: macos-15-intel, patience: 3 }
+          - { name: mac-arm64, os: macos-15, patience: 3 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      PATIENCE: ${{ matrix.patience }}
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - if: runner.os == 'Linux'
+        run: bash .github/prepare.sh quick && sudo apt-get install -y -qq imagemagick > /dev/null
+      - name: Whoever has the version before gets this one
+        run: |
+          mkdir -p logs
+          ${{ matrix.screen }} node .github/given-out.mjs 2>&1 | tee logs/said.txt
+      - name: What it had to say
+        if: always()
+        run: node .github/tell.mjs given-out-${{ matrix.name }} logs

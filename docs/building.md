@@ -51,6 +51,12 @@ node scripts/release.mjs --look     # says what is there, and what is missing
 
 They need not wait for each other. `node scripts/release.mjs Windows Linux` gives out these two, and `node scripts/release.mjs Mac` puts the third into the same version later on. A system that gets nothing new keeps what it had, with its own version beside it, because pages lead to the newest file for each of them (`releases/latest/download/colur-mac.dmg`). With `--untested` it also takes what GitHub has packed and is still testing. Only the owner decides that, because installed browsers fetch it at once.
 
+Whether they really get it can be seen a few minutes later, for Mac and Linux at GitHub (`.github/given-out.mjs`, what it saw lies on the branch `results` in the folders `given-out-…`):
+
+```
+git push origin HEAD:refs/heads/ports-out
+```
+
 The key for signing is not in this repository. Without it everything can be built, but no installed browser accepts the result as an update. Whoever makes a browser of their own out of this one needs a key of their own (`release_primary.der` in `overlay/` is the public half), and addresses and a name of their own in `brand.json`.
 
 ## The pictures of the README

@@ -2,6 +2,14 @@
 
 `scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it. What is finished and not out yet stands first, as "The next version", until it gets its number.
 
+## The next version
+
+- The blue dot that says that there is a new version stands on our picture again. On a Mac, and for whoever has put something beside the name of the browser, it stood nearly on the name.
+
+### Στα ελληνικά
+
+- Η μπλε κουκκίδα που λέει ότι υπάρχει νέα έκδοση μένει πάνω στην εικόνα μας. Σε Mac, και σε όποιον έχει βάλει κάτι δίπλα στο όνομα του browser, έπεφτε σχεδόν πάνω στο όνομα.
+
 ## 0.14.1 (2026-12-30)
 
 **This one is for Macs and Linux.** Nothing changes on Windows, so 0.14.0 stays the newest there.

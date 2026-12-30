@@ -3,7 +3,7 @@
 name: Again
 on:
   workflow_run:
-    workflows: [Build, Quick, Try]
+    workflows: [Build, Quick, Try, Given out]
     types: [completed]
 permissions: {}
 jobs:

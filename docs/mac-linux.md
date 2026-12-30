@@ -10,6 +10,7 @@ GitHub lends its computers to public repositories, and a Mac's program may only 
 |---|---|---|
 | `quick.yml` | a push to `ports` | our screens on the engine that Mozilla has compiled, for Linux, Apple Silicon and Intel; pictures of our screens; the tests. About twenty minutes |
 | `build.yml` | a push to `ports-build` for Linux, and to `ports-build-mac` for Macs | everything compiled and packed as people get it, then tested. Hours the first time. Afterwards about twenty minutes for Linux, and for Macs 50 minutes for both halves together and half an hour for the rest. What was compiled is kept for the next time, also when something fails |
+| `given-out.yml` | a push to `ports-out`, after a new version has gone out | puts the version before on two Macs and a Linux, and looks whether each becomes the new one by itself, out of the real release. A few minutes |
 | `again.yml` | one of these has ended | goes on with a run in which a job never got a computer, ten minutes later. GitHub only listens to it on `main` |
 
 - **What came out lies on the branch `results`**, in one folder for each job: the logs, the tests and the pictures (`.github/tell.mjs`). Everybody can read it without signing in. It never holds more than the newest. The packed programs lie beside the run on GitHub, for whoever is signed in.
