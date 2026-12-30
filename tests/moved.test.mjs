@@ -11,7 +11,7 @@ const isMac = process.platform === 'darwin'
 const program = process.env.PROGRAM ?? programPath(process.env.BUILD ?? 'release')
 /** What belongs together. On a Mac that is the program itself, which is a folder. */
 const whole = isMac ? path.resolve(program, '../../..') : path.dirname(program)
-const skip = process.platform === 'win32' && 'the installer chooses the place there'
+const skip = process.platform === 'win32' ? 'the installer chooses the place there' : (process.env.BUILD ?? 'release') === 'quick' && 'only our own engine does this'
 
 /** Two places for the program, and how it is called in each of them. */
 function places(t) {

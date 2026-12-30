@@ -187,7 +187,7 @@ test('everybody is found again by the program in another folder, and its icon op
 
   const again = await people.start({ settings: { 'custom.guide.done': true } })
   // Where people choose the place of the program themselves it goes on as if nothing had happened (moved.test.mjs).
-  if (process.platform !== 'win32') {
+  if (process.platform !== 'win32' && process.env.BUILD !== 'quick') {
     assert.deepEqual((await again.run(`return [(await until(() => People.me()))?.name, ...(await until(() => People.others().length && People.others())).map(({ name }) => name)]`)).toSorted(), ['Maria', 'Work'])
     return
   }
