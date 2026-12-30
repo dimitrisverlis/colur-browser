@@ -197,6 +197,15 @@ jobs:
           path: obj-release/dist/*-trial-mac.dmg
           compression-level: 0
           retention-days: 60
+      # Also for a version that somebody wants before its tests have ended.
+      - name: It opens
+        timeout-minutes: 5
+        run: |
+          program="$(ls -d "$PWD"/obj-release/dist/colur/*.app)/Contents/MacOS/colur"
+          { lipo -archs "$program"; plutil -extract CFBundleIdentifier raw "$(dirname "$program")/../Info.plist"; plutil -extract CFBundleShortVersionString raw "$(dirname "$program")/../Info.plist"
+            perl -e 'alarm shift; exec @ARGV' 150 "$program" --headless --window-size 1200,800 --screenshot "$PWD/logs/page.png" "data:text/html,<body style=background:teal><h1>It opens</h1>"; echo "ended with $?"; ls -la logs; } 2>&1 | tee logs/opens.txt
+          # It has made a picture of the page.
+          [ -s logs/page.png ]
       - name: What it had to say
         if: always()
         run: node .github/tell.mjs build-mac logs
