@@ -1,0 +1,218 @@
+diff --git a/security/manager/ssl/KeychainSecret.cpp b/security/manager/ssl/KeychainSecret.cpp
+index b93ff9d..de735c4 100644
+--- a/security/manager/ssl/KeychainSecret.cpp
++++ b/security/manager/ssl/KeychainSecret.cpp
+@@ -6,10 +6,19 @@
+ #include "KeychainSecret.h"
+ 
+ #include <Security/Security.h>
++#include <cerrno>
++#include <fcntl.h>
++#include <spawn.h>
++#include <string>
++#include <sys/wait.h>
++#include <unistd.h>
++#include <vector>
+ 
++#include "mozilla/Base64.h"
+ #include "mozilla/Logging.h"
+ #include "mozilla/glean/SecurityManagerSslMetrics.h"
+ #include "nsPrintfCString.h"
++#include "prenv.h"
+ 
+ // This is the implementation of KeychainSecret, an instantiation of OSKeyStore
+ // for OS X. It uses the system keychain, hence the name.
+@@ -18,6 +27,148 @@ using namespace mozilla;
+ 
+ LazyLogModule gKeychainSecretLog("keychainsecret");
+ 
++// A Mac asks for the password of the keychain when another program than the one
++// that has put something there wants to read it. As long as Apple has not
++// signed this browser, every new version of it is another program (see
++// partitionIdForProcess in Apple's securityd). So the secrets are kept by a
++// tool of Apple's, which stays the same program on every Mac. Any other program
++// of the same person can ask it too, as is the case on Windows and on Linux.
++static constexpr char kTool[] = "/usr/bin/security";
++static constexpr char kService[] = "Browser secrets";
++// How it ends when there is no such thing: errSecItemNotFound, cut to a byte.
++static constexpr int kNothingThere = 44;
++
++// Gives it something to read and takes what it writes. Returns how it has
++// ended, or -1.
++static int RunTool(const std::vector<std::string>& aWords,
++                   const std::string& aInput, std::string& aOutput) {
++  int in[2], out[2];
++  if (pipe(in) != 0) {
++    return -1;
++  }
++  if (pipe(out) != 0) {
++    close(in[0]);
++    close(in[1]);
++    return -1;
++  }
++  // It ends when it has read everything. A program that another thread starts
++  // right now must not hold this open.
++  for (int end : {in[0], in[1], out[0], out[1]}) {
++    fcntl(end, F_SETFD, FD_CLOEXEC);
++  }
++  posix_spawn_file_actions_t files;
++  posix_spawn_file_actions_init(&files);
++  posix_spawn_file_actions_adddup2(&files, in[0], STDIN_FILENO);
++  posix_spawn_file_actions_adddup2(&files, out[1], STDOUT_FILENO);
++  posix_spawn_file_actions_addopen(&files, STDERR_FILENO, "/dev/null", O_WRONLY,
++                                   0);
++  // Of what the browser has open it gets nothing else.
++  posix_spawnattr_t attributes;
++  posix_spawnattr_init(&attributes);
++  posix_spawnattr_setflags(&attributes, POSIX_SPAWN_CLOEXEC_DEFAULT);
++  std::vector<char*> words;
++  words.push_back(const_cast<char*>(kTool));
++  for (const std::string& word : aWords) {
++    words.push_back(const_cast<char*>(word.c_str()));
++  }
++  words.push_back(nullptr);
++  // It only has to know whose keychain it is.
++  std::string home("HOME=");
++  if (const char* own = PR_GetEnv("HOME")) {
++    home += own;
++  }
++  char* const environment[] = {home.data(), nullptr};
++  pid_t pid = 0;
++  int failed = posix_spawn(&pid, kTool, &files, &attributes, words.data(),
++                           environment);
++  posix_spawnattr_destroy(&attributes);
++  posix_spawn_file_actions_destroy(&files);
++  close(in[0]);
++  close(out[1]);
++  if (!failed) {
++    size_t written = 0;
++    while (written < aInput.size()) {
++      ssize_t count =
++          write(in[1], aInput.data() + written, aInput.size() - written);
++      if (count > 0) {
++        written += count;
++      } else if (count == 0 || errno != EINTR) {
++        break;
++      }
++    }
++  }
++  close(in[1]);
++  if (!failed) {
++    char buffer[1024];
++    for (;;) {
++      ssize_t count = read(out[0], buffer, sizeof(buffer));
++      if (count > 0) {
++        aOutput.append(buffer, count);
++      } else if (count == 0 || errno != EINTR) {
++        break;
++      }
++    }
++  }
++  close(out[0]);
++  if (failed) {
++    return -1;
++  }
++  int status = 0;
++  pid_t ended;
++  do {
++    ended = waitpid(pid, &status, 0);
++  } while (ended < 0 && errno == EINTR);
++  return ended == pid && WIFEXITED(status) ? WEXITSTATUS(status) : -1;
++}
++
++static nsresult RetrieveWithTool(const nsACString& aLabel,
++                                 /* out */ nsACString& aSecret) {
++  std::string said;
++  int ended = RunTool({"find-generic-password", "-a",
++                       PromiseFlatCString(aLabel).get(), "-s", kService, "-w"},
++                      "", said);
++  if (ended == kNothingThere) {
++    return NS_ERROR_NOT_AVAILABLE;
++  }
++  while (!said.empty() && said.back() == '\n') {
++    said.pop_back();
++  }
++  if (said.empty()) {
++    MOZ_LOG(gKeychainSecretLog, LogLevel::Debug, ("The tool said %d", ended));
++    return NS_ERROR_FAILURE;
++  }
++  return Base64Decode(nsDependentCSubstring(said.data(), said.size()), aSecret);
++}
++
++static nsresult StoreWithTool(const nsACString& aSecret,
++                              const nsACString& aLabel) {
++  nsAutoCString base64;
++  nsresult rv = Base64Encode(aSecret, base64);
++  NS_ENSURE_SUCCESS(rv, rv);
++  std::string label;
++  for (const char* at = aLabel.BeginReading(); at != aLabel.EndReading();
++       ++at) {
++    if (static_cast<unsigned char>(*at) < ' ') {
++      return NS_ERROR_INVALID_ARG;
++    }
++    if (*at == '"' || *at == '\\') {
++      label += '\\';
++    }
++    label += *at;
++  }
++  // It reads this from us. Everybody on this Mac can see with which words a
++  // program was started.
++  std::string said;
++  RunTool({"-i"},
++          std::string("add-generic-password -U -a \"") + label + "\" -s \"" +
++              kService + "\" -w " + base64.get() + "\n",
++          said);
++  nsAutoCString there;
++  rv = RetrieveWithTool(aLabel, there);
++  NS_ENSURE_SUCCESS(rv, rv);
++  return there.Equals(aSecret) ? NS_OK : NS_ERROR_FAILURE;
++}
++
+ KeychainSecret::KeychainSecret() {}
+ 
+ KeychainSecret::~KeychainSecret() {}
+@@ -32,6 +183,9 @@ ScopedCFType<CFStringRef> MozillaStringToCFString(const nsACString& stringIn) {
+ 
+ nsresult KeychainSecret::StoreSecret(const nsACString& aSecret,
+                                      const nsACString& aLabel) {
++  if (NS_SUCCEEDED(StoreWithTool(aSecret, aLabel))) {
++    return NS_OK;
++  }
+   // This creates a CFDictionary of the form:
+   // { class: generic password,
+   //   account: the given label,
+@@ -90,6 +244,14 @@ nsresult KeychainSecret::StoreSecret(const nsACString& aSecret,
+ }
+ 
+ nsresult KeychainSecret::DeleteSecret(const nsACString& aLabel) {
++  std::string said;
++  int ended = RunTool({"delete-generic-password", "-a",
++                       PromiseFlatCString(aLabel).get(), "-s", kService},
++                      "", said);
++  if (ended != 0 && ended != kNothingThere) {
++    MOZ_LOG(gKeychainSecretLog, LogLevel::Debug, ("The tool said %d", ended));
++    return NS_ERROR_FAILURE;
++  }
+   // To delete a secret, we create a CFDictionary of the form:
+   // { class: generic password,
+   //   account: the given label }
+@@ -124,6 +286,10 @@ nsresult KeychainSecret::DeleteSecret(const nsACString& aLabel) {
+ 
+ nsresult KeychainSecret::RetrieveSecret(const nsACString& aLabel,
+                                         /* out */ nsACString& aSecret) {
++  nsresult rv = RetrieveWithTool(aLabel, aSecret);
++  if (rv != NS_ERROR_NOT_AVAILABLE) {
++    return rv;
++  }
+   // To retrieve a secret, we create a CFDictionary of the form:
+   // { class: generic password,
+   //   account: the given label,
+@@ -177,5 +343,8 @@ nsresult KeychainSecret::RetrieveSecret(const nsACString& aLabel,
+   }
+   aSecret.Assign(reinterpret_cast<const char*>(CFDataGetBytePtr(secret)),
+                  CFDataGetLength(secret));
++  // Version 0.14.0 has put it there without the tool, and whoever has it was
++  // asked just now. This was the last time.
++  (void)StoreWithTool(aSecret, aLabel);
+   return NS_OK;
+ }

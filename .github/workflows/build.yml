@@ -172,7 +172,10 @@ jobs:
           pattern: colur-mac-*
           path: from-build
           merge-multiple: true
+      # The seal in our own name (scripts/mac.mjs). No other step gets its key. As long as the repository has none, the seal names nobody.
       - run: mkdir -p logs && node scripts/both-macs.mjs from-build/*.dmg 2>&1 | tee logs/both.txt
+        env:
+          MAC_SEAL: ${{ secrets.MAC_SEAL }}
       - run: node scripts/make-update.mjs --unsigned 2>&1 | tee -a logs/both.txt
       - uses: actions/download-artifact@v8
         with:
@@ -267,6 +270,11 @@ jobs:
         run: |
           command -v xz || brew install --quiet xz
           node .github/update.mjs 2>&1 | tee logs/update.txt
+      # With a key that it makes up.
+      - name: What somebody has allowed stays allowed in the next version
+        if: ${{ !cancelled() && matrix.update }}
+        timeout-minutes: 20
+        run: node .github/permissions.mjs "${PROGRAM%/Contents/MacOS/*}" 2>&1 | tee logs/permissions.txt
       # At the end, because a question of the system about the screen would stay in front of all other windows.
       - name: The version for trials, as somebody opens it
         if: ${{ !cancelled() && matrix.trial }}

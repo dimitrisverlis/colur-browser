@@ -1,12 +1,12 @@
 // What installed browsers ask for by themselves: a note for their system, which says what the newest version is, and the signed file to which
 // it leads (make-update.mjs). Both lie in a release (release.mjs), and every browser asks the newest one of these for its note.
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { root } from '../moz.mjs'
 import { brand } from './brand.mjs'
 import { isSignedBy, sign } from './mar.mjs'
+import { secretFile } from './secrets.mjs'
 import { noteOf, systems } from './systems.mjs'
 
 /** For a system on which there never was a version to fetch. Without any note a browser there would look in vain, and say so after some days. */
@@ -17,8 +17,7 @@ const buildIn = note => word(note, 'buildID') ?? ''
 /** The public half of our key. It is inside every installed browser. */
 const certificate = () => readFileSync(path.join(root, 'overlay/toolkit/mozapps/update/updater/release_primary.der'))
 
-/** The key never leaves the folder in which it was made, also not for a second copy of this project on the same computer (git worktree). */
-export const keyFile = () => path.join(path.dirname(execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).trim()), 'secrets', 'update-primary.key')
+export const keyFile = () => secretFile('update-primary.key')
 
 /** What goes into a release for one system, out of the file that `make-update.mjs --unsigned` has made and of what it wrote down about it: the signed file, and the
  * note that leads there. `where` is the address of the folder in which both will lie. Gives back the same as `readUpdates`. */

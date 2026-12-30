@@ -8,7 +8,7 @@ import path from 'node:path'
 import { brand } from './lib/brand.mjs'
 import { buildIn } from './lib/build-number.mjs'
 import { notePacked } from './lib/packed.mjs'
-import { packImage, processorsOf, seal } from './mac.mjs'
+import { packImage, processorsOf, sealForPeople } from './mac.mjs'
 import { moz, root } from './moz.mjs'
 
 const images = process.argv.slice(2).map(one => path.resolve(one))
@@ -48,9 +48,9 @@ try {
   mkdirSync(path.dirname(place), { recursive: true })
   run('ditto', app, place)
   buildIn(place)
-  seal(place)
+  const seal = sealForPeople(place)
   const image = packImage(place, dist)
-  notePacked([image])
+  notePacked([image], { seal })
   console.log(image)
 } finally {
   rmSync(work, { recursive: true, force: true })

@@ -2,6 +2,14 @@
 
 `scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it. What is finished and not out yet stands first, as "The next version", until it gets its number.
 
+## The next version
+
+- **Mac:** if you have kept a card or connected a cloud, your Mac can ask once for the password of its keychain after this version. After that it does not ask again, whichever version comes.
+
+### Στα ελληνικά
+
+- **Mac:** αν έχετε κρατήσει κάρτα ή έχετε συνδέσει ένα cloud, μετά από αυτή την έκδοση το Mac μπορεί να ζητήσει μία φορά τον κωδικό της Κλειδοθήκης του. Μετά δεν ξαναρωτά, όποια έκδοση κι αν έρθει.
+
 ## 0.14.0 (2026-12-30)
 
 **Colur now runs on Macs and on Linux, too.** It is the same browser with the same windows, and new versions come there as well. So far only our own tests have used it there, so tell us what goes wrong.

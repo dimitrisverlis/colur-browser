@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { sumOfOurs } from './our-seal.mjs'
 import { sumOf } from './packed.mjs'
 
 /** The branch whose push makes it, under which name it lies beside the run, and what this system is called where updates are concerned (systems.mjs). */
@@ -40,6 +41,7 @@ export async function fetchMade({ system, updates, commit, artifact }, version, 
     execFileSync(process.platform === 'win32' ? path.join(process.env.SystemRoot, 'System32', 'tar.exe') : 'bsdtar', ['-xf', file, '-C', folder])
     const packed = JSON.parse(readFileSync(path.join(folder, 'packed.json'), 'utf8'))
     if (packed.version !== version || packed.commit !== commit || !packed.isWhole) throw new Error(`What was made for ${system} is version ${packed.version} out of ${packed.commit}, and not this one`)
+    if (system === 'Mac' && (packed.seal ?? null) !== sumOfOurs()) throw new Error('The program for Macs has another seal than ours, so every Mac would forget what somebody has allowed. Does GitHub still have MAC_SEAL?')
     const files = Object.entries(packed.files).map(([name, sum]) => {
       const bytes = readFileSync(path.join(folder, name))
       if (sumOf(bytes) !== sum) throw new Error(`${name} is not the file that was packed`)
