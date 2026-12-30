@@ -1,0 +1,321 @@
+ERROR: Cannot install pyyaml==6.0.3 because these package versions have conflicting dependencies.
+ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/en/latest/topics/dependency-resolution/#dealing-with-dependency-conflicts
+
+ 0:04.08 W Warnings in third-party code are being suppressed from the terminal output. Use --show-all-warnings or --verbose to see them.
+ 0:04.08 W All warnings will still be dumped to /home/runner/work/colur-browser/colur-browser/obj-quick/.mozbuild/logs/build/warnings_*.json at the end of the build.
+Creating local state directory: /home/runner/.mozbuild/srcdirs/engine-c502240ded54
+Creating the 'mach' site at /home/runner/.mozbuild/srcdirs/engine-c502240ded54/_virtualenvs/mach
+
+The conflict is caused by:
+    The user requested pyyaml==6.0.3
+    The user requested (constraint) pyyaml==6.0.5
+
+To fix this you could try to:
+1. loosen the range of package versions you've specified
+2. remove package versions to allow pip to attempt to solve the dependency conflict
+
+
+Could not install pyyaml, so faster native loading is disabled. Continuing.
+Creating the 'build' site at /home/runner/.mozbuild/srcdirs/engine-c502240ded54/_virtualenvs/build
+ 0:04.14 Clobber not needed.
+ 0:04.14 Config object not found by mach.
+ 0:04.29 Using Python 3.12.16 from /home/runner/.mozbuild/srcdirs/engine-c502240ded54/_virtualenvs/build/bin/python
+ 0:04.29 Adding configure options from /home/runner/work/colur-browser/colur-browser/generated/mozconfig.quick
+ 0:04.29   --enable-application=browser
+ 0:04.29   --enable-artifact-builds
+ 0:04.29   --with-branding=browser/branding/custom
+ 0:04.29   --disable-tests
+ 0:04.29   --enable-bootstrap
+ 0:04.29   MAR_CHANNEL_ID=custom-release-linux
+ 0:04.29   ACCEPTED_MAR_CHANNEL_IDS=custom-release-linux
+ 0:04.29 checking for vcs source checkout... git
+ 0:04.46 checking for a shell... /usr/bin/sh
+ 0:04.49 checking for host system type... x86_64-pc-linux-gnu
+ 0:04.49 checking for target system type... x86_64-pc-linux-gnu
+ 0:04.54 checking whether cross compiling... no
+ 0:04.60 checking if configuration file confvars.sh exists... /home/runner/work/colur-browser/colur-browser/engine/browser/confvars.sh
+ 0:04.60 checking if configuration file configure.sh exists... /home/runner/work/colur-browser/colur-browser/engine/browser/branding/custom/configure.sh
+ 0:04.62 checking for Python 3... /home/runner/.mozbuild/srcdirs/engine-c502240ded54/_virtualenvs/build/bin/python (3.12.16)
+ 0:04.62 checking for git... /usr/bin/git
+ 0:04.62 checking for Git version... 2.56.1
+ 0:11.67 Installing bootstrapped toolchain in /home/runner/.mozbuild/node
+ 0:12.28 Setting up artifact node.tar.zst
+ 0:12.29 Downloading artifact to local cache: /home/runner/.mozbuild/toolchains/fbc42e6f72f06260-public%2Fbuild%2Fnode.tar.zst
+ 0:12.36 Downloading... 0.0 %
+ 0:12.53 Downloading... 36.9 %
+ 0:12.59 Downloading... 73.8 %
+ 0:12.62 Downloading... 100.0 %
+ 0:12.66 untarring "/home/runner/.mozbuild/node.tar.zst"
+ 0:13.30 Creating the 'common' site at /home/runner/.mozbuild/srcdirs/engine-c502240ded54/_virtualenvs/common
+ 0:13.34 checking for nodejs... /home/runner/.mozbuild/node/bin/node (22.16.0)
+ 0:13.34 checking for tar... /usr/bin/tar
+ 0:13.34 checking for unzip... /usr/bin/unzip
+ 0:13.34 checking for the Mozilla API key... no
+ 0:13.34 checking for the Google Location Service API key... no
+ 0:13.34 checking for the Google Safebrowsing API key... no
+ 0:13.34 checking for the Bing API key... no
+ 0:13.34 checking for the Adjust SDK key... no
+ 0:13.34 checking for the Leanplum SDK key... no
+ 0:13.34 checking for the Pocket API key... no
+ 0:13.35 checking for gmake... /usr/bin/gmake
+ 0:13.35 checking for gmake version... 4.3
+ 0:13.35 checking for watchman... not found
+ 0:13.35 checking for xargs... /usr/bin/xargs
+ 0:13.35 Creating config.status
+ 0:13.48 Reticulating splines...
+ 0:17.33 Finished reading 2221 moz.build files in 1.52s
+ 0:17.33 Read 0 gyp files in parallel contributing 0.00s to total wall time
+ 0:17.33 Processed into 15326 build config descriptors in 0.99s
+ 0:17.33 FasterMake+RecursiveMake backend executed in 0.76s
+ 0:17.33   3707 total backend files; 3707 created; 0 updated; 0 unchanged; 0 deleted
+ 0:17.33 Total wall time: 3.88s; CPU time: 3.86s; Efficiency: 100%; Untracked: 0.61s
+ 0:18.08 Configure complete!
+ 0:18.08 Be sure to run |mach build| to pick up any changes
+ 0:18.10 W Adding make options from /home/runner/work/colur-browser/colur-browser/generated/mozconfig.quick
+    MOZ_OBJDIR=/home/runner/work/colur-browser/colur-browser/obj-quick
+    OBJDIR=/home/runner/work/colur-browser/colur-browser/obj-quick
+    FOUND_MOZCONFIG=/home/runner/work/colur-browser/colur-browser/generated/mozconfig.quick
+    export FOUND_MOZCONFIG
+ 0:18.10 /usr/bin/gmake -f client.mk -j3 -s
+ 0:18.53 Will only accept artifacts from a pushhead at ddb95fa1bb32e33d7ed8c6b615d83b0fb18eadd1 (matched revset "ddb95fa1bb32e33d7ed8c6b615d83b0fb18eadd1").
+ 0:18.53 Ignoring exception unpickling cache file /home/runner/.mozbuild/package-frontend/artifact_url-cache.pickle: FileNotFoundError(2, 'No such file or directory')
+ 0:18.68 Downloading artifact to local cache: /home/runner/.mozbuild/package-frontend/e611b92b8a13daa1-target.tar.xz
+ 0:18.88 Downloading... 0.0 %
+ 0:19.27 Downloading... 19.5 %
+ 0:19.52 Downloading... 39.1 %
+ 0:19.80 Downloading... 58.6 %
+ 0:20.11 Downloading... 78.1 %
+ 0:20.39 Downloading... 97.7 %
+ 0:20.40 Downloading... 100.0 %
+ 0:36.18 Downloading artifact to local cache: /home/runner/.mozbuild/package-frontend/1e3cb48c9ccaf89f-target.xpt_artifacts.zip
+ 0:36.25 Downloading... 0.0 %
+ 0:36.25 Downloading... 100.0 %
+ 0:36.25 "/home/runner/.mozbuild/package-frontend/1e3cb48c9ccaf89f-target.xpt_artifacts.zip" is a recognized extra archive (XPT Artifacts)
+ 0:36.25 Adding xpt_artifacts/Bits.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/accessibility.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/alerts.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/appshell.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/appstartup.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/autocomplete.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/autoplay.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/backgroundhangmonitor.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/browsercompsbase.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/caps.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/captivedetect.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/cascade_bindings.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/chrome.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/commandhandler.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/commandlines.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/composer.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/content-classifier.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/content_events.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/content_geckomediaplugins.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/dap.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/docshell.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/dom.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/dom_audiochannel.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/dom_base.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/dom_bindings.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/dom_events.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/dom_geolocation.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/dom_identitycredential.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/dom_indexeddb.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/dom_localstorage.xpt to processed archive
+ 0:36.25 Adding xpt_artifacts/dom_media.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_modelcontext.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_network.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_notification.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_payments.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_permission.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_power.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_push.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_quota.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_security.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_serializers.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_sidebar.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_simpledb.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_storage.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_system.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_webauthn.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_webspeechrecognition.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_webspeechsynth.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_workers.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_xslt.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/dom_xul.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/downloads.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/editor.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/enterprisepolicies.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/extensions.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/exthandler.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/fastfind.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/fog.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/gfx.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/html5.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/htmlparser.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/http-sfv.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/imglib2.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/inspector.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/intl.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/jar.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/jsdevtools.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/kvstore.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/layout_base.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/layout_style.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/layout_xul_tree.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/locale.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/lockstore.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/loginmgr.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/migration.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/mimetype.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/ml.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/mozfind.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/mozintl.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_about.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_cache2.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_cookie.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_dns.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_file.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_http.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_res.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_socket.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_strconv.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_viewsource.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_websocket.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_webtransport.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/necko_wifi.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/parentalcontrols.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/peerconnection.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/permissions.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/pipnss.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/places.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/pref.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/prefetch.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/privateattribution.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/profiler.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/rdd_process_xpcom_test.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/remote.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/reputationservice.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/sandbox.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/satchel.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/services.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/sessionstore.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/shellservice.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/shistory.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/spellchecker.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/startupcache.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/storage.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/telemetry.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/test_necko.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/thumbnails.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_antitracking.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_asyncshutdown.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_backgroundtasks.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_cleardata.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_contentanalysis.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_cookiebanners.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_crashservice.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_finalizationwitness.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_media.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_modules.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_processtools.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_resistfingerprinting.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_shell.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_terminator.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkit_xulstore.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkitprofile.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/toolkitremote.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/txmgr.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/txtsvc.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/uconv.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/update.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/uriloader.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/url-classifier.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/urlformatter.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/utility_process_xpcom_test.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/webBrowser_core.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/webbrowserpersist.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/webextensions.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/webvtt.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/widget.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/windowcreator.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/windowwatcher.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/xpcom_base.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/xpcom_components.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/xpcom_ds.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/xpcom_io.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/xpcom_system.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/xpcom_threads.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/xpcomtest.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/xpconnect.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/xpctest.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/xul.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/xulapp.xpt to processed archive
+ 0:36.26 Adding xpt_artifacts/zipwriter.xpt to processed archive
+ 0:36.57 Elapsed: 0.03s; From dist/xpi-stage: Kept 154 existing; Added/updated 548; Removed 0 files and 0 directories.
+ 0:36.63 Elapsed: 0.05s; From _tests: Kept 11 existing; Added/updated 741; Removed 0 files and 0 directories.
+ 0:49.30 Successfully generated event list for DevTools
+ 1:11.22 Elapsed: 0.01s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/browser/localization: Kept 0 existing; Added/updated 130; Removed 0 files and 0 directories.
+ 1:11.36 Elapsed: 0.03s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/gmp-clearkey/0.1: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:11.49 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/gmp-fakeopenh264/1.0: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:11.50 Elapsed: 0.32s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/browser: Kept 0 existing; Added/updated 5360; Removed 0 files and 0 directories.
+ 1:11.50 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/gmp-fake/1.0: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:11.57 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/localization: Kept 0 existing; Added/updated 98; Removed 0 files and 0 directories.
+ 1:11.61 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components: Kept 0 existing; Added/updated 4; Removed 0 files and 0 directories.
+ 1:11.62 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/aiwindow/models: Kept 0 existing; Added/updated 19; Removed 0 files and 0 directories.
+ 1:11.65 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/aiwindow/models/memories: Kept 0 existing; Added/updated 12; Removed 0 files and 0 directories.
+ 1:11.73 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/aiwindow/services: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:11.73 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/attribution: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:11.74 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/aiwindow/ui: Kept 0 existing; Added/updated 24; Removed 0 files and 0 directories.
+ 1:11.81 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/contentanalysis: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:11.85 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/customizableui: Kept 0 existing; Added/updated 8; Removed 0 files and 0 directories.
+ 1:11.86 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/customkeys: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:11.90 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/downloads: Kept 0 existing; Added/updated 5; Removed 0 files and 0 directories.
+ 1:11.97 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/genai: Kept 0 existing; Added/updated 3; Removed 0 files and 0 directories.
+ 1:11.97 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/ipprotection: Kept 0 existing; Added/updated 9; Removed 0 files and 0 directories.
+ 1:11.98 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/mozcachedohttp: Kept 0 existing; Added/updated 2; Removed 0 files and 0 directories.
+ 1:12.06 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/newtab: Kept 0 existing; Added/updated 2; Removed 0 files and 0 directories.
+ 1:12.09 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/permissions: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:12.09 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/pagedata: Kept 0 existing; Added/updated 5; Removed 0 files and 0 directories.
+ 1:12.14 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/pictureinpicture: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:12.21 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/privatebrowsing: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:12.21 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/places: Kept 0 existing; Added/updated 4; Removed 0 files and 0 directories.
+ 1:12.22 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/protections: Kept 0 existing; Added/updated 2; Removed 0 files and 0 directories.
+ 1:12.30 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/screenshots: Kept 0 existing; Added/updated 3; Removed 0 files and 0 directories.
+ 1:12.32 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/reportbrokensite: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:12.32 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/qrcode: Kept 0 existing; Added/updated 2; Removed 0 files and 0 directories.
+ 1:12.40 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/search: Kept 0 existing; Added/updated 6; Removed 0 files and 0 directories.
+ 1:12.41 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/shell: Kept 0 existing; Added/updated 6; Removed 0 files and 0 directories.
+ 1:12.44 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/sidebar: Kept 0 existing; Added/updated 3; Removed 0 files and 0 directories.
+ 1:12.49 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/tabnotes: Kept 0 existing; Added/updated 3; Removed 0 files and 0 directories.
+ 1:12.52 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/tabbrowser: Kept 0 existing; Added/updated 8; Removed 0 files and 0 directories.
+ 1:12.56 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/uitour: Kept 0 existing; Added/updated 4; Removed 0 files and 0 directories.
+ 1:12.58 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/urlbar: Kept 0 existing; Added/updated 68; Removed 0 files and 0 directories.
+ 1:12.63 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/components/urlbar/unitconverters: Kept 0 existing; Added/updated 3; Removed 0 files and 0 directories.
+ 1:12.66 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/themes: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:12.68 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/browser/modules: Kept 0 existing; Added/updated 4; Removed 0 files and 0 directories.
+ 1:12.74 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/dom/notification: Kept 0 existing; Added/updated 3; Removed 0 files and 0 directories.
+ 1:12.75 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/dom/geolocation: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:12.80 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/dom/quota: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:12.82 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/services/crypto: Kept 0 existing; Added/updated 3; Removed 0 files and 0 directories.
+ 1:12.86 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/toolkit/actors: Kept 0 existing; Added/updated 6; Removed 0 files and 0 directories.
+ 1:12.91 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/toolkit/components/ipprotection: Kept 0 existing; Added/updated 22; Removed 0 files and 0 directories.
+ 1:12.92 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/toolkit/components/doh: Kept 0 existing; Added/updated 4; Removed 0 files and 0 directories.
+ 1:12.98 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/toolkit/components/pageextractor: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:12.99 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/toolkit/components/qrcode: Kept 0 existing; Added/updated 2; Removed 0 files and 0 directories.
+ 1:13.03 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/toolkit/components/reader: Kept 0 existing; Added/updated 6; Removed 0 files and 0 directories.
+ 1:13.07 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/toolkit/components/search: Kept 0 existing; Added/updated 16; Removed 0 files and 0 directories.
+ 1:13.10 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/toolkit/components/uniffi-bindgen-gecko-js/components: Kept 0 existing; Added/updated 13; Removed 0 files and 0 directories.
+ 1:13.15 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/toolkit/modules: Kept 0 existing; Added/updated 6; Removed 0 files and 0 directories.
+ 1:13.15 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/toolkit/components/uniffi-js: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:13.21 Elapsed: 0.00s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin/moz-src/toolkit/profile: Kept 0 existing; Added/updated 1; Removed 0 files and 0 directories.
+ 1:13.51 Elapsed: 0.18s; From /home/runner/work/colur-browser/colur-browser/obj-quick/dist/bin: Kept 0 existing; Added/updated 2082; Removed 0 files and 0 directories.
+ 1:13.94 ./built_in_addons.json.stub
+ 1:17.60 Packaging webcompat@mozilla.org.xpi...
+ 1:17.86 W 0 compiler warnings present.
+ 1:17.87 W Overall system resources - Wall time: 74s; CPU: 53%; Read bytes: 6160384; Write bytes: 2091016192; Read time: 6551; Write time: 633121
+ 1:17.87 To view a profile of the build, run |mach resource-usage|.
+ 1:17.87 Your build was successful!
+ 1:17.87 To take your build for a test drive, run: |mach run|
+ 1:17.87 For more information on what to do now, see https://firefox-source-docs.mozilla.org/setup/contributing_code.html
+Streaming resource usage profile to: /home/runner/work/colur-browser/colur-browser/obj-quick/.mozbuild/logs/build/profile_log_20261229_194225.json

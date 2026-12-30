@@ -1,0 +1,149 @@
+✔ a trial goes through all ways of drawing and leaves one file (81165.810238ms)
+ℹ Colur 153.9.0 (engine 153.9.0, 20261230101553), x86_64-gcc3
+System: macOS 15.8.3 (24H241)
+Computer: Macmini6,2, Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz, 4 cores, 14 GB, AVX2
+Card for the engine: 0x106b, 0xeeee
+   Chipset Model: Apple Paravirtualized Graphics Device
+   Type: GPU
+   VRAM (Total): 64 MB
+   Vendor: Apple (0x106b)
+   Device ID: 0xeeee
+   Revision ID: 0x0000
+   Metal Support: Metal 2
+   Resolution: 1920 x 1080 (1080p FHD - Full High Definition)
+   UI Looks like: 1920 x 1080 @ 30.00Hz
+   Framebuffer Depth: 24-Bit Color (ARGB8888)
+Window: 1038x823, 1 points for each
+Features:
+   HW_COMPOSITING: unavailable (default available; runtime unavailable WebRender initialization failed FEATURE_FAILURE_WEBRENDER_INITIALIZE_RACE_FIRST)
+   OPENGL_COMPOSITING: available (default available)
+   GPU_PROCESS: available (default available)
+   WEBRENDER: unavailable (default available; runtime unavailable WebRender initialization failed FEATURE_FAILURE_WEBRENDER_INITIALIZE_RACE_FIRST)
+   WEBRENDER_COMPOSITOR: available (default available)
+   WEBRENDER_PARTIAL: disabled (default disabled User disabled via pref FEATURE_FAILURE_DISABLED)
+   WEBRENDER_SHADER_CACHE: disabled (default disabled Disabled by default FEATURE_FAILURE_DISABLED)
+   WEBRENDER_OPTIMIZED_SHADERS: available (default available)
+   WEBRENDER_ANGLE: unavailable (default available; env unavailable OS not supported FEATURE_FAILURE_OS_NOT_SUPPORTED)
+   WEBRENDER_DCOMP_PRESENT: unavailable (default available; user disabled User disabled via pref FEATURE_FAILURE_DCOMP_PREF_DISABLED; runtime unavailable Requires ANGLE FEATURE_FAILURE_DCOMP_NOT_ANGLE)
+   WEBRENDER_SCISSORED_CACHE_CLEARS: available (default available)
+   WEBGPU: available (default available)
+   HARDWARE_VIDEO_DECODING: available (default available)
+   HARDWARE_VIDEO_DECODING_VULKAN: disabled (default available; user disabled User disabled via media.hardware-video-decoding-vulkan.enabled  FEATURE_HARDWARE_VIDEO_DECODING_VULKAN_PREF_DISABLED)
+   HARDWARE_VIDEO_ENCODING: available (default available)
+   VP8_HW_DECODE: available (default available)
+   VP9_HW_DECODE: available (default available)
+   BACKDROP_FILTER: available (default available)
+   CANVAS_RENDERER_THREAD: available (default available)
+   ACCELERATED_CANVAS2D: unavailable-no-hw-compositing (default available; env unavailable-no-hw-compositing Disabled by fallback to Software WebRender FEATURE_FAILURE_DISABLED_BY_FALLBACK_SOFTWARE_WEBRENDER)
+   AV1_HW_DECODE: available (default available)
+   VP8_HW_ENCODE: available (default available)
+   VP9_HW_ENCODE: available (default available)
+   AV1_HW_ENCODE: available (default available)
+   GL_NORM16_TEXTURES: available (default available)
+   WEBGPU_EXTERNAL_TEXTURE: available (default available)
+   WEBGL: available (default available)
+   VIDEO_HDR: available (default available)
+Decoders: H264 SWDEC, VP9 SWDEC, VP8 SWDEC, AV1 SWDEC, HEVC SWDEC, AAC SWDEC, MP3 SWDEC, Opus SWDEC, Vorbis SWDEC, FLAC SWDEC, Wave SWDEC
+
+Drawn as usual (webrender_software, WebRender (Software))
+   h264 360: 54 a second, 0 % lost, processor 175 % (window 114, extension 7, preallocated 1, gpu 14, rdd 13, file 13, screen 13), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 360: 40 a second, 0 % lost, processor 91 % (window 38, gpu 14, rdd 8, file 7, screen 24), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 360: 63 a second, 5 % lost, processor 252 % (window 122, gpu 21, rdd 56, file 17, screen 36), decoded by the processor (ffvpx video decoder (RDD remote))
+   h264 1080: 38 a second, 0 % lost, processor 194 % (window 150, gpu 8, rdd 9, file 7, screen 20), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 1080: 35 a second, 0 % lost, processor 117 % (window 55, gpu 29, rdd 19, file 4, screen 10), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 1080: 57 a second, 3 % lost, processor 245 % (window 138, extension 1, gpu 9, rdd 78, file 9, screen 10), decoded by the processor (ffvpx video decoder (RDD remote))
+   a page that scrolls: 27 a second, processor 122 % (window 90, extension 1, gpu 13, rdd 1, file 4, utility 1, screen 12)
+   the same with glass over it: 26 a second, processor 184 % (window 155, gpu 14, file 3, screen 12)
+   before, something moves: 14.7 a second, processor 380 % (window 199, socket 5, gpu 13, file 143, screen 20), 1920x1080, 39 ms for each, 1383 kbit/s
+   now, something moves: 11.1 a second, processor 291 % (window 194, socket 6, gpu 8, file 67, screen 16), 1920x1080, 19 ms for each, 1208 kbit/s
+   light, something moves: 9.6 a second, processor 193 % (window 136, socket 4, gpu 7, file 29, screen 17), 1280x720, 10 ms for each, 793 kbit/s
+   before, all is still: 13 a second, processor 163 % (window 120, socket 3, file 35, screen 5), 1920x1080, 14 ms for each, 750 kbit/s
+   now, all is still: 8.1 a second, processor 221 % (window 125, socket 7, file 76, screen 13), 1920x1080, 41 ms for each, 557 kbit/s
+   now, VP9: 5.9 a second, processor 262 % (window 158, socket 3, gpu 6, file 76, screen 19), 1920x1080, 97 ms for each, 670 kbit/s
+   now, AV1: 8.6 a second, processor 288 % (window 142, socket 3, gpu 6, file 117, screen 20), 1920x1080, 83 ms for each, 754 kbit/s
+   now, H.264: 4.9 a second, processor 183 % (window 114, socket 2, gmpPlugin 32, gpu 5, rdd 1, file 12, screen 17), 1920x1080, 91 ms for each, 615 kbit/s
+   now, H.264 by the card: 0 a second, processor 250 % (window 136, gmpPlugin 16, gpu 12, file 66, screen 20), 0x0, 0 ms for each, 0 kbit/s
+
+Drawn by the processor (webrender_software, WebRender (Software))
+   h264 360: 40 a second, 0 % lost, processor 213 % (window 31, rdd 5, preallocated 160, file 7, gpu 5, screen 5), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 360: 37 a second, 0 % lost, processor 62 % (window 19, rdd 7, preallocated 1, file 7, gpu 12, screen 16), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 360: 42 a second, 0 % lost, processor 145 % (window 108, rdd 12, file 8, gpu 7, screen 10), decoded by the processor (ffvpx video decoder (RDD remote))
+   h264 1080: 27 a second, 0 % lost, processor 152 % (window 112, rdd 13, file 8, gpu 6, screen 13), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 1080: 41 a second, 0 % lost, processor 162 % (window 60, rdd 26, preallocated 1, file 8, gpu 52, screen 15), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 1080: 37 a second, 0 % lost, processor 149 % (window 43, rdd 60, file 11, gpu 15, screen 20), decoded by the processor (ffvpx video decoder (RDD remote))
+   a page that scrolls: 28 a second, processor 56 % (window 22, file 3, gpu 18, screen 13)
+   the same with glass over it: 58 a second, processor 57 % (window 21, file 3, gpu 19, screen 14)
+✔ where a trial does not see the screen it opens again and looks in the way before that one (51572.857576ms)
+ℹ Colur 153.9.0 (engine 153.9.0, 20261230101553), x86_64-gcc3
+System: macOS 15.8.3 (24H241)
+Computer: Macmini6,2, Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz, 4 cores, 14 GB, AVX2
+Card for the engine: 0x106b, 0xeeee
+   Chipset Model: Apple Paravirtualized Graphics Device
+   Type: GPU
+   VRAM (Total): 64 MB
+   Vendor: Apple (0x106b)
+   Device ID: 0xeeee
+   Revision ID: 0x0000
+   Metal Support: Metal 2
+   Resolution: 1920 x 1080 (1080p FHD - Full High Definition)
+   UI Looks like: 1920 x 1080 @ 30.00Hz
+   Framebuffer Depth: 24-Bit Color (ARGB8888)
+Window: 1038x823, 1 points for each
+Features:
+   HW_COMPOSITING: unavailable (default available; runtime unavailable WebRender initialization failed FEATURE_FAILURE_WEBRENDER_INITIALIZE_RACE_FIRST)
+   OPENGL_COMPOSITING: available (default available)
+   GPU_PROCESS: available (default available)
+   WEBRENDER: unavailable (default available; runtime unavailable WebRender initialization failed FEATURE_FAILURE_WEBRENDER_INITIALIZE_RACE_FIRST)
+   WEBRENDER_COMPOSITOR: available (default available)
+   WEBRENDER_PARTIAL: disabled (default disabled User disabled via pref FEATURE_FAILURE_DISABLED)
+   WEBRENDER_SHADER_CACHE: disabled (default disabled Disabled by default FEATURE_FAILURE_DISABLED)
+   WEBRENDER_OPTIMIZED_SHADERS: available (default available)
+   WEBRENDER_ANGLE: unavailable (default available; env unavailable OS not supported FEATURE_FAILURE_OS_NOT_SUPPORTED)
+   WEBRENDER_DCOMP_PRESENT: unavailable (default available; user disabled User disabled via pref FEATURE_FAILURE_DCOMP_PREF_DISABLED; runtime unavailable Requires ANGLE FEATURE_FAILURE_DCOMP_NOT_ANGLE)
+   WEBRENDER_SCISSORED_CACHE_CLEARS: available (default available)
+   WEBGPU: available (default available)
+   HARDWARE_VIDEO_DECODING: available (default available)
+   HARDWARE_VIDEO_DECODING_VULKAN: disabled (default available; user disabled User disabled via media.hardware-video-decoding-vulkan.enabled  FEATURE_HARDWARE_VIDEO_DECODING_VULKAN_PREF_DISABLED)
+   HARDWARE_VIDEO_ENCODING: available (default available)
+   VP8_HW_DECODE: available (default available)
+   VP9_HW_DECODE: available (default available)
+   BACKDROP_FILTER: available (default available)
+   CANVAS_RENDERER_THREAD: available (default available)
+   ACCELERATED_CANVAS2D: unavailable-no-hw-compositing (default available; env unavailable-no-hw-compositing Disabled by fallback to Software WebRender FEATURE_FAILURE_DISABLED_BY_FALLBACK_SOFTWARE_WEBRENDER)
+   AV1_HW_DECODE: available (default available)
+   VP8_HW_ENCODE: available (default available)
+   VP9_HW_ENCODE: available (default available)
+   AV1_HW_ENCODE: available (default available)
+   GL_NORM16_TEXTURES: available (default available)
+   WEBGPU_EXTERNAL_TEXTURE: available (default available)
+   WEBGL: available (default available)
+   VIDEO_HDR: available (default available)
+Decoders: H264 SWDEC, VP9 SWDEC, VP8 SWDEC, AV1 SWDEC, HEVC SWDEC, AAC SWDEC, MP3 SWDEC, Opus SWDEC, Vorbis SWDEC, FLAC SWDEC, Wave SWDEC
+Calls: made in the way before ScreenCaptureKit, which shows nothing here
+
+Drawn as usual (webrender_software, WebRender (Software))
+   h264 360: 37 a second, 0 % lost, processor 63 % (window 23, file 8, rdd 6, gpu 7, screen 19), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 360: 37 a second, 0 % lost, processor 74 % (window 31, file 7, rdd 5, gpu 12, screen 19), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 360: 37 a second, 0 % lost, processor 131 % (window 94, file 6, rdd 10, gpu 6, screen 15), decoded by the processor (ffvpx video decoder (RDD remote))
+   h264 1080: 38 a second, 0 % lost, processor 125 % (window 73, file 10, preallocated 1, rdd 8, gpu 12, screen 21), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 1080: 40 a second, 0 % lost, processor 106 % (window 19, file 7, rdd 23, gpu 44, screen 13), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 1080: 37 a second, 0 % lost, processor 97 % (window 27, file 7, rdd 37, gpu 8, screen 18), decoded by the processor (ffvpx video decoder (RDD remote))
+   a page that scrolls: 20 a second, processor 46 % (window 23, file 4, rdd 1, gpu 9, screen 9)
+   the same with glass over it: 42 a second, processor 38 % (window 19, file 2, gpu 6, screen 11)
+   before, something moves: 4.5 a second, processor 75 % (window 20, file 25, gpu 5, socket 2, screen 23), 1920x1080, 17 ms for each, 385 kbit/s
+   now, something moves: 8.9 a second, processor 147 % (window 72, file 43, gpu 6, socket 4, screen 22), 1920x1080, 16 ms for each, 908 kbit/s
+   light, something moves: 8.5 a second, processor 203 % (window 143, file 27, gpu 6, privilegedabout 1, socket 3, screen 23), 1280x720, 8 ms for each, 585 kbit/s
+   before, all is still: 7.7 a second, processor 175 % (window 123, file 30, gpu 1, privilegedabout 1, socket 3, screen 17), 1920x1080, 18 ms for each, 419 kbit/s
+   now, all is still: 8.5 a second, processor 241 % (window 177, file 47, socket 5, screen 12), 1920x1080, 26 ms for each, 462 kbit/s
+   now, VP9: 3.4 a second, processor 325 % (window 164, file 115, preallocated 4, gpu 11, extension 3, privilegedabout 1, socket 2, screen 25), 1920x1080, 178 ms for each, 359 kbit/s
+   now, AV1: 9.2 a second, processor 278 % (window 149, file 103, gpu 6, socket 2, screen 18), 1920x1080, 93 ms for each, 695 kbit/s
+   now, H.264: 5.4 a second, processor 251 % (window 154, file 17, rdd 1, gpu 6, socket 3, gmpPlugin 50, screen 20), 1920x1080, 72 ms for each, 654 kbit/s
+   now, H.264 by the card: 3.8 a second, processor 258 % (window 143, file 15, gpu 7, gmpPlugin 71, socket 2, screen 20), 1920x1080, 63 ms for each, 454 kbit/s
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 136427.135482

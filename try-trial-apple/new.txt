@@ -1,0 +1,5 @@
+  30 s: new: version 0.14.1, build 20261230101553
+  43 s: It is open: {"build":"20261230101553","mayGetNew":false,"known":0,"card":null,"page":"chrome://custom/content/trial/trial.html"}, fetched: nothing
+ 144 s: After a while: {"build":"20261230101553","mayGetNew":false,"known":0,"card":null,"page":"chrome://custom/content/trial/trial.html"}, fetched: nothing
+ 154 s: Opened again: {"build":"20261230101553","mayGetNew":false,"known":0,"card":null,"page":"chrome://custom/content/trial/trial.html"}
+ 159 s: On the disk: version 0.14.1, build 20261230101553, still with the settings of a trial

@@ -1,0 +1,197 @@
+✔ a trial goes through all ways of drawing and leaves one file (69240.871664ms)
+ℹ Firefox 153.9.0 (engine 153.9.0, 20261202012535), x86_64-gcc3
+System: macOS 15.8.3 (24H241)
+Computer: Macmini6,2, Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz, 4 cores, 14 GB, AVX2
+Card for the engine: 0x106b, 0xeeee
+   Chipset Model: Apple Paravirtualized Graphics Device
+   Type: GPU
+   VRAM (Total): 64 MB
+   Vendor: Apple (0x106b)
+   Device ID: 0xeeee
+   Revision ID: 0x0000
+   Metal Support: Metal 2
+   Resolution: 1920 x 1080 (1080p FHD - Full High Definition)
+   UI Looks like: 1920 x 1080 @ 30.00Hz
+   Framebuffer Depth: 24-Bit Color (ARGB8888)
+Window: 1038x823, 1 points for each
+Features:
+   HW_COMPOSITING: unavailable (default available; runtime unavailable Failed to launch GPU process after 3 attempts FEATURE_FAILURE_GPU_PROCESS_ERROR)
+   OPENGL_COMPOSITING: available (default available)
+   GPU_PROCESS: failed (default available; runtime failed Failed to launch GPU process after 3 attempts)
+   WEBRENDER: unavailable (default available; runtime unavailable Failed to launch GPU process after 3 attempts FEATURE_FAILURE_GPU_PROCESS_ERROR)
+   WEBRENDER_COMPOSITOR: available (default available)
+   WEBRENDER_PARTIAL: disabled (default disabled User disabled via pref FEATURE_FAILURE_DISABLED)
+   WEBRENDER_SHADER_CACHE: disabled (default disabled Disabled by default FEATURE_FAILURE_DISABLED)
+   WEBRENDER_OPTIMIZED_SHADERS: available (default available)
+   WEBRENDER_ANGLE: unavailable (default available; env unavailable OS not supported FEATURE_FAILURE_OS_NOT_SUPPORTED)
+   WEBRENDER_DCOMP_PRESENT: unavailable (default available; user disabled User disabled via pref FEATURE_FAILURE_DCOMP_PREF_DISABLED; runtime unavailable Requires ANGLE FEATURE_FAILURE_DCOMP_NOT_ANGLE)
+   WEBRENDER_SCISSORED_CACHE_CLEARS: available (default available)
+   WEBGPU: unavailable-no-gpu-process (default available; env unavailable-no-gpu-process Disabled by fallback to GPU Process disabled FEATURE_FAILURE_DISABLED_BY_FALLBACK_GPU_PROCESS_DISABLED)
+   HARDWARE_VIDEO_DECODING: available (default available)
+   HARDWARE_VIDEO_DECODING_VULKAN: disabled (default available; user disabled User disabled via media.hardware-video-decoding-vulkan.enabled  FEATURE_HARDWARE_VIDEO_DECODING_VULKAN_PREF_DISABLED)
+   HARDWARE_VIDEO_ENCODING: available (default available)
+   VP8_HW_DECODE: available (default available)
+   VP9_HW_DECODE: available (default available)
+   BACKDROP_FILTER: available (default available)
+   CANVAS_RENDERER_THREAD: available (default available)
+   ACCELERATED_CANVAS2D: unavailable-no-hw-compositing (default available; env unavailable-no-hw-compositing Disabled by fallback to Software WebRender FEATURE_FAILURE_DISABLED_BY_FALLBACK_SOFTWARE_WEBRENDER)
+   AV1_HW_DECODE: available (default available)
+   VP8_HW_ENCODE: available (default available)
+   VP9_HW_ENCODE: available (default available)
+   AV1_HW_ENCODE: available (default available)
+   GL_NORM16_TEXTURES: available (default available)
+   WEBGPU_EXTERNAL_TEXTURE: available (default available)
+   WEBGL: unavailable-no-gpu-process (default available; env unavailable-no-gpu-process Disabled by fallback to GPU Process disabled FEATURE_FAILURE_DISABLED_BY_FALLBACK_GPU_PROCESS_DISABLED)
+   VIDEO_HDR: available (default available)
+Decoders: H264 SWDEC, VP9 SWDEC, VP8 SWDEC, AV1 SWDEC, HEVC SWDEC, AAC SWDEC, MP3 SWDEC, Opus SWDEC, Vorbis SWDEC, FLAC SWDEC, Wave SWDEC
+
+Drawn as usual (webrender_software, WebRender (Software))
+   h264 360: 30 a second, 31 % lost, processor 43 % (window 20, file 7, rdd 4, utility 2, screen 10), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 360: 26 a second, 20 % lost, processor 173 % (window 154, file 4, rdd 3, screen 12), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 360: 25 a second, 9 % lost, processor 140 % (window 125, file 4, rdd 3, screen 8), decoded by the processor (ffvpx video decoder (RDD remote))
+   h264 1080: 37 a second, 33 % lost, processor 202 % (window 154, file 16, rdd 11, utility 5, extension 2, screen 14), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 1080: 34 a second, 0 % lost, processor 134 % (window 113, file 4, rdd 3, utility 1, screen 13), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 1080: 25 a second, 4 % lost, processor 169 % (window 148, file 4, rdd 3, screen 14), decoded by the processor (ffvpx video decoder (RDD remote))
+   a page that scrolls: 41 a second, processor 316 % (window 299, file 4, screen 13)
+   the same with glass over it: 56 a second, processor 127 % (window 117, file 1, screen 9)
+   before, something moves: 3.8 a second, processor 175 % (window 88, file 79, socket 1, screen 7), 1920x1080, 174 ms for each, 362 kbit/s
+   now, something moves: 2.9 a second, processor 129 % (window 53, file 71, screen 5), 1920x1080, 420 ms for each, 187 kbit/s
+   light, something moves: 9.6 a second, processor 139 % (window 88, file 38, socket 2, screen 11), 1920x1080, 22 ms for each, 830 kbit/s
+   before, all is still: 10.1 a second, processor 211 % (window 162, file 40, socket 2, screen 7), 1920x1080, 13 ms for each, 645 kbit/s
+   now, all is still: 10.8 a second, processor 140 % (window 107, file 25, socket 1, screen 7), 1920x1080, 10 ms for each, 558 kbit/s
+   now, VP9: 3.4 a second, processor 71 % (window 10, file 51, screen 10), 1920x1080, 94 ms for each, 268 kbit/s
+   now, AV1: 9.6 a second, processor 129 % (window 29, file 86, socket 2, screen 12), 1920x1080, 56 ms for each, 827 kbit/s
+   now, H.264: 0 a second, processor 51 % (window 35, file 4, screen 12), 0x0, 0 ms for each, 0 kbit/s
+   now, H.264 by the card: 0 a second, processor 80 % (window 48, file 16, screen 16), 0x0, 0 ms for each, 0 kbit/s
+
+Drawn by the processor (webrender_software, WebRender (Software))
+   h264 360: 15 a second, 59 % lost, processor 173 % (window 27, file 8, utility 2, preallocated 128, rdd 4, screen 4), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 360: 22 a second, 38 % lost, processor 31 % (window 16, file 5, rdd 3, screen 7), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 360: 18 a second, 35 % lost, processor 35 % (window 20, file 4, rdd 3, screen 8), decoded by the processor (ffvpx video decoder (RDD remote))
+   h264 1080: 24 a second, 32 % lost, processor 44 % (window 19, file 8, utility 2, rdd 4, screen 11), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 1080: 22 a second, 55 % lost, processor 147 % (window 126, file 8, rdd 5, screen 8), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 1080: 23 a second, 21 % lost, processor 109 % (window 92, privilegedabout 1, file 4, rdd 3, screen 9), decoded by the processor (ffvpx video decoder (RDD remote))
+   a page that scrolls: 24 a second, processor 31 % (window 23, file 2, screen 6)
+   the same with glass over it: 52 a second, processor 37 % (window 26, file 2, screen 9)
+✔ where a trial does not see the screen it opens again and looks in the way before that one (41785.814122ms)
+ℹ Firefox 153.9.0 (engine 153.9.0, 20261202012535), x86_64-gcc3
+System: macOS 15.8.3 (24H241)
+Computer: Macmini6,2, Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz, 4 cores, 14 GB, AVX2
+Card for the engine: 0x106b, 0xeeee
+   Chipset Model: Apple Paravirtualized Graphics Device
+   Type: GPU
+   VRAM (Total): 64 MB
+   Vendor: Apple (0x106b)
+   Device ID: 0xeeee
+   Revision ID: 0x0000
+   Metal Support: Metal 2
+   Resolution: 1920 x 1080 (1080p FHD - Full High Definition)
+   UI Looks like: 1920 x 1080 @ 30.00Hz
+   Framebuffer Depth: 24-Bit Color (ARGB8888)
+Window: 1038x823, 1 points for each
+Features:
+   HW_COMPOSITING: unavailable (default available; runtime unavailable Failed to launch GPU process after 3 attempts FEATURE_FAILURE_GPU_PROCESS_ERROR)
+   OPENGL_COMPOSITING: available (default available)
+   GPU_PROCESS: failed (default available; runtime failed Failed to launch GPU process after 3 attempts)
+   WEBRENDER: unavailable (default available; runtime unavailable Failed to launch GPU process after 3 attempts FEATURE_FAILURE_GPU_PROCESS_ERROR)
+   WEBRENDER_COMPOSITOR: available (default available)
+   WEBRENDER_PARTIAL: disabled (default disabled User disabled via pref FEATURE_FAILURE_DISABLED)
+   WEBRENDER_SHADER_CACHE: disabled (default disabled Disabled by default FEATURE_FAILURE_DISABLED)
+   WEBRENDER_OPTIMIZED_SHADERS: available (default available)
+   WEBRENDER_ANGLE: unavailable (default available; env unavailable OS not supported FEATURE_FAILURE_OS_NOT_SUPPORTED)
+   WEBRENDER_DCOMP_PRESENT: unavailable (default available; user disabled User disabled via pref FEATURE_FAILURE_DCOMP_PREF_DISABLED; runtime unavailable Requires ANGLE FEATURE_FAILURE_DCOMP_NOT_ANGLE)
+   WEBRENDER_SCISSORED_CACHE_CLEARS: available (default available)
+   WEBGPU: unavailable-no-gpu-process (default available; env unavailable-no-gpu-process Disabled by fallback to GPU Process disabled FEATURE_FAILURE_DISABLED_BY_FALLBACK_GPU_PROCESS_DISABLED)
+   HARDWARE_VIDEO_DECODING: available (default available)
+   HARDWARE_VIDEO_DECODING_VULKAN: disabled (default available; user disabled User disabled via media.hardware-video-decoding-vulkan.enabled  FEATURE_HARDWARE_VIDEO_DECODING_VULKAN_PREF_DISABLED)
+   HARDWARE_VIDEO_ENCODING: available (default available)
+   VP8_HW_DECODE: available (default available)
+   VP9_HW_DECODE: available (default available)
+   BACKDROP_FILTER: available (default available)
+   CANVAS_RENDERER_THREAD: available (default available)
+   ACCELERATED_CANVAS2D: unavailable-no-hw-compositing (default available; env unavailable-no-hw-compositing Disabled by fallback to Software WebRender FEATURE_FAILURE_DISABLED_BY_FALLBACK_SOFTWARE_WEBRENDER)
+   AV1_HW_DECODE: available (default available)
+   VP8_HW_ENCODE: available (default available)
+   VP9_HW_ENCODE: available (default available)
+   AV1_HW_ENCODE: available (default available)
+   GL_NORM16_TEXTURES: available (default available)
+   WEBGPU_EXTERNAL_TEXTURE: available (default available)
+   WEBGL: unavailable-no-gpu-process (default available; env unavailable-no-gpu-process Disabled by fallback to GPU Process disabled FEATURE_FAILURE_DISABLED_BY_FALLBACK_GPU_PROCESS_DISABLED)
+   VIDEO_HDR: available (default available)
+Decoders: H264 SWDEC, VP9 SWDEC, VP8 SWDEC, AV1 SWDEC, HEVC SWDEC, AAC SWDEC, MP3 SWDEC, Opus SWDEC, Vorbis SWDEC, FLAC SWDEC, Wave SWDEC
+Calls: made in the way before ScreenCaptureKit, which shows nothing here
+
+Drawn as usual (webrender_software, WebRender (Software))
+   h264 360: 28 a second, 26 % lost, processor 49 % (window 25, file 8, utility 2, rdd 4, screen 10), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 360: 29 a second, 18 % lost, processor 88 % (window 66, file 6, rdd 3, screen 13), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 360: 30 a second, 0 % lost, processor 91 % (window 72, file 4, rdd 3, screen 12), decoded by the processor (ffvpx video decoder (RDD remote))
+   h264 1080: 25 a second, 30 % lost, processor 112 % (window 89, file 7, utility 2, privilegedabout 1, rdd 4, screen 9), decoded by the processor (apple software VT decoder (RDD remote))
+   vp9 1080: 32 a second, 19 % lost, processor 50 % (window 29, file 6, preallocated 1, rdd 3, screen 11), decoded by the processor (ffvpx video decoder (RDD remote))
+   av1 1080: 23 a second, 11 % lost, processor 31 % (window 16, file 4, rdd 2, screen 9), decoded by the processor (ffvpx video decoder (RDD remote))
+   a page that scrolls: 21 a second, processor 44 % (window 29, file 2, extension 6, screen 7)
+   the same with glass over it: 43 a second, processor 27 % (window 19, file 2, screen 6)
+   before, something moves: 15.7 a second, processor 97 % (window 37, file 49, socket 3, screen 8), 1920x1080, 14 ms for each, 704 kbit/s
+   now, something moves: 16 a second, processor 90 % (window 31, file 48, socket 3, screen 8), 1920x1080, 11 ms for each, 718 kbit/s
+   light, something moves: 16 a second, processor 95 % (window 39, file 43, socket 3, screen 10), 1920x1080, 9 ms for each, 710 kbit/s
+   before, all is still: 16.7 a second, processor 64 % (window 20, file 41, socket 3), 1920x1080, 10 ms for each, 1203 kbit/s
+   now, all is still: 16.7 a second, processor 113 % (window 73, file 36, socket 2, screen 2), 1920x1080, 9 ms for each, 722 kbit/s
+   now, VP9: 19.7 a second, processor 343 % (window 269, file 58, socket 5, screen 11), 1920x1080, 29 ms for each, 542 kbit/s
+   now, AV1: 17 a second, processor 191 % (window 130, file 45, utility 1, socket 4, screen 11), 1920x1080, 12 ms for each, 181 kbit/s
+   now, H.264: 0 a second, processor 178 % (window 145, file 12, utility 1, privilegedabout 1, screen 19), 0x0, 0 ms for each, 0 kbit/s
+   now, H.264 by the card: 0 a second, processor 194 % (window 170, file 12, screen 12), 0x0, 0 ms for each, 0 kbit/s
+✔ somebody begins with six words, and what the browser had comes along (22951.316597ms)
+✔ a page gets its password only after a press, and nothing while they are locked (22868.815722ms)
+✔ what somebody signs in with is kept there, also when it was locked at that moment (15094.71861ms)
+✔ no page takes the keyboard away from whoever types their main password (93220.546918ms)
+✔ the keys for copying stay with the field in every alphabet, and whoever puts the window away types elsewhere again (29752.97385ms)
+✔ no page gets the keyboard with the very press by which somebody asks for the lock (128477.699184ms)
+✔ everything in the window: a new thing, its secrets, a change, how it was before, the bin (23664.240965ms)
+✔ and all of them go back into the browser (11437.745521ms)
+✔ a copy of everything has the locked file in it, and only its main password opens it there (15672.587042ms)
+✔ a copy of everything on the same computer finds the file that still lies there, with everything since (10882.557969ms)
+✔ nothing of the passwords stays where they were, and they come back as the same ones (9339.580991ms)
+✔ nobody else empties the locked file, and what a stranger has written there breaks nothing (9868.361424ms)
+✔ a move that was broken off goes on when the file is open again (9320.341473ms)
+﹣ what the program does without the browser is chosen here, and a program that was chosen once can be forgotten (0.867906ms) # only on Windows it stays when the browser closes
+✔ nobody takes the file of somebody else for theirs without having been asked (40763.522793ms)
+✔ nobody is locked out when the file has gone or something else lies there, and they hear of it (64865.689046ms)
+▶ videos and sounds
+  ✔ a video: one large button, and every button says what it does (8738.406667ms)
+  ✔ the controls leave when nobody moves, and come with the mouse (5288.229281ms)
+  ✔ a press on the line goes there, the keys go ten seconds, and space stops it (4126.518645ms)
+  ✔ subtitles, with the keyboard alone (11142.729064ms)
+  ✔ a finger first brings the controls, and only then stops the video (7681.685874ms)
+  ✔ the page hears nothing of what is pressed on the controls (4306.301781ms)
+  ✔ a video that arrives in pieces has its length, and one without an end is live (4551.214975ms)
+  ✔ a sound is a card with a line, its length and its volume (5080.990752ms)
+  ✔ a video that does not play says so, and one press tries it again (1584.326684ms)
+  ✔ the small window: called like its page, and the page says where the video is (3703.509161ms)
+  ✔ its buttons work, and back on the page the video goes on (6011.622389ms)
+  ✔ closing it stops the video (3149.393202ms)
+  ✔ a video with controls of the page has one small button, and the page does not hear it (5911.865973ms)
+  ✔ whoever does not want that button hides it with the right button of the mouse, and can take that back (2516.016451ms)
+  ✔ the whole screen: who fills it and how one gets out, and the notice leaves by itself (7197.125282ms)
+  ✔ nothing went wrong on the way (40.129767ms)
+✔ videos and sounds (89094.800213ms)
+✔ a strong computer gets everything (10115.843528ms)
+▶ an old one gets lighter films and calls, as long as nobody wants it otherwise
+  ✔ without the two forms that cost most in calls, and without the one that costs most in films (38.542789ms)
+  ✔ after a film has lost pictures there is a lighter form of it, and the page opens again with one press (20579.972828ms)
+  ✔ whoever wants all of it gets all of it, and whoever wants it light gets that (1953.610222ms)
+✔ an old one gets lighter films and calls, as long as nobody wants it otherwise (31582.961186ms)
+✔ what this computer really is, is found out without anything going wrong (20706.523357ms)
+✔ a strong one can be spared too (7958.701125ms)
+▶ where no graphics card draws there is no glass, and nothing that is drawn as one with the page
+  ✔ also while one of our windows lies over the page (2517.646747ms)
+  ✔ whoever wants glass all the same gets it (1325.628243ms)
+✔ where no graphics card draws there is no glass, and nothing that is drawn as one with the page (10250.174785ms)
+✔ it only speaks up when a film really loses pictures (9059.259976ms)
+✔ a film that plays well brings no message (23459.069513ms)
+ℹ tests 47
+ℹ suites 0
+ℹ pass 46
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 826577.061252

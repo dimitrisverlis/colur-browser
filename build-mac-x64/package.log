@@ -1,0 +1,147 @@
+ 0:00.68 Ensuring that the l10n-central repository exists and is up to date.
+ 0:00.68 Processing chrome Gecko resources for locales ['el']
+ 0:00.68 Parallelism determined by memory: using 3 jobs for 3 cores based on 7.0 GiB RAM and estimated job size of 1.0 GiB
+ 0:00.68 /usr/bin/make -C /Users/runner/work/colur-browser/colur-browser/obj-release -j3 -s chrome-el
+ 0:06.88 BUILDSTATUS@browser/themes/shared/app-marketplace-icons START_jar_maker browser/themes/shared/app-marketplace-icons/jar.mn
+ 0:07.11 BUILDSTATUS@browser/themes/shared/app-marketplace-icons END_jar_maker browser/themes/shared/app-marketplace-icons/jar.mn
+ 0:07.14 BUILDSTATUS@netwerk/locales START_jar_maker netwerk/locales/jar.mn
+ 0:07.39 BUILDSTATUS@netwerk/locales END_jar_maker netwerk/locales/jar.mn
+ 0:07.41 BUILDSTATUS@dom/locales START_jar_maker dom/locales/jar.mn
+ 0:07.63 BUILDSTATUS@dom/locales END_jar_maker dom/locales/jar.mn
+ 0:07.65 BUILDSTATUS@security/manager/locales START_jar_maker security/manager/locales/jar.mn
+ 0:07.83 BUILDSTATUS@security/manager/locales END_jar_maker security/manager/locales/jar.mn
+ 0:07.85 BUILDSTATUS@devtools/shared/locales START_jar_maker devtools/shared/locales/jar.mn
+ 0:08.15 BUILDSTATUS@devtools/shared/locales END_jar_maker devtools/shared/locales/jar.mn
+ 0:08.18 BUILDSTATUS@toolkit/locales START_jar_maker toolkit/locales/jar.mn
+ 0:08.44 BUILDSTATUS@toolkit/locales END_jar_maker toolkit/locales/jar.mn
+ 0:08.58 BUILDSTATUS@devtools/client/locales START_jar_maker devtools/client/locales/jar.mn
+ 0:08.82 BUILDSTATUS@devtools/client/locales END_jar_maker devtools/client/locales/jar.mn
+ 0:08.86 BUILDSTATUS@devtools/startup/locales START_jar_maker devtools/startup/locales/jar.mn
+ 0:09.11 BUILDSTATUS@devtools/startup/locales END_jar_maker devtools/startup/locales/jar.mn
+ 0:09.13 BUILDSTATUS@browser/locales START_jar_maker browser/locales/jar.mn
+ 0:09.31 BUILDSTATUS@browser/locales END_jar_maker browser/locales/jar.mn
+ 0:09.33 BUILDSTATUS@browser/branding/custom/locales START_jar_maker browser/branding/custom/locales/jar.mn
+ 0:09.60 BUILDSTATUS@browser/branding/custom/locales END_jar_maker browser/branding/custom/locales/jar.mn
+ 0:09.85 Repackaging browser
+ 0:09.86 Parallelism determined by memory: using 3 jobs for 3 cores based on 7.0 GiB RAM and estimated job size of 1.0 GiB
+ 0:09.86 /usr/bin/make -C /Users/runner/work/colur-browser/colur-browser/obj-release/browser/app -j3 -s -w tools
+make: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/app'
+BUILDSTATUS@browser/app START_preprocessor Info.plist
+BUILDSTATUS@browser/app END_preprocessor Info.plist
+BUILDSTATUS@browser/app START_preprocessor InfoPlist.strings
+BUILDSTATUS@browser/app END_preprocessor InfoPlist.strings
+make: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/app'
+ 0:21.45 Invoking multi-locale `mach package`
+ 0:21.45 Parallelism determined by memory: using 3 jobs for 3 cores based on 7.0 GiB RAM and estimated job size of 1.0 GiB
+ 0:21.45 /usr/bin/make -C /Users/runner/work/colur-browser/colur-browser/obj-release -j3 -s -w package
+make: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release'
+make[1]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/installer'
+make[2]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/installer'
+make[3]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/installer'
+BUILDSTATUS@browser/installer START_file_generate multilocale.txt
+BUILDSTATUS@browser/installer START_locale_manifest --output locale-manifest.in --base-path @RESPATH@ --locales el en-US --locale-entries @RESPATH@/browser/chrome/ @RESPATH@/chrome/
+BUILDSTATUS@browser/installer START_make_sourcestamp_file --output ../../dist//colur-153.9.0.en-US.mac.txt --buildid-header ../../buildid.h 
+BUILDSTATUS@browser/installer END_locale_manifest --output locale-manifest.in --base-path @RESPATH@ --locales el en-US --locale-entries @RESPATH@/browser/chrome/ @RESPATH@/chrome/
+BUILDSTATUS@browser/installer END_make_sourcestamp_file --output ../../dist//colur-153.9.0.en-US.mac.txt --buildid-header ../../buildid.h 
+BUILDSTATUS@browser/installer END_file_generate multilocale.txt
+Generating XPT artifacts archive (colur-153.9.0.en-US.mac.xpt_artifacts.zip)
+BUILDSTATUS@browser/installer START_zip colur-153.9.0.en-US.mac.xpt_artifacts.zip
+BUILDSTATUS@browser/installer END_zip colur-153.9.0.en-US.mac.xpt_artifacts.zip
+Generating update-related macOS framework artifacts archive (colur-153.9.0.en-US.mac.update_framework_artifacts.zip)
+BUILDSTATUS@browser/installer START_zip colur-153.9.0.en-US.mac.update_framework_artifacts.zip
+BUILDSTATUS@browser/installer END_zip colur-153.9.0.en-US.mac.update_framework_artifacts.zip
+Compressing...
+BUILDSTATUS@browser/installer START_package TGZ
+ 65.6%
+BUILDSTATUS@browser/installer END_package TGZ
+make[3]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/installer'
+make[3]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/locales'
+Making langpack 
+make[4]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/locales'
+make[5]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/themes/shared/app-marketplace-icons'
+make[6]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/themes/shared/app-marketplace-icons'
+make[6]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/themes/shared/app-marketplace-icons'
+make[6]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/themes/shared/app-marketplace-icons'
+BUILDSTATUS@browser/themes/shared/app-marketplace-icons START_jar_maker browser/themes/shared/app-marketplace-icons/jar.mn
+BUILDSTATUS@browser/themes/shared/app-marketplace-icons END_jar_maker browser/themes/shared/app-marketplace-icons/jar.mn
+make[6]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/themes/shared/app-marketplace-icons'
+make[5]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/themes/shared/app-marketplace-icons'
+make[5]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/toolkit/locales'
+make[6]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/netwerk/locales'
+BUILDSTATUS@netwerk/locales START_jar_maker netwerk/locales/jar.mn
+BUILDSTATUS@netwerk/locales END_jar_maker netwerk/locales/jar.mn
+make[6]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/netwerk/locales'
+make[6]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/dom/locales'
+BUILDSTATUS@dom/locales START_jar_maker dom/locales/jar.mn
+BUILDSTATUS@dom/locales END_jar_maker dom/locales/jar.mn
+make[6]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/dom/locales'
+make[6]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/security/manager/locales'
+BUILDSTATUS@security/manager/locales START_jar_maker security/manager/locales/jar.mn
+BUILDSTATUS@security/manager/locales END_jar_maker security/manager/locales/jar.mn
+make[6]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/security/manager/locales'
+make[6]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/devtools/shared/locales'
+BUILDSTATUS@devtools/shared/locales START_jar_maker devtools/shared/locales/jar.mn
+BUILDSTATUS@devtools/shared/locales END_jar_maker devtools/shared/locales/jar.mn
+make[6]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/devtools/shared/locales'
+toolkit/locales/default.locale.stub
+make[6]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/toolkit/locales'
+BUILDSTATUS@toolkit/locales START_file_generate default.locale
+BUILDSTATUS@toolkit/locales END_file_generate default.locale
+BUILDSTATUS@toolkit/locales START_jar_maker toolkit/locales/jar.mn
+BUILDSTATUS@toolkit/locales START_Install ../../dist/xpi-stage/locale-en-US/default.locale
+BUILDSTATUS@toolkit/locales END_Install ../../dist/xpi-stage/locale-en-US/default.locale
+BUILDSTATUS@toolkit/locales END_jar_maker toolkit/locales/jar.mn
+make[6]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/toolkit/locales'
+make[5]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/toolkit/locales'
+make[5]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/extensions/spellcheck/locales'
+make[6]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/extensions/spellcheck/locales'
+BUILDSTATUS@extensions/spellcheck/locales START_Install ../../../dist/xpi-stage/locale-en-US/dictionaries/en-US.aff
+BUILDSTATUS@extensions/spellcheck/locales START_Install ../../../dist/xpi-stage/locale-en-US/dictionaries/en-US.dic
+BUILDSTATUS@extensions/spellcheck/locales END_Install ../../../dist/xpi-stage/locale-en-US/dictionaries/en-US.aff
+BUILDSTATUS@extensions/spellcheck/locales END_Install ../../../dist/xpi-stage/locale-en-US/dictionaries/en-US.dic
+make[6]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/extensions/spellcheck/locales'
+make[5]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/extensions/spellcheck/locales'
+make[5]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/devtools/client/locales'
+make[6]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/devtools/client/locales'
+BUILDSTATUS@devtools/client/locales START_jar_maker devtools/client/locales/jar.mn
+BUILDSTATUS@devtools/client/locales END_jar_maker devtools/client/locales/jar.mn
+make[6]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/devtools/client/locales'
+make[5]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/devtools/client/locales'
+make[5]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/devtools/startup/locales'
+make[6]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/devtools/startup/locales'
+BUILDSTATUS@devtools/startup/locales START_jar_maker devtools/startup/locales/jar.mn
+BUILDSTATUS@devtools/startup/locales END_jar_maker devtools/startup/locales/jar.mn
+make[6]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/devtools/startup/locales'
+make[5]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/devtools/startup/locales'
+browser/locales/updater.ini.stub
+make[5]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/locales'
+BUILDSTATUS@browser/locales START_file_generate updater.ini
+BUILDSTATUS@browser/locales END_file_generate updater.ini
+BUILDSTATUS@browser/locales START_jar_maker browser/locales/jar.mn
+BUILDSTATUS@browser/locales START_Install ../../dist/xpi-stage/locale-en-US/browser/../updater.ini
+BUILDSTATUS@browser/locales END_Install ../../dist/xpi-stage/locale-en-US/browser/../updater.ini
+BUILDSTATUS@browser/locales END_jar_maker browser/locales/jar.mn
+make[5]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/locales'
+make[5]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/locales'
+BUILDSTATUS@browser/locales START_file_generate multilocale.txt
+BUILDSTATUS@browser/locales END_file_generate multilocale.txt
+make[5]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/locales'
+make[5]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/branding/custom/locales'
+make[6]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/branding/custom/locales'
+BUILDSTATUS@browser/branding/custom/locales START_jar_maker browser/branding/custom/locales/jar.mn
+BUILDSTATUS@browser/branding/custom/locales END_jar_maker browser/branding/custom/locales/jar.mn
+make[6]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/branding/custom/locales'
+make[5]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/branding/custom/locales'
+make[4]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/locales'
+make[4]: Entering directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/locales'
+BUILDSTATUS@browser/locales START_langpack_manifest en-US
+/Users/runner/work/colur-browser/colur-browser/engine/python/mozbuild/mozbuild/action/langpack_manifest.py:45: DeprecationWarning: datetime.datetime.utcfromtimestamp() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.fromtimestamp(timestamp, datetime.UTC).
+  return datetime.datetime.utcfromtimestamp(
+BUILDSTATUS@browser/locales END_langpack_manifest en-US
+BUILDSTATUS@browser/locales START_zip colur-153.9.0.en-US.langpack.xpi
+BUILDSTATUS@browser/locales END_zip colur-153.9.0.en-US.langpack.xpi
+make[4]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/locales'
+make[3]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/locales'
+make[2]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/installer'
+make[1]: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release/browser/installer'
+make: Leaving directory `/Users/runner/work/colur-browser/colur-browser/obj-release'

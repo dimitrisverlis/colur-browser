@@ -1,0 +1,43 @@
+{
+ "display": "",
+ "system": "Darwin 24.6.0",
+ "kind": "x86_64-gcc3",
+ "draws": "webrender_software",
+ "card": "0x106b 0xeeee",
+ "forms": [
+  "H264 SWDEC",
+  "VP9 SWDEC",
+  "VP8 SWDEC",
+  "AV1 SWDEC",
+  "HEVC SWDEC",
+  "AAC SWDEC",
+  "MP3 SWDEC",
+  "Opus SWDEC",
+  "Vorbis SWDEC",
+  "FLAC SWDEC",
+  "Wave SWDEC"
+ ],
+ "memory": 14,
+ "cores": 4,
+ "avx2": true,
+ "at": [
+  4,
+  25
+ ],
+ "window": [
+  1320,
+  860,
+  1320,
+  860
+ ],
+ "marks": [
+  "customtitlebar=true",
+  "sizemode=normal",
+  "chromehidden="
+ ],
+ "csd": false,
+ "menus": [
+  false,
+  false
+ ]
+}

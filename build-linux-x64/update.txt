@@ -1,0 +1,32 @@
+Another certificate, put in 1 times
+
+Adding type instruction to update manifests
+       type complete
+
+Adding file add instructions to update manifests
+
+Adding file and directory remove instructions from file 'removed-files'
+
+Finished
+
+/home/runner/work/colur-browser/colur-browser/obj-release/dist/update/colur-0.14.1-linux-x64-20261230101556.mar
+78.5 MB for linux-x64, version 0.14.1 with the engine 153.9.0, build 20261230101556
+✔ everybody is told to look in the newest release, and what lies there fits (219.393657ms)
+✔ our own update goes in (11078.611626ms)
+✔ it is found by itself, every open browser says so, and one press changes over (18993.659102ms)
+✔ when whoever has fetched it closes theirs, the other browser goes on with it and fetches nothing twice (22452.082861ms)
+﹣ whoever installs the program anew while a version waits still gets it (0.402672ms) # only for Windows
+﹣ one that never comes in goes away again, and people hear where to get it (0.146305ms) # only for Windows
+✔ where only the system may change the program people hear of a new version all the same, and where to get it (8915.485471ms)
+✔ one that is refused is not fetched again and again, and the next one comes at once (28146.064011ms)
+✔ one that somebody else has signed is refused (7391.044917ms)
+✔ the same version again is no update, and an older one neither (82792.277129ms)
+✔ an older one of ours is refused, whatever the note says (5961.385186ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 2
+ℹ todo 0
+ℹ duration_ms 186109.127573

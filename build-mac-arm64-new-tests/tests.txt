@@ -1,0 +1,11 @@
+✔ moved to another folder, it still has everything (10941.807292ms)
+✔ a second copy opens the same, and of several what was used last (14965.586875ms)
+✔ two copies share all people, whoever was there last (24704.713167ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 55042.487791

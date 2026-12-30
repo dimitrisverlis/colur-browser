@@ -1,0 +1,23 @@
+== sealed by nobody
+/Applications/Colur.app: replacing existing signature
+   (open after 4 seconds)
+   at first: {"camera":"nobody was asked","microphone":"nobody was asked","screen":"no"}
+   the Mac writes down: cdhash H"60447f428086978ee5c5c2aa9859148fe999de4c" or cdhash H"de57446a1e31d605df1aa8cb30c2f96657549b37"
+   (open after 6 seconds)
+   after the yes: {"camera":"yes","microphone":"yes","screen":"yes","secret":"yes"}
+/Applications/Colur.app: replacing existing signature
+   (open after 4 seconds)
+   the next version: {"camera":"nobody was asked","microphone":"nobody was asked","screen":"no","secret":"yes"}
+== sealed by us
+1 identity imported.
+/Applications/Colur.app: replacing existing signature
+   (open after 6 seconds)
+   at first: {"camera":"nobody was asked","microphone":"nobody was asked","screen":"no"}
+   the Mac writes down: identifier "io.github.dimitrisverlis.colur" and certificate leaf = H"384151a890819569d8ea11b1bd0a282831fb4e38"
+   (open after 4 seconds)
+   after the yes: {"camera":"yes","microphone":"yes","screen":"yes","secret":"yes"}
+1 identity imported.
+/Applications/Colur.app: replacing existing signature
+   (open after 5 seconds)
+   the next version: {"camera":"yes","microphone":"yes","screen":"yes","secret":"yes"}
+What somebody has allowed stays allowed in the next version, and it can read what is locked away

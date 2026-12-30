@@ -1,0 +1,5 @@
+  24 s: old: version 0.12.0, build 20261229113049
+  35 s: It is open: {"build":"20261229113049","mayGetNew":true,"known":"Error: Failed to load resource://custom/update-watch.sys.mjs","card":null,"page":"https://example.org/"}, fetched: 0 downloading
+ 136 s: After a while: {"build":"20261229113049","mayGetNew":true,"known":"Error: Failed to load resource://custom/update-watch.sys.mjs","card":"New version","page":"https://example.org/"}, fetched: 0 downloading last-update.log 0/Updated.app 0/update.mar 0/update.status 0/update.version 0/Updated.app/Contents 0/Updated.app/Contents/Frameworks 0/Updated.app/Contents/Info.plist 0/Updated.app/Contents/Library 0/Updated.app/Contents/MacOS 0/Updated.app/Contents/PkgInfo 0/Updated.app/Contents/Resou
+ 147 s: Opened again: {"build":"20261230101553","mayGetNew":true,"known":0,"card":null,"page":"https://example.org/"}
+ 152 s: On the disk: version 0.14.1, build 20261230101553, still with the settings of a trial

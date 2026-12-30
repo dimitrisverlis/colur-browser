@@ -1,0 +1,7 @@
+   5 s: 0.14.0 is build 20261229205344, and what is out is 0.14.1, build 20261230101556
+  10 s: The one from before is open
+  40 s: Its card said: A new version is on its way (0 to 100 %) after 21 s, then The new version is being prepared after 22 s, then There is a new version after 28 s
+  44 s: After a press on its button it has closed itself
+  48 s: It has opened again by itself, as build 20261230101556: succeeded
+  54 s: Opened once more: build 20261230101556
+  54 s: Whoever has 0.14.0 gets 0.14.1

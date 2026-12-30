@@ -1,0 +1,43 @@
+{
+ "display": ":0",
+ "system": "Linux 7.0.0-1020-azure",
+ "kind": "x86_64-gcc3",
+ "draws": "webrender_software",
+ "card": "0xffff 0xffff",
+ "forms": [
+  "H264 SWDEC",
+  "VP9 SWDEC",
+  "VP8 SWDEC",
+  "AV1 SWDEC",
+  "HEVC SWDEC",
+  "AAC SWDEC",
+  "MP3 SWDEC",
+  "Opus SWDEC",
+  "Vorbis SWDEC",
+  "FLAC SWDEC",
+  "Wave SWDEC"
+ ],
+ "memory": 16,
+ "cores": 2,
+ "avx2": true,
+ "at": [
+  615,
+  285
+ ],
+ "window": [
+  1320,
+  860,
+  1330,
+  870
+ ],
+ "marks": [
+  "customtitlebar=true",
+  "sizemode=normal",
+  "chromehidden="
+ ],
+ "csd": true,
+ "menus": [
+  false,
+  false
+ ]
+}

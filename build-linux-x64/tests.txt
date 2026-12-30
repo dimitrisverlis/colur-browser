@@ -1,0 +1,12 @@
+✔ moved to another folder, it still has everything (12291.548943ms)
+✔ a second copy opens the same, and of several what was used last (11385.503873ms)
+✔ two copies share all people, whoever was there last (22081.040894ms)
+✔ it is, byte for byte, what Mozilla's own program makes of the same files (19.438865ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 50183.288355

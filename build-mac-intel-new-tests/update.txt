@@ -1,0 +1,33 @@
+Another certificate, put in 2 times
+/Users/runner/work/colur-browser/colur-browser/obj-release/dist/colur/Colur.app: replacing existing signature
+
+Adding type instruction to update manifests
+       type complete
+
+Adding file add instructions to update manifests
+
+Adding file and directory remove instructions from file 'removed-files'
+
+Finished
+
+/Users/runner/work/colur-browser/colur-browser/obj-release/dist/update/colur-0.14.1-mac-20261230101553.mar
+126.9 MB for mac, version 0.14.1 with the engine 153.9.0, build 20261230101553
+✔ everybody is told to look in the newest release, and what lies there fits (669.330927ms)
+✔ our own update goes in (30979.752913ms)
+✔ it is found by itself, every open browser says so, and one press changes over (39757.632185ms)
+✔ when whoever has fetched it closes theirs, the other browser goes on with it and fetches nothing twice (40179.99481ms)
+﹣ whoever installs the program anew while a version waits still gets it (0.44424ms) # only for Windows
+﹣ one that never comes in goes away again, and people hear where to get it (0.208043ms) # only for Windows
+﹣ where only the system may change the program people hear of a new version all the same, and where to get it (0.139326ms) # only a package for Linux is installed like that
+✔ one that is refused is not fetched again and again, and the next one comes at once (46168.30069ms)
+✔ one that somebody else has signed is refused (22558.564042ms)
+✔ the same version again is no update, and an older one neither (138965.275411ms)
+✔ an older one of ours is refused, whatever the note says (16453.277907ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 8
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 3
+ℹ todo 0
+ℹ duration_ms 336244.467913

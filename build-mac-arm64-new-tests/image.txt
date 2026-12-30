@@ -1,0 +1,18 @@
+== as it comes on a stick
+   5 seconds until it asks whether it should be installed
+It asks: Finish installing Colur? Complete this one-step installation to help keep Colur up to date and prevent data loss. Colur will be added to your Applications folder and Dock. [Don’t Install] [Install]
+   13 seconds until it runs from the folder of programs
+Installed, and running from /Applications/Colur.app
+   3 seconds until it asks about the one that is installed
+Once more it asks: Open existing Colur application? You already have Colur installed. Use the installed application to stay up to date and prevent data loss. [No thanks] [Open existing]
+   1 seconds until the installed one runs
+The installed one has opened
+== as it comes over the internet, when somebody has allowed it already
+   9 seconds until it asks whether it should be installed
+It asks: Finish installing Colur? Complete this one-step installation to help keep Colur up to date and prevent data loss. Colur will be added to your Applications folder and Dock. [Don’t Install] [Install]
+   12 seconds until it runs from the folder of programs
+Installed, and running from /Applications/Colur.app
+   8 seconds until it asks about the one that is installed
+Once more it asks: Open existing Colur application? You already have Colur installed. Use the installed application to stay up to date and prevent data loss. [No thanks] [Open existing]
+   1 seconds until the installed one runs
+The installed one has opened
