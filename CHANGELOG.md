@@ -6,7 +6,7 @@
 
 **Colur now runs on Macs and on Linux, too.** It is the same browser with the same windows, and new versions come there as well. So far only our own tests have used it there, so tell us what goes wrong.
 
-- **Mac** (the file comes in the next hours): macOS 10.15 (Catalina) or newer, with a processor of Apple or of Intel, in one file. The three buttons of a window stand where a Mac has them, and the keys are those of Chrome for a Mac.
+- **Mac:** macOS 10.15 (Catalina) or newer, with a processor of Apple or of Intel, in one file. The three buttons of a window stand where a Mac has them, and the keys are those of Chrome for a Mac.
 - **Linux:** a package for Ubuntu, Mint and Debian, and an archive for every other Linux, 64 bit.
 - **Old Macs:** the browser draws with OpenGL there, asks for lighter videos when the computer does not keep up, and sends less when you share your screen. We have not had a real old Mac to try that on. If you have one, tell us how YouTube and calls go, and which Mac it is.
 - **What needs Windows:** passwords in other programs, keys for SSH, and the same favourites here and in Chrome.
@@ -22,7 +22,7 @@
 
 **Το Colur παίζει πια και σε Mac και σε Linux.** Είναι ο ίδιος browser με τα ίδια παράθυρα, και οι νέες εκδόσεις έρχονται και εκεί. Ως τώρα το έχουν χρησιμοποιήσει εκεί μόνο οι δικές μας αυτόματες δοκιμές, γι' αυτό πείτε μας αν κάτι πάει στραβά.
 
-- **Mac** (το αρχείο έρχεται τις επόμενες ώρες): macOS 10.15 (Catalina) ή νεότερο, με επεξεργαστή Apple ή Intel, σε ένα αρχείο. Τα τρία κουμπιά του παραθύρου είναι εκεί που τα έχει κάθε Mac, και τα πλήκτρα είναι αυτά του Chrome για Mac.
+- **Mac:** macOS 10.15 (Catalina) ή νεότερο, με επεξεργαστή Apple ή Intel, σε ένα αρχείο. Τα τρία κουμπιά του παραθύρου είναι εκεί που τα έχει κάθε Mac, και τα πλήκτρα είναι αυτά του Chrome για Mac.
 - **Linux:** πακέτο για Ubuntu, Mint και Debian, και ένα συμπιεσμένο αρχείο για κάθε άλλο Linux, 64 bit.
 - **Παλιά Mac:** ο browser ζωγραφίζει εκεί με OpenGL, ζητά πιο ελαφριά βίντεο όταν ο υπολογιστής δεν προλαβαίνει, και στέλνει λιγότερα όταν μοιράζεστε την οθόνη σας. Δεν είχαμε αληθινό παλιό Mac για να το δοκιμάσουμε. Αν έχετε, πείτε μας πώς πάνε το YouTube και οι κλήσεις, και ποιο Mac είναι.
 - **Τι θέλει Windows:** οι κωδικοί σε άλλα προγράμματα, τα κλειδιά για SSH, και τα ίδια αγαπημένα εδώ και στον Chrome.

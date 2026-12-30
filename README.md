@@ -11,11 +11,12 @@
 
 <p align="center">
   <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe"><img src="docs/pictures/en/get-windows.webp" height="48" alt="Download for Windows"></a>
+  <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-mac.dmg"><img src="docs/pictures/en/get-mac.webp" height="48" alt="Download for Mac"></a>
   <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.deb"><img src="docs/pictures/en/get-linux.webp" height="48" alt="Download for Linux"></a>
 </p>
 
 <p align="center">
-  Windows 10 and 11 · macOS in the next hours · Ubuntu, Mint, Debian, and <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.tar.xz">every other Linux</a><br>
+  Windows 10 and 11 · macOS 10.15 and newer · Ubuntu, Mint, Debian, and <a href="https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.tar.xz">every other Linux</a><br>
   <a href="#get-it">The first time you open it</a> · <a href="CHANGELOG.md">What is new</a> · <a href="README.el.md">Ελληνικά</a>
 </p>
 
@@ -115,7 +116,7 @@ One locked file for your passwords, cards, addresses, notes, one-time codes, pas
 | Your computer | The file | The first time |
 |---|---|---|
 | **Windows** 10 or 11, 64 bit | [colur-setup.exe](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-setup.exe) | Nobody has signed the file yet, so Windows asks first: **More info**, then **Run anyway**. It installs for you alone and needs no administrator. |
-| **Mac** with macOS 10.15 (Catalina) or newer, with a processor of Apple or of Intel | It comes in the next hours | Open it and drag the browser onto **Applications**. Apple has not signed it, so the first time your Mac refuses to open it. Do not press **Move to Trash** there. Close that window, go to **System Settings**, **Privacy & Security**, and press **Open Anyway** at the bottom. |
+| **Mac** with macOS 10.15 (Catalina) or newer, with a processor of Apple or of Intel | [colur-mac.dmg](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-mac.dmg) | Open it and drag the browser onto **Applications**. Apple has not signed it, so the first time your Mac refuses to open it. Do not press **Move to Trash** there. Close that window, go to **System Settings**, **Privacy & Security**, and press **Open Anyway** at the bottom. |
 | **Ubuntu, Mint, Debian**, 64 bit | [colur-linux-x64.deb](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.deb) | Open it with your program for software, or with `sudo apt install ./colur-linux-x64.deb`. |
 | **Every other Linux**, 64 bit | [colur-linux-x64.tar.xz](https://github.com/dimitrisverlis/colur-browser/releases/latest/download/colur-linux-x64.tar.xz) | Unpack it, and open `colur` in its folder. |
 
