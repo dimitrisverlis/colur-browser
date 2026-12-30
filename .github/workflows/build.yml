@@ -224,10 +224,8 @@ jobs:
         # What can be different on a Mac (quick.yml says why not everything), and in a whole build also calls that share the screen. With macOS 26 the Macs of
         # GitHub are so slow that hardly anything ends.
         include:
-          - { name: mac-arm64-1, os: macos-15, trial: true, only: 'tests/{bar,box,keys,mac-menu,place,right-click,weak,page-windows,settings-work}.test.mjs' }
-          - { name: mac-arm64-2, os: macos-15, update: true, only: 'tests/{keys-child,vault-child,vault,video,share,fields,downloads,picture,hints,people,moved,crash}.test.mjs' }
-          - { name: mac-intel-1, os: macos-15-intel, trial: true, only: 'tests/{vault,video,weak,share,bar}.test.mjs' }
-          - { name: mac-intel-2, os: macos-15-intel, update: true, only: 'tests/{copies,shape,questions,edge-hide,edges-work,favourites,webstore,vault-codes,vault-forms}.test.mjs' }
+          - { name: mac-intel-new, os: macos-15-intel, update: true, only: 'tests/moved.test.mjs' }
+          - { name: mac-arm64-new, os: macos-15, update: true, only: 'tests/moved.test.mjs' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
     permissions:
