@@ -26,7 +26,8 @@ const place = 'Library/Application Support/com.apple.TCC/TCC.db'
 const [own, everybody] = [path.join(os.homedir(), place), path.join('/', place)]
 const LISTS = { Camera: own, Microphone: own, ScreenCapture: everybody }
 function change(words) {
-  for (const [name, list] of Object.entries(LISTS)) run('sudo', ['sqlite3', list, words(`kTCCService${name}`)])
+  // The system can be writing there at this moment.
+  for (const [name, list] of Object.entries(LISTS)) run('sudo', ['sqlite3', '-cmd', '.timeout 20000', list, words(`kTCCService${name}`)])
   // Whoever answers for the system reads the list again.
   try {
     run('sudo', ['pkill', '-x', 'tccd'], { stdio: 'ignore' })
