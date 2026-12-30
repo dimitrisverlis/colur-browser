@@ -78,14 +78,21 @@
   }
 }
 
-/* A dot on our name, for as long as it waits. */
+/* A dot on the corner of our picture, for as long as it waits. It is tied to the picture, because that stands elsewhere when something is beside it,
+ * such as the buttons of the window on a Mac. */
 :root[update] .rail-brand {
   position: relative;
+  anchor-scope: --our-picture;
+
+  > :is(img, .person-face) {
+    anchor-name: --our-picture;
+  }
 
   &::after {
     content: "";
     position: absolute;
-    inset: 8px auto auto 34px;
+    position-anchor: --our-picture;
+    inset: calc(anchor(top) - 3px) auto auto calc(anchor(right) - 8px);
     width: 9px;
     height: 9px;
     border-radius: 50%;

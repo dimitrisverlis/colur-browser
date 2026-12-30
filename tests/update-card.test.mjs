@@ -89,6 +89,21 @@ test('the card for a new version', { timeout: 180_000 }, async t => {
     assert.deepEqual(seen, { said: [null, null, READY], line: 'Update now', dot: true })
   })
 
+  await t.test('the dot stands on the corner of our picture, wherever somebody has that', async () => {
+    const seen = await run(`
+      await ready()
+      /** How far the dot goes over the right edge of the picture, and over the upper one. */
+      const dot = () => {
+        const brand = $('#rail-brand'), [picture, mark] = [brand.firstElementChild, InspectorUtils.getChildrenForNode(brand, true, false).at(-1)].map(box)
+        return [mark.right - picture.right, picture.top - mark.top].map(Math.round)
+      }
+      const lay = async edges => { Services.prefs.setStringPref('custom.layout', edges && JSON.stringify({ edges })); await wait(400); return dot() }
+      const said = { usual: dot(), beside: await lay({ left: [['menu', 'search'], ['pages']] }), line: await lay({ top: [['menu', 'pages']] }) }
+      await lay(''); $('#rail-fold').click(); await until(() => document.documentElement.hasAttribute('narrow')); await wait(400); said.folded = dot()
+      $('#rail-fold').click(); await until(() => !document.documentElement.hasAttribute('narrow')); await wait(400); return said`)
+    assert.deepEqual(seen, { usual: [1, 3], beside: [1, 3], line: [1, 3], folded: [1, 3] })
+  })
+
   await t.test('something else that is there to say comes all the same', async () => {
     const seen = await run(`
       watcher.hear(STATUS.MANUAL_UPDATE); await wait(100); const one = saysIn()
