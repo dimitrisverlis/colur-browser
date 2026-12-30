@@ -186,6 +186,11 @@ test('everybody is found again by the program in another folder, and its icon op
   for (const one of readdirSync(peopleIn(people.roaming))) rewrite(path.join(peopleIn(people.roaming), one, 'compatibility.ini'), [/^(Last(?:Platform|App)Dir)=.*$/gm, '$1=C:\\Elsewhere'])
 
   const again = await people.start({ settings: { 'custom.guide.done': true } })
+  // Where people choose the place of the program themselves it goes on as if nothing had happened (moved.test.mjs).
+  if (process.platform !== 'win32') {
+    assert.deepEqual((await again.run(`return [(await until(() => People.me()))?.name, ...(await until(() => People.others().length && People.others())).map(({ name }) => name)]`)).toSorted(), ['Maria', 'Work'])
+    return
+  }
   assert.match(await again.run(`return (await until(() => $('#toast')?.textContent.includes('We found') && $('#toast').textContent)) ?? $('#toast')?.textContent`), /Maria and Work/)
   await again.run(`${WINDOW} await fromMenu(); write(fields()[0], 'Eleni'); await press('Bring them back'); await until(() => names().length > 2)`)
   const folder = await again.run(`const maria = People.others().find(({ name }) => name === 'Maria'); await People.open(maria); return PathUtils.filename(maria.folder)`)

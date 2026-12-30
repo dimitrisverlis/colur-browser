@@ -1,8 +1,8 @@
 diff --git a/toolkit/profile/nsToolkitProfileService.cpp b/toolkit/profile/nsToolkitProfileService.cpp
-index 3f3359a..e6e22ae 100644
+index 3f3359a..6ee7c8b 100644
 --- a/toolkit/profile/nsToolkitProfileService.cpp
 +++ b/toolkit/profile/nsToolkitProfileService.cpp
-@@ -1981,6 +1981,47 @@ nsresult nsToolkitProfileService::SelectStartupProfile(
+@@ -1981,6 +1981,50 @@ nsresult nsToolkitProfileService::SelectStartupProfile(
      }
    }
  
@@ -12,31 +12,34 @@ index 3f3359a..e6e22ae 100644
 +  // kinds of it can be there. Then everything that somebody had would seem to
 +  // be gone. Here it is always the same browser, so in a new place it goes on
 +  // with what was used last in any other.
-+  if (mIsFirstRun && mUseDedicatedProfile) {
++  // Two copies then share what is there. When several people use it, one copy
++  // can change over to another person, and the other one looks for a folder
++  // that is in the list no more. It goes on with what was used last, too.
++  if (mUseDedicatedProfile && !mDedicatedProfile) {
++    nsTArray<nsCString> elsewhere;
++    for (const nsCString& install : GetKnownInstalls()) {
++      nsCString path;
++      if (NS_SUCCEEDED(mProfileDB.GetString(install.get(), "Default", path))) {
++        elsewhere.AppendElement(path);
++      }
++    }
 +    RefPtr<nsToolkitProfile> last;
 +    PRTime lastUsed = 0;
-+    for (const nsCString& install : GetKnownInstalls()) {
-+      nsCString theirs;
-+      if (NS_FAILED(mProfileDB.GetString(install.get(), "Default", theirs))) {
++    for (RefPtr<nsToolkitProfile> profile : mProfiles) {
++      nsCString path;
++      if (NS_FAILED(GetProfileDescriptor(profile, nullptr, path)) ||
++          (mIsFirstRun && !elsewhere.Contains(path))) {
 +        continue;
 +      }
-+      for (RefPtr<nsToolkitProfile> profile : mProfiles) {
-+        nsCString descriptor;
-+        if (NS_FAILED(GetProfileDescriptor(profile, nullptr, descriptor)) ||
-+            !descriptor.Equals(theirs)) {
-+          continue;
-+        }
-+        // This file is written at every end, if not earlier.
-+        nsCOMPtr<nsIFile> rootDir = profile->GetRootDir();
-+        nsCOMPtr<nsIFile> prefs;
-+        PRTime used = 0;
-+        if (NS_SUCCEEDED(rootDir->Clone(getter_AddRefs(prefs))) &&
-+            NS_SUCCEEDED(prefs->Append(u"prefs.js"_ns)) &&
-+            NS_SUCCEEDED(prefs->GetLastModifiedTime(&used)) &&
-+            used > lastUsed) {
-+          last = profile;
-+          lastUsed = used;
-+        }
++      // This file is written at every end, if not earlier.
++      nsCOMPtr<nsIFile> rootDir = profile->GetRootDir();
++      nsCOMPtr<nsIFile> prefs;
++      PRTime used = 0;
++      if (NS_SUCCEEDED(rootDir->Clone(getter_AddRefs(prefs))) &&
++          NS_SUCCEEDED(prefs->Append(u"prefs.js"_ns)) &&
++          NS_SUCCEEDED(prefs->GetLastModifiedTime(&used)) && used > lastUsed) {
++        last = profile;
++        lastUsed = used;
 +      }
 +    }
 +    if (last) {

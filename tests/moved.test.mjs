@@ -1,11 +1,11 @@
 // On a Mac and on Linux people put the program where they like, and move it later on. For the engine every place is a browser of its own, which begins with nothing. Here
 // everything of theirs has to be there all the same (patches/moved.patch). On Windows our installer chooses the place.
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, renameSync, rmSync, utimesSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import { forNow, programPath } from './lib/browser.mjs'
-import { crowd, peopleIn } from './lib/people.mjs'
+import { crowd, inList, peopleIn, two } from './lib/people.mjs'
 
 const isMac = process.platform === 'darwin'
 const program = process.env.PROGRAM ?? programPath(process.env.BUILD ?? 'release')
@@ -61,17 +61,38 @@ test('a second copy opens the same, and of several what was used last', { skip }
   const older = path.join(peopleIn(here.roaming), 'older.somebody')
   cpSync(folder, older, { recursive: true })
   const list = path.join(here.roaming, 'profiles.ini')
-  const { readFileSync, writeFileSync } = await import('node:fs')
-  const text = readFileSync(list, 'utf8')
-  const sections = text.split(/(?=^\[)/m)
+  const sections = readFileSync(list, 'utf8').split(/(?=^\[)/m)
   const at = sections.findIndex(part => part.startsWith('[Install'))
-  const inListOf = name => (process.platform === 'linux' ? name : `Profiles/${name}`)
-  sections[at] = sections[at].replace(/^Default=.*$/m, `Default=${inListOf('older.somebody')}`)
+  sections[at] = sections[at].replace(/^Default=.*$/m, `Default=${inList('older.somebody')}`)
   const next = sections.filter(part => /^\[Profile\d+\]/.test(part)).length
-  writeFileSync(list, `${sections.join('').trimEnd()}\n\n[Profile${next}]\nName=older\nIsRelative=1\nPath=${inListOf('older.somebody')}\n`)
+  writeFileSync(list, `${sections.join('').trimEnd()}\n\n[Profile${next}]\nName=older\nIsRelative=1\nPath=${inList('older.somebody')}\n`)
   const long = new Date(Date.now() - 86_400_000)
   utimesSync(path.join(older, 'prefs.js'), long, long)
   const last = await here.start({ at: third.program })
   assert.deepEqual(await last.run(LOOK), [folder, 'mine'], 'the one that was used last')
   await close(last)
+})
+
+test('two copies share all people, whoever was there last', { skip, timeout: 150_000 }, async t => {
+  const [copy] = places(t)
+  put(copy)
+  const { people, first, second } = await two(t)
+  await close(second)
+  await close(first)
+  const NAMES = `return [(await until(() => People.me()))?.name, ...(await until(() => People.others().length && People.others())).map(({ name }) => name)]`
+  const other = await people.start({ at: copy.program })
+  const names = await other.run(NAMES)
+  assert.deepEqual(names.toSorted(), ['Maria', 'Work'])
+
+  // The copy changes over to the other person. The first program knows only the folder of the one before.
+  const folder = await other.run(`const [next] = People.others(); await People.open(next); return PathUtils.filename(next.folder)`)
+  const next = await people.reach(folder)
+  await next.run(`await until(() => People.me()); await People.everybody()`)
+  await close(other)
+  await close(next)
+  await wait(2000)
+  assert.equal(people.list().usual, inList(folder))
+  const again = await people.start()
+  assert.deepEqual(await again.run(NAMES), [names[1], names[0]])
+  await close(again)
 })
