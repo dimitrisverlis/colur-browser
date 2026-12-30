@@ -49,7 +49,7 @@ try {
   run('ditto', app, place)
   buildIn(place)
   const seal = sealForPeople(place)
-  const image = packImage(place, dist)
+  const image = await packImage(place, dist)
   notePacked([image], { seal })
   console.log(image)
 } finally {

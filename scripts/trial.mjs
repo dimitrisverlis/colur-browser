@@ -58,7 +58,7 @@ const SETTINGS = {
 }
 const settingsFile = `// Trial\n${Object.entries(SETTINGS).map(([name, value]) => `defaultPref(${JSON.stringify(name)}, ${JSON.stringify(value)})\n`).join('')}`
 
-function makeImage(films) {
+async function makeImage(films) {
   const dist = path.join(root, 'obj-release', 'dist')
   const work = mkdtempSync(path.join(os.tmpdir(), 'trial-'))
   try {
@@ -72,7 +72,7 @@ function makeImage(films) {
     writeFileSync(path.join(inside, 'defaults', 'pref', 'trial.js'), 'pref("general.config.filename", "trial.cfg");\npref("general.config.obscure_value", 0);\n')
     writeFileSync(path.join(inside, 'trial.cfg'), settingsFile)
     seal(app)
-    return packImage(app, dist, '-trial')
+    return await packImage(app, dist, '-trial')
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
@@ -80,7 +80,7 @@ function makeImage(films) {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [first, second] = process.argv.slice(2)
-  if (first === '--with') console.log(makeImage(path.resolve(second)))
+  if (first === '--with') console.log(await makeImage(path.resolve(second)))
   else if (first) makeFilms(path.resolve(first))
-  else console.log(makeImage())
+  else console.log(await makeImage())
 }

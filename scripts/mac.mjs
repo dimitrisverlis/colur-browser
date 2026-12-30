@@ -2,11 +2,13 @@
 // can do this. package.mjs calls it.
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { brand } from './lib/brand.mjs'
+import { picture } from './lib/image-window.mjs'
 import { sumOfOurs, sumOfSeal } from './lib/our-seal.mjs'
+import { root } from './moz.mjs'
 
 const run = (program, ...words) => execFileSync(program, words, { stdio: ['ignore', 'inherit', 'inherit'] })
 
@@ -55,7 +57,7 @@ export function sealForPeople(app) {
 }
 
 /** Gives back the way to the disk image: the program, and beside it the folder into which people pull it. `kind` stands in its name. */
-export function packImage(app, folder, kind = '') {
+export async function packImage(app, folder, kind = '') {
   const names = { arm64: 'apple-silicon', x86_64: 'intel' }
   const which = processorsOf(app)
   const image = path.join(folder, `${brand.exe}-${brand.version}${kind}-mac${which.length > 1 ? '' : `-${names[which[0]] ?? which[0]}`}.dmg`)
@@ -65,6 +67,10 @@ export function packImage(app, folder, kind = '') {
     // Links inside of the program have to stay links, and rights have to stay as they are.
     run('ditto', app, path.join(stage, path.basename(app)))
     symlinkSync('/Applications', path.join(stage, 'Applications'))
+    // What is behind them in the window, and how the Finder lays it out.
+    mkdirSync(path.join(stage, '.background'))
+    writeFileSync(path.join(stage, '.background', 'window.png'), await picture())
+    copyFileSync(path.join(root, 'setup', 'mac', 'window.DS_Store'), path.join(stage, '.DS_Store'))
     if (existsSync(image)) rmSync(image)
     // Every macOS that can run it can open this form, and none is smaller. Now and then the system still looks at the new files itself, and nobody gets an image of
     // them until it is done.

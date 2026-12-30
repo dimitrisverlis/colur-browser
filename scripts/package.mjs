@@ -53,10 +53,10 @@ const status = moz('./mach --no-interactive package-multi-locale --locales en-US
 /** What people get on this system, out of the finished folder. */
 const WAYS = {
   win32: folder => [packInstaller(folder)],
-  darwin(folder) {
+  async darwin(folder) {
     const app = path.join(folder, `${brand.fullName}.app`)
     seal(app)
-    return [packImage(app, dist)]
+    return [await packImage(app, dist)]
   },
   linux: folder => [packArchive(folder, dist), packDeb(folder, dist)],
 }
@@ -69,7 +69,7 @@ else {
   console.log(`Places that named this computer, and do not any more: ${takeNameOut(folder)}`)
   // The engine has packed its archives before that.
   clean()
-  made = WAYS[platform](folder)
+  made = await WAYS[platform](folder)
   const named = [...namedInFolder(folder), ...namedIn(made)]
   if (named.length) throw new Error(`These still say whose computer it was: ${named.join(', ')}`)
   notePacked(made)
