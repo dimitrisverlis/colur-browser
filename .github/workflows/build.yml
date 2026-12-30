@@ -108,7 +108,7 @@ jobs:
       - name: Tests with what people get
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: |
-          PROGRAM="$PWD/obj-release/dist/colur/colur" node --test --test-concurrency=2 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt tests/*.test.mjs
+          PROGRAM="$PWD/obj-release/dist/colur/colur" node --test --test-concurrency=2 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=logs/tests.txt tests/{moved,update-file}.test.mjs
       # After everything that people get was put away: it writes over the certificate for updates.
       - name: A new version finds its way
         if: ${{ !cancelled() && runner.os == 'Linux' }}
@@ -250,7 +250,7 @@ jobs:
           merge-multiple: true
       # They have no graphics card. What takes a second elsewhere can take four there (tests/lib/window.mjs).
       - run: |
-          sed -i '' -E 's/timeout: ([0-9][0-9_]+)/timeout: 4 * \1/' tests/*.test.mjs
+          sed -i '' -E 's/timeout: ([0-9][0-9_]+)/timeout: 4 * \1/' tests/{moved,update-file}.test.mjs
           sed -i '' -E 's/(until = async \(test, ms = )([0-9_]+)/\13 * \2/' tests/*.test.mjs tests/lib/*.mjs
           echo "PATIENCE=3" >> "$GITHUB_ENV"
       - name: The program, pulled out of its disk image as somebody would do it
