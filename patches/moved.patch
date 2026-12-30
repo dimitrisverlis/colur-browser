@@ -1,0 +1,52 @@
+diff --git a/toolkit/profile/nsToolkitProfileService.cpp b/toolkit/profile/nsToolkitProfileService.cpp
+index 3f3359a..e6e22ae 100644
+--- a/toolkit/profile/nsToolkitProfileService.cpp
++++ b/toolkit/profile/nsToolkitProfileService.cpp
+@@ -1981,6 +1981,47 @@ nsresult nsToolkitProfileService::SelectStartupProfile(
+     }
+   }
+ 
++#ifndef XP_WIN
++  // On a Mac and on Linux people put the program where they like, and move it
++  // later on. For Firefox every place is a browser of its own, because several
++  // kinds of it can be there. Then everything that somebody had would seem to
++  // be gone. Here it is always the same browser, so in a new place it goes on
++  // with what was used last in any other.
++  if (mIsFirstRun && mUseDedicatedProfile) {
++    RefPtr<nsToolkitProfile> last;
++    PRTime lastUsed = 0;
++    for (const nsCString& install : GetKnownInstalls()) {
++      nsCString theirs;
++      if (NS_FAILED(mProfileDB.GetString(install.get(), "Default", theirs))) {
++        continue;
++      }
++      for (RefPtr<nsToolkitProfile> profile : mProfiles) {
++        nsCString descriptor;
++        if (NS_FAILED(GetProfileDescriptor(profile, nullptr, descriptor)) ||
++            !descriptor.Equals(theirs)) {
++          continue;
++        }
++        // This file is written at every end, if not earlier.
++        nsCOMPtr<nsIFile> rootDir = profile->GetRootDir();
++        nsCOMPtr<nsIFile> prefs;
++        PRTime used = 0;
++        if (NS_SUCCEEDED(rootDir->Clone(getter_AddRefs(prefs))) &&
++            NS_SUCCEEDED(prefs->Append(u"prefs.js"_ns)) &&
++            NS_SUCCEEDED(prefs->GetLastModifiedTime(&used)) &&
++            used > lastUsed) {
++          last = profile;
++          lastUsed = used;
++        }
++      }
++    }
++    if (last) {
++      SetDefaultProfile(last);
++      Flush();
++      mIsFirstRun = false;
++    }
++  }
++#endif
++
+   // If this is a first run then create a new profile.
+   if (mIsFirstRun) {
+     // If we're configured to always show the profile manager then don't create

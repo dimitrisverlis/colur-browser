@@ -28,7 +28,7 @@ const HELP = `
  * gives back what drives it. The `settings` are only for this start. `next` says how the one is reached that the browser itself opens
  * next. `make` fills the folder in which other browsers would keep their data (old-browser.mjs), and `old` is what it gives back. None of
  * these browsers looks at the real ones. `letters` stand in the names of all their folders, where Windows has them. `early` are settings that the
- * engine reads before all others, as lines of a file for them. */
+ * engine reads before all others, as lines of a file for them. With `at` a start takes a copy of the program that lies elsewhere. */
 export function crowd(t, make = () => null, { letters = '', early = '' } = {}) {
   const data = mkdtempSync(path.join(forNow, 'crowd-'))
   const old = make(data)
@@ -109,9 +109,9 @@ export function crowd(t, make = () => null, { letters = '', early = '' } = {}) {
       return { usual: /^Path=(.*)$/m.exec(part)?.[1].trim(), asks: /^ShowSelector=1/m.test(part) }
     },
     reach,
-    async start({ address, args = [], env = {}, settings, folder, isExpected = true } = {}) {
+    async start({ address, args = [], env = {}, settings, folder, isExpected = true, at = program } = {}) {
       const line = address ? ['-osint', '-url', address] : [...(process.platform === 'win32' ? ['--wait-for-browser'] : []), ...toTheFront, ...args]
-      running.push(await openProgram(program, line, { env: { ...settingsOf(settings), ...env } }))
+      running.push(await openProgram(at, line, { env: { ...settingsOf(settings), ...env } }))
       return isExpected ? reach(folder) : { reach }
     },
     exists: folder => existsSync(path.join(roaming, folder)),
