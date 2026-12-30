@@ -272,12 +272,12 @@ jobs:
           node .github/update.mjs 2>&1 | tee logs/update.txt
       - name: Whoever opens it right out of the disk image is asked whether it should be installed
         if: ${{ !cancelled() && matrix.update }}
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: node .github/out-of-image.mjs "$(ls from-build/*.dmg | grep -v trial)" 2>&1 | tee logs/image.txt
       # With a key that it makes up.
       - name: What somebody has allowed stays allowed in the next version
         if: ${{ !cancelled() && matrix.update }}
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: node .github/permissions.mjs "${PROGRAM%/Contents/MacOS/*}" 2>&1 | tee logs/permissions.txt
       # At the end, because a question of the system about the screen would stay in front of all other windows.
       - name: The version for trials, as somebody opens it

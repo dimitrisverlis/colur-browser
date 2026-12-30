@@ -3,18 +3,16 @@
 // And whether the new version can read what the one before has locked away, without a question of the Mac for the password of its keychain (patches/mac-keychain.patch).
 // Nobody is there who could press "Allow", so this writes the yes into the list of the system. That is why it only runs on a computer that is thrown away afterwards.
 // Usage: node .github/permissions.mjs <program>.app
-import { execFileSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { seal } from '../scripts/mac.mjs'
 import { makeSeal } from '../scripts/make-seal.mjs'
-import { connect } from '../tests/lib/marionette.mjs'
+import { connect, patience } from '../tests/lib/marionette.mjs'
+import { attempt, picture, run, wait, writeDown } from './mac.mjs'
 
 if (!process.env.GITHUB_ACTIONS || process.platform !== 'darwin') throw new Error('Only on a Mac that is thrown away afterwards: it changes what the system allows')
-const run = (program, words, options) => execFileSync(program, words, { encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'], ...options })
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const from = path.resolve(process.argv[2])
 const app = path.join('/Applications', path.basename(from))
 const id = run('plutil', ['-extract', 'CFBundleIdentifier', 'raw', path.join(from, 'Contents/Info.plist')]).trim()
@@ -28,12 +26,8 @@ const LISTS = { Camera: own, Microphone: own, ScreenCapture: everybody }
 function change(words) {
   // The system can be writing there at this moment.
   for (const [name, list] of Object.entries(LISTS)) run('sudo', ['sqlite3', '-cmd', '.timeout 20000', list, words(`kTCCService${name}`)])
-  // Whoever answers for the system reads the list again.
-  try {
-    run('sudo', ['pkill', '-x', 'tccd'], { stdio: 'ignore' })
-  } catch {
-    // Nobody had asked it anything yet.
-  }
+  // Whoever answers for the system reads the list again. It is not there before somebody has asked it something.
+  attempt('sudo', ['pkill', '-x', 'tccd'])
 }
 const forget = () => change(service => `DELETE FROM access WHERE service = '${service}' AND client = '${id}'`)
 
@@ -77,7 +71,11 @@ async function mayUse({ isFirst }) {
   const port = await freePort()
   writeFileSync(path.join(profile, 'user.js'), `user_pref('marionette.port', ${port});\nuser_pref('remote.prefs.recommended', false);\nuser_pref('app.update.disabledForTesting', true);\n`)
   run('open', ['-n', '-a', app, '--env', 'MOZ_MARIONETTE=1', '--env', 'MOZ_CRASHREPORTER_DISABLE=1', '--args', '--marionette', '--remote-allow-system-access', '--new-instance', '--profile', profile])
-  const browser = await connect({ port, timeout: 120_000 })
+  const since = Date.now()
+  const browser = await connect({ port, timeout: 120_000 * patience }).catch(error => {
+    throw new Error(`It does not open. Running: ${writeDown('permissions', path.basename(app))}`, { cause: error })
+  })
+  console.log(`   (open after ${Math.round((Date.now() - since) / 1000)} seconds)`)
   const states = await browser.chrome(`const system = Cc['@mozilla.org/ospermissionrequest;1'].getService(Ci.nsIOSPermissionRequest)
     return Object.fromEntries(Object.entries({ camera: 'Video', microphone: 'Audio', screen: 'Screen' }).map(([name, word]) => {
       const state = {}
@@ -87,22 +85,15 @@ async function mayUse({ isFirst }) {
   if (isFirst) locked = await browser.chrome(`${KEYS} await keys.asyncDeleteSecret(name).catch(() => {}); await keys.asyncGenerateSecret(name); return keys.asyncEncryptBytes(name, [7, 8, 9])`)
   else {
     const reading = browser.chrome(`${KEYS} return keys.asyncDecryptBytes(name, ${JSON.stringify(locked)})`).then(all => (String(all) === '7,8,9' ? 'yes' : `wrong: ${all}`), String)
-    states.secret = await Promise.race([reading, wait(25_000).then(() => 'the Mac asks for a password')])
+    states.secret = await Promise.race([reading, wait(25_000 * patience).then(() => 'the Mac asks for a password')])
     if (states.secret !== 'yes') {
-      mkdirSync('logs', { recursive: true })
-      run('screencapture', ['-x', '-t', 'jpg', `logs/secret-${Date.now()}.jpg`])
+      picture(`secret-${Date.now()}`)
       // Nothing closes the question but the end of whoever shows it.
-      for (const name of ['SecurityAgent', path.basename(run('plutil', ['-extract', 'CFBundleExecutable', 'raw', path.join(app, 'Contents/Info.plist')]).trim())]) {
-        try {
-          run('sudo', ['pkill', '-9', '-x', name], { stdio: 'ignore' })
-        } catch {
-          // It was not there.
-        }
-      }
+      for (const name of ['SecurityAgent', path.basename(run('plutil', ['-extract', 'CFBundleExecutable', 'raw', path.join(app, 'Contents/Info.plist')]).trim())]) attempt('sudo', ['pkill', '-9', '-x', name])
     }
   }
-  await Promise.race([browser.quit(), wait(5000)])
-  await wait(4000)
+  await Promise.race([browser.quit(), wait(5000 * patience)])
+  await wait(4000 * patience)
   return states
 }
 

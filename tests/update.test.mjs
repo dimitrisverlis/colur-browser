@@ -49,6 +49,7 @@ function unsigned(file) {
 
 const [NAME] = skip ? [] : readdirSync(updates).filter(one => one.endsWith('.mar'))
 const SOON = '20990101000000'
+const LONG_AGO = '20200101000000'
 const NEXT = '99.0.0'
 
 /** A release with `file` in it, and with a note that says when it was built and which version that is. `renew` puts another one in its place. */
@@ -165,9 +166,9 @@ const [COMING, PREPARING, READY, FAILED] = ['A new version is on its way', 'The 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 /** An older copy of the program for several starts, and a GitHub that has `file`. It looks every two seconds, and nobody presses anything. One that `isFixed` lies
- * where only the system may write. */
-async function stay(t, file, { pace, isFixed = false } = {}) {
-  const server = await shop(file, { pace })
+ * where only the system may write. What was `build` long ago is nothing new. */
+async function stay(t, file, { build, pace, isFixed = false } = {}) {
+  const server = await shop(file, { build, pace })
   const { folder, copy } = oldCopy(server.address)
   const allow = rights => execFileSync('chmod', ['-R', rights, folder])
   if (isFixed) allow('a-w')
@@ -260,8 +261,11 @@ test('it is found by itself, every open browser says so, and one press changes o
 })
 
 test('when whoever has fetched it closes theirs, the other browser goes on with it and fetches nothing twice', byItself, async t => {
-  const { copy, fetched, start } = await stay(t, file())
+  const { copy, fetched, renew, start } = await stay(t, file(), { build: LONG_AGO })
   const browsers = await Promise.all([start(), start({ isOther: true })])
+  // An engine that begins later than the other one has it ready would know of it from the start.
+  for (const one of browsers) await one.chrome(`await Cc['@mozilla.org/updates/update-service;1'].getService(Ci.nsIApplicationUpdateService).init()`)
+  renew(file())
   const all = await Promise.all(browsers.map(one => one.until(READY)))
   const at = all.findIndex(said => said.length > 1)
   const [first, other] = [browsers[at], browsers[1 - at]]
