@@ -73,6 +73,26 @@ index 593f8b9..9cda1fd 100644
  
      option(env="DMG_TOOL", nargs=1, help="Path to the dmg tool")
      set_config("DMG_TOOL", depends_if("DMG_TOOL")(lambda x: x[0]))
+diff --git a/toolkit/xre/MacRunFromDmgUtils.mm b/toolkit/xre/MacRunFromDmgUtils.mm
+index d930f8f..fb123b4 100644
+--- a/toolkit/xre/MacRunFromDmgUtils.mm
++++ b/toolkit/xre/MacRunFromDmgUtils.mm
+@@ -479,11 +479,11 @@ bool IsAppRunningFromDmg() {
+     IOObjectRelease(media);
+     return false;
+   }
+-  const char* imageClass = nsCocoaFeatures::OnMontereyOrLater()
+-                               ? "AppleDiskImageDevice"
+-                               : "IOHDIXHDDrive";
++  // Newer systems still have the older kind as well, for images like ours. Which
++  // one it is depends on how the image was made (seen on macOS 15).
+   for (imageDrive = media; imageDrive; imageDrive = IOIteratorNext(iter)) {
+-    if (IOObjectConformsTo(imageDrive, imageClass)) {
++    if (IOObjectConformsTo(imageDrive, "AppleDiskImageDevice") ||
++        IOObjectConformsTo(imageDrive, "IOHDIXHDDrive")) {
+       break;
+     }
+     IOObjectRelease(imageDrive);
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
 index 6153d33..3a881ee 100644
 --- a/toolkit/xre/nsAppRunner.cpp

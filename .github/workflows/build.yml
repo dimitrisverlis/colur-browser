@@ -225,7 +225,7 @@ jobs:
         # GitHub are so slow that hardly anything ends.
         include:
           - { name: mac-arm64-1, os: macos-15, trial: true, only: 'tests/{bar,box,keys,mac-menu,place,right-click,weak,page-windows,settings-work}.test.mjs' }
-          - { name: mac-arm64-2, os: macos-15, update: true, only: 'tests/{keys-child,vault-child,vault,video,share,fields,downloads,picture,hints,people,crash}.test.mjs' }
+          - { name: mac-arm64-2, os: macos-15, update: true, only: 'tests/{keys-child,vault-child,vault,video,share,fields,downloads,picture,hints,people,moved,crash}.test.mjs' }
           - { name: mac-intel-1, os: macos-15-intel, trial: true, only: 'tests/{vault,video,weak,share,bar}.test.mjs' }
           - { name: mac-intel-2, os: macos-15-intel, update: true, only: 'tests/{copies,shape,questions,edge-hide,edges-work,favourites,webstore,vault-codes,vault-forms}.test.mjs' }
     runs-on: ${{ matrix.os }}
@@ -270,6 +270,10 @@ jobs:
         run: |
           command -v xz || brew install --quiet xz
           node .github/update.mjs 2>&1 | tee logs/update.txt
+      - name: Whoever opens it right out of the disk image is asked whether it should be installed
+        if: ${{ !cancelled() && matrix.update }}
+        timeout-minutes: 15
+        run: node .github/out-of-image.mjs "$(ls from-build/*.dmg | grep -v trial)" 2>&1 | tee logs/image.txt
       # With a key that it makes up.
       - name: What somebody has allowed stays allowed in the next version
         if: ${{ !cancelled() && matrix.update }}
