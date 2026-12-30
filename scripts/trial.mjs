@@ -47,16 +47,20 @@ export function makeFilms(folder) {
   writeFileSync(path.join(folder, 'stage.html'), stagePage)
 }
 
-/** What the program reads at its start, after all settings of its own. The first line of such a file is never read. */
-const SETTINGS = {
+/** It begins with its page also for somebody who has this browser already, and whose own begins with something else. */
+const BEGINS = {
   'browser.startup.homepage': 'chrome://custom/content/trial/trial.html',
   'browser.startup.page': 1,
+}
+const SETTINGS = {
   'browser.shell.checkDefaultBrowser': false,
   'custom.guide.done': true,
   // Since macOS 14 the system brings a window of its own for each call, in which somebody has to choose a screen.
   'media.getdisplaymedia.screencapturekit.picker.enabled': false,
 }
-const settingsFile = `// Trial\n${Object.entries(SETTINGS).map(([name, value]) => `defaultPref(${JSON.stringify(name)}, ${JSON.stringify(value)})\n`).join('')}`
+const written = (how, settings) => Object.entries(settings).map(([name, value]) => `${how}(${JSON.stringify(name)}, ${JSON.stringify(value)})\n`).join('')
+/** What the program reads at its start, after all settings of its own. The first line of such a file is never read. */
+const settingsFile = `// Trial\n${written('lockPref', BEGINS)}${written('defaultPref', SETTINGS)}`
 
 async function makeImage(films) {
   const dist = path.join(root, 'obj-release', 'dist')
@@ -71,6 +75,9 @@ async function makeImage(films) {
     mkdirSync(path.join(inside, 'defaults', 'pref'), { recursive: true })
     writeFileSync(path.join(inside, 'defaults', 'pref', 'trial.js'), 'pref("general.config.filename", "trial.cfg");\npref("general.config.obscure_value", 0);\n')
     writeFileSync(path.join(inside, 'trial.cfg'), settingsFile)
+    // It would find the version that is out while it measures, and at its next start it would be that one.
+    mkdirSync(path.join(inside, 'distribution'), { recursive: true })
+    writeFileSync(path.join(inside, 'distribution', 'policies.json'), JSON.stringify({ policies: { DisableAppUpdate: true } }))
     seal(app)
     return await packImage(app, dist, '-trial')
   } finally {

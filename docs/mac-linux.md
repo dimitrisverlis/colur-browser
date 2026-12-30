@@ -95,6 +95,8 @@ How much all of this helps on an old Mac can only be measured on one. For that t
    When it says that it does not see the screen, press "Once more". If it does not see it then either and the Mac has macOS 14 or newer, it opens again by itself and looks in the way before ScreenCaptureKit, because nobody knows whether that shows anything on a Mac without Metal. The file says which way it was.
 5. It leaves a file on the desktop, already after the first part. It says which Mac, which card and which macOS, and the numbers. Nothing in it says whose Mac it is.
 
+It never gets a new version. One would come while it measures, and at its next start it would be that one. So nobody should keep it: when this browser is on that Mac already, the trial takes its place, and afterwards the usual one has to be pulled into the folder for programs again. Whatever somebody has stays where it is.
+
 It plays H.264, VP9 and AV1 in two sizes, scrolls a page with and without glass over it, and shares the screen with itself as before our changes and as now. It does the first two in three ways of drawing: as usual, by the processor (`gfx.webrender.software`), and without the layers of the system (`gfx.webrender.compositor`). Where the processor draws already there is only one way, because without those layers the engine falls over on such a Mac (seen on the Macs of GitHub). Whether it does so with a graphics card too nobody has seen yet, so that way comes last, when the file holds all the others. The settings for a way go along with the start (`MOZ_DEFAULT_PREFS`) and stand in no file, so nobody is left with a browser that does not open. It runs in a tab like any website, because films and calls live in processes of their own there.
 
 ## What only Windows can do

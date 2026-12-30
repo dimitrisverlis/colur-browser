@@ -39,6 +39,8 @@ test('a trial goes through all ways of drawing and leaves one file', { timeout: 
   const ways = process.platform === 'darwin' ? [0, 2] : [0, 2, 1]
   const { films, people, ...opened } = await open(t, { 'custom.trial.ways': ways.join() })
   let { browser } = opened
+  // Otherwise the version that is out would come in the middle of it. In a test no browser looks for one, so this asks for the rule.
+  if (process.env.TRIAL) assert.equal(await browser.run(`return Services.policies.isAllowed('appUpdate')`), false)
   // A Mac may not have allowed yet that anybody sees its screen, and not every one shows it when it says that it does. Then it goes on without calls.
   const hasCalls = await browser.run(`${INSIDE} const one = await until(() => button('begin') ?? button('without')), { id } = one; one.click()
     await until(async () => (await state()) || button('retry'), 90000); if (await state()) return id === 'begin'
