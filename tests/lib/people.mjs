@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } 
 import path from 'node:path'
 import { engine, root } from '../../scripts/moz.mjs'
 import { forNow, programPath, toTheFront } from './browser.mjs'
-import { connect } from './marionette.mjs'
+import { connect, patience } from './marionette.mjs'
 import { end, openProgram } from './open.mjs'
 import { ownFolder } from './own-folder.mjs'
 
@@ -86,7 +86,7 @@ export function crowd(t, make = () => null, { letters = '', early = '' } = {}) {
 
   /** The next one that opens, or the one with this folder. */
   async function reach(folder, timeout = 40_000) {
-    const end = Date.now() + timeout
+    const end = Date.now() + timeout * patience
     let found
     while (!(found = whereNow(folder))?.port) {
       if (Date.now() > end) throw new Error('No browser has opened')
