@@ -284,7 +284,9 @@ jobs:
         if: ${{ !cancelled() && matrix.trial }}
         run: |
           hdiutil attach -quiet -nobrowse -mountpoint /tmp/kit "$(ls from-build/*-trial-mac.dmg)"
-          TRIAL="$(ls -d /tmp/kit/*.app/Contents/MacOS/colur)" node --test --test-reporter=spec tests/trial.test.mjs | tee logs/trial.txt
+          # Right out of the image it only asks whether it should be installed.
+          mkdir -p kit && ditto /tmp/kit/*.app kit/Trial.app
+          TRIAL="$PWD/kit/Trial.app/Contents/MacOS/colur" node --test --test-reporter=spec tests/trial.test.mjs | tee logs/trial.txt
       # Whatever falls over leaves a window in front of all tests after it, and the reason in here.
       - name: What the system wrote down about programs that fell over
         if: ${{ always() && runner.os == 'macOS' }}

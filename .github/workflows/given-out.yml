@@ -19,8 +19,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # This screen in memory begins anew when the last program on it closes, and whatever opens in that moment finds none. The browser is the only one there, and opens again
+        # at once. A real one has others on it all the time.
         include:
-          - { name: linux, os: ubuntu-24.04, patience: 1, screen: xvfb-run -a -s "-screen 0 1400x900x24" }
+          - { name: linux, os: ubuntu-24.04, patience: 1, screen: xvfb-run -a -s "-screen 0 1400x900x24 -noreset" }
           - { name: mac-x64, os: macos-15-intel, patience: 3 }
           - { name: mac-arm64, os: macos-15, patience: 3 }
     runs-on: ${{ matrix.os }}
