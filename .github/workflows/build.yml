@@ -20,9 +20,12 @@ env:
   # Without it Mozilla's tools want to show a message at their end, and nobody is there to close it.
   MOZ_NOSPAM: '1'
   BUILD: release
-  # What was compiled once is not compiled again.
+  # What was compiled once is not compiled again. There has to be room for one whole build and for what is left of the one before. With less than that each build throws away
+  # at its end what the next one asks for first, and nearly nothing is ever used again.
   SCCACHE_IDLE_TIMEOUT: '0'
-  SCCACHE_CACHE_SIZE: 3G
+  SCCACHE_CACHE_SIZE: 8G
+  # All three builds together have to fit into the ten gigabytes that GitHub keeps.
+  SCCACHE_CACHE_ZSTD_LEVEL: '10'
 jobs:
   build:
     name: ${{ matrix.name }}
@@ -62,14 +65,22 @@ jobs:
           restore-keys: compiled-${{ matrix.name }}-
       - run: npm ci --no-audit --no-fund
       - run: node scripts/fetch-engine.mjs
+      - run: touch ~/before-the-build
       - run: node scripts/build.mjs release
+      - name: Only what this build has used is kept
+        run: mkdir -p logs && bash .github/only-used.sh ~/before-the-build 2>&1 | tee logs/compiled.txt
+      # Above ten gigabytes GitHub throws away what nobody has used for the longest time, which can be that of another system. So the old one goes first when the new one is whole.
+      - name: The one from before goes
+        run: bash .github/keep-newest.sh "compiled-${{ matrix.name }}-" 0
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
       # Also when something went wrong: the next try begins with everything that was compiled in this one.
       - uses: actions/cache/save@v6
         if: always()
         with:
           path: ~/compiled
           key: compiled-${{ matrix.name }}-${{ github.run_id }}
-      # Each run keeps all of it anew, and above ten gigabytes GitHub throws away what nobody has used for the longest time, which would be that of a Mac.
       - name: Only the newest of its kind stays
         if: ${{ !cancelled() }}
         run: bash .github/keep-newest.sh "compiled-${{ matrix.name }}-"
