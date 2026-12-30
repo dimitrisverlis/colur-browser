@@ -2,13 +2,17 @@
 
 `scripts/release.mjs` puts the part about a version into its release, so it is written for whoever downloads it. What is finished and not out yet stands first, as "The next version", until it gets its number.
 
-## The next version
+## 0.14.1 (2026-12-30)
+
+**This one is for Macs and Linux.** Nothing changes on Windows, so 0.14.0 stays the newest there.
 
 - **Mac and Linux:** whoever moved the browser into another folder found it empty, as if it was new: no favourites, no passwords. Nothing was lost, but the browser did not look where it was. Now it always goes on with what was used last.
 - **Mac:** whoever opens the browser right out of the disk image is asked whether it should go into "Applications". Without that it could never get a new version. The window of the disk image shows with an arrow where the browser goes.
 - **Mac:** if you have kept a card or connected a cloud, your Mac can ask once for the password of its keychain after this version. After that it does not ask again, whichever version comes.
 
 ### Στα ελληνικά
+
+**Αυτή η έκδοση είναι για Mac και Linux.** Στα Windows δεν αλλάζει τίποτα, και εκεί η νεότερη μένει η 0.14.0.
 
 - **Mac και Linux:** όποιος μετακινούσε τον browser σε άλλον φάκελο τον έβρισκε άδειο, σαν καινούριο: χωρίς αγαπημένα και κωδικούς. Δεν είχε χαθεί τίποτα, αλλά ο browser δεν κοιτούσε εκεί που ήταν. Τώρα συνεχίζει πάντα με ό,τι χρησιμοποιήθηκε τελευταίο.
 - **Mac:** όποιος ανοίγει τον browser κατευθείαν μέσα από το αρχείο `.dmg` ερωτάται αν θέλει να μπει στις «Εφαρμογές». Χωρίς αυτό δεν θα έπαιρνε ποτέ νέα έκδοση. Και το παράθυρο του αρχείου δείχνει με ένα βέλος πού μπαίνει ο browser.
