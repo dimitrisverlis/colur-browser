@@ -68,6 +68,8 @@ export function everyCommand({ windows, openWindow, openSettings }) {
     named('newWindow', 'app-window', text.newWindow, newWindow),
     named('privateWindow', 'eye-off', text.privateWindow, privateWindow),
     named('reopen', 'undo-2', text.reopen, () => reopen(), lastClosed),
+    // The page of the engine that says of each page and extension how much of the memory and of the processor it takes. Shift and Esc open it too.
+    named('weight', 'gauge', text.weight, () => switchToTabHavingURI('about:processes', true)),
     named('moving', 'folder-open', movingWords.title, openMoving),
     named('phone', 'smartphone', phoneWords.title, openPhone, canPhone, 'phone'),
     named('people', 'users', peopleWords.title, openPeople, canPeople, 'people'),

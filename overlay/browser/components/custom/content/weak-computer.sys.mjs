@@ -77,8 +77,19 @@ function settle() {
   watch()
 }
 
+/** The pages behind the arrows stay ready, so that somebody is there again at once. The engine keeps up to eight of them for half an hour, at most three for one
+ * page, and does so on every computer, because it counts four megabytes for each (nsSHistory.cpp). Today each takes fifty, or two hundred. Hardly anybody goes back
+ * further than one or two, and an older one is loaded again. They stay as long as in Chrome. */
+const [BEHIND, FOR_SECONDS] = ['browser.sessionhistory.max_total_viewers', 'browser.sessionhistory.contentViewerTimeout']
+function keepFewerBehind() {
+  const gigabytes = sysinfo.getProperty('memsize') / 2 ** 30
+  usual.setIntPref(BEHIND, gigabytes < 12 ? 2 : gigabytes < 24 ? 3 : 4)
+  usual.setIntPref(FOR_SECONDS, 600)
+}
+
 /** Before the first window opens. */
 export function sparePower() {
+  keepFewerBehind()
   settle()
   for (const name of [FILMS, CALLS, LOST]) prefs.addObserver(name, settle)
 }

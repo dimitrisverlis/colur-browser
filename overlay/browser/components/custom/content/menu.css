@@ -149,13 +149,16 @@
   }
 }
 
-/* It blurs what lies behind it, which only works while the window is drawn as one picture. That picture may have no holes:
- * the side list and the bar let the glass of Windows through, and there their words would stand sharp behind the blurred
- * ones. So for as long as it is open, a ground lies under everything, in the colour that this glass has by itself. */
+/* It blurs what lies behind it, and that may have no holes: the side list and the bar let the glass of Windows through, and there their words would stand sharp
+ * behind the blurred ones. So for as long as it is open, a ground lies under everything, in the colour that this glass has by itself. */
 :root:not([solid]):has(.popup, #window-modal-dialog[open]) body {
-  opacity: 0.999;
-  will-change: opacity;
   background: light-dark(#f3f3f3, #202020);
+
+  /* All of the window is one picture then (windows.css). */
+  @media not -moz-pref("gfx.webrender.glass-layers") {
+    opacity: 0.999;
+    will-change: opacity;
+  }
 }
 
 .menu-lines {

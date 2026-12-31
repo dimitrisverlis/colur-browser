@@ -69,6 +69,44 @@ test('what this computer really is, is found out without anything going wrong', 
   assert.deepEqual(await complaints(browser), [])
 })
 
+test('pages behind the arrows stay ready, as many as the memory of the computer allows', { timeout: 60_000 }, async t => {
+  const page = name => `<!doctype html><title>Behind ${name}</title><p>${name}</p>`
+  const names = ['a', 'b', 'c', 'd', 'e']
+  const browser = await trial(t, { pages: Object.fromEntries(names.map(name => ['/' + name, page(name)])) })
+  const most = await browser.hands(`return Services.prefs.getIntPref('browser.sessionhistory.max_total_viewers')`)
+  const gigabytes = await browser.hands(`return Services.sysinfo.getProperty('memsize') / 2 ** 30`)
+  assert.equal(most, gigabytes < 12 ? 2 : gigabytes < 24 ? 3 : 4)
+
+  await browser.hands(`Services.prefs.setIntPref('browser.sessionhistory.max_total_viewers', 2)`)
+  for (const name of names) await browser.goto(browser.web.url + name)
+  const kept = await browser.hands(`await wait(500)
+    const { sessionHistory: past } = gBrowser.selectedBrowser.browsingContext
+    return Array.from({ length: past.count }, (_, at) => past.getEntryAtIndex(at)).filter(one => one.isInBFCache).map(one => one.title)`)
+  assert.deepEqual(kept, ['Behind c', 'Behind d'])
+})
+
+// The program for the graphics card goes on with small animations by itself, and the engine as Mozilla has compiled it does so for as long as a page is kept.
+test('a page behind the arrows does not keep the computer busy', { timeout: 60_000, skip: process.env.BUILD === 'quick' }, async t => {
+  const moves = '<!doctype html><title>Page moves</title><style>@keyframes go{to{transform:translateX(400px)}}div{width:80px;height:80px;background:#0057f5;animation:go 1s infinite alternate}</style><div></div>'
+  const browser = await trial(t, { pages: { '/moves': moves, '/still': '<!doctype html><title>Page still</title><p>still' }, settings: { 'security.sandbox.gpu.level': 0 } })
+  /** What the painter has done in two seconds, in steps of the processor. */
+  const work = () =>
+    browser.hands(`
+      const painter = async () => { const { threads, children } = await ChromeUtils.requestProcInfo(); return [{ threads }, ...children].flatMap(one => one.threads ?? []).filter(({ name }) => name === 'Renderer').reduce((all, one) => all + one.cpuCycleCount, 0) }
+      await wait(1500)
+      const before = await painter(); await wait(2000); return (await painter()) - before`)
+  await browser.goto(browser.web.url + 'moves')
+  const moving = await work()
+  await browser.goto(browser.web.url + 'still')
+  const still = await work()
+  const kept = await browser.hands(`const { sessionHistory: past } = gBrowser.selectedBrowser.browsingContext; return Array.from({ length: past.count }, (_, at) => past.getEntryAtIndex(at)).filter(one => one.isInBFCache).map(one => one.title)`)
+  assert.ok(kept.includes('Page moves'), 'it is kept')
+  assert.ok(still < moving / 4, `${still} instead of ${moving}`)
+  await browser.hands(`gBrowser.goBack(); await wait(500)`)
+  assert.equal(await browser.page('return document.title'), 'Page moves')
+  assert.ok((await work()) > moving / 2, 'it moves again')
+})
+
 test('a strong one can be spared too', { timeout: 60_000 }, async t => {
   const browser = await trial(t, { settings: { 'custom.computer.test': 'strong', 'custom.films': 'light', 'custom.calls': 'light' } })
   sameForms(await browser.page(FORMS), { ...ALL, av1: false, vp9: false, callAv1: false, callVp9: false })

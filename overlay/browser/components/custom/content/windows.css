@@ -37,13 +37,15 @@
   }
 }
 
-/* The drawing engine keeps the web page in a layer of its own, where a blur cannot reach it. These
- * two lines together make it draw the page and what lies over it as one picture; one of them alone does
- * not (measured). Only while there is glass over the page, because drawing the page then costs more. */
-:root:not([solid]) #tabbrowser-tabbox:has(> #glass-layer > .glass-window:not([away]), .page-window:not([away]), > :is(#toast, #aloud, #update):not([hidden]), notification-message, findbar:not([hidden]), .dialogOverlay[topmost]),
-:root[box]:not([solid]) #tabbrowser-tabbox {
-  opacity: 0.999;
-  will-change: opacity;
+/* The drawing engine keeps the web page in a layer of its own. Ours lays a glass between the layers (gfx/wr/webrender/src/glass.rs), and nothing else is
+ * needed for it. As Mozilla makes it, and on a Mac, a blur cannot reach the page. There these two lines together make it draw the page and what lies over it as
+ * one picture; one of them alone does not (measured). All of that is drawn anew for each frame then, so they count only while there is glass over the page. */
+@media not -moz-pref("gfx.webrender.glass-layers") {
+  :root:not([solid]) #tabbrowser-tabbox:has(> #glass-layer > .glass-window:not([away]), .page-window:not([away]), > :is(#toast, #aloud, #update):not([hidden]), notification-message, findbar:not([hidden]), .dialogOverlay[topmost]),
+  :root[box]:not([solid]) #tabbrowser-tabbox {
+    opacity: 0.999;
+    will-change: opacity;
+  }
 }
 
 .glass-window,
@@ -117,6 +119,15 @@
   border-radius: calc(7px * var(--look-round));
   background: color-mix(in oklab, var(--tone) 15%, transparent);
   color: var(--tone);
+
+  /* These never change their colour. As a picture the engine draws each of them once and keeps it, while it makes a mask anew for each one whenever a window
+   * or the menu opens, and there can be forty of them. */
+  > .glass-icon {
+    background: var(--icon) center / contain no-repeat;
+    mask: none;
+    -moz-context-properties: fill;
+    fill: currentColor;
+  }
 
   /* A page has a picture of its own. */
   &[data-image] {

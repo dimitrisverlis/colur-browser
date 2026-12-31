@@ -29,6 +29,20 @@ const isWeb = address => /^https?:/.test(address)
 /** On a page that has only just opened (box.mjs). */
 const isNew = () => document.documentElement.getAttribute('box') === 'new'
 
+/** The small pictures of the other open pages. Each of these pages has to draw itself for that, and with every new page the box opens, so eight of them would do it at
+ * once each time. Behind the others a page hardly changes: its picture is taken anew only when somebody was there again, or it has gone somewhere else. */
+const views = new WeakMap()
+async function viewOf(tab) {
+  const { linkedBrowser: browser, lastAccessed: seen } = tab
+  const [address, scale] = [browser.currentURI.spec, devicePixelRatio]
+  const kept = views.get(tab)
+  if (kept?.seen === seen && kept.address === address && kept.scale === scale) return kept.canvas
+  const canvas = make('canvas', { width: CARD.width * scale, height: CARD.height * scale, 'aria-hidden': 'true' })
+  await lazy.PageThumbs.captureTabPreviewThumbnail(browser, canvas)
+  views.set(tab, { seen, address, scale, canvas })
+  return canvas
+}
+
 let count = 0
 const option = (tag, className, properties = {}, ...inside) =>
   make(tag, { id: `box-item-${++count}`, role: 'option', className, ...properties }, ...inside)
@@ -175,12 +189,11 @@ export function buildList({ commands, close }) {
 
   const card = tab =>
     item(tab, () => {
-      const { linkedBrowser: browser, label } = tab
-      const canvas = make('canvas', { width: CARD.width * devicePixelRatio, height: CARD.height * devicePixelRatio, 'aria-hidden': 'true' })
+      const { label } = tab
       const view = make('span', { className: 'card-view' }, picture({ image: tab.getAttribute('image'), icon: 'globe' }))
       if (!tab.hasAttribute('pending')) {
-        lazy.PageThumbs.captureTabPreviewThumbnail(browser, canvas).then(
-          () => view.replaceChildren(canvas),
+        viewOf(tab).then(
+          canvas => view.replaceChildren(canvas),
           () => {},
         )
       }
@@ -338,12 +351,15 @@ export function buildList({ commands, close }) {
     ])
   }
 
-  /** The same words on another search engine. */
+  /** The same words on another search engine. A button asks for the words only when somebody presses it, so all of them stay from letter to letter. */
+  let engines = { names: '', buttons: [] }
   async function showEngines() {
     const words = typed
-    const engines = (await lazy.SearchService.getVisibleEngines()).filter(engine => engine !== lazy.SearchService.defaultEngine)
+    const others = (await lazy.SearchService.getVisibleEngines()).filter(engine => engine !== lazy.SearchService.defaultEngine).slice(0, 6)
+    const names = others.map(engine => engine.name).join('\n')
+    if (engines.names === names && engines.buttons.every(button => foot.contains(button))) return
     const buttons = await Promise.all(
-      engines.slice(0, 6).map(async engine =>
+      others.map(async engine =>
         make(
           'button',
           {
@@ -366,7 +382,9 @@ export function buildList({ commands, close }) {
         ),
       ),
     )
-    if (typed === words && words) foot.replaceChildren(make('span', { className: 'box-hint' }, text.alsoSearch), ...buttons)
+    if (typed !== words || !words) return
+    engines = { names, buttons }
+    foot.replaceChildren(make('span', { className: 'box-hint' }, text.alsoSearch), ...buttons)
   }
 
   /* ---- The keyboard */

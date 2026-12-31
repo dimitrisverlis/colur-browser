@@ -1,0 +1,1319 @@
+diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
+index 3194d436f7..1b2b7bb366 100644
+--- a/docshell/base/BrowsingContext.cpp
++++ b/docshell/base/BrowsingContext.cpp
+@@ -69,6 +69,8 @@
+ #include "mozilla/StaticPtr.h"
+ #include "mozilla/URLQueryStringStripper.h"
+ #include "mozilla/EventStateManager.h"
++#include "mozilla/layers/WebRenderBridgeChild.h"
++#include "mozilla/layers/WebRenderLayerManager.h"
+ #include "mozilla/glean/DomMetrics.h"
+ #include "mozilla/StartupTimeline.h"
+ #include "GeckoProfiler.h"
+@@ -1322,6 +1324,24 @@ void BrowsingContext::SetIsEnteringBFCache(bool aIsEnteringBFCache) {
+   mIsEnteringBFCache = aIsEnteringBFCache;
+ }
+ 
++// The compositor goes on with the animations of a page by itself, also while
++// that page is frozen and nobody sees it (CompositorAnimationStorage.h).
++static void PauseCompositorAnimations(BrowsingContext* aContext, bool aPause) {
++  RefPtr<BrowserChild> child = BrowserChild::GetFrom(aContext->GetDocShell());
++  if (!child || child->GetBrowsingContext() != aContext) {
++    return;
++  }
++  nsIWidget* widget = child->WebWidget();
++  if (!widget || !widget->HasWindowRenderer()) {
++    return;
++  }
++  RefPtr<layers::WebRenderLayerManager> manager =
++      widget->GetWindowRenderer()->AsWebRender();
++  if (manager && manager->WrBridge() && manager->WrBridge()->IPCOpen()) {
++    manager->WrBridge()->SendPauseAnimations(aPause);
++  }
++}
++
+ void BrowsingContext::DeactivateDocuments() {
+   MOZ_RELEASE_ASSERT(mozilla::BFCacheInParent());
+   MOZ_DIAGNOSTIC_ASSERT(IsTop());
+@@ -1348,6 +1368,7 @@ void BrowsingContext::DeactivateDocuments() {
+       }
+     }
+     aContext->SetIsInBFCache(true);
++    PauseCompositorAnimations(aContext, true);
+     Document* doc = aContext->GetDocument();
+     if (doc) {
+       // Notifying needs to happen after mIsInBFCache is set to true.
+@@ -1375,6 +1396,7 @@ void BrowsingContext::ReactivateDocuments(
+       [&](BrowsingContext* aContext) MOZ_CAN_RUN_SCRIPT_BOUNDARY_LAMBDA {
+         aContext->SetIsInBFCache(false);
+         aContext->SetIsEnteringBFCache(/* aIsEnteringBFCache */ false);
++        PauseCompositorAnimations(aContext, false);
+         nsCOMPtr<nsIDocShell> shell = aContext->GetDocShell();
+         // Before doing anything to reactivate, we need to thaw our suspended
+         // docshells. If we don't, updating the navigation entries can't
+diff --git a/gfx/layers/CompositorAnimationStorage.cpp b/gfx/layers/CompositorAnimationStorage.cpp
+index ad2ba0f34e..9fc0c720fe 100644
+--- a/gfx/layers/CompositorAnimationStorage.cpp
++++ b/gfx/layers/CompositorAnimationStorage.cpp
+@@ -4,6 +4,8 @@
+ 
+ #include "CompositorAnimationStorage.h"
+ 
++#include <algorithm>
++
+ #include "AnimationHelper.h"
+ #include "mozilla/gfx/MatrixFwd.h"
+ #include "mozilla/layers/APZSampler.h"              // for APZSampler
+@@ -98,7 +100,22 @@ bool CompositorAnimationStorage::HasAnimations() const {
+   MOZ_ASSERT(CompositorThreadHolder::IsInCompositorThread());
+   MutexAutoLock lock(mLock);
+ 
+-  return !mAnimations.empty();
++  return std::any_of(
++      mAnimations.begin(), mAnimations.end(), [this](const auto& aEntry) {
++        return mPausedLayers.count(aEntry.second->mLayersId) == 0;
++      });
++}
++
++void CompositorAnimationStorage::PauseAnimations(const LayersId& aLayersId,
++                                                 bool aPause) {
++  MOZ_ASSERT(CompositorThreadHolder::IsInCompositorThread());
++  MutexAutoLock lock(mLock);
++
++  if (aPause) {
++    mPausedLayers.insert(aLayersId);
++  } else {
++    mPausedLayers.erase(aLayersId);
++  }
+ }
+ 
+ AnimatedValue* CompositorAnimationStorage::GetAnimatedValue(
+@@ -331,7 +348,8 @@ bool CompositorAnimationStorage::SampleAnimations(
+   auto callback = [&](const MutexAutoLock& aProofOfMapLock) {
+     for (const auto& iter : mAnimations) {
+       const auto& animationStorageData = iter.second;
+-      if (animationStorageData->mAnimation.IsEmpty()) {
++      if (animationStorageData->mAnimation.IsEmpty() ||
++          mPausedLayers.count(animationStorageData->mLayersId) != 0) {
+         continue;
+       }
+ 
+diff --git a/gfx/layers/CompositorAnimationStorage.h b/gfx/layers/CompositorAnimationStorage.h
+index 9d5926bb77..76c3e24fe3 100644
+--- a/gfx/layers/CompositorAnimationStorage.h
++++ b/gfx/layers/CompositorAnimationStorage.h
+@@ -156,8 +156,16 @@ class CompositorAnimationStorage final {
+                         TimeStamp aPreviousFrameTime,
+                         TimeStamp aCurrentFrameTime);
+ 
++  /** Whether there are any that go on. */
+   bool HasAnimations() const;
+ 
++  /**
++   * A page behind the arrows is kept as it was drawn last, and nobody sees it.
++   * Its animations stand still until it comes back. Otherwise the whole window
++   * would be composited anew for each step of them, for as long as it is kept.
++   */
++  void PauseAnimations(const LayersId& aLayersId, bool aPause);
++
+   /**
+    * Clear AnimatedValues and Animations data
+    */
+@@ -213,6 +221,7 @@ class CompositorAnimationStorage final {
+   AnimatedValueTable mAnimatedValues;
+   AnimationsTable mAnimations;
+   std::unordered_set<uint64_t> mNewAnimations;
++  std::unordered_set<LayersId, LayersId::HashFn> mPausedLayers;
+   mutable Mutex mLock MOZ_UNANNOTATED;
+   // CompositorBridgeParent owns this CompositorAnimationStorage instance.
+   CompositorBridgeParent* MOZ_NON_OWNING_REF mCompositorBridge;
+diff --git a/gfx/layers/ipc/PWebRenderBridge.ipdl b/gfx/layers/ipc/PWebRenderBridge.ipdl
+index aa24586a5c..989672a16c 100644
+--- a/gfx/layers/ipc/PWebRenderBridge.ipdl
++++ b/gfx/layers/ipc/PWebRenderBridge.ipdl
+@@ -65,6 +65,8 @@ parent:
+   async ParentCommands(IdNamespace aIdNamespace, WebRenderParentCommand[] commands);
+   sync GetSnapshot(PTexture texture) returns (bool aNeedsYFlip);
+   async ClearCachedResources();
++  // The page lies behind the arrows now, or has come back from there.
++  async PauseAnimations(bool aPause);
+   async SetDefaultClearColor(uint32_t aColor);
+   // Invalidate rendered frame
+   async InvalidateRenderedFrame();
+diff --git a/gfx/layers/wr/OMTASampler.cpp b/gfx/layers/wr/OMTASampler.cpp
+index 1781d486c5..f1ebcdff4b 100644
+--- a/gfx/layers/wr/OMTASampler.cpp
++++ b/gfx/layers/wr/OMTASampler.cpp
+@@ -176,6 +176,13 @@ bool OMTASampler::HasAnimations() const {
+   return mAnimStorage->HasAnimations();
+ }
+ 
++void OMTASampler::PauseAnimations(const LayersId& aLayersId, bool aPause) {
++  MOZ_ASSERT(CompositorThreadHolder::IsInCompositorThread());
++  MutexAutoLock lock(mStorageLock);
++
++  mAnimStorage->PauseAnimations(aLayersId, aPause);
++}
++
+ void OMTASampler::ClearActiveAnimations(
+     std::unordered_map<uint64_t, wr::WrEpoch>& aActiveAnimations) {
+   MOZ_ASSERT(CompositorThreadHolder::IsInCompositorThread());
+diff --git a/gfx/layers/wr/OMTASampler.h b/gfx/layers/wr/OMTASampler.h
+index a4452d9529..5aad8a417a 100644
+--- a/gfx/layers/wr/OMTASampler.h
++++ b/gfx/layers/wr/OMTASampler.h
+@@ -74,6 +74,7 @@ class OMTASampler final {
+   void SetAnimations(uint64_t aId, const LayersId& aLayersId,
+                      const nsTArray<layers::Animation>& aAnimations);
+   bool HasAnimations() const;
++  void PauseAnimations(const LayersId& aLayersId, bool aPause);
+ 
+   /**
+    * Clear AnimatedValues and Animations data, called on the compositor
+diff --git a/gfx/layers/wr/WebRenderBridgeParent.cpp b/gfx/layers/wr/WebRenderBridgeParent.cpp
+index 31c387c86c..69dde0ff3b 100644
+--- a/gfx/layers/wr/WebRenderBridgeParent.cpp
++++ b/gfx/layers/wr/WebRenderBridgeParent.cpp
+@@ -2382,6 +2382,21 @@ mozilla::ipc::IPCResult WebRenderBridgeParent::RecvClearCachedResources() {
+   return IPC_OK();
+ }
+ 
++mozilla::ipc::IPCResult WebRenderBridgeParent::RecvPauseAnimations(
++    const bool& aPause) {
++  if (!EnsureInitialized()) {
++    return IPC_OK();
++  }
++
++  if (RefPtr<OMTASampler> sampler = GetOMTASampler()) {
++    sampler->PauseAnimations(GetLayersId(), aPause);
++    if (!aPause) {
++      ScheduleGenerateFrame(wr::RenderReasons::ANIMATED_PROPERTY);
++    }
++  }
++  return IPC_OK();
++}
++
+ wr::Epoch WebRenderBridgeParent::UpdateWebRender(
+     CompositorVsyncScheduler* aScheduler, RefPtr<wr::WebRenderAPI>&& aApi,
+     AsyncImagePipelineManager* aImageMgr,
+@@ -3225,6 +3240,9 @@ void WebRenderBridgeParent::ClearResources() {
+   mLateInit->mApi->SendTransaction(txn);
+ 
+   ClearAnimationResources();
++  if (RefPtr<OMTASampler> sampler = GetOMTASampler()) {
++    sampler->PauseAnimations(GetLayersId(), false);
++  }
+ 
+   if (IsRootWebRenderBridgeParent()) {
+     mLateInit->mCompositorScheduler->Destroy();
+diff --git a/gfx/layers/wr/WebRenderBridgeParent.h b/gfx/layers/wr/WebRenderBridgeParent.h
+index fe8351edd2..91d9d2d796 100644
+--- a/gfx/layers/wr/WebRenderBridgeParent.h
++++ b/gfx/layers/wr/WebRenderBridgeParent.h
+@@ -157,6 +157,7 @@ class WebRenderBridgeParent final : public PWebRenderBridgeParent,
+                                           bool* aNeedsYFlip) override;
+ 
+   mozilla::ipc::IPCResult RecvClearCachedResources() override;
++  mozilla::ipc::IPCResult RecvPauseAnimations(const bool& aPause) override;
+   mozilla::ipc::IPCResult RecvInvalidateRenderedFrame() override;
+   mozilla::ipc::IPCResult RecvScheduleComposite(
+       const wr::RenderReasons& aReasons) override;
+diff --git a/gfx/wr/webrender/src/composite.rs b/gfx/wr/webrender/src/composite.rs
+index a69214fb4a..dc6744ae01 100644
+--- a/gfx/wr/webrender/src/composite.rs
++++ b/gfx/wr/webrender/src/composite.rs
+@@ -2,9 +2,10 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+-use api::{BorderRadius, ColorF, ExternalImageId, ImageBufferKind, ImageKey, ImageRendering, YuvFormat, YuvRangedColorSpace};
++use api::{BorderRadius, ColorF, ExternalImageId, ImageBufferKind, ImageKey, ImageRendering, PremultipliedColorF, YuvFormat, YuvRangedColorSpace};
+ use api::units::*;
+ use api::ColorDepth;
++use crate::glass::Glass;
+ use crate::image_source::resolve_image;
+ use crate::picture::ResolvedSurfaceTexture;
+ use crate::renderer::GpuBufferBuilderF;
+@@ -15,7 +16,7 @@ use crate::invalidation::compare::ImageDependency;
+ use crate::tile_cache::{TileCacheInstance, TileSurface};
+ use crate::tile_cache::TileId;
+ use crate::prim_store::{DeferredResolve, PrimitiveInstanceIndex};
+-use crate::resource_cache::{ImageRequest, ResourceCache};
++use crate::resource_cache::{ImageGeneration, ImageRequest, ResourceCache};
+ use crate::segment::EdgeMask;
+ use crate::util::{extract_inner_rect_safe, Preallocator, ScaleOffset};
+ use crate::tile_cache::PictureCacheDebugInfo;
+@@ -311,6 +312,8 @@ pub struct ResolvedExternalSurface {
+     pub update_params: Option<(NativeSurfaceId, DeviceIntSize)>,
+     /// If using external compositing, a user key for the client
+     pub external_image_id: Option<ExternalImageId>,
++    /// Each point is multiplied by this. Only the picture of a glass needs it (glass.rs).
++    pub color: PremultipliedColorF,
+ }
+ 
+ /// Public interface specified in `WebRenderOptions` that configures
+@@ -686,6 +689,8 @@ pub struct CompositeState {
+     pub clips: FrameVec<CompositorClip>,
+     /// Set to true when any tile is rasterized (has is_valid = false)
+     pub did_rasterize_any_tile: bool,
++    /// Where a glass lies, and its place between the layers (glass.rs).
++    glass: FrameVec<(ZBufferId, WorldRect)>,
+ }
+ 
+ impl CompositeState {
+@@ -719,6 +724,7 @@ impl CompositeState {
+             low_quality_pinch_zoom,
+             clips,
+             did_rasterize_any_tile: false,
++            glass: memory.new_vec(),
+         }
+     }
+ 
+@@ -839,6 +845,78 @@ impl CompositeState {
+         &self.clips[clip_index.0.get()]
+     }
+ 
++    pub fn register_glass(&mut self, z_id: ZBufferId, rect: WorldRect) {
++        self.glass.push((z_id, rect));
++    }
++
++    /// A glass needs everything behind it, also what something in front of the glass hides.
++    pub fn is_behind_glass(&self, z_id: ZBufferId, rect: WorldRect) -> bool {
++        self.glass.iter().any(|(glass, place)| glass.0 < z_id.0 && place.intersects(&rect))
++    }
++
++    /// Show the picture of a glass between the layers.
++    fn push_glass(
++        &mut self,
++        glass: &Glass,
++        clip_index: Option<CompositorClipIndex>,
++        resource_cache: &ResourceCache,
++    ) {
++        let shown = match glass.shown {
++            Some(ref shown) => shown,
++            None => return,
++        };
++        let item = resource_cache.get_glass(&shown.key);
++        let from = item.uv_rect.min.to_f32();
++        let size = item.uv_rect.size().to_f32();
++        let to = DevicePoint::new(from.x + size.width * shown.part.0, from.y + size.height * shown.part.1);
++
++        let external_surface_index = ResolvedExternalSurfaceIndex(self.external_surfaces.len());
++        self.external_surfaces.push(ResolvedExternalSurface {
++            color_data: ResolvedExternalSurfaceColorData::Rgb {
++                image_dependency: ImageDependency::INVALID,
++                plane: ExternalPlaneDescriptor {
++                    texture: item.texture_id,
++                    uv_rect: TexelRect { uv0: from, uv1: to },
++                },
++            },
++            image_buffer_kind: item.texture_id.image_buffer_kind(),
++            update_params: None,
++            external_image_id: None,
++            color: shown.color,
++        });
++
++        let rect = shown.rect.to_f32();
++        let local_rect = rect.cast_unit();
++        let transform_index = self.register_transform(ScaleOffset::identity(), ScaleOffset::identity());
++        self.tiles.push(CompositeTile {
++            surface: CompositeTileSurface::ExternalSurface { external_surface_index },
++            local_rect,
++            local_valid_rect: local_rect,
++            local_dirty_rect: if shown.is_new { local_rect } else { PictureRect::zero() },
++            device_clip_rect: rect,
++            z_id: glass.z_id,
++            kind: TileKind::Alpha,
++            transform_index,
++            clip_index,
++            tile_id: Some(glass.tile_id),
++        });
++
++        let (rounded_clip_rect, rounded_clip_radii) = self.compositor_clip_params(clip_index, rect);
++        let mut image_dependencies = [ImageDependency::INVALID; 3];
++        image_dependencies[0].generation = ImageGeneration(shown.number as u32);
++        self.descriptor.surfaces.push(CompositeSurfaceDescriptor {
++            surface_id: None,
++            clip_rect: rect,
++            transform: ScaleOffset::identity(),
++            image_dependencies,
++            image_rendering: ImageRendering::Auto,
++            tile_descriptors: Vec::new(),
++            rounded_clip_rect,
++            rounded_clip_radii,
++        });
++        self.descriptor.external_surfaces_rect = self.descriptor.external_surfaces_rect.union(&rect);
++    }
++
+     /// Register an occluder during picture cache updates that can be
+     /// used during frame building to occlude tiles.
+     pub fn register_occluder(
+@@ -997,6 +1075,10 @@ impl CompositeState {
+         gpu_buffer: &mut GpuBufferBuilderF,
+         deferred_resolves: &mut FrameVec<DeferredResolve>,
+     ) {
++        if let Some(ref glass) = tile_cache.glass {
++            return self.push_glass(glass, tile_cache.compositor_clip, resource_cache);
++        }
++
+         let slice_transform = self.get_compositor_transform(tile_cache.transform_index);
+ 
+         let image_rendering = if self.low_quality_pinch_zoom {
+@@ -1242,6 +1324,7 @@ impl CompositeState {
+                     image_buffer_kind,
+                     update_params,
+                     external_image_id: external_surface.external_image_id,
++                    color: PremultipliedColorF::WHITE,
+                 });
+             },
+             ExternalSurfaceDependency::Rgb { .. } => {
+@@ -1255,6 +1338,7 @@ impl CompositeState {
+                     image_buffer_kind,
+                     update_params,
+                     external_image_id: external_surface.external_image_id,
++                    color: PremultipliedColorF::WHITE,
+                 });
+             },
+         }
+diff --git a/gfx/wr/webrender/src/frame_builder.rs b/gfx/wr/webrender/src/frame_builder.rs
+index e038e7cab3..1f5024507f 100644
+--- a/gfx/wr/webrender/src/frame_builder.rs
++++ b/gfx/wr/webrender/src/frame_builder.rs
+@@ -185,6 +185,8 @@ pub struct FrameBuildingState<'a> {
+     /// bool slice — visibility keeps its own bool slice on
+     /// `FrameVisibilityState`.
+     pub picture_scratch_handles: &'a mut [Option<storage::Index<PictureScratch>>],
++    /// Where a layer is drawn anew in this frame, and the step that does it. A glass over that place has to wait for it (glass.rs).
++    pub drawn_tiles: Vec<(DeviceRect, RenderTaskId)>,
+ }
+ 
+ impl<'a> FrameBuildingState<'a> {
+@@ -565,6 +567,7 @@ impl FrameBuilder {
+             frame_gpu_data,
+             image_dependencies: FastHashMap::default(),
+             picture_scratch_handles: &mut picture_scratch_handles,
++            drawn_tiles: Vec::new(),
+         };
+ 
+ 
+diff --git a/gfx/wr/webrender/src/lib.rs b/gfx/wr/webrender/src/lib.rs
+index b0b70e1bd7..a38439b30c 100644
+--- a/gfx/wr/webrender/src/lib.rs
++++ b/gfx/wr/webrender/src/lib.rs
+@@ -102,6 +102,7 @@ mod filterdata;
+ mod frame_builder;
+ mod frame_snap;
+ mod freelist;
++mod glass;
+ mod glyph_cache;
+ mod gpu_types;
+ mod hit_test;
+diff --git a/gfx/wr/webrender/src/picture.rs b/gfx/wr/webrender/src/picture.rs
+index f33862d1df..d3397882de 100644
+--- a/gfx/wr/webrender/src/picture.rs
++++ b/gfx/wr/webrender/src/picture.rs
+@@ -1612,6 +1612,8 @@ fn prepare_tiled_picture_surface(
+     frame_state: &mut FrameBuildingState,
+     tile_caches: &mut FastHashMap<SliceId, Box<TileCacheInstance>>,
+ ) {
++    crate::glass::prepare_glass(slice_id, frame_context, frame_state, tile_caches);
++
+     let tile_cache = tile_caches.get_mut(&slice_id).unwrap();
+     let mut debug_info = SliceDebugInfo::new();
+     let mut surface_render_tasks = FastHashMap::default();
+@@ -1666,6 +1668,7 @@ fn prepare_tiled_picture_surface(
+                             }
+                         };
+                         if check_occluded_tiles &&
++                           !frame_state.composite_state.is_behind_glass(tile.z_id, world_draw_rect) &&
+                            frame_state.composite_state.occluders.is_tile_occluded(tile.z_id, world_draw_rect) {
+                             // If this tile has an allocated native surface, free it, since it's completely
+                             // occluded. We will need to re-allocate this surface if it becomes visible,
+@@ -2003,6 +2006,8 @@ fn prepare_tiled_picture_surface(
+                             ),
+                         );
+ 
++                        frame_state.drawn_tiles.push((tile.device_dirty_rect, composite_task_id));
++
+                         surface_render_tasks.insert(
+                             tile_key,
+                             SurfaceTileDescriptor {
+@@ -2038,6 +2043,8 @@ fn prepare_tiled_picture_surface(
+                             ),
+                         );
+ 
++                        frame_state.drawn_tiles.push((tile.device_dirty_rect, render_task_id));
++
+                         surface_render_tasks.insert(
+                             tile_key,
+                             SurfaceTileDescriptor {
+diff --git a/gfx/wr/webrender/src/render_backend.rs b/gfx/wr/webrender/src/render_backend.rs
+index 52bd3d11ae..ab0f3bf364 100644
+--- a/gfx/wr/webrender/src/render_backend.rs
++++ b/gfx/wr/webrender/src/render_backend.rs
+@@ -15,6 +15,11 @@ use api::{NotificationRequest, Checkpoint, QualitySettings};
+ use api::{FramePublishId, RenderReasons};
+ use api::units::*;
+ use api::channel::{single_msg_channel, Sender, Receiver};
++// On Windows the channels are those of the standard library (channel.rs).
++#[cfg(not(target_os = "windows"))]
++use api::channel::crossbeam::RecvTimeoutError;
++#[cfg(target_os = "windows")]
++use std::sync::mpsc::RecvTimeoutError;
+ use crate::bump_allocator::ChunkPool;
+ use crate::AsyncPropertySampler;
+ use crate::box_shadow::BoxShadow;
+@@ -747,6 +752,9 @@ struct PlainRenderBackend {
+     resource_sequence_id: u32,
+ }
+ 
++/// When nobody has wanted anything for so long, neither a new picture nor anything else, the memory that is not needed goes back.
++const RESTS_AFTER: Duration = Duration::from_secs(3);
++
+ /// The render backend is responsible for transforming high level display lists into
+ /// GPU-friendly work which is then submitted to the renderer in the form of a frame::Frame.
+ ///
+@@ -830,6 +838,28 @@ impl RenderBackend {
+         IdNamespace(NEXT_NAMESPACE_ID.fetch_add(1, Ordering::Relaxed) as u32)
+     }
+ 
++    /// Waits for the next message. Nothing comes when nobody can send one any more.
++    fn next_message(&mut self) -> Option<ApiMsg> {
++        match self.api_rx.recv_timeout(RESTS_AFTER) {
++            Err(RecvTimeoutError::Timeout) => self.rest(),
++            message => return message.ok(),
++        }
++        self.api_rx.recv().ok()
++    }
++
++    /// The surfaces for steps in between are kept for later pictures, and only a later picture looks which of them are too old. As long as none comes
++    /// they stay, a hundred megabytes of them after some pages, and with a graphics card that has no memory of its own the rest of the computer
++    /// lacks them. What belongs to the last picture has to stay, because it can be shown once more.
++    fn rest(&mut self) {
++        self.resource_cache.free_spare_targets();
++        let resource_updates = self.resource_cache.pending_updates();
++        let message = ResultMsg::UpdateResources { resource_updates, memory_pressure: false };
++        // The window can be closing.
++        if self.result_tx.send(message).is_ok() {
++            self.notifier.wake_up(false);
++        }
++    }
++
+     pub fn run(&mut self) {
+         let mut frame_counter: u32 = 0;
+         let mut status = RenderBackendStatus::Continue;
+@@ -839,11 +869,11 @@ impl RenderBackend {
+         }
+ 
+         while let RenderBackendStatus::Continue = status {
+-            status = match self.api_rx.recv() {
+-                Ok(msg) => {
++            status = match self.next_message() {
++                Some(msg) => {
+                     self.process_api_msg(msg, &mut frame_counter)
+                 }
+-                Err(..) => { RenderBackendStatus::ShutDown(None) }
++                None => { RenderBackendStatus::ShutDown(None) }
+             };
+         }
+ 
+diff --git a/gfx/wr/webrender/src/render_target.rs b/gfx/wr/webrender/src/render_target.rs
+index cebd8e1b7f..e7f3016f82 100644
+--- a/gfx/wr/webrender/src/render_target.rs
++++ b/gfx/wr/webrender/src/render_target.rs
+@@ -161,6 +161,8 @@ pub struct RenderTarget {
+     pub blits: FrameVec<BlitJob>,
+     alpha_tasks: FrameVec<RenderTaskId>,
+     pub resolve_ops: FrameVec<ResolveOp>,
++    /// What lies behind a glass (glass.rs)
++    pub glass: FrameVec<GlassJob>,
+ 
+     pub prim_instances: [FastHashMap<TextureSource, FrameVec<PrimitiveInstanceData>>; NUM_PATTERNS],
+     pub prim_instances_with_scissor: FastHashMap<(DeviceIntRect, PatternKind), FastHashMap<TextureSource, FrameVec<PrimitiveInstanceData>>>,
+@@ -226,6 +228,7 @@ impl RenderTarget {
+             alpha_tasks: memory.new_vec(),
+             used_rect,
+             resolve_ops: memory.new_vec(),
++            glass: memory.new_vec(),
+             clear_color: Some(ColorF::TRANSPARENT),
+             prim_instances: [
+                 FastHashMap::default(),
+@@ -542,6 +545,13 @@ impl RenderTarget {
+                 panic!("Should not be added to color target!");
+             }
+             RenderTaskKind::Readback(..) => {}
++            RenderTaskKind::Glass(ref task_info) => {
++                self.glass.push(GlassJob {
++                    target_origin: target_rect.min,
++                    rect: task_info.rect,
++                    z_id: task_info.z_id,
++                });
++            }
+             #[cfg(test)]
+             RenderTaskKind::Test(..) => {}
+         }
+@@ -591,6 +601,16 @@ pub struct ResolveOp {
+     pub dest_task_id: RenderTaskId,
+ }
+ 
++/// Draws a part of the screen as it will be behind a glass (glass.rs).
++#[cfg_attr(feature = "capture", derive(Serialize))]
++#[cfg_attr(feature = "replay", derive(Deserialize))]
++pub struct GlassJob {
++    pub target_origin: DeviceIntPoint,
++    pub rect: DeviceIntRect,
++    /// Everything with a larger number lies behind it.
++    pub z_id: ZBufferId,
++}
++
+ #[cfg_attr(feature = "capture", derive(Serialize))]
+ #[cfg_attr(feature = "replay", derive(Deserialize))]
+ pub enum PictureCacheTargetKind {
+diff --git a/gfx/wr/webrender/src/render_task.rs b/gfx/wr/webrender/src/render_task.rs
+index 9af90061a0..f6e3afd845 100644
+--- a/gfx/wr/webrender/src/render_task.rs
++++ b/gfx/wr/webrender/src/render_task.rs
+@@ -14,7 +14,7 @@ use crate::pattern::{PatternKind, PatternShaderInput};
+ use crate::profiler::{add_text_marker};
+ use crate::spatial_tree::SpatialNodeIndex;
+ use crate::frame_builder::FrameBuilderConfig;
+-use crate::gpu_types::{BorderInstance, UvRectKind, BlurEdgeMode, ClipSpace};
++use crate::gpu_types::{BorderInstance, UvRectKind, BlurEdgeMode, ClipSpace, ZBufferId};
+ use crate::internal_types::{CacheTextureId, FastHashMap, TextureSource, Swizzle};
+ use crate::svg_filter::{FilterGraphNode, FilterGraphOp, FilterGraphPictureReference, SVGFE_CONVOLVE_VALUES_LIMIT};
+ use crate::picture::ResolvedSurfaceTexture;
+@@ -343,6 +343,15 @@ pub struct ReadbackTask {
+     pub readback_origin: Option<DevicePoint>,
+ }
+ 
++/// Everything that lies behind a glass, as it will be on the screen (glass.rs).
++#[derive(Debug)]
++#[cfg_attr(feature = "capture", derive(Serialize))]
++#[cfg_attr(feature = "replay", derive(Deserialize))]
++pub struct GlassTask {
++    pub rect: DeviceIntRect,
++    pub z_id: ZBufferId,
++}
++
+ #[derive(Debug)]
+ #[cfg_attr(feature = "capture", derive(Serialize))]
+ #[cfg_attr(feature = "replay", derive(Deserialize))]
+@@ -368,6 +377,7 @@ pub enum RenderTaskKind {
+     SVGFENode(SVGFEFilterTask),
+     TileComposite(TileCompositeTask),
+     Prim(PrimTask),
++    Glass(GlassTask),
+     Empty(EmptyTask),
+     #[cfg(test)]
+     Test(RenderTargetKind),
+@@ -415,6 +425,7 @@ impl RenderTaskKind {
+             RenderTaskKind::SVGFENode(..) => "SVGFENode",
+             RenderTaskKind::TileComposite(..) => "TileComposite",
+             RenderTaskKind::Prim(..) => "Prim",
++            RenderTaskKind::Glass(..) => "Glass",
+             RenderTaskKind::Empty(..) => "Empty",
+             #[cfg(test)]
+             RenderTaskKind::Test(..) => "Test",
+@@ -430,6 +441,7 @@ impl RenderTaskKind {
+             RenderTaskKind::Picture(..) |
+             RenderTaskKind::Blit(..) |
+             RenderTaskKind::TileComposite(..) |
++            RenderTaskKind::Glass(..) |
+             RenderTaskKind::Prim(..)  => {
+                 RenderTargetKind::Color
+             }
+@@ -679,6 +691,7 @@ impl RenderTaskKind {
+             RenderTaskKind::Border(..) |
+             RenderTaskKind::LineDecoration(..) |
+             RenderTaskKind::TileComposite(..) |
++            RenderTaskKind::Glass(..) |
+             RenderTaskKind::Blit(..) => {
+                 [0.0; 4]
+             }
+diff --git a/gfx/wr/webrender/src/render_task_cache.rs b/gfx/wr/webrender/src/render_task_cache.rs
+index 23d7b74269..b641e97083 100644
+--- a/gfx/wr/webrender/src/render_task_cache.rs
++++ b/gfx/wr/webrender/src/render_task_cache.rs
+@@ -46,6 +46,8 @@ pub enum RenderTaskCacheKeyKind {
+     LineDecoration(LineDecorationCacheKey),
+     Snapshot(SnapshotImageKey),
+     Quad(QuadCacheKey),
++    /// The number of a picture that belongs to a glass (glass.rs)
++    Glass(u64),
+ }
+ 
+ #[derive(Clone, Debug, Hash, PartialEq, Eq)]
+@@ -271,7 +273,7 @@ impl RenderTaskCache {
+ 
+     /// Returns the render task id and a boolean indicating whether the
+     /// task was rendered this frame (was not already in cache).
+-    fn request_render_task_impl(
++    pub fn request_render_task_impl(
+         &mut self,
+         key: RenderTaskCacheKey,
+         is_opaque: bool,
+diff --git a/gfx/wr/webrender/src/renderer/composite.rs b/gfx/wr/webrender/src/renderer/composite.rs
+index bc59b72b37..2638580607 100644
+--- a/gfx/wr/webrender/src/renderer/composite.rs
++++ b/gfx/wr/webrender/src/renderer/composite.rs
+@@ -25,6 +25,7 @@ use crate::picture::ResolvedSurfaceTexture;
+ use super::RenderResults;
+ use crate::profiler::{self};
+ use crate::rectangle_occlusion as occlusion;
++use crate::render_target::GlassJob;
+ use crate::renderer::{
+     GPU_SAMPLER_TAG_OPAQUE, GPU_SAMPLER_TAG_TRANSPARENT, GPU_TAG_COMPOSITE, PartialPresentMode,
+ };
+@@ -350,7 +351,7 @@ impl Renderer {
+                             let instance = CompositeInstance::new_rgb(
+                                 tile_rect,
+                                 clip_rect,
+-                                PremultipliedColorF::WHITE,
++                                surface.color,
+                                 uv_rect,
+                                 plane.texture.uses_normalized_uvs(),
+                                 flip,
+@@ -435,6 +436,83 @@ impl Renderer {
+         }
+     }
+ 
++    /// Draws whatever lies behind a glass into a picture, out of the tiles that are there already (glass.rs).
++    pub(super) fn draw_behind_glass(
++        &mut self,
++        jobs: &[GlassJob],
++        composite_state: &CompositeState,
++        draw_target: DrawTarget,
++        stats: &mut RendererStats,
++    ) {
++        if jobs.is_empty() {
++            return;
++        }
++
++        let _timer = self.gpu_profiler.start_timer(GPU_TAG_COMPOSITE);
++        self.device.disable_depth();
++        self.device.disable_depth_write();
++
++        let size = draw_target.dimensions();
++        let mut segment_builder = SegmentBuilder::new();
++
++        for job in jobs {
++            let rect = job.rect.to_f32();
++            let count = composite_state.tiles.len();
++            let mut seen = occlusion::FrontToBackBuilder::with_capacity(count, count);
++
++            // From front to back, as they were sorted in composite_state.end_frame().
++            for (tile_index, tile) in composite_state.tiles.iter().enumerate() {
++                if tile.z_id.0 <= job.z_id.0 {
++                    continue;
++                }
++                let part = composite_state
++                    .get_device_rect(&tile.local_rect, tile.transform_index)
++                    .intersection_unchecked(&composite_state.get_device_rect(&tile.local_valid_rect, tile.transform_index))
++                    .intersection_unchecked(&tile.device_clip_rect)
++                    .intersection_unchecked(&rect);
++                if part.is_empty() {
++                    continue;
++                }
++                let is_opaque = tile.kind == TileKind::Opaque;
++                match tile.clip_index {
++                    Some(clip_index) => {
++                        let clip = composite_state.get_compositor_clip(clip_index);
++                        segment_builder.initialize(part.cast_unit(), None, part.cast_unit());
++                        segment_builder.push_clip_rect(clip.rect.cast_unit(), Some(clip.radius), ClipMode::Clip);
++                        segment_builder.build(|segment| {
++                            seen.add(
++                                &segment.rect.cast_unit(),
++                                is_opaque && !segment.has_mask,
++                                OcclusionItemKey { tile_index, needs_mask: segment.has_mask },
++                            );
++                        });
++                    }
++                    None => {
++                        seen.add(&part, is_opaque, OcclusionItemKey { tile_index, needs_mask: false });
++                    }
++                }
++            }
++
++            // The corner of the glass lies in the corner of its picture.
++            let offset = job.target_origin - job.rect.min;
++            let projection = Transform3D::ortho(
++                0.0,
++                size.width as f32,
++                0.0,
++                size.height as f32,
++                self.device.ortho_near_plane(),
++                self.device.ortho_far_plane(),
++            ).pre_translate(default::Vector3D::new(offset.x as f32, offset.y as f32, 0.0));
++
++            self.set_blend(false, FramebufferKind::Other);
++            self.draw_tile_list(seen.opaque_items().iter(), composite_state, &composite_state.external_surfaces, &projection, stats);
++            self.set_blend(true, FramebufferKind::Other);
++            self.set_blend_mode_premultiplied_alpha(FramebufferKind::Other);
++            self.draw_tile_list(seen.alpha_items().iter().rev(), composite_state, &composite_state.external_surfaces, &projection, stats);
++            self.set_blend(false, FramebufferKind::Other);
++        }
++    }
++
+     // Composite tiles in a swapchain. When using LayerCompositor, we may
+     // split the compositing in to multiple swapchains.
+     fn composite_pass(
+@@ -673,8 +751,8 @@ impl Renderer {
+             };
+ 
+             if let Some(ref _compositor) = self.compositor_config.layer_compositor() {
+-                if let CompositeTileSurface::ExternalSurface { .. } = tile.surface {
+-                    assert!(tile.tile_id.is_none());
++                // A glass knows itself whether it has changed, as tiles do (glass.rs).
++                if let (CompositeTileSurface::ExternalSurface { .. }, None) = (&tile.surface, tile.tile_id) {
+                     // ExternalSurface is not promoted to external composite.
+                     if let CompositorSurfaceUsage::Content = usage {
+                         layer_compositor_frame_state.rects_without_id.push(rect);
+diff --git a/gfx/wr/webrender/src/renderer/mod.rs b/gfx/wr/webrender/src/renderer/mod.rs
+index 79f8a36d4e..1861532b85 100644
+--- a/gfx/wr/webrender/src/renderer/mod.rs
++++ b/gfx/wr/webrender/src/renderer/mod.rs
+@@ -1113,6 +1113,9 @@ impl Renderer {
+                     }
+ 
+                     self.device.end_frame();
++
++                    // Without a new picture nothing else would tell the driver to let go of what was deleted.
++                    self.device.gl().flush();
+                 }
+                 ResultMsg::RenderDocumentOffscreen(document_id, mut offscreen_doc, resources) => {
+                     // Flush pending operations if needed (See comment in the match arm for
+@@ -3305,6 +3308,7 @@ impl Renderer {
+         texture_id: CacheTextureId,
+         target: &RenderTarget,
+         render_tasks: &RenderTaskGraph,
++        composite_state: &CompositeState,
+         stats: &mut RendererStats,
+     ) {
+         let needs_depth = target.needs_depth();
+@@ -3408,6 +3412,13 @@ impl Renderer {
+             draw_target,
+         );
+ 
++        self.draw_behind_glass(
++            &target.glass,
++            composite_state,
++            draw_target,
++            stats,
++        );
++
+         // Handle any blits from the texture cache to this target.
+         self.handle_blits(
+             &target.blits,
+@@ -3966,6 +3977,7 @@ impl Renderer {
+                         texture_id,
+                         target,
+                         &frame.render_tasks,
++                        &frame.composite_state,
+                         &mut results.stats,
+                     );
+                 }
+@@ -4051,6 +4063,7 @@ impl Renderer {
+                     target.texture_id(),
+                     target,
+                     &frame.render_tasks,
++                    &frame.composite_state,
+                     &mut results.stats,
+                 );
+             }
+@@ -4061,6 +4074,7 @@ impl Renderer {
+                     target.texture_id(),
+                     target,
+                     &frame.render_tasks,
++                    &frame.composite_state,
+                     &mut results.stats,
+                 );
+             }
+diff --git a/gfx/wr/webrender/src/resource_cache.rs b/gfx/wr/webrender/src/resource_cache.rs
+index 5058607612..bd1e3bca0f 100644
+--- a/gfx/wr/webrender/src/resource_cache.rs
++++ b/gfx/wr/webrender/src/resource_cache.rs
+@@ -651,6 +651,30 @@ impl ResourceCache {
+         )
+     }
+ 
++    /// The picture of a glass (glass.rs). No other step waits for it, only the compositor. Gives back the step that
++    /// makes it, if it is made in this frame.
++    pub fn request_glass(
++        &mut self,
++        key: RenderTaskCacheKey,
++        gpu_buffer_builder: &mut GpuBufferBuilderF,
++        rg_builder: &mut RenderTaskGraphBuilder,
++        f: &mut dyn FnMut(&mut RenderTaskGraphBuilder, &mut GpuBufferBuilderF) -> RenderTaskId,
++    ) -> Option<RenderTaskId> {
++        let (task_id, is_drawn) = self.cached_render_tasks.request_render_task_impl(
++            key,
++            false,
++            &mut self.texture_cache,
++            gpu_buffer_builder,
++            rg_builder,
++            f,
++        );
++        if is_drawn { Some(task_id) } else { None }
++    }
++
++    pub fn get_glass(&self, key: &RenderTaskCacheKey) -> CacheItem {
++        self.cached_render_tasks.get_cache_item_for_render_task(&self.texture_cache, key)
++    }
++
+     pub fn render_as_image(
+         &mut self,
+         image_key: ImageKey,
+@@ -2075,6 +2099,11 @@ impl ResourceCache {
+         }
+     }
+ 
++    /// Remove all render targets that the last frame hasn't used, whatever their size (render_backend.rs).
++    pub fn free_spare_targets(&mut self) {
++        self.gc_render_targets(0, 0, 0);
++    }
++
+     /// Garbage collect and remove old render targets from the pool that haven't
+     /// been used for some time.
+     fn gc_render_targets(
+diff --git a/gfx/wr/webrender/src/scene_building.rs b/gfx/wr/webrender/src/scene_building.rs
+index 801ba36c01..2fa6a278e0 100644
+--- a/gfx/wr/webrender/src/scene_building.rs
++++ b/gfx/wr/webrender/src/scene_building.rs
+@@ -56,7 +56,9 @@ use crate::clip::{PolygonDataHandle, ClipTreeBuilder};
+ use crate::gpu_types::BlurEdgeMode;
+ use crate::segment::EdgeMask;
+ use crate::spatial_tree::{SceneSpatialTree, SpatialNodeContainer, SpatialNodeIndex};
++use crate::composite::CompositorKind;
+ use crate::frame_builder::FrameBuilderConfig;
++use crate::glass::{self, GlassLook, GlassParams};
+ use glyph_rasterizer::{FontInstance, SharedFontResources};
+ use crate::hit_test::HitTestingScene;
+ use crate::intern::Interner;
+@@ -505,6 +507,9 @@ pub struct SceneBuilder<'a> {
+     /// here and set a boolean on the inner stacking context info to remember to
+     /// pop from this stack (see StackingContextInfo::needs_extra_stacking_context)
+     extra_stacking_context_stack: Vec<StackingContextInfo>,
++
++    /// The next stacking context holds what stands on a glass. It needs no picture of its own (glass.rs).
++    is_on_glass: bool,
+ }
+ 
+ impl<'a> SceneBuilder<'a> {
+@@ -561,6 +566,7 @@ impl<'a> SceneBuilder<'a> {
+             surfaces: mem::take(&mut recycler.surfaces),
+             clip_tree_builder: recycler.clip_tree_builder.take().unwrap_or_else(|| ClipTreeBuilder::new()),
+             extra_stacking_context_stack: Vec::new(),
++            is_on_glass: false,
+         };
+ 
+         // Reset
+@@ -929,6 +935,7 @@ impl<'a> SceneBuilder<'a> {
+                         // ways to use ComponentTransfer, ColorMatrix, Composite
+                         // which are still visible on an empty stacking context
+                         if subtraversal.current_stacking_context_empty() && item.filters().is_empty() {
++                            self.is_on_glass = false;
+                             subtraversal.skip_current_stacking_context();
+                             traversal = subtraversal;
+                             continue;
+@@ -2102,7 +2109,12 @@ impl<'a> SceneBuilder<'a> {
+ 
+         // Shadows can only exist within a stacking context
+         assert!(self.pending_shadow_items.is_empty());
+-        self.tile_cache_builder.make_current_slice_atomic();
++        if self.iframe_size.is_empty() {
++            // Over the pages in the browser's own window, where the glass can't be a layer of its own (glass.rs).
++            self.tile_cache_builder.merge_slices();
++        } else {
++            self.tile_cache_builder.make_current_slice_atomic();
++        }
+     }
+ 
+     /// If no stacking contexts are present (i.e. we are adding prims to a tile
+@@ -2280,7 +2292,8 @@ impl<'a> SceneBuilder<'a> {
+ 
+         // If we are forcing a backdrop root here, isolate this context
+         // by using an intermediate surface.
+-        if flags.contains(StackingContextFlags::FORCED_ISOLATION) {
++        let is_on_glass = mem::take(&mut self.is_on_glass);
++        if flags.contains(StackingContextFlags::FORCED_ISOLATION) && !is_on_glass {
+             blit_reason = BlitReason::FORCED_ISOLATION;
+         }
+ 
+@@ -3674,6 +3687,51 @@ impl<'a> SceneBuilder<'a> {
+         }
+     }
+ 
++    /// Whether this can be a layer of its own (glass.rs): in the browser's own window and not in a page, straight, over
++    /// everything that is there already, and with nothing around it but what lets it come and go slowly.
++    fn as_glass(
++        &self,
++        spatial_node_index: SpatialNodeIndex,
++        clip_node_id: ClipNodeId,
++        info: &LayoutPrimitiveInfo,
++        filters: &[Filter],
++    ) -> Option<GlassParams> {
++        // The compositors of a Mac, and of a computer without a graphics card, have the layers themselves.
++        if let CompositorKind::Native { .. } = self.config.compositor_kind {
++            return None;
++        }
++        if !self.iframe_size.is_empty() ||
++           !self.pending_shadow_items.is_empty() ||
++           !self.spatial_tree.is_root_coord_system(spatial_node_index) ||
++           !glass::can_clip(clip_node_id, &self.clip_tree_builder, &self.interners, &self.spatial_tree)
++        {
++            return None;
++        }
++
++        let look = GlassLook::read(filters)?;
++        let mut opacities = Vec::new();
++        for sc in &self.sc_stack {
++            let is_plain = sc.flags.contains(StackingContextFlags::WRAPS_BACKDROP_FILTER) &&
++                sc.prim_list.is_empty() &&
++                sc.composite_ops.mix_blend_mode.is_none() &&
++                sc.composite_ops.snapshot.is_none() &&
++                (sc.blit_reason - BlitReason::CLIP).is_empty() &&
++                matches!(sc.context_3d, Picture3DContext::Out);
++            if !is_plain {
++                return None;
++            }
++            for filter in &sc.composite_ops.filters {
++                match *filter {
++                    Filter::Opacity(binding, _) => opacities.push(binding),
++                    _ => return None,
++                }
++            }
++        }
++
++        let rect = info.rect.intersection(&info.clip_rect)?;
++        Some(GlassParams { rect, spatial_node_index, look, opacities })
++    }
++
+     #[allow(dead_code)]
+     pub fn add_backdrop_filter(
+         &mut self,
+@@ -3683,6 +3741,12 @@ impl<'a> SceneBuilder<'a> {
+         filters: Vec<Filter>,
+         filter_datas: Vec<FilterData>,
+     ) {
++        if let Some(glass) = self.as_glass(spatial_node_index, clip_node_id, info, &filters) {
++            self.tile_cache_builder.add_glass(glass, clip_node_id);
++            self.is_on_glass = true;
++            return;
++        }
++
+         // We don't know the spatial node for a backdrop filter, as it's whatever is the
+         // backdrop root, but we can't know this if the root is a picture cache slice
+         // (which is the common case). It will get resolved later during `finalize_picture`.
+diff --git a/gfx/wr/webrender/src/tile_cache/mod.rs b/gfx/wr/webrender/src/tile_cache/mod.rs
+index 5205194881..c2772314c9 100644
+--- a/gfx/wr/webrender/src/tile_cache/mod.rs
++++ b/gfx/wr/webrender/src/tile_cache/mod.rs
+@@ -20,6 +20,7 @@ use crate::composite::{CompositorKind, CompositeState, CompositorSurfaceKind, Ex
+ use crate::composite::{ExternalSurfaceDependency, NativeSurfaceId, NativeTileId};
+ use crate::composite::{CompositorClipIndex, CompositorTransformIndex};
+ use crate::composite::{CompositeTileDescriptor, CompositeTile};
++use crate::glass::{Glass, GlassParams};
+ use crate::gpu_types::ZBufferId;
+ use crate::internal_types::{FastHashMap, FrameId, Filter};
+ use crate::invalidation::{InvalidationReason, DirtyRegion, PrimitiveCompareResult};
+@@ -198,6 +199,8 @@ pub struct TileCacheParams {
+     // This is only a suggestion - the tile cache will clamp this as a reasonable number
+     // and only promote a limited number of surfaces.
+     pub yuv_image_surface_count: usize,
++    // Nothing is drawn in this one, it blurs whatever lies below (glass.rs).
++    pub glass: Option<GlassParams>,
+ }
+ 
+ /// The backing surface for this tile.
+@@ -831,6 +834,8 @@ pub struct TileCacheInstance {
+     pub yuv_images_remaining: usize,
+     /// Persistent cache for computing and storing raster-space primitive corners.
+     corners_cache: CornersCache,
++    /// This layer is a glass over those below, and has no tiles (glass.rs).
++    pub glass: Option<Glass>,
+ }
+ 
+ impl TileCacheInstance {
+@@ -896,6 +901,7 @@ impl TileCacheInstance {
+             yuv_images_count: params.yuv_image_surface_count,
+             yuv_images_remaining: 0,
+             corners_cache: CornersCache::new(),
++            glass: params.glass.map(Glass::new),
+         }
+     }
+ 
+@@ -980,6 +986,8 @@ impl TileCacheInstance {
+ 
+         // Update the number of YuvImage prims we have in the scene.
+         self.yuv_images_count = params.yuv_image_surface_count;
++
++        self.glass = Glass::renew(self.glass.take(), params.glass);
+     }
+ 
+     /// Destroy any manually managed resources before this picture cache is
+@@ -1037,7 +1045,10 @@ impl TileCacheInstance {
+         frame_state: &mut FrameVisibilityState,
+     ) -> WorldRect {
+         let surface = &frame_state.surfaces[surface_index.0];
+-        let pic_rect = surface.unclipped_local_rect;
++        let pic_rect = match self.glass {
++            Some(ref glass) => glass.local_rect(self.spatial_node_index, frame_context.spatial_tree),
++            None => surface.unclipped_local_rect,
++        };
+ 
+         self.surface_index = surface_index;
+         self.local_rect = pic_rect;
+@@ -1339,6 +1350,7 @@ impl TileCacheInstance {
+ 
+         let needed_rect_in_pic_space = desired_rect_in_pic_space
+             .intersection(&pic_rect)
++            .filter(|_| self.glass.is_none())
+             .unwrap_or_else(Box2D::zero);
+ 
+         let p0 = needed_rect_in_pic_space.min;
+@@ -3160,6 +3172,16 @@ impl TileCacheInstance {
+             }
+         }
+ 
++        if let Some(ref mut glass) = self.glass {
++            glass.z_id = state.composite_state.z_generator.next();
++            let place = self.local_rect
++                .intersection(&self.local_clip_rect)
++                .and_then(|rect| map_pic_to_world.map(&rect));
++            if let Some(place) = place {
++                state.composite_state.register_glass(glass.z_id, place);
++            }
++        }
++
+         // Assign z-order for each underlay
+         for underlay in self.underlays.iter_mut().rev() {
+             underlay.z_id = state.composite_state.z_generator.next();
+diff --git a/gfx/wr/webrender/src/tile_cache/slice_builder.rs b/gfx/wr/webrender/src/tile_cache/slice_builder.rs
+index 595377d04d..72ffbc0b7e 100644
+--- a/gfx/wr/webrender/src/tile_cache/slice_builder.rs
++++ b/gfx/wr/webrender/src/tile_cache/slice_builder.rs
+@@ -6,6 +6,7 @@ use api::{BorderRadius, ClipId, ClipMode, ColorF, DebugFlags, PrimitiveFlags, Qu
+ use api::units::*;
+ use crate::clip::{clamped_radius, ClipItemKeyKind, ClipNodeId, ClipTreeBuilder, intersect_rounded_rects};
+ use crate::frame_builder::FrameBuilderConfig;
++use crate::glass::GlassParams;
+ use crate::internal_types::FastHashMap;
+ use crate::picture::{PrimitiveList, PictureCompositeMode, PictureInstance, Picture3DContext, PictureFlags};
+ use crate::tile_cache::{SliceId, TileCacheParams};
+@@ -43,6 +44,11 @@ enum SliceKind {
+     Atomic {
+         prim_list: PrimitiveList,
+     },
++    /// Nothing is drawn in it. It blurs whatever lies below (glass.rs).
++    Glass {
++        params: GlassParams,
++        clip_node_id: ClipNodeId,
++    },
+ }
+ 
+ impl SliceKind {
+@@ -80,7 +86,7 @@ impl PrimarySlice {
+ 
+     fn has_too_many_slices(&self) -> bool {
+         match self.kind {
+-            SliceKind::Atomic { .. } => false,
++            SliceKind::Atomic { .. } | SliceKind::Glass { .. } => false,
+             SliceKind::Default { ref secondary_slices } => secondary_slices.len() > MAX_CACHE_SLICES,
+         }
+     }
+@@ -174,6 +180,7 @@ impl TileCacheBuilder {
+                     SliceKind::Atomic { ref prim_list } => {
+                         prim_list.is_empty()
+                     }
++                    SliceKind::Glass { .. } => false,
+                 }
+             }
+             None => {
+@@ -197,6 +204,45 @@ impl TileCacheBuilder {
+         self.primary_slices.push(new_slice);
+     }
+ 
++    /// Put a glass over everything that was added until now. What comes next stands on it, in a layer of its own.
++    pub fn add_glass(
++        &mut self,
++        params: GlassParams,
++        clip_node_id: ClipNodeId,
++    ) {
++        self.primary_slices.push(PrimarySlice {
++            kind: SliceKind::Glass { params, clip_node_id },
++            background_color: None,
++            iframe_clip: None,
++            slice_flags: SliceFlags::IS_ATOMIC,
++        });
++        self.add_tile_cache_barrier(SliceFlags::empty(), None);
++    }
++
++    /// Make one slice of everything that was added until now, so that a blur in the engine's own way finds all of it. A glass that is there
++    /// already stays, together with whatever lies below it.
++    pub fn merge_slices(&mut self) {
++        let first = self.primary_slices
++            .iter()
++            .rposition(|slice| matches!(slice.kind, SliceKind::Glass { .. }))
++            .map_or(0, |at| at + 1);
++        let mut all = PrimitiveList::empty();
++        let mut background_color = None;
++        for mut slice in self.primary_slices.drain(first ..) {
++            background_color = background_color.or(slice.background_color);
++            slice.merge();
++            if let SliceKind::Atomic { prim_list } = slice.kind {
++                all.merge(prim_list);
++            }
++        }
++        self.primary_slices.push(PrimarySlice {
++            kind: SliceKind::Atomic { prim_list: all },
++            background_color,
++            iframe_clip: None,
++            slice_flags: SliceFlags::IS_ATOMIC,
++        });
++    }
++
+     /// Create a new tile cache for an existing prim_list
+     fn build_tile_cache(
+         &mut self,
+@@ -282,6 +328,7 @@ impl TileCacheBuilder {
+         let primary_slice = self.primary_slices.last_mut().unwrap();
+ 
+         match primary_slice.kind {
++            SliceKind::Glass { .. } => unreachable!("bug: a new slice begins after each glass"),
+             SliceKind::Atomic { ref mut prim_list } => {
+                 prim_list.add_prim(
+                     prim_instance,
+@@ -416,6 +463,26 @@ impl TileCacheBuilder {
+             }
+ 
+             match primary_slice.kind {
++                SliceKind::Glass { params, clip_node_id } => {
++                    create_tile_cache(
++                        self.debug_flags,
++                        primary_slice.slice_flags,
++                        self.root_spatial_node_index,
++                        visibility_node,
++                        None,
++                        PrimitiveList::empty(),
++                        None,
++                        Some((params, clip_node_id)),
++                        prim_store,
++                        prim_instances,
++                        config,
++                        &mut result.tile_caches,
++                        &mut tile_cache_pictures,
++                        clip_tree_builder,
++                        interners,
++                        spatial_tree,
++                    );
++                }
+                 SliceKind::Atomic { prim_list } => {
+                     if let Some(descriptor) = self.build_tile_cache(
+                         prim_list,
+@@ -429,6 +496,7 @@ impl TileCacheBuilder {
+                             primary_slice.iframe_clip,
+                             descriptor.prim_list,
+                             primary_slice.background_color,
++                            None,
+                             prim_store,
+                             prim_instances,
+                             config,
+@@ -450,6 +518,7 @@ impl TileCacheBuilder {
+                             primary_slice.iframe_clip,
+                             descriptor.prim_list,
+                             primary_slice.background_color,
++                            None,
+                             prim_store,
+                             prim_instances,
+                             config,
+@@ -495,6 +564,7 @@ fn create_tile_cache(
+     iframe_clip: Option<ClipId>,
+     prim_list: PrimitiveList,
+     background_color: Option<ColorF>,
++    glass: Option<(GlassParams, ClipNodeId)>,
+     prim_store: &mut PrimitiveStore,
+     prim_instances: &[PrimitiveInstance],
+     frame_builder_config: &FrameBuilderConfig,
+@@ -544,6 +614,12 @@ fn create_tile_cache(
+     //             into a single rounded-rect clip).
+     let mut shared_clip_node_id = shared_clip_node_id.unwrap_or(ClipNodeId::NONE);
+     let mut current_node_id = shared_clip_node_id;
++    // A glass was looked at already, and has only clips that can be applied (glass.rs).
++    let glass = glass.map(|(params, clip_node_id)| {
++        shared_clip_node_id = clip_node_id;
++        current_node_id = ClipNodeId::NONE;
++        params
++    });
+     let mut rounded_rect_count = 0;
+ 
+     // Track accumulated rounded rect info so we can attempt to combine
+@@ -686,6 +762,7 @@ fn create_tile_cache(
+         virtual_surface_size: frame_builder_config.compositor_kind.get_virtual_surface_size(),
+         image_surface_count: prim_list.image_surface_count,
+         yuv_image_surface_count: prim_list.yuv_image_surface_count,
++        glass,
+     });
+ 
+     let pic_index = prim_store.pictures.alloc().init(PictureInstance::new_image(
+diff --git a/layout/painting/nsDisplayList.cpp b/layout/painting/nsDisplayList.cpp
+index df3f0345e8..49ed894ea0 100644
+--- a/layout/painting/nsDisplayList.cpp
++++ b/layout/painting/nsDisplayList.cpp
+@@ -6901,6 +6901,18 @@ const Matrix4x4& nsDisplayTransform::GetAccumulatedPreserved3DTransform(
+   return *mTransformPreserves3D;
+ }
+ 
++// Whether it is only moved or made larger, also by an animation, and never
++// turned.
++static bool StaysStraight(const nsIFrame* aFrame) {
++  const nsStyleDisplay* display = aFrame->StyleDisplay();
++  return !display->HasTransformProperty() && display->mRotate.IsNone() &&
++         display->mOffsetPath.IsNone() &&
++         !nsLayoutUtils::HasAnimationOfPropertySet(
++             aFrame,
++             nsCSSPropertyIDSet{eCSSProperty_transform, eCSSProperty_rotate,
++                                eCSSProperty_offset_path});
++}
++
+ bool nsDisplayTransform::CreateWebRenderCommands(
+     wr::DisplayListBuilder& aBuilder, wr::IpcResourceUpdateQueue& aResources,
+     const StackingContextHelper& aSc, RenderRootStateManager* aManager,
+@@ -6974,6 +6986,13 @@ bool nsDisplayTransform::CreateWebRenderCommands(
+                           ? wr::PrimitiveFlags::IS_BACKFACE_VISIBLE
+                           : wr::PrimitiveFlags{0};
+   params.paired_with_perspective = mHasAssociatedPerspective;
++  // Glass in our window is a layer of its own only as long as it lies straight
++  // (gfx/wr/webrender/src/glass.rs). WebRender cannot know that of something
++  // that comes into sight just now, so it hears it here.
++  if (animationsId && mWrapsBackdropFilter &&
++      mFrame->PresContext()->IsChrome() && StaysStraight(mFrame)) {
++    params.is_2d_scale_translation = true;
++  }
+   params.mDeferredTransformItem = deferredTransformItem;
+   params.mAnimated = animated;
+   // Determine if we would have to rasterize any items in local raster space
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index 3ec244a..17b56da 100644
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -8349,6 +8349,19 @@
+   value: true
+   mirror: once
+ 
++# A glass (backdrop-filter) in the browser's own window is a layer of its own, and
++# nothing behind it is drawn again. Only the styles of that window read this: with
++# false they make one picture out of everything, as it was before. The layers of a
++# Mac belong to the system, so there it is always like that.
++- name: gfx.webrender.glass-layers
++  type: bool
++#if defined(XP_MACOSX)
++  value: false
++#else
++  value: true
++#endif
++  mirror: never
++
+ # Whether or not we should force partial present on.
+ - name: gfx.webrender.force-partial-present
+   type: bool

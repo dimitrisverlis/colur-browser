@@ -63,11 +63,13 @@ body {
     pointer-events: none;
   }
 
-  /* The drawing engine keeps the film in a layer of its own, where a blur cannot reach it. These two lines make it
-   * draw the film and the glass as one picture, but only while there is glass (as in windows.css). */
-  &:not([solid]):has(#controls:is(:hover, [showing]):not([resting]), #controls:not([resting]) :focus-visible, #controls[donthide]) {
-    opacity: 0.999;
-    will-change: opacity;
+  /* The film lies in a layer of its own. An engine without a layer for glass draws the film and the glass as one picture because of these two lines, but only
+   * while there is glass (as in windows.css). */
+  @media not -moz-pref("gfx.webrender.glass-layers") {
+    &:not([solid]):has(#controls:is(:hover, [showing]):not([resting]), #controls:not([resting]) :focus-visible, #controls[donthide]) {
+      opacity: 0.999;
+      will-change: opacity;
+    }
   }
 }
 

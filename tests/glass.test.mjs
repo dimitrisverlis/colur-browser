@@ -72,28 +72,103 @@ test('the page shows through whatever floats above it', { timeout: 90_000 }, asy
   await t.test('nothing went wrong on the way', async () => assert.deepEqual(await complaints(browser), []))
 })
 
-// Without a graphics card the processor does the blurring, and with most numbers the engine's sums for that are a little too
-// small. Then the page is there twice, once blurred and once as sharp as before.
-test('behind the glass nothing stays sharp, also without a graphics card', { timeout: 60_000 }, async t => {
-  const lines = '<title>Page lines</title><style>html{height:100%;background:repeating-linear-gradient(90deg,#000 0 3px,#fff 3px 6px)}</style>'
-  const browser = await trial(t, { pages: { '/lines': lines }, settings: { 'gfx.webrender.software': true, 'ui.systemUsesDarkTheme': 1 } })
-  await browser.goto(`${browser.web.url}lines`)
-  const [beside, behind] = await browser.hands(`await press('#open-history'); await wait(700)
-    const canvas = document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas'), scale = devicePixelRatio
-    canvas.width = Math.round(innerWidth * scale); canvas.height = Math.round(innerHeight * scale)
-    const pen = canvas.getContext('2d', { willReadFrequently: true }); pen.scale(scale, scale)
-    // As it is on the screen. Without the caret the engine would draw everything anew, and then the page is missing.
-    pen.drawWindow(window, 0, 0, innerWidth, innerHeight, 'red', pen.DRAWWINDOW_DRAW_CARET | pen.DRAWWINDOW_DRAW_VIEW | pen.DRAWWINDOW_USE_WIDGET_LAYERS)
-    /** The largest step from one point to the next one in a row of them. */
-    const edges = (left, right, y) => {
-      const { data } = pen.getImageData(Math.round(left * scale), Math.round(y * scale), Math.round((right - left) * scale), 1)
-      let most = 0
-      for (let i = 4; i < data.length; i += 4) most = Math.max(most, Math.abs(data[i] - data[i - 4]))
-      return most
-    }
-    const win = box($('#history')), page = box(gBrowser.selectedBrowser)
-    // At its lower end nothing stands in it.
-    return [edges(page.left + 10, page.left + 90, page.bottom - 8), edges(win.left + 30, win.right - 30, win.bottom - 30)]`)
-  assert.ok(beside > 200, 'the lines are there')
-  assert.ok(behind <= 1, `a step of ${behind} is left of them`)
+/** Who draws. Without a graphics card the processor does the blurring, and with most numbers the engine's sums for that are a little too small. Then the page is
+ * there twice, once blurred and once as sharp as before. On the desktop that nobody sees Windows lets the engine's program for the card only come without its
+ * walls. Where there is no card, both are the same. */
+const PAINTERS = { 'the processor draws': { 'gfx.webrender.software': true }, 'the graphics card draws': { 'security.sandbox.gpu.level': 0 } }
+
+/** Points of the window as they are on the screen. Without the caret the engine would draw everything anew, and then the page is missing. */
+const SCREEN = `
+  const canvas = document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas'), scale = devicePixelRatio
+  canvas.width = Math.round(innerWidth * scale); canvas.height = Math.round(innerHeight * scale)
+  const pen = canvas.getContext('2d', { willReadFrequently: true }); pen.scale(scale, scale)
+  const look = () => pen.drawWindow(window, 0, 0, innerWidth, innerHeight, 'red', pen.DRAWWINDOW_DRAW_CARET | pen.DRAWWINDOW_DRAW_VIEW | pen.DRAWWINDOW_USE_WIDGET_LAYERS)
+  const line = (left, right, y) => pen.getImageData(Math.round(left * scale), Math.round(y * scale), Math.round((right - left) * scale), 1).data
+  /** The largest step from one point to the next one in a row of them. */
+  const edges = (...row) => { const data = line(...row); let most = 0; for (let i = 4; i < data.length; i += 4) most = Math.max(most, Math.abs(data[i] - data[i - 4])); return most }
+  /** Which of the three colours is the strongest there, and by how much. */
+  const colour = (x, y) => { const [r, g, b] = line(x, x + 1, y); return { red: r - Math.max(g, b), green: g - Math.max(r, b), blue: b - Math.max(r, g) } }
+`
+const LINES = '<title>Page lines</title><style>html{height:100%;background:repeating-linear-gradient(90deg,#000 0 3px,#fff 3px 6px)}</style>'
+const COLOURS = '<title>Page colours</title><style>html{background:#e00000}div{height:100vh}div+div{background:#00c000}</style><div></div><div></div>'
+
+for (const [name, painter] of Object.entries(PAINTERS)) {
+  test(`${name}: behind the glass nothing stays sharp`, { timeout: 60_000 }, async t => {
+    const browser = await trial(t, { pages: { '/lines': LINES }, settings: { ...painter, 'ui.systemUsesDarkTheme': 1 } })
+    await browser.goto(`${browser.web.url}lines`)
+    const [beside, behind] = await browser.hands(`${SCREEN} await press('#open-history'); await wait(700); look()
+      const win = box($('#history')), page = box(gBrowser.selectedBrowser)
+      // At its lower end nothing stands in it.
+      return [edges(page.left + 10, page.left + 90, page.bottom - 8), edges(win.left + 30, win.right - 30, win.bottom - 30)]`)
+    assert.ok(beside > 200, 'the lines are there')
+    assert.ok(behind <= 1, `a step of ${behind} is left of them`)
+  })
+
+  test(`${name}: the glass shows what lies behind it at that moment, also another glass`, { timeout: 90_000 }, async t => {
+    const browser = await trial(t, { pages: { '/colours': COLOURS }, settings: painter })
+    await browser.goto(`${browser.web.url}colours`)
+    /** The colour in the middle of the lower end of a window. */
+    const under = (id, more = '') => browser.hands(`${SCREEN} ${more}; await wait(700); look(); const win = box($('#${id}')); return colour(win.left + win.width / 2, win.bottom - 30)`)
+
+    assert.ok((await under('history', `await press('#open-history')`)).red > 20, 'the page is red')
+    await browser.page('scrollTo(0, innerHeight)')
+    assert.ok((await under('history')).green > 20, 'it was scrolled to its green half')
+    await browser.page(`document.documentElement.style.background = document.querySelector('div + div').style.background = '#0000e0'`)
+    assert.ok((await under('history')).blue > 20, 'now all of it is blue')
+
+    // The second one lies over the first, and lets it through as well as the page beside it.
+    const [alone, both] = await browser.hands(`${SCREEN}
+      await press('#open-downloads'); await wait(500)
+      const [one, other] = ['history', 'downloads'].map(id => $('#' + id))
+      for (const [win, left] of [[one, 40], [other, 240]]) Object.assign(win.style, { left: left + 'px', top: '60px', width: '520px', height: '420px' })
+      await wait(700); look()
+      const [first, second] = [box(one), box(other)]
+      const at = x => line(x, x + 1, second.bottom - 30)
+      return [[...at(second.right - 40)], [...at(first.right - 40)]]`)
+    assert.ok(both.some((value, at) => Math.abs(value - alone[at]) > 3), 'the glass below changes the one above it')
+  })
+
+  test(`${name}: a glass that has gone leaves nothing behind`, { timeout: 60_000 }, async t => {
+    const browser = await trial(t, { pages: { '/colours': COLOURS }, settings: painter })
+    await browser.goto(`${browser.web.url}colours`)
+    const [before, after] = await browser.hands(`${SCREEN}
+      const whole = () => { look(); const page = box(gBrowser.selectedBrowser); return [0.2, 0.4, 0.6, 0.8].map(part => [...line(page.left + 4, page.right - 30, page.top + page.height * part)].join()) }
+      await wait(500); const before = whole()
+      for (const id of ['history', 'settings', 'downloads']) { await press('#open-' + id); await wait(400); $('#' + id + ' .glass-close').click(); await wait(300) }
+      await press('#rail-brand'); await wait(300); await key('KEY_Escape')
+      mouse('mousemove', [4, innerHeight / 2]); await wait(900)
+      return [before, whole()]`)
+    const changed = after.flatMap((row, at) => row.split(',').flatMap((value, i) => (value === before[at].split(',')[i] ? [] : [[at, i >> 2]])))
+    assert.deepEqual(changed.slice(0, 5), [], `${changed.length} values have changed`)
+    assert.deepEqual(await complaints(browser), [])
+  })
+}
+
+// Whoever draws the page anew for each frame because there is glass over it makes a weak computer slow. Only the engine as Mozilla has compiled it, and that of a
+// Mac, still need that (windows.css). Ours falls back to it by itself when something around a glass is more than it can do as a layer (glass.rs), and nobody sees
+// that. So the painter is asked to draw a line around each of its pictures here: a green one around a layer, a red one around anything else.
+const ONLY_OURS = process.env.BUILD === 'quick' || process.platform === 'darwin'
+test('the page stays a layer of its own under the glass', { timeout: 90_000, skip: ONLY_OURS }, async t => {
+  const browser = await trial(t, { settings: { ...PAINTERS['the graphics card draws'], 'gfx.webrender.debug.picture-borders': true } })
+  const step = (name, open, surface, close) =>
+    t.test(name, async () => {
+      const [isGlass, edge] = await browser.hands(`${SCREEN}
+        ${open}; await wait(700); look()
+        const root = ${surface}, isGlass = getComputedStyle(root).backdropFilter !== 'none', page = box(gBrowser.selectedBrowser)
+        // The line is three points wide, and lies in the page.
+        const edge = colour(page.left + 1.5 / scale, page.top + page.height * 0.6)
+        ${close}; await wait(300)
+        return [isGlass, edge]`)
+      assert.ok(isGlass, 'it is glass')
+      assert.ok(edge.green > 150, `the edge of the page is ${JSON.stringify(edge)}`)
+    })
+  const say = `(await import('chrome://custom/content/toast.mjs')).say('Some words')`
+  const card = `const place = gBrowser.getNotificationBox(); place.appendNotification('try', { label: 'Something happened', priority: place.PRIORITY_INFO_LOW }, [])`
+  await step('a window', `await press('#open-history')`, `$('#history')`, `$('#history .glass-close').click()`)
+  await step('the menu', `await press('#rail-brand')`, `$('#menu')`, `await key('KEY_Escape')`)
+  await step('the box', `await press('#rail-search')`, `$('#urlbar > .urlbar-background')`, `await key('KEY_Escape')`)
+  await step('the search in a page', `gLazyFindCommand('onFindCommand')`, `$('findbar:not([hidden])')`, `await key('KEY_Escape')`)
+  await step('a message at the bottom', say, `$('#toast')`, `$('#toast').hidden = true`)
+  await step('a card about the page', card, `$('notification-message')`, `gBrowser.getNotificationBox().removeAllNotifications(true)`)
+  await step('a window that comes into sight', `await press('#open-history'); $('#history').animate([{ scale: 0.985, opacity: 0.4 }, { scale: 0.99, opacity: 0.8 }], { duration: 60_000 })`, `$('#history')`, `$('#history .glass-close').click()`)
 })

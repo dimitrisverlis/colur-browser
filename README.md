@@ -155,6 +155,7 @@ npm run build:quick               # our interface on the program that Mozilla co
 | [docs/design.md](docs/design.md) | what people see, and why |
 | [docs/plan.md](docs/plan.md) | the plan |
 | [docs/arrange.md](docs/arrange.md) | the window as somebody wants it: how it is described and put together, and what always has to hold |
+| [docs/speed.md](docs/speed.md) | how heavy the browser is, how to measure it, and what keeps it light |
 | [docs/passwords.md](docs/passwords.md) | passwords for the whole computer: the locked file, the program that holds it, and what it does not protect against |
 | [docs/clouds.md](docs/clouds.md) | the locked file at Google, Microsoft or Dropbox, and what the owner has to do there first |
 | [docs/webstore.md](docs/webstore.md) | extensions from the Chrome Web Store: how, and what is not allowed |

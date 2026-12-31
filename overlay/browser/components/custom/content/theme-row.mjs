@@ -8,13 +8,22 @@ import { coloursOf, ownTheme, THEMES, usual } from './theme-colours.mjs'
 const NAMES = Object.keys(THEMES)
 const both = ([day, night]) => `light-dark(${day}, ${night})`
 
-/** What the small window is drawn with (settings.css). */
-export function dress(element, name, own) {
+/** Those that are ready never change, and to work one out takes a while. The menu shows all of them each time it opens. */
+const known = { colours: new Map(), drawings: new Map() }
+function once(all, name, make) {
+  if (name === 'own') return make()
+  if (!all.has(name)) all.set(name, make())
+  return all.get(name)
+}
+
+/** What the small window is drawn with (settings.css). A dot has no room for the drawing behind the home page. */
+export function dress(element, name, own, isDot = false) {
   const theme = name === 'own' ? ownTheme(own) : THEMES[name]
-  const colours = theme ? coloursOf(theme) : usual
+  const colours = once(known.colours, name, () => (theme ? coloursOf(theme) : usual))
   const all = { page: 'canvas', side: 'side-solid', bar: 'bar-solid', line: 'rule-strong', mark: 'mark', deep: 'primary' }
   for (const [part, from] of Object.entries(all)) element.style.setProperty(`--${part}`, both(colours[from]))
-  const drawings = drawingsOf(name, theme)
+  if (isDot) return
+  const drawings = once(known.drawings, name, () => drawingsOf(name, theme))
   ;['--drawing-day', '--drawing-night'].forEach((part, at) => element.style.setProperty(part, drawings[at]))
 }
 
@@ -35,7 +44,7 @@ export function themeRow(parts, { title, options, rules }, set, { small, lastOwn
       small ? null : make('span', {}, options[one]),
     ),
   )
-  const paint = one => dress(one.firstElementChild, one.dataset.value, own)
+  const paint = one => dress(one.firstElementChild, one.dataset.value, own, small)
   cards.forEach(paint)
   const choices = make('span', { className: 'set-choices', role: 'radiogroup', 'aria-label': title }, ...cards)
   const element = make('div', { className: 'set-row', dataset: { look: small ? 'dots' : 'themes' } }, parts, choices)

@@ -123,7 +123,8 @@ function overview({ signal }, go) {
   watch([LOG], showChanged, signal)
   check()
   showRecent()
-  showChanged().catch(console.error)
+  // It asks every setting, and some of them ask Windows. The window need not wait for that.
+  requestIdleCallback(() => signal.aborted || showChanged().catch(console.error), { timeout: 600 })
 
   return [
     headline,

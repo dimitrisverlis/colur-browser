@@ -20,7 +20,8 @@ let sign
 
 /** What questions of a page hang from while its name is nowhere else (questions.mjs). It is there from that moment on. */
 export function signFor() {
-  show(SHOWN)
+  until = Math.max(until, performance.now() + SHOWN)
+  draw(isAddressInSight())
   return sign
 }
 
@@ -43,16 +44,32 @@ export function isAddressInSight() {
 
 let until = 0
 let timer
+let isWaiting = false
 
+/** Whoever asks at once where something stands makes the whole window work that out one time more, and here that would happen with every page that comes to
+ * the front. So this waits until the window has done it anyway, before the next picture. */
 function show(time = 0) {
   until = Math.max(until, performance.now() + time)
+  if (isWaiting) return
+  isWaiting = true
+  window.promiseDocumentFlushed(isAddressInSight).then(
+    isThere => {
+      isWaiting = false
+      draw(isThere)
+    },
+    // The window is closing.
+    () => {},
+  )
+}
+
+function draw(isThere) {
   clearTimeout(timer)
   const left = until - performance.now()
   const { selectedBrowser: browser, selectedTab: tab } = gBrowser
   const isUnsafe = safety(browser) === 'unsafe'
   const use = USES[tab.getAttribute('sharing')]
   const isAsking = PopupNotifications.panel.state === 'open' || PopupNotifications.panel.state === 'showing'
-  sign.hidden = isAddressInSight() || !whose(browser) || !(left > 0 || isUnsafe || use || isAsking)
+  sign.hidden = isThere || !whose(browser) || !(left > 0 || isUnsafe || use || isAsking)
   if (sign.hidden) return
   if (left > 0) timer = setTimeout(show, left + 20)
   sign.toggleAttribute('unsafe', isUnsafe)

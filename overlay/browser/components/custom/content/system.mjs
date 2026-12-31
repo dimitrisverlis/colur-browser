@@ -13,7 +13,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
 const isWindows = Services.appinfo.OS === 'WINNT'
 
 /** Windows offers a program for opening links only when it was installed, not when it merely lies in a folder. */
-function isInstalled() {
+function lookForUs() {
   const key = Cc['@mozilla.org/windows-registry-key;1'].createInstance(Ci.nsIWindowsRegKey)
   return [key.ROOT_KEY_CURRENT_USER, key.ROOT_KEY_LOCAL_MACHINE].some(root => {
     try {
@@ -26,6 +26,10 @@ function isInstalled() {
     }
   })
 }
+
+/** The box asks with each letter that somebody writes, and it cannot change meanwhile: the installer closes the browser first. */
+let known
+const isInstalled = () => (known ??= lookForUs())
 
 /** 'yes', 'no', or null where nothing can be done about it. */
 export async function opensLinks() {
