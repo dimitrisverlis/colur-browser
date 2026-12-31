@@ -2,7 +2,10 @@
 // wall in front of the glass, and only pictures would show it. So this counts, at many places of each surface, how much of
 // what lies behind is left after all grounds over it.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { test } from 'node:test'
+import { engine } from '../scripts/moz.mjs'
 import { complaints, trial } from './lib/window.mjs'
 
 const HELP = `
@@ -126,6 +129,48 @@ for (const [name, painter] of Object.entries(PAINTERS)) {
       const at = x => line(x, x + 1, second.bottom - 30)
       return [[...at(second.right - 40)], [...at(first.right - 40)]]`)
     assert.ok(both.some((value, at) => Math.abs(value - alone[at]) > 3), 'the glass below changes the one above it')
+  })
+
+  // The front one goes into its place among the pages, or is turned, which none of ours is. Neither may lose its blur, and it lies over the page and over the other one.
+  test(`${name}: over another glass it stays one, whatever happens to it`, { timeout: 60_000 }, async t => {
+    const browser = await trial(t, { pages: { '/lines': LINES }, settings: { ...painter, 'ui.systemUsesDarkTheme': 1, 'ui.prefersReducedMotion': 0 } })
+    await browser.goto(`${browser.web.url}lines`)
+    const [still, turned, going] = await browser.hands(`${SCREEN}
+      await press('#open-history'); await wait(400); await press('#open-downloads'); await wait(500)
+      const [one, other] = ['history', 'downloads'].map(id => $('#' + id))
+      for (const [win, left] of [[one, 40], [other, 300]]) Object.assign(win.style, { left: left + 'px', top: '60px', width: '520px', height: '420px' })
+      // Below its middle nothing stands in it.
+      const sharp = () => { look(); const { left, top, width, height } = box(other); return edges(left + width * 0.2, left + width * 0.8, top + height * 0.8) }
+      await wait(700); const still = sharp()
+      other.style.rotate = '3deg'; await wait(700); const turned = sharp()
+      other.style.rotate = ''; await wait(400)
+      $('#downloads .glass-bar button').click()
+      // It has hardly begun then.
+      for (const move of other.getAnimations()) move.effect.updateTiming({ duration: 60_000 })
+      await wait(700); return [still, turned, sharp(), other.getAnimations().length]`)
+    assert.ok(still <= 1, `it stands still, and a step of ${still} is left`)
+    assert.ok(turned <= 3, `it is turned, and a step of ${turned} is left`)
+    assert.ok(going <= 3, `it goes away, and a step of ${going} is left`)
+  })
+
+  test(`${name}: a film that has gone does not stay in the glass`, { timeout: 60_000 }, async t => {
+    const film = readFileSync(path.join(engine, 'dom/media/test/gizmo.mp4'))
+    const page = '<!doctype html><title>Page film</title><style>body{margin:0;background:#fff}video{position:fixed;inset:0;width:100vw;height:100vh;object-fit:fill}</style><video muted autoplay loop src="/film.mp4"></video>'
+    const browser = await trial(t, { pages: { '/film.mp4': { type: 'video/mp4', body: film }, '/film': page }, settings: { ...painter, 'media.autoplay.default': 0 } })
+    await browser.goto(`${browser.web.url}film`)
+    /** The colour of the lower part of the glass. */
+    const look = (before = '') =>
+      browser.hands(`${SCREEN} ${before}; await wait(900); look(); const win = box($('#history')), data = line(win.left + 30, win.right - 30, win.bottom - 30), sums = [0, 0, 0]
+        data.forEach((value, i) => i % 4 < 3 && (sums[i % 4] += value)); return sums.map(one => Math.round(one / (data.length / 4)))`)
+    const away = (one, other) => Math.max(...one.map((value, at) => Math.abs(value - other[at])))
+    const playing = await look(`await press('#open-history'); await wait(1500)`)
+    // All at once, as on a site that puts its film into a corner. Nothing else changes behind the glass then.
+    await browser.page(`Object.assign(document.querySelector('video').style, { width: '200px', height: '150px', right: 'auto', bottom: 'auto' })`)
+    const gone = await look()
+    // So its picture is made anew.
+    const anew = await look(`$('#history').style.width = box($('#history')).width - 20 + 'px'`)
+    assert.ok(away(playing, anew) > 5, `the film was there: ${playing}, and without it ${anew}`)
+    assert.ok(away(gone, anew) <= 2, `${gone} is left of it, and not ${anew}`)
   })
 
   test(`${name}: a glass that has gone leaves nothing behind`, { timeout: 60_000 }, async t => {

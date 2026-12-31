@@ -218,7 +218,11 @@ fn look_behind(
             .flat_map(|sub_slice| sub_slice.compositor_surfaces.iter().map(|surface| &surface.descriptor))
             .chain(tile_cache.underlays.iter());
         for film in films {
-            is_new |= film.clip_rect.intersects(&rect);
+            if let Some(seen) = film.clip_rect.intersection(&rect) {
+                is_new = true;
+                // It stands here too, or its last picture would stay in the glass when it has gone.
+                behind.push(Behind { number: u64::MAX, rect: film.clip_rect, seen, clip: None, color: None });
+            }
         }
 
         for tile in tile_cache.sub_slices.iter().flat_map(|sub_slice| &sub_slice.composite_tiles) {
@@ -347,6 +351,10 @@ pub fn prepare_glass(
         .map(|rect| frame_state.composite_state.get_device_rect(&rect, tile_cache.transform_index));
 
     glass.shown = show(&mut glass, slice, place, frame_context, frame_state, tile_caches);
+    // While nobody sees it nobody looks at what changes behind it either.
+    if glass.shown.is_none() {
+        glass.made = None;
+    }
 
     tile_caches.get_mut(&slice_id).expect("bug: no such layer").glass = Some(glass);
 }

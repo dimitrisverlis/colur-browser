@@ -877,7 +877,7 @@ index 5058607612..bd1e3bca0f 100644
      /// been used for some time.
      fn gc_render_targets(
 diff --git a/gfx/wr/webrender/src/scene_building.rs b/gfx/wr/webrender/src/scene_building.rs
-index 801ba36c01..2fa6a278e0 100644
+index 801ba36c01..e4288c0a56 100644
 --- a/gfx/wr/webrender/src/scene_building.rs
 +++ b/gfx/wr/webrender/src/scene_building.rs
 @@ -56,7 +56,9 @@ use crate::clip::{PolygonDataHandle, ClipTreeBuilder};
@@ -890,25 +890,91 @@ index 801ba36c01..2fa6a278e0 100644
  use glyph_rasterizer::{FontInstance, SharedFontResources};
  use crate::hit_test::HitTestingScene;
  use crate::intern::Interner;
-@@ -505,6 +507,9 @@ pub struct SceneBuilder<'a> {
+@@ -505,6 +507,13 @@ pub struct SceneBuilder<'a> {
      /// here and set a boolean on the inner stacking context info to remember to
      /// pop from this stack (see StackingContextInfo::needs_extra_stacking_context)
      extra_stacking_context_stack: Vec<StackingContextInfo>,
 +
 +    /// The next stacking context holds what stands on a glass. It needs no picture of its own (glass.rs).
 +    is_on_glass: bool,
++    /// Whether a glass can be a layer in this scene.
++    has_glass_layers: bool,
++    /// One of them cannot, although it lies over another one that is.
++    is_glass_lost: bool,
  }
  
  impl<'a> SceneBuilder<'a> {
-@@ -561,6 +566,7 @@ impl<'a> SceneBuilder<'a> {
+@@ -520,6 +529,30 @@ impl<'a> SceneBuilder<'a> {
+         stats: &SceneStats,
+         debug_flags: DebugFlags,
+     ) -> BuiltScene {
++        // A glass that cannot be a layer blurs only what lies in its own slice, and another glass below it would not be in there. That happens hardly
++        // ever, and then none of them is a layer.
++        let mut build = |has_glass_layers: bool| SceneBuilder::build_with(
++            scene, root_pipeline, fonts.clone(), view, frame_builder_config, interners, spatial_tree, recycler, stats, debug_flags,
++            has_glass_layers,
++        );
++        build(true)
++            .or_else(|| build(false))
++            .expect("bug: a glass was lost without layers")
++    }
++
++    fn build_with(
++        scene: &Scene,
++        root_pipeline: Option<PipelineId>,
++        fonts: SharedFontResources,
++        view: &SceneView,
++        frame_builder_config: &FrameBuilderConfig,
++        interners: &mut Interners,
++        spatial_tree: &mut SceneSpatialTree,
++        recycler: &mut SceneRecycler,
++        stats: &SceneStats,
++        debug_flags: DebugFlags,
++        has_glass_layers: bool,
++    ) -> Option<BuiltScene> {
+         profile_scope!("build_scene");
+ 
+         // We checked that the root pipeline is available on the render backend.
+@@ -561,6 +594,9 @@ impl<'a> SceneBuilder<'a> {
              surfaces: mem::take(&mut recycler.surfaces),
              clip_tree_builder: recycler.clip_tree_builder.take().unwrap_or_else(|| ClipTreeBuilder::new()),
              extra_stacking_context_stack: Vec::new(),
 +            is_on_glass: false,
++            has_glass_layers,
++            is_glass_lost: false,
          };
  
          // Reset
-@@ -929,6 +935,7 @@ impl<'a> SceneBuilder<'a> {
+@@ -586,6 +622,10 @@ impl<'a> SceneBuilder<'a> {
+             &root_pipeline,
+         );
+ 
++        if builder.is_glass_lost {
++            return None;
++        }
++
+         // Construct the picture cache primitive instance(s) from the tile cache builder
+         let (tile_cache_config, tile_cache_pictures) = builder.tile_cache_builder.build(
+             &builder.config,
+@@ -624,7 +664,7 @@ impl<'a> SceneBuilder<'a> {
+         recycler.pending_shadow_items = builder.pending_shadow_items;
+         recycler.iframe_size = builder.iframe_size;
+ 
+-        BuiltScene {
++        Some(BuiltScene {
+             has_root_pipeline: scene.has_root_pipeline(),
+             pipeline_epochs: scene.pipeline_epochs.clone(),
+             output_rect: view.device_rect.size().into(),
+@@ -641,7 +681,7 @@ impl<'a> SceneBuilder<'a> {
+             surfaces: builder.surfaces,
+             clip_tree,
+             recycler_tx: Some(recycler.tx.clone()),
+-        }
++        })
+     }
+ 
+     /// Traverse the picture prim list and update any late-set spatial nodes.
+@@ -929,6 +969,7 @@ impl<'a> SceneBuilder<'a> {
                          // ways to use ComponentTransfer, ColorMatrix, Composite
                          // which are still visible on an empty stacking context
                          if subtraversal.current_stacking_context_empty() && item.filters().is_empty() {
@@ -916,13 +982,14 @@ index 801ba36c01..2fa6a278e0 100644
                              subtraversal.skip_current_stacking_context();
                              traversal = subtraversal;
                              continue;
-@@ -2102,7 +2109,12 @@ impl<'a> SceneBuilder<'a> {
+@@ -2102,7 +2143,13 @@ impl<'a> SceneBuilder<'a> {
  
          // Shadows can only exist within a stacking context
          assert!(self.pending_shadow_items.is_empty());
 -        self.tile_cache_builder.make_current_slice_atomic();
 +        if self.iframe_size.is_empty() {
 +            // Over the pages in the browser's own window, where the glass can't be a layer of its own (glass.rs).
++            self.is_glass_lost |= self.tile_cache_builder.has_glass();
 +            self.tile_cache_builder.merge_slices();
 +        } else {
 +            self.tile_cache_builder.make_current_slice_atomic();
@@ -930,7 +997,7 @@ index 801ba36c01..2fa6a278e0 100644
      }
  
      /// If no stacking contexts are present (i.e. we are adding prims to a tile
-@@ -2280,7 +2292,8 @@ impl<'a> SceneBuilder<'a> {
+@@ -2280,7 +2327,8 @@ impl<'a> SceneBuilder<'a> {
  
          // If we are forcing a backdrop root here, isolate this context
          // by using an intermediate surface.
@@ -940,7 +1007,7 @@ index 801ba36c01..2fa6a278e0 100644
              blit_reason = BlitReason::FORCED_ISOLATION;
          }
  
-@@ -3674,6 +3687,51 @@ impl<'a> SceneBuilder<'a> {
+@@ -3674,6 +3722,52 @@ impl<'a> SceneBuilder<'a> {
          }
      }
  
@@ -957,7 +1024,8 @@ index 801ba36c01..2fa6a278e0 100644
 +        if let CompositorKind::Native { .. } = self.config.compositor_kind {
 +            return None;
 +        }
-+        if !self.iframe_size.is_empty() ||
++        if !self.has_glass_layers ||
++           !self.iframe_size.is_empty() ||
 +           !self.pending_shadow_items.is_empty() ||
 +           !self.spatial_tree.is_root_coord_system(spatial_node_index) ||
 +           !glass::can_clip(clip_node_id, &self.clip_tree_builder, &self.interners, &self.spatial_tree)
@@ -992,7 +1060,7 @@ index 801ba36c01..2fa6a278e0 100644
      #[allow(dead_code)]
      pub fn add_backdrop_filter(
          &mut self,
-@@ -3683,6 +3741,12 @@ impl<'a> SceneBuilder<'a> {
+@@ -3683,6 +3777,12 @@ impl<'a> SceneBuilder<'a> {
          filters: Vec<Filter>,
          filter_datas: Vec<FilterData>,
      ) {
@@ -1090,7 +1158,7 @@ index 5205194881..c2772314c9 100644
          for underlay in self.underlays.iter_mut().rev() {
              underlay.z_id = state.composite_state.z_generator.next();
 diff --git a/gfx/wr/webrender/src/tile_cache/slice_builder.rs b/gfx/wr/webrender/src/tile_cache/slice_builder.rs
-index 595377d04d..72ffbc0b7e 100644
+index 595377d04d..f4eb2a1df3 100644
 --- a/gfx/wr/webrender/src/tile_cache/slice_builder.rs
 +++ b/gfx/wr/webrender/src/tile_cache/slice_builder.rs
 @@ -6,6 +6,7 @@ use api::{BorderRadius, ClipId, ClipMode, ColorF, DebugFlags, PrimitiveFlags, Qu
@@ -1130,7 +1198,7 @@ index 595377d04d..72ffbc0b7e 100644
                  }
              }
              None => {
-@@ -197,6 +204,45 @@ impl TileCacheBuilder {
+@@ -197,6 +204,44 @@ impl TileCacheBuilder {
          self.primary_slices.push(new_slice);
      }
  
@@ -1149,16 +1217,15 @@ index 595377d04d..72ffbc0b7e 100644
 +        self.add_tile_cache_barrier(SliceFlags::empty(), None);
 +    }
 +
-+    /// Make one slice of everything that was added until now, so that a blur in the engine's own way finds all of it. A glass that is there
-+    /// already stays, together with whatever lies below it.
++    pub fn has_glass(&self) -> bool {
++        self.primary_slices.iter().any(|slice| matches!(slice.kind, SliceKind::Glass { .. }))
++    }
++
++    /// Make one slice of everything that was added until now, so that a blur in the engine's own way finds all of it.
 +    pub fn merge_slices(&mut self) {
-+        let first = self.primary_slices
-+            .iter()
-+            .rposition(|slice| matches!(slice.kind, SliceKind::Glass { .. }))
-+            .map_or(0, |at| at + 1);
 +        let mut all = PrimitiveList::empty();
 +        let mut background_color = None;
-+        for mut slice in self.primary_slices.drain(first ..) {
++        for mut slice in self.primary_slices.drain(..) {
 +            background_color = background_color.or(slice.background_color);
 +            slice.merge();
 +            if let SliceKind::Atomic { prim_list } = slice.kind {
@@ -1176,7 +1243,7 @@ index 595377d04d..72ffbc0b7e 100644
      /// Create a new tile cache for an existing prim_list
      fn build_tile_cache(
          &mut self,
-@@ -282,6 +328,7 @@ impl TileCacheBuilder {
+@@ -282,6 +327,7 @@ impl TileCacheBuilder {
          let primary_slice = self.primary_slices.last_mut().unwrap();
  
          match primary_slice.kind {
@@ -1184,7 +1251,7 @@ index 595377d04d..72ffbc0b7e 100644
              SliceKind::Atomic { ref mut prim_list } => {
                  prim_list.add_prim(
                      prim_instance,
-@@ -416,6 +463,26 @@ impl TileCacheBuilder {
+@@ -416,6 +462,26 @@ impl TileCacheBuilder {
              }
  
              match primary_slice.kind {
@@ -1211,7 +1278,7 @@ index 595377d04d..72ffbc0b7e 100644
                  SliceKind::Atomic { prim_list } => {
                      if let Some(descriptor) = self.build_tile_cache(
                          prim_list,
-@@ -429,6 +496,7 @@ impl TileCacheBuilder {
+@@ -429,6 +495,7 @@ impl TileCacheBuilder {
                              primary_slice.iframe_clip,
                              descriptor.prim_list,
                              primary_slice.background_color,
@@ -1219,7 +1286,7 @@ index 595377d04d..72ffbc0b7e 100644
                              prim_store,
                              prim_instances,
                              config,
-@@ -450,6 +518,7 @@ impl TileCacheBuilder {
+@@ -450,6 +517,7 @@ impl TileCacheBuilder {
                              primary_slice.iframe_clip,
                              descriptor.prim_list,
                              primary_slice.background_color,
@@ -1227,7 +1294,7 @@ index 595377d04d..72ffbc0b7e 100644
                              prim_store,
                              prim_instances,
                              config,
-@@ -495,6 +564,7 @@ fn create_tile_cache(
+@@ -495,6 +563,7 @@ fn create_tile_cache(
      iframe_clip: Option<ClipId>,
      prim_list: PrimitiveList,
      background_color: Option<ColorF>,
@@ -1235,7 +1302,7 @@ index 595377d04d..72ffbc0b7e 100644
      prim_store: &mut PrimitiveStore,
      prim_instances: &[PrimitiveInstance],
      frame_builder_config: &FrameBuilderConfig,
-@@ -544,6 +614,12 @@ fn create_tile_cache(
+@@ -544,6 +613,12 @@ fn create_tile_cache(
      //             into a single rounded-rect clip).
      let mut shared_clip_node_id = shared_clip_node_id.unwrap_or(ClipNodeId::NONE);
      let mut current_node_id = shared_clip_node_id;
@@ -1248,7 +1315,7 @@ index 595377d04d..72ffbc0b7e 100644
      let mut rounded_rect_count = 0;
  
      // Track accumulated rounded rect info so we can attempt to combine
-@@ -686,6 +762,7 @@ fn create_tile_cache(
+@@ -686,6 +761,7 @@ fn create_tile_cache(
          virtual_surface_size: frame_builder_config.compositor_kind.get_virtual_surface_size(),
          image_surface_count: prim_list.image_surface_count,
          yuv_image_surface_count: prim_list.yuv_image_surface_count,

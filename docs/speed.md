@@ -49,7 +49,7 @@ Now a glass is a layer between the others (`gfx/wr/webrender/src/glass.rs`, `pat
 3. Otherwise the pieces are laid together as they are, made smaller, blurred and coloured (`make_picture`). The result is small, because a blur has no edges to lose.
 4. The compositor shows it between the layers, darker and more transparent as the style wants it.
 
-It is used where all of these are true, and otherwise the engine makes one picture of everything below, as before:
+It is used where all of these are true. Otherwise the engine makes one picture of everything below, as before, and when another glass lies there already it begins anew without any layer for glass (`build_with`), because a blur cannot reach through one:
 
 - The glass is in our window. In a page the engine goes on as Mozilla made it.
 - Its filters are a blur, then `saturate` or not, then `brightness` up to 1 or not. That is how ours are made.

@@ -46,6 +46,8 @@
     background: var(--look-float);
     box-shadow: var(--look-float-shadow);
     backdrop-filter: var(--look-float-blur);
+    /* Firefox lets it grow, and only from the second time on. */
+    animation: none;
   }
 
   > .urlbar-input-container {

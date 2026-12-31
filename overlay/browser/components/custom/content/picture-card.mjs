@@ -407,7 +407,7 @@ class PictureCard {
     const to = this.small.getBoundingClientRect()
     const x = from.left + from.width / 2 - to.left - to.width / 2
     const y = from.top + from.height / 2 - to.top - to.height / 2
-    this.small.animate([{ transform: `translate(${x}px, ${y}px) scale(${from.width / to.width}, ${from.height / to.height})` }, {}], { duration: 260, easing: 'cubic-bezier(0.2, 0.85, 0.3, 1)' })
+    this.small.animate([{ translate: `${x}px ${y}px`, scale: `${from.width / to.width} ${from.height / to.height}` }, {}], { duration: 260, easing: 'cubic-bezier(0.2, 0.85, 0.3, 1)' })
   }
 
   /** It goes into the button behind which it lies from now on, among the downloads. */
@@ -425,7 +425,7 @@ class PictureCard {
       const x = to.left + to.width / 2 - from.left - from.width / 2
       const y = to.top + to.height / 2 - from.top - from.height / 2
       element.toggleAttribute('leaving', true)
-      await element.animate([{}, { transform: `translate(${x}px, ${y}px) scale(${to.width / from.width}, ${to.height / from.height})`, opacity: 0.2 }], { duration: 260, easing: 'cubic-bezier(0.4, 0, 0.8, 0.4)' }).finished.catch(() => {})
+      await element.animate([{}, { translate: `${x}px ${y}px`, scale: `${to.width / from.width} ${to.height / from.height}`, opacity: 0.2 }], { duration: 260, easing: 'cubic-bezier(0.4, 0, 0.8, 0.4)' }).finished.catch(() => {})
     }
     this.close()
   }

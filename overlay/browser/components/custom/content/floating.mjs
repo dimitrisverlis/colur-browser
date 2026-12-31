@@ -160,7 +160,8 @@ export class Floating {
     const to = this.listed.getBoundingClientRect()
     const x = to.left + to.width / 2 - from.left - from.width / 2
     const y = to.top + to.height / 2 - from.top - from.height / 2
-    const small = { transform: `translate(${x}px, ${y}px) scale(${to.width / from.width}, ${to.height / from.height})`, opacity: 0.2 }
+    // Not as `transform`: with that the engine cannot know that the window stays straight, and draws the page anew for each step (docs/speed.md).
+    const small = { translate: `${x}px ${y}px`, scale: `${to.width / from.width} ${to.height / from.height}`, opacity: 0.2 }
     await this.frame.animate(isBack ? [small, {}] : [{}, small], { duration: 180, easing: isBack ? 'cubic-bezier(0.2, 0.85, 0.4, 1)' : 'cubic-bezier(0.3, 0, 0.8, 0.15)' }).finished
   }
 
