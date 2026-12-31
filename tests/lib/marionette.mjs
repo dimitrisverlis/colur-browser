@@ -12,7 +12,13 @@ async function open(port, deadline) {
   for (;;) {
     try {
       return await new Promise((resolve, reject) => {
-        const socket = net.connect(port, '127.0.0.1', () => resolve(socket))
+        const socket = net.connect(port, '127.0.0.1', () => {
+          // As long as the browser does not listen yet, the system can give this end the very number that it asks for. Then it has reached itself, would wait for
+          // ever, and keep the number from the browser.
+          if (socket.localPort !== port) return resolve(socket)
+          socket.destroy()
+          reject(new Error('It has reached itself'))
+        })
         socket.once('error', reject)
       })
     } catch (error) {

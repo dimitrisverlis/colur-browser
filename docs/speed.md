@@ -70,12 +70,12 @@ Now the page says that it is going away (`PauseCompositorAnimations` in `Browsin
 | What was held | What happens now |
 |---|---|
 | Pictures for steps in between (blurs, shadows, whole windows). The engine looks only while it draws which of them are too old, so when nothing moves any more they stay | Three seconds after the last change they go, except for those of the last picture (`rest` in `render_backend.rs`) |
-| Pages behind the arrows, eight of them for half an hour on every computer. The engine counts four megabytes for each, from a time when that was true | Two to four, as much memory as the computer has, for ten minutes, as in Chrome (`weak-computer.sys.mjs`) |
+| Pages behind the arrows, up to eight of them for half an hour on every computer. The engine counts four megabytes for each, from a time when that was true | Two to four, as much memory as the computer has, for ten minutes, as in Chrome (`weak-computer.sys.mjs`) |
 | A drawing of the home page for each colour in the menu, made anew each time it opened | A dot has only its colours |
 
-A card without a memory of its own takes it from the computer. So on a laptop the first two count twice: the memory is gone, and everything else has to wait for it.
+A card without a memory of its own takes it from the computer. So on a small laptop everything that the card holds is missing elsewhere.
 
-Pages that nobody looks at can sleep («Σελίδες» in the settings). That is off as long as nobody asks for it.
+Most of the memory belongs to the pages themselves, and one of them alone can hold more than everything of ours. Which one it is stands on a page of the engine (`about:processes`), and the box finds that («Τι βαραίνει τον browser», `commands.mjs`). Pages that nobody looks at can sleep («Σελίδες» in the settings). That is off as long as nobody asks for it.
 
 ## What the window does by itself
 

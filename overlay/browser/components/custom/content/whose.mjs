@@ -55,9 +55,9 @@ function show(time = 0) {
   window.promiseDocumentFlushed(isAddressInSight).then(
     isThere => {
       isWaiting = false
-      draw(isThere)
+      // The window can have closed meanwhile, and then nothing of it is left.
+      if (window.XULBrowserWindow) draw(isThere)
     },
-    // The window is closing.
     () => {},
   )
 }
