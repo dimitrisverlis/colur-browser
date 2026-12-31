@@ -30,6 +30,7 @@ This is what 0.15.0 changed, with a window of 1920 × 1040 points:
 
 | Memory | 0.13.3 | 0.15.0 |
 |---|---|---|
+| one small page in a new profile, programs and card together (the original Firefox: 700 MB) | 620 MB | 540 MB |
 | graphics memory on a 4K screen after opening four windows and the menu | 923 MB | 451 MB |
 | the card's program after two heavy sites, at rest, without a driver that keeps anything (WARP) | 308 MB | 165 MB |
 
